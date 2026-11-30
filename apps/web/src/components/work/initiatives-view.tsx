@@ -13,6 +13,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/cn";
 import { WorkDate } from "./work-date";
 import { WorkEmpty } from "./work-empty";
+import { Owner } from "./work-owner";
 import { WorkHeader, WorkSection } from "./work-page";
 import { Dash, WorkCount } from "./work-progress";
 import { detailRoute } from "./work-routes";
@@ -461,27 +462,6 @@ function NameLink({
         </span>
       )}
     </Link>
-  );
-}
-
-function Owner({ name }: { name: string | null }) {
-  const { t } = useTranslation();
-  const initials = (name ?? "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
-  if (!name) {
-    return <span className="text-muted-foreground">{t("work:none")}</span>;
-  }
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold leading-none text-secondary-foreground">
-        {initials}
-      </span>
-      <span className="truncate">{name}</span>
-    </span>
   );
 }
 

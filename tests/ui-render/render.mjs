@@ -276,14 +276,17 @@ async function seed(api) {
 }
 
 async function seedWork(api, post, org, user, board) {
-  const put = async (path, data) => {
-    const r = await api.put(`${BASE}/api${path}`, {
+  // `method` is the verb the app's own client uses for that route
+  const put = async (path, data, method = "put") => {
+    const r = await api[method](`${BASE}/api${path}`, {
       data,
       headers: { Origin: BASE },
     });
     const body = await r.text();
     if (!r.ok())
-      throw new Error(`PUT ${path} -> ${r.status()} ${body.slice(0, 300)}`);
+      throw new Error(
+        `${method.toUpperCase()} ${path} -> ${r.status()} ${body.slice(0, 300)}`,
+      );
     return body ? JSON.parse(body) : {};
   };
   const day = 86_400_000;
@@ -468,6 +471,12 @@ async function seedWork(api, post, org, user, board) {
     content: "Two of six scheduling rules still fail on credit notes.",
     health: "off-track",
   });
+  // the finished one is put away, so the archived page has something to show
+  await put(
+    `/initiative/${retention.id}?organizationId=${organizationId}`,
+    { archived: true },
+    "patch",
+  );
   return { onboarding, selfService, retention };
 }
 
@@ -508,7 +517,16 @@ let pages = {
   // finished, a milestone is overdue and another is due within the week.
   "work-initiatives": `/dashboard/organization/${slug}/initiatives`,
   "work-initiative": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  // the same page's other two tabs, and an archived initiative
+  "work-initiative-timeline": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  "work-initiative-updates": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  "work-initiative-archived": `/dashboard/organization/${slug}/initiatives/${work.retention.slug}`,
   "work-digest": `/dashboard/organization/${slug}/digest`,
+};
+// which tab each of those states opens before it is read
+const WORK_TABS = {
+  "work-initiative-timeline": "Timeline",
+  "work-initiative-updates": /^Updates/,
 };
 if (PAGES.length)
   pages = Object.fromEntries(
@@ -523,6 +541,14 @@ if (PAGES.length)
 async function workPageChecks(page, name, text, phone = false) {
   const fails = [];
   if (text.includes("0 of 0")) fails.push("printed 0 of 0");
+  // a string that never arrived shows as its key: "noInitiatives", "inDays_other"
+  const raw = text.match(
+    /\b[a-z]+[A-Z][A-Za-z]*\b|\b[a-z]+[A-Za-z]*_(?:one|other)\b/g,
+  );
+  if (raw)
+    fails.push(
+      `raw string key(s): ${[...new Set(raw)].slice(0, 6).join(", ")}`,
+    );
   const read = await page.evaluate(() => {
     const stats = [
       ...document.querySelectorAll(
@@ -739,6 +765,11 @@ for (const [theme, tag, viewport, scale] of [
     page.on("pageerror", (e) => errs.push(String(e)));
     await page.goto(BASE + path, { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
+    if (WORK_TABS[name]) {
+      // a tab is not in the page's address: open it before anything is read
+      await page.getByRole("tab", { name: WORK_TABS[name] }).click();
+      await page.waitForTimeout(400);
+    }
     await page.evaluate(
       () =>
         document.activeElement instanceof HTMLElement &&

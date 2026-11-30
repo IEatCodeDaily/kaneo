@@ -7,9 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { HeaderPathItem } from "@/components/common/header-path";
 import OrganizationLayout from "@/components/common/organization-layout";
 import PageTitle from "@/components/page-title";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -33,10 +31,14 @@ import useGetOrganizationMembers from "@/hooks/queries/organization-members/use-
 import useGetRepos from "@/hooks/queries/repo/use-get-repos";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { authClient } from "@/lib/auth-client";
+import { ensureWorkStrings } from "@/lib/i18n";
 import { DigestView } from "./digest-view";
+import { InitiativeView } from "./initiative-view";
 import { InitiativesView } from "./initiatives-view";
-import { WorkLink } from "./work-link";
 import { detailRoute, listRoute } from "./work-routes";
+
+// Pull the Work strings as early as possible; the routes also wait on them.
+void ensureWorkStrings();
 
 const api = client.initiative;
 const detailApi = api[":id"];
@@ -150,19 +152,6 @@ function useWorkPath(organizationSlug: string) {
     },
     ...names,
   ];
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{title}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardPanel>{children}</CardPanel>
-    </Card>
-  );
 }
 
 function LoadState({ error, retry }: { error: boolean; retry?: () => void }) {
@@ -495,52 +484,6 @@ export function Initiatives({
   );
 }
 
-function HealthBadge({ health }: { health?: string | null }) {
-  const { t } = useTranslation();
-  const value =
-    health === "on-track" || health === "at-risk" || health === "off-track"
-      ? health
-      : "no-update";
-  return (
-    <Badge
-      variant={
-        value === "off-track"
-          ? "destructive"
-          : value === "no-update"
-            ? "outline"
-            : "secondary"
-      }
-    >
-      {t(`work:${value}`)}
-    </Badge>
-  );
-}
-
-function UpdateText({
-  content,
-  createdAt,
-  authorName,
-}: {
-  content: string;
-  createdAt: string;
-  authorName: string | null;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <p className="text-xs text-muted-foreground">
-        {authorName ?? t("work:unknown")} ·{" "}
-        <time dateTime={createdAt}>
-          {new Date(createdAt).toLocaleDateString()}
-        </time>
-      </p>
-      <p className="whitespace-pre-wrap break-words text-sm">{content}</p>
-    </>
-  );
-}
-
-// A digest row's link lives in work-link.tsx: a milestone opens its project and names it.
-
 export function Digest({ organizationSlug }: { organizationSlug: string }) {
   const { t } = useTranslation();
   const { organization, unresolved } = useWorkOrg(organizationSlug);
@@ -819,216 +762,51 @@ export function Initiative({
   const canEdit =
     mayUpdate && !row.archivedAt && canEditResource(row.viewerPrivilege);
   return (
-    <Surface
-      title={row.name}
-      path={path({ label: row.name })}
-      actions={
-        canEdit && (
-          <Button size="sm" variant="outline" onClick={() => setAction("edit")}>
-            {t("work:edit")}
-          </Button>
-        )
-      }
-    >
-      <Link
-        className="text-sm text-muted-foreground hover:underline"
-        to={listRoute}
-        params={{ organizationSlug }}
-      >
-        {t("work:initiatives")}
-      </Link>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="break-words text-xl font-semibold">{row.name}</h1>
-        <Badge variant="outline">
-          {t(`work:${row.archivedAt ? "archived" : row.status}`)}
-        </Badge>
-        <HealthBadge health={row.latestUpdate?.health} />
-      </div>
+    <Surface title={row.name} path={path({ label: row.name })}>
       <WriteError error={write.error} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Section title={t("work:objective")}>
-          <div className="space-y-3 text-sm">
-            <p className="whitespace-pre-wrap break-words">{row.objective}</p>
-            <h3 className="font-medium">{t("work:success")}</h3>
-            <p className="whitespace-pre-wrap break-words">
-              {row.successCriteria}
-            </p>
-          </div>
-        </Section>
-        <Section title={t("work:details")}>
-          <div className="space-y-2 text-sm">
-            <p>
-              {t("work:owner")}: {row.ownerName ?? t("work:none")}
-            </p>
-            <p>
-              {t("work:target")}: {row.targetDate || t("work:none")}
-            </p>
-            <p>
-              {t("work:updated")}:{" "}
-              {row.latestUpdate
-                ? new Date(row.latestUpdate.createdAt).toLocaleDateString()
-                : t("work:no-update")}
-            </p>
-            {canManage && (
-              <Button
-                size="sm"
-                variant="outline"
-                loading={write.isPending}
-                onClick={() =>
-                  write.mutate(() =>
-                    detailApi.$patch({
-                      param,
-                      query,
-                      json: { archived: !row.archivedAt },
-                    }),
-                  )
-                }
-              >
-                {t(`work:${row.archivedAt ? "restore" : "archive"}`)}
-              </Button>
-            )}
-          </div>
-        </Section>
-      </div>
-      <Section title={t("work:projects")}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm">
-            {t("work:completedCount", row.rollup)} ·{" "}
-            {t("work:atRiskCount", { count: row.rollup.atRisk })}
-          </p>
-          {canEdit && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setAction("project")}
-            >
-              {t("work:addProject")}
-            </Button>
-          )}
-        </div>
-        {row.projects.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("work:noProjects")}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {row.projects.map((project) => (
-              <li
-                className="flex flex-wrap items-center gap-2 py-2"
-                key={project.id}
-              >
-                <WorkLink
-                  {...project}
-                  kind="project"
-                  organizationSlug={organizationSlug}
-                />
-                <HealthBadge health={project.health} />
-                {canEdit && canEditResource(project.viewerPrivilege) && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto"
-                    disabled={write.isPending}
-                    onClick={() =>
-                      write.mutate(() =>
-                        detailApi.projects[":projectId"].$delete({
-                          param: { ...param, projectId: project.id },
-                          query,
-                        }),
-                      )
-                    }
-                  >
-                    {t("work:remove")}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-      <Section title={t("work:resources")}>
-        <p className="text-sm text-muted-foreground">{t("work:linkHint")}</p>
-        {canEdit && (
-          <Button
-            className="mt-2"
-            size="sm"
-            variant="outline"
-            onClick={() => setAction("resource")}
-          >
-            {t("work:addResource")}
-          </Button>
-        )}
-        {row.resources.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("work:noResources")}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {row.resources.map((resource) => (
-              <li
-                className="flex flex-wrap items-center gap-2 py-2"
-                key={resource.id}
-              >
-                <ResourceLink
-                  resource={resource}
-                  organizationSlug={organizationSlug}
-                />
-                <Badge variant="outline">
-                  {t(`work:${resource.relationship}`)}
-                </Badge>
-                {resource.note && (
-                  <span className="break-words text-sm text-muted-foreground">
-                    {resource.note}
-                  </span>
-                )}
-                {canEdit && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto"
-                    disabled={write.isPending}
-                    onClick={() =>
-                      write.mutate(() =>
-                        detailApi.resources[":linkId"].$delete({
-                          param: { ...param, linkId: resource.id },
-                          query,
-                        }),
-                      )
-                    }
-                  >
-                    {t("work:remove")}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-      <Section title={t("work:recent")}>
-        {canEdit && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setAction("update")}
-          >
-            {t("work:publish")}
-          </Button>
-        )}
-        {!row.updates.length ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("work:noUpdates")}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {row.updates.map((update) => (
-              <li className="space-y-2 py-2" key={update.id}>
-                <HealthBadge health={update.health} />
-                <UpdateText {...update} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      <InitiativeView
+        row={row}
+        updates={row.updates.map((update) => ({
+          kind: update.kind,
+          id: update.resourceId,
+          name: update.name,
+          slug: update.slug,
+          updateId: update.id,
+          content: update.content,
+          health: update.health,
+          createdAt: update.createdAt,
+          authorName: update.authorName,
+        }))}
+        resources={row.resources}
+        organizationSlug={organizationSlug}
+        can={{
+          edit: canEdit,
+          manage: canManage,
+          removeProject: (project) =>
+            canEditResource(project.viewerPrivilege ?? "none"),
+        }}
+        on={{
+          edit: () => setAction("edit"),
+          archive: () =>
+            write.mutate(() =>
+              detailApi.$patch({
+                param,
+                query,
+                json: { archived: !row.archivedAt },
+              }),
+            ),
+          includeProject: () => setAction("project"),
+          removeProject: (project) =>
+            write.mutate(() =>
+              detailApi.projects[":projectId"].$delete({
+                param: { ...param, projectId: project.id },
+                query,
+              }),
+            ),
+          addResource: () => setAction("resource"),
+          publishUpdate: () => setAction("update"),
+        }}
+      />
       {canEdit && action === "edit" ? (
         <InitiativeForm
           current={row}
@@ -1057,45 +835,5 @@ export function Initiative({
         )
       )}
     </Surface>
-  );
-}
-
-function ResourceLink({
-  resource,
-  organizationSlug,
-}: {
-  resource: Detail["resources"][number];
-  organizationSlug: string;
-}) {
-  const className = "break-words text-sm font-medium hover:underline";
-  const slug = resource.slug ?? resource.resourceId;
-  if (resource.resourceType === "board")
-    return (
-      <Link
-        className={className}
-        to="/dashboard/organization/$organizationSlug/board/$boardSlug"
-        params={{ organizationSlug, boardSlug: slug }}
-      >
-        {resource.name}
-      </Link>
-    );
-  if (resource.resourceType === "repo")
-    return (
-      <Link
-        className={className}
-        to="/dashboard/organization/$organizationSlug/repo/$repoId"
-        params={{ organizationSlug, repoId: slug }}
-      >
-        {resource.name}
-      </Link>
-    );
-  return (
-    <Link
-      className={className}
-      to="/dashboard/organization/$organizationSlug/table/$tableId"
-      params={{ organizationSlug, tableId: slug }}
-    >
-      {resource.name}
-    </Link>
   );
 }

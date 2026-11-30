@@ -13867,6 +13867,90 @@
         },
         "noneTickets": {
           "type": "string"
+        },
+        "statMilestonesComplete": {
+          "type": "string"
+        },
+        "statProjectsAtRisk": {
+          "type": "string"
+        },
+        "ofActiveRisk": {
+          "type": "string"
+        },
+        "activeFinished": {
+          "type": "string"
+        },
+        "tabOverview": {
+          "type": "string"
+        },
+        "tabTimeline": {
+          "type": "string"
+        },
+        "tabUpdates": {
+          "type": "string"
+        },
+        "archivedHint": {
+          "type": "string"
+        },
+        "otherOpenMilestones": {
+          "type": "string"
+        },
+        "msOverdue_one": {
+          "type": "string"
+        },
+        "msOverdue_other": {
+          "type": "string"
+        },
+        "unassigned_one": {
+          "type": "string"
+        },
+        "unassigned_other": {
+          "type": "string"
+        },
+        "noMilestones": {
+          "type": "string"
+        },
+        "showMilestones": {
+          "type": "string"
+        },
+        "hideMilestones": {
+          "type": "string"
+        },
+        "in": {
+          "type": "string"
+        },
+        "aboutInitiative": {
+          "type": "string"
+        },
+        "rowActions": {
+          "type": "string"
+        },
+        "legendSpan": {
+          "type": "string"
+        },
+        "legendNoStart": {
+          "type": "string"
+        },
+        "legendMilestone": {
+          "type": "string"
+        },
+        "today": {
+          "type": "string"
+        },
+        "span": {
+          "type": "string"
+        },
+        "dueOn": {
+          "type": "string"
+        },
+        "fromOn": {
+          "type": "string"
+        },
+        "noDates": {
+          "type": "string"
+        },
+        "on": {
+          "type": "string"
         }
       },
       "required": [
@@ -13981,7 +14065,35 @@
         "kindMilestone",
         "noneProjects",
         "noneMilestones",
-        "noneTickets"
+        "noneTickets",
+        "statMilestonesComplete",
+        "statProjectsAtRisk",
+        "ofActiveRisk",
+        "activeFinished",
+        "tabOverview",
+        "tabTimeline",
+        "tabUpdates",
+        "archivedHint",
+        "otherOpenMilestones",
+        "msOverdue_one",
+        "msOverdue_other",
+        "unassigned_one",
+        "unassigned_other",
+        "noMilestones",
+        "showMilestones",
+        "hideMilestones",
+        "in",
+        "aboutInitiative",
+        "rowActions",
+        "legendSpan",
+        "legendNoStart",
+        "legendMilestone",
+        "today",
+        "span",
+        "dueOn",
+        "fromOn",
+        "noDates",
+        "on"
       ],
       "additionalProperties": false
     },
