@@ -303,7 +303,7 @@ async function seedWork(api, post, org, user, board) {
       status,
       targetDate,
     });
-  const project = (name, summary, status, targetDate) =>
+  const project = (name, summary, status, targetDate, more = {}) =>
     post("/project", {
       organizationId,
       name,
@@ -312,6 +312,7 @@ async function seedWork(api, post, org, user, board) {
       status,
       startDate: date(-30),
       targetDate,
+      ...more,
     });
   const include = (initiativeId, projectId) =>
     put(
@@ -333,12 +334,14 @@ async function seedWork(api, post, org, user, board) {
     });
     return made;
   };
-  const ticket = async (projectId, title, status, milestoneId) => {
+  const ticket = async (projectId, title, status, milestoneId, dueDate) => {
     const task = await post(`/task/${board.id}`, {
       title,
       description: "seeded",
       status,
       priority: "medium",
+      // days from today, or none: a ticket without a date says so with a dash
+      ...(dueDate === undefined ? {} : { dueDate: date(dueDate) }),
     });
     await post(`/project/${projectId}/tickets`, { taskId: task.id });
     if (milestoneId)
@@ -365,11 +368,18 @@ async function seedWork(api, post, org, user, board) {
     "completed",
     date(-20),
   );
+  // the one the Project page is drawn from: it says what it is for and how urgent it is
   const pilot = await project(
     "Installer pilot",
     "Three installers, unaided",
     "started",
     date(23),
+    {
+      priority: "high",
+      description: "Signed builds, installed without our help.",
+      successCriteria:
+        "Five sites installed on a signed build, with a pilot report.",
+    },
   );
   const wizard = await project(
     "Setup wizard",
@@ -412,9 +422,21 @@ async function seedWork(api, post, org, user, board) {
     date(6),
   );
   const report = await milestone(pilot.id, "Pilot report", 2, date(19));
-  await ticket(pilot.id, "Sign the Windows installer", "done", binaries.id);
-  await ticket(pilot.id, "Ship the signed build", "in-progress", binaries.id);
-  await ticket(pilot.id, "Publish checksums", "to-do", binaries.id);
+  await ticket(
+    pilot.id,
+    "Sign the Windows installer",
+    "done",
+    binaries.id,
+    -10,
+  );
+  await ticket(
+    pilot.id,
+    "Ship the signed build",
+    "in-progress",
+    binaries.id,
+    -2,
+  );
+  await ticket(pilot.id, "Publish checksums", "to-do", binaries.id, -9);
   for (const site of ["Jakarta", "Bandung", "Surabaya"])
     await ticket(pilot.id, `Install at ${site}`, "done", sites.id);
   for (const site of ["Medan", "Makassar"])
@@ -425,6 +447,14 @@ async function seedWork(api, post, org, user, board) {
     "Review the report with support",
     "in-progress",
     report.id,
+  );
+  await post(
+    `/project/${pilot.id}/resources?organizationId=${organizationId}`,
+    {
+      resourceType: "board",
+      resourceId: board.id,
+      relationship: "context",
+    },
   );
   await milestone(wizard.id, "First five installs", 0, date(14));
   await milestone(wizard.id, "GA", 1, date(50));
@@ -477,7 +507,7 @@ async function seedWork(api, post, org, user, board) {
     { archived: true },
     "patch",
   );
-  return { onboarding, selfService, retention };
+  return { onboarding, selfService, retention, pilot };
 }
 
 await healthy();
@@ -521,9 +551,14 @@ let pages = {
   "work-initiative-timeline": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
   "work-initiative-updates": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
   "work-initiative-archived": `/dashboard/organization/${slug}/initiatives/${work.retention.slug}`,
+  "work-project": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  // the same page with its first milestone opened, so its nested tickets are drawn
+  "work-project-open": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
   "work-digest": `/dashboard/organization/${slug}/digest`,
 };
 // which tab each of those states opens before it is read
+// a row to open before anything is read, by the name of its toggle
+const WORK_OPEN = { "work-project-open": /Show 3 tickets/ };
 const WORK_TABS = {
   "work-initiative-timeline": "Timeline",
   "work-initiative-updates": /^Updates/,
@@ -587,7 +622,12 @@ async function workPageChecks(page, name, text, phone = false) {
   if (read.clipped) fails.push(`${read.clipped} stat tile(s) clipped`);
   if (read.overflow > 1)
     fails.push(`page is ${read.overflow}px wider than the viewport`);
-  if (name === "work-initiatives" && read.rows !== read.count)
+  // a list's rows must equal the count above it; on a phone the project page
+  // has a second list under it (the updates), so its rows are counted at a desk only
+  if (
+    (name === "work-initiatives" || (name === "work-project" && !phone)) &&
+    read.rows !== read.count
+  )
     fails.push(`rows ${read.rows} != the count above the list ${read.count}`);
   if (phone && read.introShare !== null && read.introShare < 80)
     fails.push(
@@ -765,6 +805,11 @@ for (const [theme, tag, viewport, scale] of [
     page.on("pageerror", (e) => errs.push(String(e)));
     await page.goto(BASE + path, { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
+    if (WORK_OPEN[name]) {
+      // a row opened before anything is read
+      await page.getByRole("button", { name: WORK_OPEN[name] }).click();
+      await page.waitForTimeout(300);
+    }
     if (WORK_TABS[name]) {
       // a tab is not in the page's address: open it before anything is read
       await page.getByRole("tab", { name: WORK_TABS[name] }).click();
