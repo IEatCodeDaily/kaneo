@@ -27,7 +27,11 @@ describe("Cold monochrome palette", () => {
     expect(value(dark, "muted-foreground")).toBe("#8f8f8f");
     for (const preset of ["indigo", "slate", "graphite", "teal"]) {
       const block =
-        css.match(new RegExp(`\\.dark\\[data-theme="${preset}"\\]\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
+        css.match(
+          new RegExp(
+            `\\.dark\\[data-theme="${preset}"\\]\\s*\\{([\\s\\S]*?)\\n\\}`,
+          ),
+        )?.[1] ?? "";
       expect(block, preset).not.toBe("");
       for (const [token, hex] of [
         ["background", "#000000"],
