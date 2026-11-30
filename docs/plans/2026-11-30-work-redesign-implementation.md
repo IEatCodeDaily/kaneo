@@ -12,10 +12,10 @@ Hierarchy is unchanged: Initiative › Project › Milestone, resources linked t
 
 | # | Slice | Branch | State |
 |---|---|---|---|
-| A | First Initiatives implementation, as found (never gated before) | `feat/initiatives-v1` | PR #117, first CI run green except render |
-| B | True-black dark theme (default and the four dark presets) | `feat/work-redesign` | committed, gated with C |
-| C | Header path: Context › initiative › project › milestone | `feat/work-redesign` | in progress |
-| D | Initiative API: what the pages show | `feat/work-redesign` | not started |
+| A | First Initiatives implementation, as found (never gated before) | `feat/initiatives-v1` | PR #117, all six CI checks green on its first run |
+| B | True-black dark theme (default and the four dark presets) | `feat/work-redesign` | PR #118 (stacked on #117), CI green, waiting on the owner's look |
+| C | Header path: Context › initiative › project › milestone | `feat/work-redesign` | in PR #118: component, and the list, digest and initiative pages pass their path |
+| D | Initiative API: what the pages show | `feat/work-redesign` | in progress |
 | E | Work pages: list, digest, initiative (overview, timeline, updates, archived) | `feat/work-redesign` | not started |
 | F | Project page: header, stats, tickets by milestone, a milestone open | `feat/work-redesign` | not started |
 | G | Real-app render states for every new page, design-lint baseline | `feat/work-redesign` | not started |
@@ -28,6 +28,9 @@ A is the owner's own work, copied byte for byte from an uncommitted checkout so 
 - **A milestone is open** when the project's Tickets tab is scoped to it. The path then ends at the milestone's name.
 - **Theme B values** are the 25 neutral tokens of the approved mock. The four dark presets share them and keep their own primary colour, its tints, tones and charts.
 - **Status colours** stay the app's semantic tone tokens. The mock drew its own; components never choose palette colours.
+- **What an initiative shows about its projects** comes from the loaders the Project page already uses (one pass over the visible ticket rows for every project, one milestone query), so the numbers cannot disagree between the two pages. The milestone lister was widened from one project to many; the one-project version is now a call into it.
+- **The digest lists a milestone** when it is open and overdue or due within seven days. A milestone has no page of its own: the row opens its project and names it. The reason `due` is a new string ("Due soon").
+- **A project's initiative** is returned with the project detail only when the viewer may see that initiative. It is the Project page's path.
 
 ## Each slice
 

@@ -33,14 +33,11 @@ import useGetOrganizationMembers from "@/hooks/queries/organization-members/use-
 import useGetRepos from "@/hooks/queries/repo/use-get-repos";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { authClient } from "@/lib/auth-client";
+import { WorkLink } from "./work-link";
+import { detailRoute, listRoute } from "./work-routes";
 
 const api = client.initiative;
 const detailApi = api[":id"];
-const listRoute = "/dashboard/organization/$organizationSlug/initiatives";
-const detailRoute =
-  "/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug";
-const projectRoute =
-  "/dashboard/organization/$organizationSlug/projects/$projectSlug";
 type Detail = InferResponseType<typeof detailApi.$get, 200>;
 type Fields = InferRequestType<typeof api.$post>["json"];
 type Health = Detail["updates"][number]["health"];
@@ -573,35 +570,7 @@ function UpdateText({
   );
 }
 
-function WorkLink({
-  kind,
-  name,
-  slug,
-  organizationSlug,
-}: {
-  kind: "initiative" | "project";
-  name: string;
-  slug: string;
-  organizationSlug: string;
-}) {
-  return kind === "initiative" ? (
-    <Link
-      className="break-words text-sm font-medium hover:underline"
-      to={detailRoute}
-      params={{ organizationSlug, initiativeSlug: slug }}
-    >
-      {name}
-    </Link>
-  ) : (
-    <Link
-      className="break-words text-sm font-medium hover:underline"
-      to={projectRoute}
-      params={{ organizationSlug, projectSlug: slug }}
-    >
-      {name}
-    </Link>
-  );
-}
+// A digest row's link lives in work-link.tsx: a milestone opens its project and names it.
 
 export function Digest({ organizationSlug }: { organizationSlug: string }) {
   const { t } = useTranslation();

@@ -1,4 +1,5 @@
 import { HTTPException } from "hono/http-exception";
+import { projectInitiative } from "../../initiative/projection";
 import { findProjectById } from "../project-projection";
 
 async function getProject(
@@ -10,7 +11,11 @@ async function getProject(
   if (!project) {
     throw new HTTPException(404, { message: "Project not found" });
   }
-  return project;
+  // the initiative the project belongs to is the page header's path; null when there is none, or it is not visible
+  return {
+    ...project,
+    initiative: await projectInitiative(organizationId, projectId, userId),
+  };
 }
 
 export default getProject;

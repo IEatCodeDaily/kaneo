@@ -13744,6 +13744,9 @@
         },
         "urgent": {
           "type": "string"
+        },
+        "due": {
+          "type": "string"
         }
       },
       "required": [
@@ -13817,7 +13820,8 @@
         "low",
         "medium",
         "high",
-        "urgent"
+        "urgent",
+        "due"
       ],
       "additionalProperties": false
     },

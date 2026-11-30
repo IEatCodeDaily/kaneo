@@ -195,6 +195,26 @@ export function deriveProjectProgress(rows: MembershipRow[]): ProjectProgress {
   };
 }
 
+export const emptyProgress: ProjectProgress = {
+  completed: 0,
+  eligible: 0,
+  percent: null,
+};
+
+/**
+ * Many progress shares added together. The percent comes from the sums, so a
+ * project with two tickets does not weigh as much as one with two hundred.
+ */
+export function addProgress(parts: ProjectProgress[]): ProjectProgress {
+  const completed = parts.reduce((sum, part) => sum + part.completed, 0);
+  const eligible = parts.reduce((sum, part) => sum + part.eligible, 0);
+  return {
+    completed,
+    eligible,
+    percent: eligible === 0 ? null : (completed / eligible) * 100,
+  };
+}
+
 export function toProjectTicket(row: MembershipRow): ProjectTicket {
   return {
     id: row.taskId,
@@ -239,15 +259,34 @@ export async function listProjectTickets(
 }
 
 /**
- * Ordered, requester-filtered Project Milestones with progress derived from the
- * same visible/eligible membership set KFL-367 uses. Progress is per-milestone:
- * only rows whose `project_milestone_id` matches the milestone contribute.
+ * Ordered, requester-filtered Project Milestones of one project; see `listProjectMilestonesMap`.
  */
 export async function listProjectMilestones(
   organizationId: string,
   projectId: string,
   userId: string,
 ): Promise<ProjectMilestone[]> {
+  return (
+    (await listProjectMilestonesMap(organizationId, [projectId], userId)).get(
+      projectId,
+    ) ?? []
+  );
+}
+
+/**
+ * Ordered, requester-filtered Project Milestones for many projects, keyed by project: every
+ * requested project has an entry, empty when it has none. Progress is derived from one
+ * visible/eligible membership set, the one KFL-367 uses, and is per-milestone: only rows
+ * whose `project_milestone_id` matches the milestone contribute.
+ */
+export async function listProjectMilestonesMap(
+  organizationId: string,
+  projectIds: string[],
+  userId: string,
+): Promise<Map<string, ProjectMilestone[]>> {
+  const byProject = new Map<string, ProjectMilestone[]>();
+  for (const projectId of projectIds) byProject.set(projectId, []);
+  if (!projectIds.length) return byProject;
   const milestones = await db
     .select({
       id: projectMilestoneTable.id,
@@ -264,7 +303,7 @@ export async function listProjectMilestones(
     })
     .from(projectMilestoneTable)
     .leftJoin(userTable, eq(projectMilestoneTable.completedBy, userTable.id))
-    .where(eq(projectMilestoneTable.projectId, projectId))
+    .where(inArray(projectMilestoneTable.projectId, projectIds))
     .orderBy(
       asc(projectMilestoneTable.rank),
       asc(projectMilestoneTable.createdAt),
@@ -274,26 +313,29 @@ export async function listProjectMilestones(
   const rows = await filterVisibleRows(
     organizationId,
     userId,
-    await loadMembershipRows([projectId]),
+    await loadMembershipRows(projectIds),
   );
 
-  return milestones.map((milestone) => ({
-    id: milestone.id,
-    projectId: milestone.projectId,
-    name: milestone.name,
-    description: milestone.description,
-    targetDate: milestone.targetDate,
-    rank: milestone.rank,
-    completedAt: milestone.completedAt,
-    completedBy: milestone.completedById
-      ? { id: milestone.completedById, name: milestone.completedByName }
-      : null,
-    createdAt: milestone.createdAt,
-    updatedAt: milestone.updatedAt,
-    progress: deriveProjectProgress(
-      rows.filter((row) => row.projectMilestoneId === milestone.id),
-    ),
-  }));
+  for (const milestone of milestones) {
+    byProject.get(milestone.projectId)?.push({
+      id: milestone.id,
+      projectId: milestone.projectId,
+      name: milestone.name,
+      description: milestone.description,
+      targetDate: milestone.targetDate,
+      rank: milestone.rank,
+      completedAt: milestone.completedAt,
+      completedBy: milestone.completedById
+        ? { id: milestone.completedById, name: milestone.completedByName }
+        : null,
+      createdAt: milestone.createdAt,
+      updatedAt: milestone.updatedAt,
+      progress: deriveProjectProgress(
+        rows.filter((row) => row.projectMilestoneId === milestone.id),
+      ),
+    });
+  }
+  return byProject;
 }
 
 /** Single authorization-safe Project Milestone projection (or null). */

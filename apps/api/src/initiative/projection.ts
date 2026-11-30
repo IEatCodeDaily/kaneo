@@ -11,6 +11,12 @@ import {
   userTable,
 } from "../database/schema";
 import { RESOURCE_TABLE } from "../project/controllers/resources/shared";
+import {
+  addProgress,
+  emptyProgress,
+  getProjectsProgressMap,
+  listProjectMilestonesMap,
+} from "../project/project-projection";
 import { areReposEnabled } from "../repo/require-repos-enabled";
 import {
   getResourcePrivileges,
@@ -88,7 +94,12 @@ export async function initiativeSummaries(
         id: projectTable.id,
         name: projectTable.name,
         slug: projectTable.slug,
+        summary: projectTable.summary,
         status: projectTable.status,
+        priority: projectTable.priority,
+        startDate: projectTable.startDate,
+        targetDate: projectTable.targetDate,
+        leadUserName: userTable.name,
         archivedAt: projectTable.archivedAt,
       })
       .from(initiativeProjectTable)
@@ -96,6 +107,7 @@ export async function initiativeSummaries(
         projectTable,
         eq(initiativeProjectTable.projectId, projectTable.id),
       )
+      .leftJoin(userTable, eq(projectTable.leadUserId, userTable.id))
       .where(inArray(initiativeProjectTable.initiativeId, ids))
       .orderBy(asc(projectTable.name)),
     db
@@ -125,6 +137,13 @@ export async function initiativeSummaries(
       : [];
   });
   const projectIds = projects.map(({ id }) => id);
+  // what each project holds, from the loaders the Project page uses: one visible-board pass for all of them
+  const progress = projectIds.length
+    ? await getProjectsProgressMap(organizationId, projectIds, userId)
+    : new Map();
+  const milestones = projectIds.length
+    ? await listProjectMilestonesMap(organizationId, projectIds, userId)
+    : new Map();
   const health = projectIds.length
     ? await db
         .selectDistinctOn([projectUpdateTable.projectId], {
@@ -146,10 +165,17 @@ export async function initiativeSummaries(
     .map(({ initiative, ownerName }) => {
       const included = projects
         .filter((row) => row.initiativeId === initiative.id)
-        .map((row) => ({ ...row, health: byProject.get(row.id) ?? null }));
+        .map((row) => ({
+          ...row,
+          health: byProject.get(row.id) ?? null,
+          leadUserName: row.leadUserName ?? null,
+          progress: progress.get(row.id) ?? emptyProgress,
+          milestones: milestones.get(row.id) ?? [],
+        }));
       const active = included.filter(
         (row) => !row.archivedAt && row.status === "started",
       );
+      const held = included.flatMap((row) => row.milestones);
       return {
         ...initiative,
         ownerName,
@@ -163,9 +189,51 @@ export async function initiativeSummaries(
           atRisk: active.filter(
             (row) => row.health === "at-risk" || row.health === "off-track",
           ).length,
+          tickets: addProgress(included.map((row) => row.progress)),
+          milestones: {
+            completed: held.filter((row) => row.completedAt).length,
+            total: held.length,
+          },
         },
       };
     });
+}
+
+/**
+ * The initiative a project belongs to, when the requester may see it. It is the
+ * project page's path. A project is in at most one initiative.
+ */
+export async function projectInitiative(
+  organizationId: string,
+  projectId: string,
+  userId: string,
+) {
+  const [row] = await db
+    .select({
+      id: initiativeTable.id,
+      name: initiativeTable.name,
+      slug: initiativeTable.slug,
+    })
+    .from(initiativeProjectTable)
+    .innerJoin(
+      initiativeTable,
+      eq(initiativeProjectTable.initiativeId, initiativeTable.id),
+    )
+    .where(
+      and(
+        eq(initiativeProjectTable.projectId, projectId),
+        eq(initiativeTable.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
+  const visible = await listAccessibleResourceIds({
+    organizationId,
+    userId,
+    resourceType: "initiative",
+    resourceIds: [row.id],
+  });
+  return visible.length ? row : null;
 }
 
 export async function initiativeResources(

@@ -3,6 +3,7 @@ import db from "../database";
 import {
   initiativeTable,
   initiativeUpdateTable,
+  projectMilestoneTable,
   projectTable,
   projectUpdateTable,
   userTable,
@@ -76,30 +77,91 @@ async function loadWork(
   };
 }
 
+/**
+ * Open milestones of the given started projects that are overdue or due within
+ * the week. The projects are already the requester's visible ones, so a
+ * milestone is never listed for a project the viewer cannot see.
+ */
+async function dueMilestones(
+  projects: Array<{ id: string; name: string; slug: string }>,
+  today: string,
+  until: string,
+) {
+  const ids = projects.map(({ id }) => id);
+  if (!ids.length) return [];
+  const rows = await db
+    .select({
+      id: projectMilestoneTable.id,
+      projectId: projectMilestoneTable.projectId,
+      name: projectMilestoneTable.name,
+      targetDate: projectMilestoneTable.targetDate,
+    })
+    .from(projectMilestoneTable)
+    .where(
+      and(
+        inArray(projectMilestoneTable.projectId, ids),
+        isNull(projectMilestoneTable.completedAt),
+      ),
+    )
+    .orderBy(
+      asc(projectMilestoneTable.targetDate),
+      asc(projectMilestoneTable.rank),
+      asc(projectMilestoneTable.id),
+    );
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  return rows.flatMap((row) => {
+    // a milestone without a target date has nothing to be early or late against; a far one is not news yet
+    if (!row.targetDate || row.targetDate > until) return [];
+    const project = byId.get(row.projectId);
+    return [
+      {
+        kind: "milestone" as const,
+        id: row.id,
+        projectId: row.projectId,
+        projectName: project?.name ?? null,
+        name: row.name,
+        slug: project?.slug ?? null,
+        status: "started" as const,
+        targetDate: row.targetDate,
+        reasons: row.targetDate < today ? ["overdue"] : ["due"],
+      },
+    ];
+  });
+}
+
 export async function workDigest(organizationId: string, userId: string) {
   const now = new Date();
-  const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const day = 24 * 60 * 60 * 1000;
+  const since = new Date(now.getTime() - 7 * day);
   const today = now.toISOString().slice(0, 10);
+  const until = new Date(now.getTime() + 7 * day).toISOString().slice(0, 10);
   const results = await Promise.all([
     loadWork(organizationId, userId, "initiative", since),
     loadWork(organizationId, userId, "project", since),
   ]);
-  const attention = results.flatMap(({ work, latest }) => {
-    const byId = new Map(latest.map((row) => [row.parentId, row]));
-    return work.flatMap((row) => {
-      if (row.status !== "active" && row.status !== "started") return [];
-      const update = byId.get(row.id);
-      const reasons: Array<
-        "at-risk" | "off-track" | "overdue" | "no-update" | "stale"
-      > = [];
-      if (update?.health === "at-risk" || update?.health === "off-track")
-        reasons.push(update.health);
-      if (row.targetDate && row.targetDate < today) reasons.push("overdue");
-      if (!update) reasons.push("no-update");
-      else if (update.createdAt < since) reasons.push("stale");
-      return reasons.length ? [{ ...row, reasons }] : [];
-    });
-  });
+  const attention = [
+    ...results.flatMap(({ work, latest }) => {
+      const byId = new Map(latest.map((row) => [row.parentId, row]));
+      return work.flatMap((row) => {
+        if (row.status !== "active" && row.status !== "started") return [];
+        const update = byId.get(row.id);
+        const reasons: Array<
+          "at-risk" | "off-track" | "overdue" | "no-update" | "stale"
+        > = [];
+        if (update?.health === "at-risk" || update?.health === "off-track")
+          reasons.push(update.health);
+        if (row.targetDate && row.targetDate < today) reasons.push("overdue");
+        if (!update) reasons.push("no-update");
+        else if (update.createdAt < since) reasons.push("stale");
+        return reasons.length ? [{ ...row, reasons }] : [];
+      });
+    }),
+    ...(await dueMilestones(
+      results[1].work.filter((row) => row.status === "started"),
+      today,
+      until,
+    )),
+  ];
   const updates = results
     .flatMap(({ work, activity }) => {
       const byId = new Map(work.map((row) => [row.id, row]));

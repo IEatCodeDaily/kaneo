@@ -459,4 +459,186 @@ describe("Initiatives and Work Digest", () => {
       rollup: { total: 1, completed: 0, active: 1 },
     });
   });
+
+  it("counts what its projects hold toward an initiative, and lists an overdue milestone in the digest", async () => {
+    const owner = await createOrganizationMember({ role: "owner" });
+    const organizationId = owner.organization.id;
+    await db
+      .update(schema.organizationTable)
+      .set({ defaultResourcePrivilege: "view" })
+      .where(eq(schema.organizationTable.id, organizationId));
+    const viewer = await createOrganizationMember({ role: "member" });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId,
+      userId: viewer.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const { app } = createApp();
+    async function api(path: string, method = "GET", body?: unknown) {
+      const res = await app.request(`/api${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      expect(
+        res.status,
+        `${method} ${path}${res.ok ? "" : `: ${await res.text()}`}`,
+      ).toBe(200);
+      return res.json();
+    }
+    async function createTask(status: string) {
+      const { board, columns } = await createBoardFixture({ organizationId });
+      const [task] = await db
+        .insert(schema.taskTable)
+        .values({
+          boardId: board.id,
+          title: `Installer ${status}`,
+          status,
+          columnId: (status === "done" ? columns.done : columns.todo).id,
+          priority: "low",
+          number: 1,
+          position: 1,
+        })
+        .returning();
+      if (!task) throw new Error("Task fixture failed");
+      return task;
+    }
+    mockAuthenticatedSession(owner.user);
+    const pilot = await api("/project", "POST", {
+      organizationId,
+      name: "Installer pilot",
+      summary: "Three installers, unaided",
+      leadUserId: owner.user.id,
+      status: "started",
+    });
+    const rollout = await api("/project", "POST", {
+      organizationId,
+      name: "Public rollout",
+      summary: "Everyone",
+      leadUserId: owner.user.id,
+      status: "completed",
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ startDate: "2099-01-05", targetDate: "2099-06-30" })
+      .where(eq(schema.projectTable.id, pilot.id));
+    const initiative = await api("/initiative", "POST", {
+      organizationId,
+      name: "Faster customer onboarding",
+      objective: "Sign in within a day",
+      successCriteria: "Nine of ten installs unaided",
+      ownerId: owner.user.id,
+      status: "active",
+      targetDate: "2099-12-31",
+    });
+    for (const projectId of [pilot.id, rollout.id]) {
+      await api(
+        `/initiative/${initiative.id}/projects?organizationId=${organizationId}`,
+        "PUT",
+        { projectId },
+      );
+    }
+    const done = await createTask("done");
+    const open = await createTask("to-do");
+    const canceled = await createTask("canceled");
+    for (const task of [done, open, canceled]) {
+      await api(`/project/${pilot.id}/tickets`, "POST", {
+        taskId: task.id,
+      });
+    }
+    const shipped = await api(`/project/${pilot.id}/milestones`, "POST", {
+      name: "Signed Windows binaries",
+      rank: 0,
+    });
+    const field = await api(`/project/${pilot.id}/milestones`, "POST", {
+      name: "Field pilot with three installers",
+      rank: 1,
+    });
+    for (const task of [done, open]) {
+      await api(`/project/${pilot.id}/tickets/${task.id}`, "PUT", {
+        projectMilestoneId: shipped.id,
+      });
+    }
+    await api(`/project/${pilot.id}/milestones/${shipped.id}/complete`, "PUT");
+    await api(`/project/${pilot.id}/milestones/${field.id}`, "PUT", {
+      name: field.name,
+      description: "",
+      targetDate: "2000-01-01",
+      rank: 1,
+    });
+
+    const detail = `/initiative/${initiative.id}?organizationId=${organizationId}`;
+    const shown = await api(detail);
+    // a canceled ticket counts toward nothing; the initiative sums what its projects hold
+    expect(shown.rollup).toMatchObject({
+      total: 2,
+      completed: 1,
+      active: 1,
+      tickets: { completed: 1, eligible: 2 },
+      milestones: { completed: 1, total: 2 },
+    });
+    const [first, second] = shown.projects;
+    expect(first).toMatchObject({
+      id: pilot.id,
+      summary: "Three installers, unaided",
+      leadUserName: owner.user.name,
+      progress: { completed: 1, eligible: 2, percent: 50 },
+      milestones: [
+        {
+          id: shipped.id,
+          completedAt: expect.any(String),
+          progress: { completed: 1, eligible: 2, percent: 50 },
+        },
+        {
+          id: field.id,
+          targetDate: "2000-01-01",
+          completedAt: null,
+          progress: { completed: 0, eligible: 0, percent: null },
+        },
+      ],
+    });
+    expect(first.startDate).toBe("2099-01-05");
+    expect(first.targetDate).toBe("2099-06-30");
+    expect(second).toMatchObject({
+      id: rollout.id,
+      progress: { completed: 0, eligible: 0, percent: null },
+      milestones: [],
+    });
+
+    // the project page's path: which initiative the open project belongs to
+    expect(await api(`/project/${pilot.id}`)).toMatchObject({
+      initiative: { id: initiative.id, name: "Faster customer onboarding" },
+    });
+
+    const digestPath = `/initiative/digest?organizationId=${organizationId}`;
+    const milestoneRows = (digest: {
+      attention: Array<Record<string, unknown>>;
+    }) => digest.attention.filter((row) => row.kind === "milestone");
+    // one milestone is overdue and open: listed. The other is completed: not.
+    expect(milestoneRows(await api(digestPath))).toEqual([
+      expect.objectContaining({
+        id: field.id,
+        projectId: pilot.id,
+        projectName: "Installer pilot",
+        slug: pilot.slug,
+        reasons: ["overdue"],
+      }),
+    ]);
+
+    // a project the viewer cannot see contributes nothing: no tickets, no milestones, no digest row
+    await db
+      .update(schema.projectTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.projectTable.id, pilot.id));
+    mockAuthenticatedSession(viewer.user);
+    const limited = await api(detail);
+    expect(limited.rollup).toMatchObject({
+      total: 1,
+      tickets: { completed: 0, eligible: 0 },
+      milestones: { completed: 0, total: 0 },
+    });
+    expect(JSON.stringify(limited)).not.toContain(pilot.id);
+    expect(milestoneRows(await api(digestPath))).toEqual([]);
+  });
 });
