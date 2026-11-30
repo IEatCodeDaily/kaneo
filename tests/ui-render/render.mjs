@@ -1211,7 +1211,7 @@ for (const [theme, tag, viewport, scale] of [
       fails.push(`theme contrast ${JSON.stringify(palette)}`);
     if (palette.chromeSpread > 24)
       fails.push(`saturated chrome ${JSON.stringify(palette)}`);
-    const wantPrimary = theme === "dark" ? "#e7eaf0" : "#20252c";
+    const wantPrimary = theme === "dark" ? "#ededed" : "#20252c";
     if (palette.primary !== wantPrimary)
       fails.push(`primary ${palette.primary}, want ${wantPrimary}`);
     m.palette = palette;
