@@ -200,16 +200,23 @@ export async function initiativeSummaries(
 }
 
 /**
- * The initiative a project belongs to, when the requester may see it. It is the
- * project page's path. A project is in at most one initiative.
+ * The initiative each of the given projects belongs to, keyed by project, when
+ * the requester may see it. It is the project page's path, and the name the
+ * digest gives a project's row. A project is in at most one initiative.
  */
-export async function projectInitiative(
+export async function projectInitiatives(
   organizationId: string,
-  projectId: string,
+  projectIds: string[],
   userId: string,
 ) {
-  const [row] = await db
+  const byProject = new Map<
+    string,
+    { id: string; name: string; slug: string }
+  >();
+  if (!projectIds.length) return byProject;
+  const rows = await db
     .select({
+      projectId: initiativeProjectTable.projectId,
       id: initiativeTable.id,
       name: initiativeTable.name,
       slug: initiativeTable.slug,
@@ -221,19 +228,41 @@ export async function projectInitiative(
     )
     .where(
       and(
-        eq(initiativeProjectTable.projectId, projectId),
+        inArray(initiativeProjectTable.projectId, projectIds),
         eq(initiativeTable.organizationId, organizationId),
       ),
-    )
-    .limit(1);
-  if (!row) return null;
-  const visible = await listAccessibleResourceIds({
-    organizationId,
-    userId,
-    resourceType: "initiative",
-    resourceIds: [row.id],
-  });
-  return visible.length ? row : null;
+    );
+  const visible = new Set(
+    await listAccessibleResourceIds({
+      organizationId,
+      userId,
+      resourceType: "initiative",
+      resourceIds: [...new Set(rows.map((row) => row.id))],
+    }),
+  );
+  for (const row of rows) {
+    if (visible.has(row.id)) {
+      byProject.set(row.projectId, {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+      });
+    }
+  }
+  return byProject;
+}
+
+/** The initiative one project belongs to, when the requester may see it. */
+export async function projectInitiative(
+  organizationId: string,
+  projectId: string,
+  userId: string,
+) {
+  return (
+    (await projectInitiatives(organizationId, [projectId], userId)).get(
+      projectId,
+    ) ?? null
+  );
 }
 
 export async function initiativeResources(

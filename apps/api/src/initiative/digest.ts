@@ -3,12 +3,13 @@ import db from "../database";
 import {
   initiativeTable,
   initiativeUpdateTable,
-  projectMilestoneTable,
   projectTable,
   projectUpdateTable,
   userTable,
 } from "../database/schema";
+import { listProjectMilestonesMap } from "../project/project-projection";
 import { listAccessibleResourceIds } from "../resource-access";
+import { projectInitiatives } from "./projection";
 
 async function loadWork(
   organizationId: string,
@@ -79,55 +80,58 @@ async function loadWork(
 
 /**
  * Open milestones of the given started projects that are overdue or due within
- * the week. The projects are already the requester's visible ones, so a
- * milestone is never listed for a project the viewer cannot see.
+ * the week, each with the number of tickets it still holds open. The projects
+ * are already the requester's visible ones, and the lister counts only the
+ * tickets the requester may see.
  */
 async function dueMilestones(
+  organizationId: string,
+  userId: string,
   projects: Array<{ id: string; name: string; slug: string }>,
   today: string,
   until: string,
 ) {
   const ids = projects.map(({ id }) => id);
   if (!ids.length) return [];
-  const rows = await db
-    .select({
-      id: projectMilestoneTable.id,
-      projectId: projectMilestoneTable.projectId,
-      name: projectMilestoneTable.name,
-      targetDate: projectMilestoneTable.targetDate,
-    })
-    .from(projectMilestoneTable)
-    .where(
-      and(
-        inArray(projectMilestoneTable.projectId, ids),
-        isNull(projectMilestoneTable.completedAt),
-      ),
-    )
-    .orderBy(
-      asc(projectMilestoneTable.targetDate),
-      asc(projectMilestoneTable.rank),
-      asc(projectMilestoneTable.id),
-    );
   const byId = new Map(projects.map((project) => [project.id, project]));
-  return rows.flatMap((row) => {
-    // a milestone without a target date has nothing to be early or late against; a far one is not news yet
-    if (!row.targetDate || row.targetDate > until) return [];
-    const project = byId.get(row.projectId);
-    return [
-      {
-        kind: "milestone" as const,
-        id: row.id,
-        projectId: row.projectId,
-        projectName: project?.name ?? null,
-        name: row.name,
-        slug: project?.slug ?? null,
-        status: "started" as const,
-        targetDate: row.targetDate,
-        reasons: row.targetDate < today ? ["overdue"] : ["due"],
-      },
-    ];
-  });
+  const byProject = await listProjectMilestonesMap(organizationId, ids, userId);
+  return (
+    [...byProject.values()]
+      .flat()
+      .flatMap((row) => {
+        // a milestone without a target date has nothing to be early or late against; a far one is not news yet
+        if (row.completedAt || !row.targetDate || row.targetDate > until)
+          return [];
+        const project = byId.get(row.projectId);
+        const reasons: DigestReason[] =
+          row.targetDate < today ? ["overdue"] : ["due"];
+        return [
+          {
+            kind: "milestone" as const,
+            id: row.id,
+            projectId: row.projectId,
+            projectName: project?.name ?? null,
+            name: row.name,
+            slug: project?.slug ?? null,
+            status: "started" as const,
+            targetDate: row.targetDate,
+            reasons,
+            openCount: row.progress.eligible - row.progress.completed,
+          },
+        ];
+      })
+      // soonest first; a stable sort keeps each project's own order for equal dates
+      .sort((a, b) => a.targetDate.localeCompare(b.targetDate))
+  );
 }
+
+type DigestReason =
+  | "at-risk"
+  | "off-track"
+  | "overdue"
+  | "no-update"
+  | "stale"
+  | "due";
 
 export async function workDigest(organizationId: string, userId: string) {
   const now = new Date();
@@ -139,25 +143,37 @@ export async function workDigest(organizationId: string, userId: string) {
     loadWork(organizationId, userId, "initiative", since),
     loadWork(organizationId, userId, "project", since),
   ]);
+  const withReasons = ({ work, latest }: (typeof results)[number]) => {
+    const byId = new Map(latest.map((row) => [row.parentId, row]));
+    return work.flatMap((row) => {
+      if (row.status !== "active" && row.status !== "started") return [];
+      const update = byId.get(row.id);
+      const reasons: DigestReason[] = [];
+      if (update?.health === "at-risk" || update?.health === "off-track")
+        reasons.push(update.health);
+      if (row.targetDate && row.targetDate < today) reasons.push("overdue");
+      if (!update) reasons.push("no-update");
+      else if (update.createdAt < since) reasons.push("stale");
+      return reasons.length ? [{ ...row, reasons }] : [];
+    });
+  };
+  const projects = results[1].work;
+  // a project's row names the initiative it sits in, when the requester may see it
+  const initiatives = await projectInitiatives(
+    organizationId,
+    projects.map(({ id }) => id),
+    userId,
+  );
   const attention = [
-    ...results.flatMap(({ work, latest }) => {
-      const byId = new Map(latest.map((row) => [row.parentId, row]));
-      return work.flatMap((row) => {
-        if (row.status !== "active" && row.status !== "started") return [];
-        const update = byId.get(row.id);
-        const reasons: Array<
-          "at-risk" | "off-track" | "overdue" | "no-update" | "stale"
-        > = [];
-        if (update?.health === "at-risk" || update?.health === "off-track")
-          reasons.push(update.health);
-        if (row.targetDate && row.targetDate < today) reasons.push("overdue");
-        if (!update) reasons.push("no-update");
-        else if (update.createdAt < since) reasons.push("stale");
-        return reasons.length ? [{ ...row, reasons }] : [];
-      });
-    }),
+    ...withReasons(results[0]),
+    ...withReasons(results[1]).map((row) => ({
+      ...row,
+      initiative: initiatives.get(row.id) ?? null,
+    })),
     ...(await dueMilestones(
-      results[1].work.filter((row) => row.status === "started"),
+      organizationId,
+      userId,
+      projects.filter((row) => row.status === "started"),
       today,
       until,
     )),

@@ -542,7 +542,8 @@ describe("Initiatives and Work Digest", () => {
     const done = await createTask("done");
     const open = await createTask("to-do");
     const canceled = await createTask("canceled");
-    for (const task of [done, open, canceled]) {
+    const late = await createTask("in-progress");
+    for (const task of [done, open, canceled, late]) {
       await api(`/project/${pilot.id}/tickets`, "POST", {
         taskId: task.id,
       });
@@ -560,6 +561,9 @@ describe("Initiatives and Work Digest", () => {
         projectMilestoneId: shipped.id,
       });
     }
+    await api(`/project/${pilot.id}/tickets/${late.id}`, "PUT", {
+      projectMilestoneId: field.id,
+    });
     await api(`/project/${pilot.id}/milestones/${shipped.id}/complete`, "PUT");
     await api(`/project/${pilot.id}/milestones/${field.id}`, "PUT", {
       name: field.name,
@@ -575,7 +579,7 @@ describe("Initiatives and Work Digest", () => {
       total: 2,
       completed: 1,
       active: 1,
-      tickets: { completed: 1, eligible: 2 },
+      tickets: { completed: 1, eligible: 3 },
       milestones: { completed: 1, total: 2 },
     });
     const [first, second] = shown.projects;
@@ -583,7 +587,7 @@ describe("Initiatives and Work Digest", () => {
       id: pilot.id,
       summary: "Three installers, unaided",
       leadUserName: owner.user.name,
-      progress: { completed: 1, eligible: 2, percent: 50 },
+      progress: { completed: 1, eligible: 3, percent: (1 / 3) * 100 },
       milestones: [
         {
           id: shipped.id,
@@ -594,7 +598,7 @@ describe("Initiatives and Work Digest", () => {
           id: field.id,
           targetDate: "2000-01-01",
           completedAt: null,
-          progress: { completed: 0, eligible: 0, percent: null },
+          progress: { completed: 0, eligible: 1, percent: 0 },
         },
       ],
     });
@@ -615,7 +619,7 @@ describe("Initiatives and Work Digest", () => {
     const milestoneRows = (digest: {
       attention: Array<Record<string, unknown>>;
     }) => digest.attention.filter((row) => row.kind === "milestone");
-    // one milestone is overdue and open: listed. The other is completed: not.
+    // one milestone is overdue and open, with one ticket still open: listed. The other is completed: not.
     expect(milestoneRows(await api(digestPath))).toEqual([
       expect.objectContaining({
         id: field.id,
@@ -623,8 +627,22 @@ describe("Initiatives and Work Digest", () => {
         projectName: "Installer pilot",
         slug: pilot.slug,
         reasons: ["overdue"],
+        openCount: 1,
       }),
     ]);
+    // a project's row names the initiative it sits in, as the digest draws it
+    expect(await api(digestPath)).toMatchObject({
+      attention: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "project",
+          id: pilot.id,
+          initiative: expect.objectContaining({
+            id: initiative.id,
+            name: "Faster customer onboarding",
+          }),
+        }),
+      ]),
+    });
 
     // a project the viewer cannot see contributes nothing: no tickets, no milestones, no digest row
     await db
