@@ -8,6 +8,7 @@ import {
   initiativeUpdateTable,
   projectTable,
   projectUpdateTable,
+  teamTable,
   userTable,
 } from "../database/schema";
 import { RESOURCE_TABLE } from "../project/controllers/resources/shared";
@@ -59,6 +60,34 @@ export function initiativeUpdates(ids: string[]) {
     );
 }
 
+/**
+ * The latest updates of the given projects, each with the project it is on.
+ * The projects must already be the requester's visible ones.
+ */
+export function projectUpdatesOn(projects: Array<{ id: string }>) {
+  const ids = projects.map(({ id }) => id);
+  if (!ids.length) return Promise.resolve([]);
+  // the newest two hundred: a page shows a stream, not an archive
+  return db
+    .select({
+      id: projectUpdateTable.id,
+      resourceId: projectUpdateTable.projectId,
+      name: projectTable.name,
+      slug: projectTable.slug,
+      content: projectUpdateTable.content,
+      health: projectUpdateTable.health,
+      createdAt: projectUpdateTable.createdAt,
+      authorName: userTable.name,
+    })
+    .from(projectUpdateTable)
+    .innerJoin(projectTable, eq(projectUpdateTable.projectId, projectTable.id))
+    .leftJoin(userTable, eq(projectUpdateTable.authorId, userTable.id))
+    .where(inArray(projectUpdateTable.projectId, ids))
+    .orderBy(desc(projectUpdateTable.createdAt), desc(projectUpdateTable.id))
+    .limit(200)
+    .then((rows) => rows.map((row) => ({ ...row, kind: "project" as const })));
+}
+
 export async function initiativeSummaries(
   organizationId: string,
   userId: string,
@@ -66,9 +95,15 @@ export async function initiativeSummaries(
   id?: string,
 ) {
   const candidates = await db
-    .select({ initiative: initiativeTable, ownerName: userTable.name })
+    .select({
+      initiative: initiativeTable,
+      ownerName: userTable.name,
+      // the page's header names the lead team; a team is not its id
+      leadTeamName: teamTable.name,
+    })
     .from(initiativeTable)
     .leftJoin(userTable, eq(initiativeTable.ownerId, userTable.id))
+    .leftJoin(teamTable, eq(initiativeTable.leadTeamId, teamTable.id))
     .where(
       and(
         eq(initiativeTable.organizationId, organizationId),
@@ -162,7 +197,7 @@ export async function initiativeSummaries(
   const byInitiative = new Map(updates.map((row) => [row.initiativeId, row]));
   return candidates
     .filter(({ initiative }) => visible.has(initiative.id))
-    .map(({ initiative, ownerName }) => {
+    .map(({ initiative, ownerName, leadTeamName }) => {
       const included = projects
         .filter((row) => row.initiativeId === initiative.id)
         .map((row) => ({
@@ -179,6 +214,7 @@ export async function initiativeSummaries(
       return {
         ...initiative,
         ownerName,
+        leadTeamName: leadTeamName ?? null,
         latestUpdate: byInitiative.get(initiative.id) ?? null,
         projects: included,
         rollup: {
