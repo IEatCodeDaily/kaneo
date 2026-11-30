@@ -738,7 +738,7 @@ function ProjectRow({
           <Button
             size="icon-sm"
             variant="ghost"
-            className={cn("text-muted-foreground", !open && "-rotate-90")}
+            className={cn("text-muted-foreground", open && "rotate-90")}
             aria-expanded={open}
             aria-label={t(
               open ? "work:hideMilestones" : "work:showMilestones",
@@ -945,7 +945,7 @@ function StackedProject({
             variant="ghost"
             className={cn(
               "shrink-0 text-muted-foreground",
-              !open && "-rotate-90",
+              open && "rotate-90",
             )}
             aria-expanded={open}
             aria-label={t(

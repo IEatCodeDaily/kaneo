@@ -423,10 +423,17 @@ describe("InitiativeView: the overview", () => {
       "Pilot report",
       "GA",
     ]);
+    // a closed row's chevron points right, an open one down, as in the approved set
+    expect(
+      screen.getByRole("button", { name: "Show Installer pilot's milestones" }),
+    ).not.toHaveClass("rotate-90");
     // open the pilot: its three milestones move under its row
     fireEvent.click(
       screen.getByRole("button", { name: "Show Installer pilot's milestones" }),
     );
+    expect(
+      screen.getByRole("button", { name: "Hide Installer pilot's milestones" }),
+    ).toHaveClass("rotate-90");
     const rows = projectRows();
     // each row's first link: a project's name (its second line is read apart), or a milestone's name
     expect(
