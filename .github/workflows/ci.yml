@@ -99,7 +99,12 @@ jobs:
       - name: Build workspace packages the web app imports
         run: pnpm turbo build --filter=@kaneo/web^...
       - name: Web typecheck
+        # The checker needs more than 2 GB of heap: it aborts at a 2 GB limit and peaks at about
+        # 2.3 GB. Node 20's default on the runner sat right at that edge, so the step passed or
+        # aborted with the weather. The limit is stated instead of inherited.
         run: pnpm --filter @kaneo/web typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - name: Web unit tests
         run: pnpm --filter @kaneo/web test
 
