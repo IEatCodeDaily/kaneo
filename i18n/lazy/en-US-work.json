@@ -138,5 +138,21 @@
 	"dueOn": "Due {{date}}",
 	"fromOn": "From {{date}}",
 	"noDates": "No start or target date",
-	"on": "on"
+	"on": "on",
+	"inInitiative": "In initiative",
+	"statTicketsInProgress": "Tickets in progress",
+	"statMilestonesOverdue": "Milestones overdue",
+	"ofTicketsTotal_one": "of {{count}} ticket",
+	"ofTicketsTotal_other": "of {{count}} tickets",
+	"ofMilestonesTotal_one": "of {{count}} milestone",
+	"ofMilestonesTotal_other": "of {{count}} milestones",
+	"tickets": "Tickets",
+	"showTickets_one": "Show {{count}} ticket",
+	"showTickets_other": "Show {{count}} tickets",
+	"hideTickets_one": "Hide {{count}} ticket",
+	"hideTickets_other": "Hide {{count}} tickets",
+	"openNamed": "Open {{name}}",
+	"projectUpdates": "Project updates",
+	"lastUpdate": "Last update",
+	"properties": "Properties"
 }

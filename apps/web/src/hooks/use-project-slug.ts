@@ -7,7 +7,8 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
 import resolveProjectSlug from "@/fetchers/project/resolve-project-slug";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 
@@ -32,4 +33,30 @@ export function useProjectSlug() {
     organizationSlug: organizationSlug ?? "",
     organization,
   };
+}
+
+const PROJECT_ROUTE =
+  "/dashboard/organization/$organizationSlug/projects/$projectSlug";
+
+/**
+ * KFL-366: resolving an alias slug replaces the address with the canonical slug
+ * (`replace: true`), not a new history entry, so the back button does not bounce
+ * through the old alias. `to` is the page being drawn, so the reader stays on it.
+ */
+export function useCanonicalProjectSlug(
+  project: { slug: string } | null,
+  usedSlugAlias: boolean,
+  organizationSlug: string,
+  to: typeof PROJECT_ROUTE | `${typeof PROJECT_ROUTE}/tickets`,
+) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (project && usedSlugAlias) {
+      navigate({
+        to,
+        params: { organizationSlug, projectSlug: project.slug },
+        replace: true,
+      });
+    }
+  }, [project, usedSlugAlias, organizationSlug, navigate, to]);
 }

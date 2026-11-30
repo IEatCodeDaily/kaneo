@@ -33,6 +33,12 @@ describe("WorkStatus", () => {
       "dashed",
     ],
     ["milestone", "completed", false, "Completed", "text-tone-green", "tick"],
+    // a ticket says what its board says: grey until begun, blue while being worked on, green when done
+    ["ticket", "to-do", false, "To Do", "text-tone-gray", "dashed"],
+    ["ticket", "in-progress", false, "In Progress", "text-tone-blue", "half"],
+    ["ticket", "in-review", false, "In Review", "text-tone-blue", "half"],
+    ["ticket", "done", false, "Done", "text-tone-green", "tick"],
+    ["ticket", "canceled", false, "Canceled", "text-tone-gray", "cross"],
   ] as const)(
     "$kind $status reads $word, its icon in $tone",
     (kind, status, archived, word, tone, shape) => {

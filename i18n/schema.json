@@ -13951,6 +13951,54 @@
         },
         "on": {
           "type": "string"
+        },
+        "inInitiative": {
+          "type": "string"
+        },
+        "statTicketsInProgress": {
+          "type": "string"
+        },
+        "statMilestonesOverdue": {
+          "type": "string"
+        },
+        "ofTicketsTotal_one": {
+          "type": "string"
+        },
+        "ofTicketsTotal_other": {
+          "type": "string"
+        },
+        "ofMilestonesTotal_one": {
+          "type": "string"
+        },
+        "ofMilestonesTotal_other": {
+          "type": "string"
+        },
+        "tickets": {
+          "type": "string"
+        },
+        "showTickets_one": {
+          "type": "string"
+        },
+        "showTickets_other": {
+          "type": "string"
+        },
+        "hideTickets_one": {
+          "type": "string"
+        },
+        "hideTickets_other": {
+          "type": "string"
+        },
+        "openNamed": {
+          "type": "string"
+        },
+        "projectUpdates": {
+          "type": "string"
+        },
+        "lastUpdate": {
+          "type": "string"
+        },
+        "properties": {
+          "type": "string"
         }
       },
       "required": [
@@ -14093,7 +14141,23 @@
         "dueOn",
         "fromOn",
         "noDates",
-        "on"
+        "on",
+        "inInitiative",
+        "statTicketsInProgress",
+        "statMilestonesOverdue",
+        "ofTicketsTotal_one",
+        "ofTicketsTotal_other",
+        "ofMilestonesTotal_one",
+        "ofMilestonesTotal_other",
+        "tickets",
+        "showTickets_one",
+        "showTickets_other",
+        "hideTickets_one",
+        "hideTickets_other",
+        "openNamed",
+        "projectUpdates",
+        "lastUpdate",
+        "properties"
       ],
       "additionalProperties": false
     },

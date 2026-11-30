@@ -16,13 +16,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { useDataTables } from "@/hooks/data-table/use-data-tables";
@@ -35,6 +28,7 @@ import { ensureWorkStrings } from "@/lib/i18n";
 import { DigestView } from "./digest-view";
 import { InitiativeView } from "./initiative-view";
 import { InitiativesView } from "./initiatives-view";
+import { Choice, WriteError } from "./work-form";
 import { detailRoute, listRoute } from "./work-routes";
 
 // Pull the Work strings as early as possible; the routes also wait on them.
@@ -107,7 +101,7 @@ function useWorkOrg(slug: string) {
   return { organization, unresolved: !isPending && !organization };
 }
 
-function Surface({
+export function Surface({
   title,
   actions,
   path,
@@ -167,53 +161,6 @@ function LoadState({ error, retry }: { error: boolean; retry?: () => void }) {
           {t("work:retry")}
         </Button>
       )}
-    </div>
-  );
-}
-
-function WriteError({ error }: { error: Error | null }) {
-  const { t } = useTranslation();
-  return (
-    error && (
-      <p className="text-sm text-destructive" role="alert">
-        {error.message || t("work:failed")}
-      </p>
-    )
-  );
-}
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="space-y-1">
-      <span className="text-sm">{label}</span>
-      <Select
-        value={value}
-        items={options}
-        onValueChange={(next) => {
-          if (next !== null) onChange(next);
-        }}
-      >
-        <SelectTrigger aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
     </div>
   );
 }

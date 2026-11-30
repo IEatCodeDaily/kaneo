@@ -11,6 +11,7 @@ import {
   RingHalfIcon,
 } from "./work-icons";
 import { healthTone, reasonTone, statusTone, type Tone } from "./work-state";
+import { type TicketStage, ticketStage, ticketTone } from "./work-tickets";
 
 // Written out in full, never built from parts: a tone is chosen at run time and
 // the stylesheet only holds the names it could see in the source.
@@ -108,7 +109,8 @@ export function WorkStatus({
   archived = false,
   className,
 }: {
-  kind: "initiative" | "project" | "milestone";
+  /** A ticket keeps its board's own words; the others have theirs. */
+  kind: "initiative" | "project" | "milestone" | "ticket";
   status: string;
   archived?: boolean;
   className?: string;
@@ -122,14 +124,24 @@ export function WorkStatus({
         : t("projects:overview.archived");
   } else if (kind === "project") {
     word = t(`projects:lifecycle.${status}`);
+  } else if (kind === "ticket") {
+    // a ticket keeps its board's own words, a board's own status included
+    word = t(`tasks:status.${status}`, { defaultValue: status });
   } else {
     // planned, active, completed, canceled for an initiative; in-progress and not-started for a milestone
     word = t(`work:${status}`);
   }
+  const ticket = kind === "ticket" && !archived ? ticketStage(status) : null;
+  const ticketShape: Record<TicketStage, Shape> = {
+    "to-do": "dashed",
+    doing: "half",
+    done: "tick",
+    stopped: "cross",
+  };
   return (
     <StatusWord
-      shape={statusShape(status, archived)}
-      tone={statusTone(status, archived)}
+      shape={ticket ? ticketShape[ticket] : statusShape(status, archived)}
+      tone={ticket ? ticketTone(status) : statusTone(status, archived)}
       word={word}
       className={className}
     />
