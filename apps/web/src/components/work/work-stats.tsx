@@ -81,8 +81,9 @@ export function WorkStat({
         >
           {value}
         </span>
+        {/* a phone wraps a long caption; from `sm` the tile is wide enough to cut it short instead */}
         {caption && (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 text-xs text-muted-foreground sm:truncate">
             {caption}
           </span>
         )}

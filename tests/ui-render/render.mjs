@@ -32,7 +32,7 @@ async function seed(api) {
       throw new Error(`POST ${path} -> ${r.status()} ${body.slice(0, 300)}`);
     return body ? JSON.parse(body) : {};
   };
-  await post("/auth/sign-up/email", {
+  const { user } = await post("/auth/sign-up/email", {
     email: "render@local.test",
     password: "render-password-123",
     name: "Ayu Saraswati",
@@ -267,12 +267,213 @@ async function seed(api) {
     name: "Release bot",
     permissions: { board: ["read"] },
   });
-  return { org, board, tbl, tasks, invoices, customers, team };
+
+  // Work: initiatives with projects, milestones, tickets and updates, so the
+  // Work pages render with overdue, due, finished and unreported work in them.
+  // Dates are relative to today, so the pictures mean the same on any day.
+  const work = await seedWork(api, post, org, user, board);
+  return { org, board, tbl, tasks, invoices, customers, team, work };
+}
+
+async function seedWork(api, post, org, user, board) {
+  const put = async (path, data) => {
+    const r = await api.put(`${BASE}/api${path}`, {
+      data,
+      headers: { Origin: BASE },
+    });
+    const body = await r.text();
+    if (!r.ok())
+      throw new Error(`PUT ${path} -> ${r.status()} ${body.slice(0, 300)}`);
+    return body ? JSON.parse(body) : {};
+  };
+  const day = 86_400_000;
+  const date = (offset) =>
+    new Date(Date.now() + offset * day).toISOString().slice(0, 10);
+  const organizationId = org.id;
+  const initiative = (name, objective, status, targetDate) =>
+    post("/initiative", {
+      organizationId,
+      name,
+      objective,
+      successCriteria: "Stated by the owner",
+      ownerId: user.id,
+      status,
+      targetDate,
+    });
+  const project = (name, summary, status, targetDate) =>
+    post("/project", {
+      organizationId,
+      name,
+      summary,
+      leadUserId: user.id,
+      status,
+      startDate: date(-30),
+      targetDate,
+    });
+  const include = (initiativeId, projectId) =>
+    put(
+      `/initiative/${initiativeId}/projects?organizationId=${organizationId}`,
+      {
+        projectId,
+      },
+    );
+  const milestone = async (projectId, name, rank, targetDate) => {
+    const made = await post(`/project/${projectId}/milestones`, {
+      name,
+      rank,
+    });
+    await put(`/project/${projectId}/milestones/${made.id}`, {
+      name,
+      description: "",
+      targetDate,
+      rank,
+    });
+    return made;
+  };
+  const ticket = async (projectId, title, status, milestoneId) => {
+    const task = await post(`/task/${board.id}`, {
+      title,
+      description: "seeded",
+      status,
+      priority: "medium",
+    });
+    await post(`/project/${projectId}/tickets`, { taskId: task.id });
+    if (milestoneId)
+      await put(`/project/${projectId}/tickets/${task.id}`, {
+        projectMilestoneId: milestoneId,
+      });
+  };
+
+  const onboarding = await initiative(
+    "Faster customer onboarding",
+    "Reduce the time it takes a new customer to get set up.",
+    "active",
+    date(35),
+  );
+  const selfService = await initiative(
+    "Installer self-service",
+    "Let installers resolve their own scheduling and part requests.",
+    "active",
+    date(-6),
+  );
+  const retention = await initiative(
+    "Data retention policy",
+    "Keep what auditors ask for, for exactly as long as they ask.",
+    "completed",
+    date(-20),
+  );
+  const pilot = await project(
+    "Installer pilot",
+    "Three installers, unaided",
+    "started",
+    date(23),
+  );
+  const wizard = await project(
+    "Setup wizard",
+    "Rewrite in staging",
+    "started",
+    date(65),
+  );
+  const checklist = await project(
+    "Onboarding checklist",
+    "The first-day list",
+    "started",
+    date(9),
+  );
+  const sequencing = await project(
+    "Email sequencing",
+    "Day-one and day-three mail",
+    "completed",
+    date(-10),
+  );
+  const scheduling = await project(
+    "Scheduling rebuild",
+    "Installer-owned calendars",
+    "started",
+    date(12),
+  );
+  for (const projectId of [pilot.id, wizard.id, checklist.id, sequencing.id])
+    await include(onboarding.id, projectId);
+  await include(selfService.id, scheduling.id);
+
+  const binaries = await milestone(
+    pilot.id,
+    "Signed Windows binaries",
+    0,
+    date(-8),
+  );
+  const sites = await milestone(
+    pilot.id,
+    "Pilot install at 5 sites",
+    1,
+    date(6),
+  );
+  const report = await milestone(pilot.id, "Pilot report", 2, date(19));
+  await ticket(pilot.id, "Sign the Windows installer", "done", binaries.id);
+  await ticket(pilot.id, "Ship the signed build", "in-progress", binaries.id);
+  await ticket(pilot.id, "Publish checksums", "to-do", binaries.id);
+  for (const site of ["Jakarta", "Bandung", "Surabaya"])
+    await ticket(pilot.id, `Install at ${site}`, "done", sites.id);
+  for (const site of ["Medan", "Makassar"])
+    await ticket(pilot.id, `Install at ${site}`, "to-do", sites.id);
+  await ticket(pilot.id, "Draft the pilot report", "to-do", report.id);
+  await ticket(
+    pilot.id,
+    "Review the report with support",
+    "in-progress",
+    report.id,
+  );
+  await milestone(wizard.id, "First five installs", 0, date(14));
+  await milestone(wizard.id, "GA", 1, date(50));
+  const shipped = await milestone(
+    sequencing.id,
+    "Welcome mail live",
+    0,
+    date(-12),
+  );
+  await ticket(sequencing.id, "Write the welcome mail", "done", shipped.id);
+  await ticket(
+    sequencing.id,
+    "Schedule the day-three mail",
+    "done",
+    shipped.id,
+  );
+
+  await post(
+    `/initiative/${onboarding.id}/updates?organizationId=${organizationId}`,
+    {
+      content: "The pilot is live, but median setup still takes five days.",
+      health: "at-risk",
+    },
+  );
+  await post(
+    `/initiative/${selfService.id}/updates?organizationId=${organizationId}`,
+    {
+      content:
+        "The target passed; scheduling edits by installers are still at a tenth.",
+      health: "on-track",
+    },
+  );
+  await post(`/project/${pilot.id}/updates`, {
+    content:
+      "Signed binaries still fail on Windows 11; half the pilot installs are blocked.",
+    health: "at-risk",
+  });
+  await post(`/project/${wizard.id}/updates`, {
+    content:
+      "Wizard rewrite is in staging; the first five installs are being watched.",
+    health: "on-track",
+  });
+  await post(`/project/${scheduling.id}/updates`, {
+    content: "Two of six scheduling rules still fail on credit notes.",
+    health: "off-track",
+  });
+  return { onboarding, selfService, retention };
 }
 
 await healthy();
 const api = await request.newContext();
-const { org, board, tbl, tasks, invoices, customers } = await seed(api);
+const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
 let pages = {
@@ -303,11 +504,73 @@ let pages = {
   "org-general": "/dashboard/settings/organization/general",
   "org-teams": "/dashboard/settings/organization/teams",
   "org-agents": "/dashboard/settings/organization/agents",
+  // Work: the redesigned pages. One initiative is overdue and at risk, one is
+  // finished, a milestone is overdue and another is due within the week.
+  "work-initiatives": `/dashboard/organization/${slug}/initiatives`,
+  "work-initiative": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  "work-digest": `/dashboard/organization/${slug}/digest`,
 };
 if (PAGES.length)
   pages = Object.fromEntries(
     Object.entries(pages).filter(([k]) => PAGES.includes(k)),
   );
+
+// The rules of the redesigned Work pages that a page can be read for: an empty
+// scope is never "0 of 0", the count above a list equals the rows drawn, every
+// stat tile shows its whole caption, nothing runs past the page's width, and on
+// a phone the line under the title keeps the width and a row's name is a
+// full-size target.
+async function workPageChecks(page, name, text, phone = false) {
+  const fails = [];
+  if (text.includes("0 of 0")) fails.push("printed 0 of 0");
+  const read = await page.evaluate(() => {
+    const stats = [
+      ...document.querySelectorAll(
+        '[data-slot="work-stats"] [data-slot="stat"]',
+      ),
+    ];
+    const section = document.querySelector('[data-slot="work-section"]');
+    const table = document.querySelector("table[aria-label]");
+    const header = document.querySelector('[data-slot="work-header"]');
+    const intro = header?.querySelector("p");
+    return {
+      clipped: stats.filter((s) => s.scrollWidth > s.clientWidth + 1).length,
+      count: section
+        ? Number(section.textContent.replace(/\D/g, ""))
+        : Number.NaN,
+      rows: table
+        ? table.querySelectorAll("tbody tr").length
+        : document.querySelectorAll('[data-slot="work-section"] ~ ul > li')
+            .length,
+      overflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+      introShare:
+        header && intro
+          ? Math.round(
+              (intro.getBoundingClientRect().width /
+                header.getBoundingClientRect().width) *
+                100,
+            )
+          : null,
+      short: [
+        ...document.querySelectorAll('[data-slot="work-section"] ~ ul li a'),
+      ].filter((a) => a.getBoundingClientRect().height < 44).length,
+    };
+  });
+  if (read.clipped) fails.push(`${read.clipped} stat tile(s) clipped`);
+  if (read.overflow > 1)
+    fails.push(`page is ${read.overflow}px wider than the viewport`);
+  if (name === "work-initiatives" && read.rows !== read.count)
+    fails.push(`rows ${read.rows} != the count above the list ${read.count}`);
+  if (phone && read.introShare !== null && read.introShare < 80)
+    fails.push(
+      `the line under the title has ${read.introShare}% of the header's width`,
+    );
+  if (phone && read.short)
+    fails.push(`${read.short} name link(s) under 44px tall`);
+  return fails;
+}
 
 // Theme acceptance fixtures: reproduce the owner's 31 / 2 + 50 sidebar.
 async function themeInboxFixtures(ctx) {
@@ -487,6 +750,9 @@ for (const [theme, tag, viewport, scale] of [
       ...BAD.filter((b) => text.includes(b)).map((b) => `error text: ${b}`),
     ];
     if (text.trim().length < 40) fails.push("page rendered no content");
+    if (name.startsWith("work-")) {
+      fails.push(...(await workPageChecks(page, name, text, tag === "phone")));
+    }
     if (name === "table-lookup") {
       try {
         // Lookup cell: resolves the linked customer's credit limit (read-only).

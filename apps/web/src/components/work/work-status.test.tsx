@@ -63,17 +63,29 @@ describe("WorkHealth", () => {
     ["on-track", "On track", "text-tone-green", "tick"],
     ["at-risk", "At risk", "text-tone-amber", "alert"],
     ["off-track", "Off track", "text-tone-red", "cross"],
-  ] as const)("%s reads %s", (health, word, tone, shape) => {
-    const { container } = render(<WorkHealth health={health} />);
-    expect(screen.getByText(word)).toBeInTheDocument();
-    expect(icon(container)).toHaveClass(tone);
-    expect(icon(container)).toHaveAttribute("data-icon", shape);
-  });
+  ] as const)(
+    "%s reads %s, word and icon in its tone",
+    (health, word, tone, shape) => {
+      const { container } = render(<WorkHealth health={health} />);
+      expect(screen.getByText(word)).toHaveClass(tone);
+      expect(icon(container)).toHaveClass(tone);
+      expect(icon(container)).toHaveAttribute("data-icon", shape);
+    },
+  );
 
   it("work without a report reads No update in grey", () => {
     const { container } = render(<WorkHealth health={null} />);
     expect(screen.getByText("No update")).toBeInTheDocument();
     expect(icon(container)).toHaveClass("text-tone-gray");
+  });
+
+  it("can show the icon alone where room is short, and the icon still says the word", () => {
+    const { container } = render(<WorkHealth health="at-risk" iconOnly />);
+    expect(screen.getByRole("img", { name: "At risk" })).toHaveClass(
+      "text-tone-amber",
+    );
+    // nothing is written beside it
+    expect(container.textContent).toBe("");
   });
 });
 
@@ -85,9 +97,12 @@ describe("WorkReason", () => {
     ["due", "Due soon", "text-tone-amber"],
     ["no-update", "No update", "text-tone-gray"],
     ["stale", "Stale update", "text-tone-gray"],
-  ] as const)("%s reads %s", (reason, word, tone) => {
-    const { container } = render(<WorkReason reason={reason} />);
-    expect(screen.getByText(word)).toBeInTheDocument();
-    expect(icon(container)).toHaveClass(tone);
-  });
+  ] as const)(
+    "%s reads %s, word and icon in its tone",
+    (reason, word, tone) => {
+      const { container } = render(<WorkReason reason={reason} />);
+      expect(screen.getByText(word)).toHaveClass(tone);
+      expect(icon(container)).toHaveClass(tone);
+    },
+  );
 });

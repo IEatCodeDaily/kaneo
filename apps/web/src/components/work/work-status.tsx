@@ -45,16 +45,25 @@ const SHAPES: Record<Shape, Icon> = {
   clock: RingClockIcon,
 };
 
-/** The grammar itself: an icon in its tone, then the word in plain text. */
+/**
+ * The grammar itself: an icon in its tone, then the word. A status keeps its
+ * word plain; health and a digest reason wear the tone on the word as well,
+ * as in the approved set.
+ */
 function StatusWord({
   shape,
   tone,
   word,
+  tonedWord = false,
+  iconOnly = false,
   className,
 }: {
   shape: Shape;
   tone: Tone;
   word: string;
+  tonedWord?: boolean;
+  /** The icon alone, where there is no room for the word. It still says it. */
+  iconOnly?: boolean;
   className?: string;
 }) {
   const ShapeIcon = SHAPES[shape];
@@ -71,9 +80,14 @@ function StatusWord({
         className={cn("size-4 shrink-0", toneText(tone))}
       />
       {/* the icon carries the name; the visible word must not say it a second time */}
-      <span className="min-w-0 truncate" aria-hidden="true">
-        {word}
-      </span>
+      {!iconOnly && (
+        <span
+          className={cn("min-w-0 truncate", tonedWord && toneText(tone))}
+          aria-hidden="true"
+        >
+          {word}
+        </span>
+      )}
     </span>
   );
 }
@@ -125,9 +139,12 @@ export function WorkStatus({
 /** The latest reported health. No report says so, in grey. */
 export function WorkHealth({
   health,
+  iconOnly = false,
   className,
 }: {
   health: string | null | undefined;
+  /** The icon alone, where there is no room for the word. */
+  iconOnly?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -144,12 +161,14 @@ export function WorkHealth({
       shape={shape}
       tone={healthTone(health)}
       word={health ? t(`work:${health}`) : t("work:no-update")}
+      tonedWord
+      iconOnly={iconOnly}
       className={className}
     />
   );
 }
 
-/** Why the digest lists something: the alarm's tone on the alarm's icon. */
+/** Why the digest lists something: the alarm's tone on its icon and on its word. */
 export function WorkReason({
   reason,
   className,
@@ -171,6 +190,7 @@ export function WorkReason({
       shape={shape}
       tone={reasonTone(reason)}
       word={t(`work:${reason}`)}
+      tonedWord
       className={className}
     />
   );

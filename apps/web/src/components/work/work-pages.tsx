@@ -33,6 +33,8 @@ import useGetOrganizationMembers from "@/hooks/queries/organization-members/use-
 import useGetRepos from "@/hooks/queries/repo/use-get-repos";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { authClient } from "@/lib/auth-client";
+import { DigestView } from "./digest-view";
+import { InitiativesView } from "./initiatives-view";
 import { WorkLink } from "./work-link";
 import { detailRoute, listRoute } from "./work-routes";
 
@@ -131,9 +133,8 @@ function Surface({
           </>
         }
       >
-        <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
-          {children}
-        </div>
+        {/* the approved pages fill the frame with 32px of air, not a centred column */}
+        <div className="w-full space-y-4 p-4 sm:p-8">{children}</div>
       </OrganizationLayout>
     </>
   );
@@ -445,69 +446,37 @@ export function Initiatives({
         }),
       ),
   });
-  const action = organizationId && !list.isError && canCreateProjects() && (
-    <Button size="sm" onClick={() => setForm(true)}>
-      {t("work:new")}
-    </Button>
-  );
+  const write = useWrite(organizationId);
+  const rows = list.data;
   return (
     <Surface
       title={t("work:initiatives")}
-      actions={action}
       path={path({ label: t("work:initiatives") })}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{t("work:intro")}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-pressed={archived}
-          onClick={() => setArchived(!archived)}
-        >
-          {t("work:showArchived")}
-        </Button>
-      </div>
-      {unresolved || list.isError || !list.data ? (
+      {unresolved || list.isError || !rows ? (
         <LoadState
           error={unresolved || list.isError}
           retry={unresolved ? undefined : () => void list.refetch()}
         />
-      ) : list.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t("work:noInitiatives")}
-        </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {list.data.map((row) => (
-            <Card key={row.id}>
-              <CardHeader>
-                <CardTitle>
-                  <Link
-                    className="hover:underline"
-                    to={detailRoute}
-                    params={{ organizationSlug, initiativeSlug: row.slug }}
-                  >
-                    {row.name}
-                  </Link>
-                </CardTitle>
-              </CardHeader>
-              <CardPanel className="space-y-2">
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline">
-                    {t(`work:${row.archivedAt ? "archived" : row.status}`)}
-                  </Badge>
-                  <HealthBadge health={row.latestUpdate?.health} />
-                </div>
-                <p className="line-clamp-2 break-words text-sm text-muted-foreground">
-                  {row.objective}
-                </p>
-                <p className="text-sm">
-                  {t("work:completedCount", row.rollup)}
-                </p>
-              </CardPanel>
-            </Card>
-          ))}
-        </div>
+        <InitiativesView
+          rows={rows}
+          organizationSlug={organizationSlug}
+          archived={archived}
+          onToggleArchived={() => setArchived(!archived)}
+          canCreate={canCreateProjects()}
+          onCreate={() => setForm(true)}
+          canUpdate={canCreateProjects()}
+          onArchive={(row) =>
+            write.mutate(() =>
+              detailApi.$patch({
+                param: { id: row.id },
+                query: { organizationId },
+                json: { archived: !row.archivedAt },
+              }),
+            )
+          }
+        />
       )}
       {form && organizationId && (
         <InitiativeForm
@@ -589,66 +558,17 @@ export function Digest({ organizationSlug }: { organizationSlug: string }) {
   const data = digest.data;
   return (
     <Surface title={t("work:digest")} path={path({ label: t("work:digest") })}>
-      <p className="text-sm text-muted-foreground">{t("work:weekly")}</p>
       {unresolved || digest.isError || !data ? (
         <LoadState
           error={unresolved || digest.isError}
           retry={unresolved ? undefined : () => void digest.refetch()}
         />
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <Section title={t("work:attention")}>
-            {data.attention.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("work:noAttention")}
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {data.attention.map((row) => (
-                  <li key={`${row.kind}:${row.id}`} className="space-y-2 py-2">
-                    <WorkLink {...row} organizationSlug={organizationSlug} />
-                    <div className="flex flex-wrap gap-1">
-                      {row.reasons.map((reason) => (
-                        <Badge
-                          key={reason}
-                          variant={
-                            reason === "off-track" || reason === "overdue"
-                              ? "destructive"
-                              : "outline"
-                          }
-                        >
-                          {t(`work:${reason}`)}
-                        </Badge>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-          <Section title={t("work:recent")}>
-            {data.updates.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("work:noRecent")}
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {data.updates.map((row) => (
-                  <li
-                    className="space-y-2 py-2"
-                    key={`${row.kind}:${row.updateId}`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <WorkLink {...row} organizationSlug={organizationSlug} />
-                      <HealthBadge health={row.health} />
-                    </div>
-                    <UpdateText {...row} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-        </div>
+        <DigestView
+          rows={data.attention}
+          updates={data.updates}
+          organizationSlug={organizationSlug}
+        />
       )}
     </Surface>
   );

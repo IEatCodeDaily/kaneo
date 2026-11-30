@@ -13768,6 +13768,105 @@
         },
         "not-started": {
           "type": "string"
+        },
+        "moreActions": {
+          "type": "string"
+        },
+        "open": {
+          "type": "string"
+        },
+        "statProjectsCompleted": {
+          "type": "string"
+        },
+        "statTicketsDone": {
+          "type": "string"
+        },
+        "statAtRisk": {
+          "type": "string"
+        },
+        "captionOfActive": {
+          "type": "string"
+        },
+        "captionActive": {
+          "type": "string"
+        },
+        "captionPlanned": {
+          "type": "string"
+        },
+        "captionCompleted": {
+          "type": "string"
+        },
+        "captionCanceled": {
+          "type": "string"
+        },
+        "captionArchived": {
+          "type": "string"
+        },
+        "ofProjects_one": {
+          "type": "string"
+        },
+        "ofProjects_other": {
+          "type": "string"
+        },
+        "ofMilestones_one": {
+          "type": "string"
+        },
+        "ofMilestones_other": {
+          "type": "string"
+        },
+        "ofTickets_one": {
+          "type": "string"
+        },
+        "ofTickets_other": {
+          "type": "string"
+        },
+        "captionAttention": {
+          "type": "string"
+        },
+        "captionOverdue": {
+          "type": "string"
+        },
+        "captionDue": {
+          "type": "string"
+        },
+        "countInitiatives_one": {
+          "type": "string"
+        },
+        "countInitiatives_other": {
+          "type": "string"
+        },
+        "countProjects_one": {
+          "type": "string"
+        },
+        "countProjects_other": {
+          "type": "string"
+        },
+        "openCount_one": {
+          "type": "string"
+        },
+        "openCount_other": {
+          "type": "string"
+        },
+        "viewAllRecent": {
+          "type": "string"
+        },
+        "kindInitiative": {
+          "type": "string"
+        },
+        "kindProject": {
+          "type": "string"
+        },
+        "kindMilestone": {
+          "type": "string"
+        },
+        "noneProjects": {
+          "type": "string"
+        },
+        "noneMilestones": {
+          "type": "string"
+        },
+        "noneTickets": {
+          "type": "string"
         }
       },
       "required": [
@@ -13849,7 +13948,40 @@
         "daysOverdue_one",
         "daysOverdue_other",
         "in-progress",
-        "not-started"
+        "not-started",
+        "moreActions",
+        "open",
+        "statProjectsCompleted",
+        "statTicketsDone",
+        "statAtRisk",
+        "captionOfActive",
+        "captionActive",
+        "captionPlanned",
+        "captionCompleted",
+        "captionCanceled",
+        "captionArchived",
+        "ofProjects_one",
+        "ofProjects_other",
+        "ofMilestones_one",
+        "ofMilestones_other",
+        "ofTickets_one",
+        "ofTickets_other",
+        "captionAttention",
+        "captionOverdue",
+        "captionDue",
+        "countInitiatives_one",
+        "countInitiatives_other",
+        "countProjects_one",
+        "countProjects_other",
+        "openCount_one",
+        "openCount_other",
+        "viewAllRecent",
+        "kindInitiative",
+        "kindProject",
+        "kindMilestone",
+        "noneProjects",
+        "noneMilestones",
+        "noneTickets"
       ],
       "additionalProperties": false
     },

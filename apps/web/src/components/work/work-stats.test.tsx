@@ -60,4 +60,18 @@ describe("WorkStats", () => {
     );
     expect(screen.getByText("2")).toHaveClass("text-tone-amber");
   });
+
+  it("a caption wraps on a phone, and is only cut short from the small breakpoint", () => {
+    render(
+      <WorkStat
+        label="Needs attention"
+        value={7}
+        caption="initiatives, projects, milestones"
+        line={{ kind: "bar", percent: 100 }}
+      />,
+    );
+    const caption = screen.getByText("initiatives, projects, milestones");
+    expect(caption.className).toMatch(/(^|\s)sm:truncate(\s|$)/);
+    expect(caption.className).not.toMatch(/(^|\s)truncate(\s|$)/);
+  });
 });
