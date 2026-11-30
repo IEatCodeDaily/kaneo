@@ -1,4 +1,8 @@
 import type { ReactNode } from "react";
+import {
+  HeaderPath,
+  type HeaderPathItem,
+} from "@/components/common/header-path";
 import Layout from "@/components/common/layout";
 import {
   Breadcrumb,
@@ -12,6 +16,12 @@ import { cn } from "@/lib/cn";
 
 type OrganizationLayoutProps = {
   title: string;
+  /**
+   * The open item's path, cut at what is open: Context, then the names of the
+   * open item and its parents. A page that passes one loses the default
+   * "organization › title".
+   */
+  path?: HeaderPathItem[];
   headerNavigation?: ReactNode;
   headerActions?: ReactNode;
   hideMobileUserFab?: boolean;
@@ -22,6 +32,7 @@ type OrganizationLayoutProps = {
 
 export default function OrganizationLayout({
   title,
+  path,
   headerNavigation,
   headerActions,
   hideMobileUserFab,
@@ -42,26 +53,30 @@ export default function OrganizationLayout({
               over the tabs. Allow it to shrink and truncate, and drop the
               organization crumb below `sm` where space is tightest.
             */}
-            <Breadcrumb className="flex h-8 min-w-0 shrink items-center gap-1 overflow-hidden text-xs">
-              <BreadcrumbList className="flex-nowrap">
-                <BreadcrumbItem className="hidden sm:inline-flex">
-                  <BreadcrumbLink href="/">
-                    <span className="text-xs font-normal text-card-foreground">
-                      {organization?.name}
+            {path?.length ? (
+              <HeaderPath path={path} />
+            ) : (
+              <Breadcrumb className="flex h-8 min-w-0 shrink items-center gap-1 overflow-hidden text-xs">
+                <BreadcrumbList className="flex-nowrap">
+                  <BreadcrumbItem className="hidden sm:inline-flex">
+                    <BreadcrumbLink href="/">
+                      <span className="text-xs font-normal text-card-foreground">
+                        {organization?.name}
+                      </span>
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:block" />
+                  <BreadcrumbItem className="min-w-0">
+                    <span
+                      className="block truncate text-xs font-normal text-card-foreground"
+                      title={title}
+                    >
+                      {title}
                     </span>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden sm:block" />
-                <BreadcrumbItem className="min-w-0">
-                  <span
-                    className="block truncate text-xs font-normal text-card-foreground"
-                    title={title}
-                  >
-                    {title}
-                  </span>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            )}
             {headerNavigation}
           </div>
           <div

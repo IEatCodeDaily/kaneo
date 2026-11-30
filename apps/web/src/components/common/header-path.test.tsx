@@ -1,0 +1,117 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { HeaderPath } from "./header-path";
+
+afterEach(cleanup);
+
+// The open item's path: Context › initiative › project › milestone, cut at what is open.
+// Every name above the open item is a link up; the last name is the open page.
+const nav = () => screen.getByRole("navigation", { name: /breadcrumb/i });
+const item = (label: string) => screen.getByText(label).closest("li");
+// the page passes a link element per name; the component fills in the name as its content
+const up = (label: string, href: string) => <a href={href}>{label}</a>;
+
+describe("HeaderPath", () => {
+  it("links every name above the open item and marks the last as the open page", () => {
+    render(
+      <HeaderPath
+        path={[
+          { label: "Context", link: up("Context", "/initiatives") },
+          {
+            label: "Faster customer onboarding",
+            link: up("Faster customer onboarding", "/initiatives/onboarding"),
+          },
+          { label: "Installer pilot" },
+        ]}
+      />,
+    );
+    // The primitive marks the open page as a disabled link with aria-current; the names above it are the real links.
+    const links = within(nav())
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") !== "page");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Context",
+      "Faster customer onboarding",
+    ]);
+    expect(links[0]).toHaveAttribute("href", "/initiatives");
+    expect(links[1]).toHaveAttribute("href", "/initiatives/onboarding");
+    const open = within(nav()).getByText("Installer pilot");
+    expect(open).toHaveAttribute("aria-current", "page");
+    expect(open).toHaveAttribute("aria-disabled", "true");
+    expect(open.closest("a")).toBeNull();
+  });
+
+  it("separates every neighbouring pair, and keeps the open item's separator", () => {
+    render(
+      <HeaderPath
+        path={[
+          { label: "Context", link: up("Context", "/") },
+          { label: "Installer pilot", link: up("Installer pilot", "/p") },
+          { label: "Signed Windows binaries" },
+        ]}
+      />,
+    );
+    const separators = [
+      ...nav().querySelectorAll('[data-slot="breadcrumb-separator"]'),
+    ];
+    expect(separators).toHaveLength(2);
+    expect(separators[0]).toHaveClass("hidden");
+    expect(separators[1]).not.toHaveClass("hidden");
+  });
+
+  it("on a phone shows one ellipsis in place of the path above the open item when there are three or more names", () => {
+    render(
+      <HeaderPath
+        path={[
+          { label: "Context", link: up("Context", "/") },
+          { label: "Installer pilot", link: up("Installer pilot", "/p") },
+          { label: "Signed Windows binaries" },
+        ]}
+      />,
+    );
+    expect(item("Context")).toHaveClass("hidden", "sm:inline-flex");
+    expect(item("Installer pilot")).toHaveClass("hidden", "sm:inline-flex");
+    const ellipsis = nav().querySelector('[data-slot="breadcrumb-ellipsis"]');
+    expect(ellipsis).not.toBeNull();
+    // the item that carries the ellipsis is what disappears on desktop
+    expect(ellipsis?.closest("li")).toHaveClass("sm:hidden");
+    expect(item("Signed Windows binaries")).not.toHaveClass("hidden");
+  });
+
+  it("on a phone shows the open item alone when the path has two names, with no ellipsis", () => {
+    render(
+      <HeaderPath
+        path={[
+          { label: "Context", link: up("Context", "/") },
+          { label: "Faster customer onboarding" },
+        ]}
+      />,
+    );
+    expect(item("Context")).toHaveClass("hidden", "sm:inline-flex");
+    expect(nav().querySelector('[data-slot="breadcrumb-ellipsis"]')).toBeNull();
+    expect(item("Faster customer onboarding")).not.toHaveClass("hidden");
+    expect(
+      nav().querySelector('[data-slot="breadcrumb-separator"]'),
+    ).toHaveClass("hidden");
+  });
+
+  it("shows a one-name path as the open page alone", () => {
+    render(<HeaderPath path={[{ label: "Initiatives" }]} />);
+    expect(within(nav()).getByText("Initiatives")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      nav().querySelector('[data-slot="breadcrumb-separator"]'),
+    ).toBeNull();
+    expect(screen.getByText("Initiatives")).toHaveAttribute(
+      "title",
+      "Initiatives",
+    );
+  });
+
+  it("renders nothing for an empty path", () => {
+    const { container } = render(<HeaderPath path={[]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
