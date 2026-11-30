@@ -60,7 +60,24 @@ export function useUserWebSocket() {
             type?: string;
             repoId?: string;
             projectId?: string;
+            organizationId?: string;
           };
+          if (
+            message.organizationId &&
+            message.type === "WORK_ACCESS_CHANGED"
+          ) {
+            void queryClient.resetQueries({
+              queryKey: ["work", message.organizationId],
+            });
+            void queryClient.invalidateQueries({
+              queryKey: ["projects", message.organizationId],
+            });
+          }
+          if (message.organizationId && message.type === "INITIATIVE_CHANGED") {
+            void queryClient.invalidateQueries({
+              queryKey: ["work", message.organizationId],
+            });
+          }
           if (message.type === "NOTIFICATION_CREATED") {
             queryClient.invalidateQueries({ queryKey: ["notifications"] });
           }
@@ -84,6 +101,10 @@ export function useUserWebSocket() {
             // overview, detail page and sidebar learn about a change made
             // in another tab or by another org member.
             invalidateProjectQueries(queryClient, message.projectId);
+            if (message.organizationId)
+              void queryClient.invalidateQueries({
+                queryKey: ["work", message.organizationId],
+              });
           }
         } catch {
           // Ignore malformed messages

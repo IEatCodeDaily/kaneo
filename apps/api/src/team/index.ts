@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db, { schema } from "../database";
+import { publishEvent } from "../events";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { deleteTeamAvatar, MAX_AVATAR_BYTES, saveTeamAvatar } from "./avatar";
 import {
@@ -148,6 +149,7 @@ const team = new Hono<{
           id: schema.teamTable.id,
           parentTeamId: schema.teamTable.parentTeamId,
         });
+      await publishEvent("resource-access.changed", { organizationId });
       return c.json(updated);
     },
   )

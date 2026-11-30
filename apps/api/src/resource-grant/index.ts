@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
 import db, { schema } from "../database";
+import { publishEvent } from "../events";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 
@@ -12,6 +13,7 @@ const resourceTypeSchema = v.picklist([
   "repo",
   "table",
   "project",
+  "initiative",
 ] as const);
 const privilegeSchema = v.picklist(["view", "edit", "manage"] as const);
 /**
@@ -49,6 +51,8 @@ function resourceTable(resourceType: ResourceParams["resourceType"]) {
       return schema.dataTableTable;
     case "project":
       return schema.projectTable;
+    case "initiative":
+      return schema.initiativeTable;
   }
 }
 
@@ -170,6 +174,9 @@ const resourceGrant = new Hono<{
         .returning({ orgPrivilege: table.orgPrivilege });
       if (!updated)
         throw new HTTPException(404, { message: "Resource not found" });
+      await publishEvent("resource-access.changed", {
+        organizationId: params.organizationId,
+      });
       return c.json({ orgPrivilege: updated.orgPrivilege ?? null });
     },
   )
@@ -216,6 +223,9 @@ const resourceGrant = new Hono<{
               privilege: body.privilege,
             })
             .returning();
+      await publishEvent("resource-access.changed", {
+        organizationId: params.organizationId,
+      });
       return c.json(grant);
     },
   )
@@ -238,6 +248,9 @@ const resourceGrant = new Hono<{
         .returning({ id: schema.resourceGrantTable.id });
       if (!deleted)
         throw new HTTPException(404, { message: "Grant not found" });
+      await publishEvent("resource-access.changed", {
+        organizationId: params.organizationId,
+      });
       return c.json(deleted);
     },
   );

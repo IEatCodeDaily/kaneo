@@ -14,6 +14,7 @@ type OrganizationLayoutProps = {
   title: string;
   headerNavigation?: ReactNode;
   headerActions?: ReactNode;
+  hideMobileUserFab?: boolean;
   children: ReactNode;
   onCreateBoard?: () => void;
   className?: string;
@@ -23,13 +24,14 @@ export default function OrganizationLayout({
   title,
   headerNavigation,
   headerActions,
+  hideMobileUserFab,
   children,
   className,
 }: OrganizationLayoutProps) {
   const { data: organization } = useActiveOrganization();
 
   return (
-    <Layout>
+    <Layout hideMobileUserFab={hideMobileUserFab}>
       <Layout.Header>
         <div className="flex w-full min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-1">

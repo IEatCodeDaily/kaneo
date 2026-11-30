@@ -1,3 +1,4 @@
+import { useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -6,7 +7,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
  *
  * On a phone the sidebar is offcanvas, so the account menu (settings, system
  * administration, sign out) is two interactions away: open the sidebar, then
- * find the avatar. This surfaces the SAME `UserAvatar` menu as a fixed control
+ * find the avatar in the Appbar. This surfaces the SAME menu as a fixed control
  * so it is always one tap away.
  *
  * Deliberately reuses `UserAvatar` rather than re-implementing its menu: the
@@ -19,7 +20,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 export function MobileUserFab() {
   const isMobile = useIsMobile();
 
-  if (!isMobile) return null;
+  const { openMobile } = useSidebar();
+  if (!isMobile || openMobile) return null;
 
   return (
     <div

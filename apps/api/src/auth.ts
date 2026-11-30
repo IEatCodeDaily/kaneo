@@ -454,6 +454,38 @@ export const auth = betterAuth({
             });
           }
         },
+        afterUpdateMemberRole: async ({ organization }) => {
+          await publishEvent("resource-access.changed", {
+            organizationId: organization.id,
+          });
+        },
+        afterRemoveMember: async ({ organization, member }) => {
+          await publishEvent("resource-access.changed", {
+            organizationId: organization.id,
+            removedUserId: member.userId,
+          });
+        },
+        afterAddTeamMember: async ({ organization }) => {
+          await publishEvent("resource-access.changed", {
+            organizationId: organization.id,
+          });
+        },
+        afterRemoveTeamMember: async ({ organization }) => {
+          await publishEvent("resource-access.changed", {
+            organizationId: organization.id,
+          });
+        },
+        afterDeleteTeam: async ({ organization }) => {
+          await publishEvent("resource-access.changed", {
+            organizationId: organization.id,
+          });
+        },
+        afterUpdateOrganization: async ({ organization }) => {
+          if (organization)
+            await publishEvent("resource-access.changed", {
+              organizationId: organization.id,
+            });
+        },
         beforeCreateOrganization: async ({ organization }) => {
           const check = checkOrganizationName(organization.name ?? "");
           if (!check.ok) {

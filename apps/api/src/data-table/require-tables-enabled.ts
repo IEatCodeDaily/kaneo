@@ -3,14 +3,18 @@ import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
 
-export async function assertTablesEnabled(organizationId: string) {
+export async function areTablesEnabled(organizationId: string) {
   const [organization] = await db
     .select({ tablesEnabled: organizationTable.tablesEnabled })
     .from(organizationTable)
     .where(eq(organizationTable.id, organizationId))
     .limit(1);
 
-  if (!organization?.tablesEnabled) {
+  return Boolean(organization?.tablesEnabled);
+}
+
+export async function assertTablesEnabled(organizationId: string) {
+  if (!(await areTablesEnabled(organizationId))) {
     throw new HTTPException(404, { message: "Tables feature is not enabled" });
   }
 }

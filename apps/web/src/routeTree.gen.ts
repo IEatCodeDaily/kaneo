@@ -43,6 +43,7 @@ import { Route as LayoutAuthenticatedDashboardSettingsOrganizationRouteImport } 
 import { Route as LayoutAuthenticatedDashboardSettingsReposRouteImport } from './routes/_layout/_authenticated/dashboard/settings/repos'
 import { Route as LayoutAuthenticatedDashboardOrganizationSlugTicketsTicketKeyRouteImport } from './routes/_layout/_authenticated/dashboard/$organizationSlug/tickets/$ticketKey'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/index'
+import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/digest'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/home'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/inbox'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugMembersRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/members'
@@ -72,6 +73,8 @@ import { Route as LayoutAuthenticatedDashboardSettingsOrganizationTemplatesRoute
 import { Route as LayoutAuthenticatedDashboardSettingsOrganizationVisibilityRouteImport } from './routes/_layout/_authenticated/dashboard/settings/organization/visibility'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/index'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/$dashboardId'
+import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/index'
+import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/projects/index'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/index'
 import { Route as LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableIndexRouteImport } from './routes/_layout/_authenticated/dashboard/organization/$organizationSlug/table/index'
@@ -291,6 +294,15 @@ const LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute =
         LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute,
     } as any,
   )
+const LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute =
+  LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRouteImport.update(
+    {
+      id: '/digest',
+      path: '/digest',
+      getParentRoute: () =>
+        LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute,
+    } as any,
+  )
 const LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute =
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRouteImport.update(
     {
@@ -491,6 +503,24 @@ const LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboar
     {
       id: '/dashboards/$dashboardId',
       path: '/dashboards/$dashboardId',
+      getParentRoute: () =>
+        LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute,
+    } as any,
+  )
+const LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute =
+  LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRouteImport.update(
+    {
+      id: '/initiatives/',
+      path: '/initiatives/',
+      getParentRoute: () =>
+        LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute,
+    } as any,
+  )
+const LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute =
+  LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRouteImport.update(
+    {
+      id: '/initiatives/$initiativeSlug',
+      path: '/initiatives/$initiativeSlug',
       getParentRoute: () =>
         LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute,
     } as any,
@@ -760,6 +790,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/organization': typeof LayoutAuthenticatedDashboardSettingsOrganizationRouteWithChildren
   '/dashboard/settings/repos': typeof LayoutAuthenticatedDashboardSettingsReposRouteWithChildren
   '/dashboard/$organizationSlug/tickets/$ticketKey': typeof LayoutAuthenticatedDashboardOrganizationSlugTicketsTicketKeyRoute
+  '/dashboard/organization/$organizationSlug/digest': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute
   '/dashboard/organization/$organizationSlug/home': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute
   '/dashboard/organization/$organizationSlug/inbox': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRoute
   '/dashboard/organization/$organizationSlug/members': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugMembersRoute
@@ -789,6 +820,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/organization/visibility': typeof LayoutAuthenticatedDashboardSettingsOrganizationVisibilityRoute
   '/dashboard/organization/$organizationSlug/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute
   '/dashboard/organization/$organizationSlug/dashboards/$dashboardId': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute
+  '/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute
   '/dashboard/organization/$organizationSlug/table/$tableId': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute
   '/dashboard/settings/boards/$boardId/general': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdGeneralRoute
   '/dashboard/settings/boards/$boardId/integrations': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdIntegrationsRoute
@@ -796,6 +828,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/boards/$boardId/workflow': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdWorkflowRoute
   '/dashboard/settings/repos/$repoId/visibility': typeof LayoutAuthenticatedDashboardSettingsReposRepoIdVisibilityRoute
   '/dashboard/organization/$organizationSlug/dashboards/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute
+  '/dashboard/organization/$organizationSlug/initiatives/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute
   '/dashboard/organization/$organizationSlug/projects/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute
   '/dashboard/organization/$organizationSlug/repo/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRoute
   '/dashboard/organization/$organizationSlug/table/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableIndexRoute
@@ -847,6 +880,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/organization': typeof LayoutAuthenticatedDashboardSettingsOrganizationRouteWithChildren
   '/dashboard/settings/repos': typeof LayoutAuthenticatedDashboardSettingsReposRouteWithChildren
   '/dashboard/$organizationSlug/tickets/$ticketKey': typeof LayoutAuthenticatedDashboardOrganizationSlugTicketsTicketKeyRoute
+  '/dashboard/organization/$organizationSlug/digest': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute
   '/dashboard/organization/$organizationSlug/home': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute
   '/dashboard/organization/$organizationSlug/inbox': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRoute
   '/dashboard/organization/$organizationSlug/members': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugMembersRoute
@@ -876,6 +910,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/organization/visibility': typeof LayoutAuthenticatedDashboardSettingsOrganizationVisibilityRoute
   '/dashboard/organization/$organizationSlug': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute
   '/dashboard/organization/$organizationSlug/dashboards/$dashboardId': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute
+  '/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute
   '/dashboard/organization/$organizationSlug/table/$tableId': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute
   '/dashboard/settings/boards/$boardId/general': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdGeneralRoute
   '/dashboard/settings/boards/$boardId/integrations': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdIntegrationsRoute
@@ -883,6 +918,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/boards/$boardId/workflow': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdWorkflowRoute
   '/dashboard/settings/repos/$repoId/visibility': typeof LayoutAuthenticatedDashboardSettingsReposRepoIdVisibilityRoute
   '/dashboard/organization/$organizationSlug/dashboards': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute
+  '/dashboard/organization/$organizationSlug/initiatives': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute
   '/dashboard/organization/$organizationSlug/projects': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute
   '/dashboard/organization/$organizationSlug/repo': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRoute
   '/dashboard/organization/$organizationSlug/table': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableIndexRoute
@@ -940,6 +976,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/dashboard/settings/organization': typeof LayoutAuthenticatedDashboardSettingsOrganizationRouteWithChildren
   '/_layout/_authenticated/dashboard/settings/repos': typeof LayoutAuthenticatedDashboardSettingsReposRouteWithChildren
   '/_layout/_authenticated/dashboard/$organizationSlug/tickets/$ticketKey': typeof LayoutAuthenticatedDashboardOrganizationSlugTicketsTicketKeyRoute
+  '/_layout/_authenticated/dashboard/organization/$organizationSlug/digest': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/home': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/inbox': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/members': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugMembersRoute
@@ -969,6 +1006,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/dashboard/settings/organization/visibility': typeof LayoutAuthenticatedDashboardSettingsOrganizationVisibilityRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/$dashboardId': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute
+  '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/table/$tableId': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute
   '/_layout/_authenticated/dashboard/settings/boards/$boardId/general': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdGeneralRoute
   '/_layout/_authenticated/dashboard/settings/boards/$boardId/integrations': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdIntegrationsRoute
@@ -976,6 +1014,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/dashboard/settings/boards/$boardId/workflow': typeof LayoutAuthenticatedDashboardSettingsBoardsBoardIdWorkflowRoute
   '/_layout/_authenticated/dashboard/settings/repos/$repoId/visibility': typeof LayoutAuthenticatedDashboardSettingsReposRepoIdVisibilityRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute
+  '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/projects/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRoute
   '/_layout/_authenticated/dashboard/organization/$organizationSlug/table/': typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableIndexRoute
@@ -1032,6 +1071,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/organization'
     | '/dashboard/settings/repos'
     | '/dashboard/$organizationSlug/tickets/$ticketKey'
+    | '/dashboard/organization/$organizationSlug/digest'
     | '/dashboard/organization/$organizationSlug/home'
     | '/dashboard/organization/$organizationSlug/inbox'
     | '/dashboard/organization/$organizationSlug/members'
@@ -1061,6 +1101,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/organization/visibility'
     | '/dashboard/organization/$organizationSlug/'
     | '/dashboard/organization/$organizationSlug/dashboards/$dashboardId'
+    | '/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug'
     | '/dashboard/organization/$organizationSlug/table/$tableId'
     | '/dashboard/settings/boards/$boardId/general'
     | '/dashboard/settings/boards/$boardId/integrations'
@@ -1068,6 +1109,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/boards/$boardId/workflow'
     | '/dashboard/settings/repos/$repoId/visibility'
     | '/dashboard/organization/$organizationSlug/dashboards/'
+    | '/dashboard/organization/$organizationSlug/initiatives/'
     | '/dashboard/organization/$organizationSlug/projects/'
     | '/dashboard/organization/$organizationSlug/repo/'
     | '/dashboard/organization/$organizationSlug/table/'
@@ -1119,6 +1161,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/organization'
     | '/dashboard/settings/repos'
     | '/dashboard/$organizationSlug/tickets/$ticketKey'
+    | '/dashboard/organization/$organizationSlug/digest'
     | '/dashboard/organization/$organizationSlug/home'
     | '/dashboard/organization/$organizationSlug/inbox'
     | '/dashboard/organization/$organizationSlug/members'
@@ -1148,6 +1191,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/organization/visibility'
     | '/dashboard/organization/$organizationSlug'
     | '/dashboard/organization/$organizationSlug/dashboards/$dashboardId'
+    | '/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug'
     | '/dashboard/organization/$organizationSlug/table/$tableId'
     | '/dashboard/settings/boards/$boardId/general'
     | '/dashboard/settings/boards/$boardId/integrations'
@@ -1155,6 +1199,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/boards/$boardId/workflow'
     | '/dashboard/settings/repos/$repoId/visibility'
     | '/dashboard/organization/$organizationSlug/dashboards'
+    | '/dashboard/organization/$organizationSlug/initiatives'
     | '/dashboard/organization/$organizationSlug/projects'
     | '/dashboard/organization/$organizationSlug/repo'
     | '/dashboard/organization/$organizationSlug/table'
@@ -1211,6 +1256,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/dashboard/settings/organization'
     | '/_layout/_authenticated/dashboard/settings/repos'
     | '/_layout/_authenticated/dashboard/$organizationSlug/tickets/$ticketKey'
+    | '/_layout/_authenticated/dashboard/organization/$organizationSlug/digest'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/home'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/inbox'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/members'
@@ -1240,6 +1286,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/dashboard/settings/organization/visibility'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/$dashboardId'
+    | '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/table/$tableId'
     | '/_layout/_authenticated/dashboard/settings/boards/$boardId/general'
     | '/_layout/_authenticated/dashboard/settings/boards/$boardId/integrations'
@@ -1247,6 +1294,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/dashboard/settings/boards/$boardId/workflow'
     | '/_layout/_authenticated/dashboard/settings/repos/$repoId/visibility'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/'
+    | '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/projects/'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/'
     | '/_layout/_authenticated/dashboard/organization/$organizationSlug/table/'
@@ -1523,6 +1571,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRouteImport
       parentRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute
     }
+    '/_layout/_authenticated/dashboard/organization/$organizationSlug/digest': {
+      id: '/_layout/_authenticated/dashboard/organization/$organizationSlug/digest'
+      path: '/digest'
+      fullPath: '/dashboard/organization/$organizationSlug/digest'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute
+    }
     '/_layout/_authenticated/dashboard/organization/$organizationSlug/home': {
       id: '/_layout/_authenticated/dashboard/organization/$organizationSlug/home'
       path: '/home'
@@ -1724,6 +1779,20 @@ declare module '@tanstack/react-router' {
       path: '/dashboards/$dashboardId'
       fullPath: '/dashboard/organization/$organizationSlug/dashboards/$dashboardId'
       preLoaderRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute
+    }
+    '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/': {
+      id: '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/'
+      path: '/initiatives'
+      fullPath: '/dashboard/organization/$organizationSlug/initiatives/'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute
+    }
+    '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug': {
+      id: '/_layout/_authenticated/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug'
+      path: '/initiatives/$initiativeSlug'
+      fullPath: '/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRouteImport
       parentRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRoute
     }
     '/_layout/_authenticated/dashboard/organization/$organizationSlug/projects/': {
@@ -2102,6 +2171,7 @@ const LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoRepoIdPullsRou
   )
 
 interface LayoutAuthenticatedDashboardOrganizationOrganizationSlugRouteChildren {
+  LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugMembersRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugMembersRoute
@@ -2110,8 +2180,10 @@ interface LayoutAuthenticatedDashboardOrganizationOrganizationSlugRouteChildren 
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugTrashRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTrashRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute
+  LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute
+  LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRoute
   LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableIndexRoute: typeof LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableIndexRoute
@@ -2135,6 +2207,8 @@ interface LayoutAuthenticatedDashboardOrganizationOrganizationSlugRouteChildren 
 
 const LayoutAuthenticatedDashboardOrganizationOrganizationSlugRouteChildren: LayoutAuthenticatedDashboardOrganizationOrganizationSlugRouteChildren =
   {
+    LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute:
+      LayoutAuthenticatedDashboardOrganizationOrganizationSlugDigestRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute:
       LayoutAuthenticatedDashboardOrganizationOrganizationSlugHomeRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugInboxRoute:
@@ -2151,10 +2225,14 @@ const LayoutAuthenticatedDashboardOrganizationOrganizationSlugRouteChildren: Lay
       LayoutAuthenticatedDashboardOrganizationOrganizationSlugIndexRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute:
       LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsDashboardIdRoute,
+    LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute:
+      LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesInitiativeSlugRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute:
       LayoutAuthenticatedDashboardOrganizationOrganizationSlugTableTableIdRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute:
       LayoutAuthenticatedDashboardOrganizationOrganizationSlugDashboardsIndexRoute,
+    LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute:
+      LayoutAuthenticatedDashboardOrganizationOrganizationSlugInitiativesIndexRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute:
       LayoutAuthenticatedDashboardOrganizationOrganizationSlugProjectsIndexRoute,
     LayoutAuthenticatedDashboardOrganizationOrganizationSlugRepoIndexRoute:

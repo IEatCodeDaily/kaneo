@@ -4,7 +4,6 @@ import * as v from "valibot";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import assignMilestoneToTask from "./controllers/assign-milestone-to-task";
-import createMilestone from "./controllers/create-milestone";
 import deleteMilestone from "./controllers/delete-milestone";
 import getMilestone from "./controllers/get-milestone";
 import getMilestonesByBoardId from "./controllers/get-milestones-by-board-id";
@@ -71,40 +70,14 @@ const milestone = new Hono<{
     describeRoute({
       operationId: "createMilestone",
       tags: ["Milestones"],
-      description: "Create a new milestone on a board",
-      responses: {
-        200: {
-          description: "Milestone created successfully",
-          content: {
-            "application/json": { schema: resolver(milestoneSchema) },
-          },
-        },
-      },
+      description: "Board Milestone creation has moved to Projects",
+      deprecated: true,
+      responses: { 410: { description: "Create milestones in a Project" } },
     }),
     validator("param", v.object({ boardId: v.string() })),
-    validator(
-      "json",
-      v.object({
-        name: v.pipe(v.string(), v.minLength(1)),
-        description: v.optional(v.nullable(v.string())),
-        dueDate: v.optional(v.nullable(milestoneDueDateSchema)),
-        status: v.optional(milestoneStatusSchema),
-      }),
-    ),
     organizationAccess.fromBoard("boardId"),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { boardId } = c.req.valid("param");
-      const { name, description, dueDate, status } = c.req.valid("json");
-      const created = await createMilestone({
-        boardId,
-        name,
-        description,
-        dueDate,
-        status,
-      });
-      return c.json(created);
-    },
+    (c) => c.json({ error: "Create milestones in a Project." }, 410),
   )
   .get(
     "/board/:boardId/:id",

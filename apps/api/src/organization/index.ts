@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { publishEvent } from "../events";
 import { listIdentityAliases } from "../identity/list-identity-aliases";
 import { renameOrganizationSlug } from "../identity/rename-identity";
 import { resolveTicketIdentity } from "../identity/resolve-ticket-identity";
@@ -242,13 +243,15 @@ const organization = new Hono<{
     validator("json", visibilityDefaultsBodySchema),
     organizationAccess.fromParam("organizationId"),
     requireOrganizationPermission({ organization: ["manage_settings"] }),
-    async (c) =>
-      c.json(
-        await updateVisibilityDefaults(
-          c.get("organizationId"),
-          c.req.valid("json"),
-        ),
-      ),
+    async (c) => {
+      const organizationId = c.get("organizationId");
+      const updated = await updateVisibilityDefaults(
+        organizationId,
+        c.req.valid("json"),
+      );
+      await publishEvent("resource-access.changed", { organizationId });
+      return c.json(updated);
+    },
   )
   .put(
     "/:organizationId/avatar",

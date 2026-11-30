@@ -18,7 +18,13 @@ let organization = {
 // Mutable so the pinned-entry tests can move the active route.
 let pathname = "/dashboard/organization/acme";
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) =>
+      key
+        .split(".")
+        .at(-1)
+        ?.replace(/^./, (c) => c.toUpperCase()),
+  }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
@@ -91,8 +97,17 @@ vi.mock("@/components/ui/menu", () => ({
   ),
 }));
 vi.mock("@/components/ui/sidebar", () => ({
-  Sidebar: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+  Sidebar: ({
+    children,
+    rail,
+  }: {
+    children: React.ReactNode;
+    rail?: React.ReactNode;
+  }) => (
+    <div>
+      {rail}
+      {children}
+    </div>
   ),
   SidebarHeader: ({
     children,
@@ -154,7 +169,15 @@ describe("AppSidebar work and footer structure", () => {
     expect(footer).toContainElement(
       screen.getByRole("button", { name: "Members" }),
     );
-    expect(footer).toContainElement(screen.getByTestId("user-avatar"));
+    const appbar = screen.getByRole("navigation", { name: "Appbar" });
+    expect(appbar).toContainElement(screen.getByTestId("user-avatar"));
+    expect(appbar).toContainElement(
+      screen.getByRole("button", { name: "Settings" }),
+    );
+    expect(appbar).not.toContainElement(
+      screen.getByTestId("org-team-selector"),
+    );
+    expect(footer).not.toContainElement(screen.getByTestId("user-avatar"));
   });
   it("pins search and primary nav above the scrolling resources", () => {
     render(<AppSidebar />);
@@ -181,23 +204,23 @@ describe("AppSidebar work and footer structure", () => {
     fireEvent.click(screen.getByRole("button", { name: "Resources" }));
     expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
   });
-  it("uses one flat segmented surface with standard active row semantics", () => {
+  it("switches the sidebar from the Appbar without replacing the org selector", () => {
     render(<AppSidebar />);
+    const appbar = screen.getByRole("navigation", { name: "Appbar" });
     const work = screen.getByRole("button", { name: "Work" });
     const resources = screen.getByRole("button", { name: "Resources" });
-    expect(work.parentElement?.className).toContain("bg-sidebar-accent");
-    for (const button of [work, resources]) {
-      expect(button.className).toContain("gap-1.5");
-      expect(button.className).toContain(
-        "data-[active=true]:bg-sidebar-accent",
-      );
-      expect(button.className).not.toContain("bg-background");
-      expect(button.querySelector("svg")?.getAttribute("class")).toContain(
-        "size-4",
-      );
-    }
-    expect(work).toHaveAttribute("data-active", "true");
-    expect(resources).toHaveAttribute("data-active", "false");
+    const selector = screen.getByTestId("org-team-selector");
+    expect(appbar).toContainElement(work);
+    expect(appbar).toContainElement(resources);
+    expect(work).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(resources);
+    expect(resources).toHaveAttribute("aria-pressed", "true");
+    expect(work).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("nav-work")).toBeNull();
+    expect(screen.getByTestId("org-team-selector")).toBe(selector);
+    expect(sessionStorage.getItem("kaneo:sidebar-mode:org-1")).toBe(
+      "resources",
+    );
   });
   it("contains Work completely when the Alpha feature is disabled", () => {
     organization = { ...organization, workEnabled: false };

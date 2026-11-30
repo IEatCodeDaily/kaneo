@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { BriefcaseBusiness, Library, Settings, Users } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { SidebarResizeHandle } from "@/components/common/sidebar-resize-handle";
 import { NavBoards } from "@/components/nav-boards";
 import { NavDashboards } from "@/components/nav-dashboards";
@@ -11,6 +12,7 @@ import { NavTables } from "@/components/nav-tables";
 import { NavWork } from "@/components/nav-work";
 import { OrgTeamSelector } from "@/components/org-team-selector";
 import CreateOrganizationModal from "@/components/shared/modals/create-organization-modal";
+import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
@@ -45,15 +47,13 @@ function ResourceNavigation() {
 }
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { toggleSidebar, state, isMobile } = useSidebar();
+  const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
   const navigate = useNavigate();
   const { isActive } = useSidebarActive();
   const [mode, setMode] = useState<"work" | "resources">("work");
   const [createOpen, setCreateOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
-  // Pinned footer entries light up through the same mechanism as every nav
-  // section; Settings' surface replaces the sidebar entirely, so its pill is
-  // wired for the mechanism even though that page never shows it.
   const membersActive = organization
     ? isActive(SIDEBAR_ROUTES.members, { organizationSlug: organization.slug })
     : false;
@@ -96,6 +96,48 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       collapsible="icon"
       variant="inset"
       className="border-none pt-1.5"
+      rail={
+        <nav
+          aria-label="Appbar"
+          className="flex h-full w-14 shrink-0 flex-col items-center gap-1 border-sidebar-border border-r bg-sidebar py-2"
+        >
+          {workEnabled &&
+            (
+              [
+                ["work", BriefcaseBusiness, t("navigation:sidebar.work")],
+                ["resources", Library, t("navigation:sidebar.resources")],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <Button
+                key={value}
+                variant="ghost"
+                size="icon-sm"
+                className={`size-11 sm:size-11 md:size-8 ${SIDEBAR_ACTIVE_PILL}`}
+                aria-label={label}
+                title={label}
+                aria-pressed={mode === value}
+                data-active={mode === value}
+                onClick={() => selectMode(value)}
+              >
+                <Icon />
+              </Button>
+            ))}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={`mt-auto size-11 ring-sidebar-ring sm:size-11 md:size-8 ${SIDEBAR_ACTIVE_PILL}`}
+            aria-label={t("navigation:sidebar.settings")}
+            title={t("navigation:sidebar.settings")}
+            data-active={settingsActive}
+            onClick={() =>
+              navigate({ to: "/dashboard/settings/account/information" })
+            }
+          >
+            <Settings />
+          </Button>
+          <UserAvatar />
+        </nav>
+      }
       {...props}
     >
       <SidebarHeader
@@ -139,31 +181,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <Search />
           <NavMain />
         </div>
-        {workEnabled && (
-          <div className="mx-2 grid grid-cols-2 rounded-md bg-sidebar-accent p-0.5 text-xs">
-            <button
-              type="button"
-              className="flex h-7 items-center justify-center gap-1.5 rounded-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground"
-              data-active={mode === "work"}
-              onClick={() => selectMode("work")}
-            >
-              <BriefcaseBusiness className="size-4" />
-              Work
-            </button>
-            <button
-              type="button"
-              className="flex h-7 items-center justify-center gap-1.5 rounded-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground"
-              data-active={mode === "resources"}
-              onClick={() => selectMode("resources")}
-            >
-              <Library className="size-4" />
-              Resources
-            </button>
-          </div>
-        )}
         {workEnabled && mode === "work" ? <NavWork /> : <ResourceNavigation />}
       </SidebarContent>
-      {/* Tighter footer: the two identity actions sit close together. */}
       <SidebarFooter
         className={cn("gap-0 px-1 pb-1", isCollapsed && "items-center px-0")}
       >
@@ -188,30 +207,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <Users className="size-4" />
           {!isCollapsed && <span>Members</span>}
         </button>
-        <button
-          type="button"
-          aria-label="Settings"
-          className={cn(
-            "flex cursor-pointer items-center gap-2 rounded-lg text-xs outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2",
-            SIDEBAR_ACTIVE_PILL,
-            isCollapsed
-              ? "size-7 justify-center"
-              : "min-h-11 w-full px-2 sm:min-h-8",
-          )}
-          data-active={settingsActive}
-          onClick={() =>
-            navigate({ to: "/dashboard/settings/account/information" })
-          }
-        >
-          <Settings className="size-4" />
-          {!isCollapsed && <span>Settings</span>}
-        </button>
-        <div
-          className={cn("mt-1 flex", isCollapsed && "justify-center")}
-          data-testid="sidebar-footer"
-        >
-          <UserAvatar variant="row" collapsed={isCollapsed} />
-        </div>
       </SidebarFooter>
       <CreateOrganizationModal
         open={createOpen}

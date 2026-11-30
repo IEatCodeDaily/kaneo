@@ -3,6 +3,7 @@ import db from "./database";
 import {
   boardTable,
   dataTableTable,
+  initiativeTable,
   organizationMemberTable,
   organizationTable,
   projectTable,
@@ -15,7 +16,13 @@ import { getEffectiveTeamIdsForUser } from "./team/effective-membership";
 
 export const RESOURCE_PRIVILEGES = ["none", "view", "edit", "manage"] as const;
 export type ResourcePrivilege = (typeof RESOURCE_PRIVILEGES)[number];
-export const RESOURCE_TYPES = ["board", "repo", "table", "project"] as const;
+export const RESOURCE_TYPES = [
+  "board",
+  "repo",
+  "table",
+  "project",
+  "initiative",
+] as const;
 export type ResourceType = (typeof RESOURCE_TYPES)[number];
 
 /**
@@ -40,6 +47,7 @@ const RESOURCE_TABLES = {
   repo: repoTable,
   table: dataTableTable,
   project: projectTable,
+  initiative: initiativeTable,
 } as const;
 
 /** The resource's own org baseline column, NULL when it follows the org. */
@@ -252,6 +260,25 @@ async function listTeamAccessibleResourceIds(input: {
   });
 }
 
+export async function getResourcePrivileges(input: {
+  organizationId: string;
+  resourceType: ResourceType;
+  userId: string;
+  resourceIds: string[];
+}) {
+  return new Map(
+    await Promise.all(
+      input.resourceIds.map(
+        async (resourceId) =>
+          [
+            resourceId,
+            await getResourcePrivilege({ ...input, resourceId }),
+          ] as const,
+      ),
+    ),
+  );
+}
+
 export async function listAccessibleResourceIds(input: {
   organizationId: string;
   resourceType: ResourceType;
@@ -264,15 +291,10 @@ export async function listAccessibleResourceIds(input: {
   teamId?: string | null;
 }) {
   if (input.resourceIds.length === 0) return [];
-  const results = await Promise.all(
-    input.resourceIds.map(async (resourceId) => ({
-      resourceId,
-      privilege: await getResourcePrivilege({ ...input, resourceId }),
-    })),
-  );
-  const userAccessible = results
-    .filter(({ privilege }) => privilegeAllows(privilege, "view"))
-    .map(({ resourceId }) => resourceId);
+  const privileges = await getResourcePrivileges(input);
+  const userAccessible = [...privileges]
+    .filter(([, privilege]) => privilegeAllows(privilege, "view"))
+    .map(([resourceId]) => resourceId);
 
   if (!input.teamId) return userAccessible;
 

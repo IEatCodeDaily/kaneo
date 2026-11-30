@@ -47,6 +47,7 @@ import githubDelegation, {
 import githubIntegration, {
   handleGithubWebhookRoute,
 } from "./github-integration";
+import initiative from "./initiative";
 import getInstanceStatus from "./instance/controllers/get-instance-status";
 import invitation from "./invitation";
 import label from "./label";
@@ -847,6 +848,7 @@ export function createApp() {
   const giteaIntegrationApi = api.route("/gitea-integration", giteaIntegration);
   const boardApi = api.route("/board", board);
   const projectApi = api.route("/project", project);
+  const initiativeApi = api.route("/initiative", initiative);
   const taskApi = api.route("/task", task);
   const repoApi = api.route("/repo", repo);
   const resourceGrantApi = api.route("/resource-grant", resourceGrant);
@@ -1077,6 +1079,7 @@ export function createApp() {
     notificationPreferencesApi,
     boardApi,
     projectApi,
+    initiativeApi,
     publicBoardApi,
     publicTicketEmbedApi,
     repoApi,
@@ -1253,6 +1256,7 @@ export type AppType =
   | typeof configApi
   | typeof boardApi
   | typeof projectApi
+  | typeof createdApp.initiativeApi
   | typeof taskApi
   | typeof repoApi
   | typeof columnApi

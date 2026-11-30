@@ -1,0 +1,462 @@
+import { createHash, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { WSContext } from "hono/ws";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import db, { schema } from "../../apps/api/src/database";
+import { subscribeToEvent } from "../../apps/api/src/events";
+import { createApp } from "../../apps/api/src/index";
+import { seedDefaultOrganizationRoles } from "../../apps/api/src/utils/seed-default-organization-roles";
+import { addUserConnection, removeUserConnection } from "../../apps/api/src/ws";
+import { registerProjectSyncBroadcast } from "../../apps/api/src/ws/project-sync-broadcast";
+import { mockAuthenticatedSession } from "./helpers/auth";
+import { resetTestDatabase } from "./helpers/database";
+import {
+  createBoardFixture,
+  createOrganizationMember,
+} from "./helpers/fixtures";
+
+describe("Initiatives and Work Digest", () => {
+  beforeAll(registerProjectSyncBroadcast);
+  beforeEach(resetTestDatabase);
+
+  it("notifies Work after a resource visibility change", async () => {
+    const owner = await createOrganizationMember({ role: "owner" });
+    const organizationId = owner.organization.id;
+    const { board } = await createBoardFixture({ organizationId });
+    mockAuthenticatedSession(owner.user);
+    const { app } = createApp();
+    const events: string[] = [];
+    await subscribeToEvent<{ organizationId: string }>(
+      "resource-access.changed",
+      async (event) => {
+        events.push(event.organizationId);
+      },
+    );
+    const response = await app.request(
+      `/api/resource-grant/${organizationId}/board/${board.id}/org-privilege`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orgPrivilege: "none" }),
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(events).toEqual([organizationId]);
+  });
+
+  it("notifies Work after a team is moved out of its parent", async () => {
+    const { organization, user } = await createOrganizationMember({
+      role: "owner",
+    });
+    const organizationId = organization.id;
+    const parentTeamId = randomUUID();
+    const teamId = randomUUID();
+    await db.insert(schema.teamTable).values({
+      id: parentTeamId,
+      name: "Parent",
+      organizationId,
+      createdAt: new Date(),
+    });
+    await db.insert(schema.teamTable).values({
+      id: teamId,
+      name: "Child",
+      organizationId,
+      parentTeamId,
+      createdAt: new Date(),
+    });
+    mockAuthenticatedSession(user);
+    const { app } = createApp();
+    const events: string[] = [];
+    await subscribeToEvent<{ organizationId: string }>(
+      "resource-access.changed",
+      async (event) => {
+        events.push(event.organizationId);
+      },
+    );
+    const response = await app.request(`/api/team/${teamId}/parent`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ organizationId, parentTeamId: null }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: teamId, parentTeamId: null });
+    expect(events).toEqual([organizationId]);
+  });
+
+  it.each(["update-member-role", "remove-member"])(
+    "refreshes Work for the affected user after %s",
+    async (action) => {
+      const { app } = createApp();
+      const { organization, user } = await createOrganizationMember();
+      const ownerResponse = await app.request("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "work-owner@example.com",
+          password: "integration-fixture-only",
+          name: "Work owner",
+        }),
+      });
+      expect(ownerResponse.status).toBe(200);
+      const { user: owner } = await ownerResponse.json();
+      await db.insert(schema.organizationMemberTable).values({
+        organizationId: organization.id,
+        userId: owner.id,
+        role: "owner",
+        joinedAt: new Date(),
+      });
+      await seedDefaultOrganizationRoles();
+      const [member] = await db
+        .select({ id: schema.organizationMemberTable.id })
+        .from(schema.organizationMemberTable)
+        .where(eq(schema.organizationMemberTable.userId, user.id));
+      const send = vi.fn();
+      const connection = addUserConnection(
+        user.id,
+        new WSContext({ send, close: () => {}, readyState: 1 }),
+      );
+      try {
+        const response = await app.request(`/api/auth/organization/${action}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: ownerResponse.headers
+              .getSetCookie()
+              .map((value) => value.split(";")[0])
+              .join("; "),
+          },
+          body: JSON.stringify({
+            organizationId: organization.id,
+            ...(action === "remove-member"
+              ? { memberIdOrEmail: member.id }
+              : { memberId: member.id, role: "viewer" }),
+          }),
+        });
+        expect(response.status, await response.text()).toBe(200);
+        await vi.waitFor(() => {
+          expect(send.mock.calls.map(([message]) => message)).toEqual([
+            JSON.stringify({
+              type: "WORK_ACCESS_CHANGED",
+              organizationId: organization.id,
+            }),
+          ]);
+        });
+      } finally {
+        removeUserConnection(user.id, connection);
+      }
+    },
+  );
+
+  it("requires a write scope on Initiative mutations", async () => {
+    const { organization, user } = await createOrganizationMember({
+      role: "owner",
+    });
+    const [initiative] = await db
+      .insert(schema.initiativeTable)
+      .values({
+        organizationId: organization.id,
+        name: "Original",
+        slug: "original",
+        objective: "Improve onboarding",
+        successCriteria: "Reduce setup time",
+        ownerId: user.id,
+        createdBy: user.id,
+      })
+      .returning();
+    const key = randomUUID();
+    const [credential] = await db
+      .insert(schema.apikeyTable)
+      .values({
+        key: createHash("sha256").update(key).digest("base64url"),
+        referenceId: user.id,
+        permissions: JSON.stringify({ project: ["read"] }),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    const { app } = createApp();
+    const path = `/api/initiative/${initiative.id}`;
+    const request = (method: string, suffix = "", body?: unknown) =>
+      app.request(`${path}${suffix}?organizationId=${organization.id}`, {
+        method,
+        headers: { "content-type": "application/json", "x-api-key": key },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    expect((await request("GET")).status).toBe(200);
+    for (const [method, suffix, body] of [
+      ["PATCH", "", { name: "Updated" }],
+      ["PUT", "/projects", { projectId: "not-a-project" }],
+      ["DELETE", "/projects/not-a-project", undefined],
+      ["POST", "/updates", { content: "Update", health: "on-track" }],
+      [
+        "POST",
+        "/resources",
+        {
+          resourceType: "board",
+          resourceId: "not-a-board",
+          relationship: "context",
+        },
+      ],
+      ["DELETE", "/resources/not-a-link", undefined],
+    ] as const) {
+      const response = await request(method, suffix, body);
+      expect(response.status, `${method} ${suffix}`).toBe(403);
+      expect(await response.text()).toBe("Insufficient API key scope");
+    }
+    expect(await (await request("GET")).json()).toMatchObject({
+      name: "Original",
+    });
+    await db
+      .update(schema.apikeyTable)
+      .set({ permissions: JSON.stringify({ project: ["update"] }) })
+      .where(eq(schema.apikeyTable.id, credential.id));
+    expect((await request("PATCH", "", { name: "Updated" })).status).toBe(200);
+    const picker = await request("GET", "/eligible-projects");
+    expect(picker.status).toBe(403);
+    expect(await picker.text()).toBe("Insufficient API key scope");
+    await db
+      .update(schema.apikeyTable)
+      .set({ permissions: JSON.stringify({ project: ["read", "update"] }) })
+      .where(eq(schema.apikeyTable.id, credential.id));
+    expect((await request("GET", "/eligible-projects")).status).toBe(200);
+  });
+
+  it.each(["repo", "table"] as const)(
+    "hides disabled %s links without deleting them",
+    async (kind) => {
+      const { organization, user } = await createOrganizationMember({
+        role: "owner",
+      });
+      const organizationId = organization.id;
+      const flag = kind === "repo" ? "reposEnabled" : "tablesEnabled";
+      const setEnabled = (enabled: boolean) =>
+        db
+          .update(schema.organizationTable)
+          .set({ [flag]: enabled })
+          .where(eq(schema.organizationTable.id, organizationId));
+      await setEnabled(true);
+      const [initiative] = await db
+        .insert(schema.initiativeTable)
+        .values({
+          organizationId,
+          ownerId: user.id,
+          createdBy: user.id,
+          name: "Onboarding",
+          slug: "onboarding",
+          objective: "Improve onboarding",
+          successCriteria: "Reduce setup time",
+        })
+        .returning();
+      const [resource] =
+        kind === "repo"
+          ? await db
+              .insert(schema.repoTable)
+              .values({
+                organizationId,
+                name: "Context",
+                slug: "context",
+                provider: "github",
+                owner: "fixture",
+                url: "https://github.com/fixture/context",
+              })
+              .returning()
+          : await db
+              .insert(schema.dataTableTable)
+              .values({ organizationId, name: "Context", slug: "context" })
+              .returning();
+      mockAuthenticatedSession(user);
+      const { app } = createApp();
+      const path = `/api/initiative/${initiative.id}`;
+      const query = `?organizationId=${organizationId}`;
+      const link = () =>
+        app.request(`${path}/resources${query}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            resourceType: kind,
+            resourceId: resource.id,
+            relationship: "context",
+            note: "Retained note",
+          }),
+        });
+      const detail = async () => {
+        const response = await app.request(`${path}${query}`);
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+      expect((await link()).status).toBe(200);
+      await setEnabled(false);
+      expect(await detail()).toMatchObject({ resources: [] });
+      expect((await link()).status).toBe(404);
+      await setEnabled(true);
+      expect(await detail()).toMatchObject({
+        resources: [{ resourceId: resource.id, note: "Retained note" }],
+      });
+    },
+  );
+
+  it("keeps strategic health, delivery scope, and resource visibility separate", async () => {
+    const owner = await createOrganizationMember({ role: "owner" });
+    const organizationId = owner.organization.id;
+    await db
+      .update(schema.organizationTable)
+      .set({ defaultResourcePrivilege: "view" })
+      .where(eq(schema.organizationTable.id, organizationId));
+    const viewer = await createOrganizationMember({ role: "member" });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId,
+      userId: viewer.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const foreign = await createOrganizationMember({ role: "owner" });
+    const { app } = createApp();
+    async function api(
+      path: string,
+      method = "GET",
+      body?: unknown,
+      status = 200,
+    ) {
+      const res = await app.request(`/api${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      expect(res.status, `${method} ${path}`).toBe(status);
+      return res.ok ? res.json() : undefined;
+    }
+    const intent = {
+      organizationId,
+      name: "Faster setup",
+      objective: "Shorten onboarding",
+      successCriteria: "Median below three days",
+      ownerId: owner.user.id,
+      status: "active",
+    };
+    mockAuthenticatedSession(owner.user);
+    await api("/initiative", "POST", { ...intent, successCriteria: " " }, 400);
+    await api("/initiative", "POST", intent, 400);
+    const initiative = await api("/initiative", "POST", {
+      ...intent,
+      targetDate: "2099-12-31",
+    });
+    const detail = `/initiative/${initiative.id}?organizationId=${organizationId}`;
+    const command = (name: string) =>
+      `/initiative/${initiative.id}/${name}?organizationId=${organizationId}`;
+    const project = await api("/project", "POST", {
+      organizationId,
+      name: "Private pilot",
+      summary: "Pilot",
+      leadUserId: owner.user.id,
+      status: "completed",
+    });
+    const visible = await api("/project", "POST", {
+      organizationId,
+      name: "Public rollout",
+      summary: "Rollout",
+      leadUserId: owner.user.id,
+      status: "started",
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.projectTable.id, project.id));
+    const { board } = await createBoardFixture({ organizationId });
+    await db
+      .update(schema.boardTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.boardTable.id, board.id));
+    await api(command("projects"), "PUT", { projectId: visible.id });
+    await api(command("projects"), "PUT", { projectId: project.id });
+    const second = await api("/initiative", "POST", {
+      ...intent,
+      targetDate: "2099-12-31",
+      name: "Other objective",
+    });
+    const candidates = `/initiative/${second.id}/eligible-projects?organizationId=${organizationId}`;
+    const unassigned = await api("/project", "POST", {
+      organizationId,
+      name: "Unassigned rollout",
+      summary: "Ready to include",
+      leadUserId: owner.user.id,
+    });
+    expect(await api(candidates)).toEqual([
+      { id: unassigned.id, name: unassigned.name },
+    ]);
+    await api(
+      `/initiative/${second.id}/projects?organizationId=${organizationId}`,
+      "PUT",
+      { projectId: project.id },
+      409,
+    );
+    await api(`/project/${unassigned.id}/archive`, "PUT");
+    expect(await api(candidates)).toEqual([]);
+    await api(command("resources"), "POST", {
+      resourceType: "board",
+      resourceId: board.id,
+      relationship: "supporting",
+    });
+    await api(command("updates"), "POST", {
+      content: "Still above the target",
+      health: "at-risk",
+    });
+    expect(await api(detail)).toMatchObject({
+      rollup: { total: 2, completed: 1, active: 1 },
+      latestUpdate: { health: "at-risk" },
+      resources: [{ resourceId: board.id }],
+    });
+    await api(detail, "PATCH", { slug: "onboarding" });
+    expect(
+      await api(
+        `/initiative/resolve/${initiative.slug}?organizationId=${organizationId}`,
+      ),
+    ).toMatchObject({ id: initiative.id, slug: "onboarding" });
+    mockAuthenticatedSession(viewer.user);
+    const limited = await api(detail);
+    expect(limited).toMatchObject({
+      rollup: { total: 1, completed: 0, active: 1 },
+      projects: [{ id: visible.id }],
+      resources: [],
+    });
+    expect(limited.projects[0].viewerPrivilege).toBe("view");
+    expect(await api(`/project?organizationId=${organizationId}`)).toEqual([
+      expect.objectContaining({ id: visible.id, viewerPrivilege: "view" }),
+    ]);
+    expect(JSON.stringify(limited)).not.toContain(project.id);
+    await api(detail, "PATCH", { objective: "unauthorized" }, 403);
+    const digest = await api(
+      `/initiative/digest?organizationId=${organizationId}`,
+    );
+    expect(digest.attention).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: initiative.id, reasons: ["at-risk"] }),
+        expect.objectContaining({ id: visible.id, reasons: ["no-update"] }),
+      ]),
+    );
+    expect(digest.updates).toEqual([
+      expect.objectContaining({
+        id: initiative.id,
+        content: "Still above the target",
+      }),
+    ]);
+    expect(JSON.stringify(digest)).not.toContain(project.id);
+    mockAuthenticatedSession(foreign.user);
+    await api(
+      `/initiative/${initiative.id}?organizationId=${foreign.organization.id}`,
+      "GET",
+      undefined,
+      404,
+    );
+    mockAuthenticatedSession(owner.user);
+    await api(detail, "PATCH", { archived: true });
+    expect(await api(`/project/${visible.id}`)).toMatchObject({
+      id: visible.id,
+      status: "started",
+    });
+    await api(detail, "PATCH", { archived: false });
+    await api(command(`projects/${project.id}`), "DELETE");
+    expect(await api(detail)).toMatchObject({
+      rollup: { total: 1, completed: 0, active: 1 },
+    });
+  });
+});

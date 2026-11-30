@@ -106,6 +106,26 @@ function waitForProjectUpdate() {
 describe("API integration: project milestones", () => {
   beforeEach(async () => resetTestDatabase());
 
+  it("retires Board Milestone creation without removing existing rows", async () => {
+    const member = await createOrganizationMember({ role: "owner" });
+    mockAuthenticatedSession(member.user);
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    const { app } = createApp();
+    await db.insert(milestoneTable).values({ boardId: board.id, name: "Old" });
+    const url = `/api/milestone/board/${board.id}`;
+    const response = await app.request(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "New" }),
+    });
+    expect(response.status).toBe(410);
+    const legacy = await app.request(url);
+    expect(legacy.status).toBe(200);
+    expect(await legacy.json()).toMatchObject([{ name: "Old" }]);
+  });
+
   it("creates and lists milestones by rank then creation order", async () => {
     const member = await createOrganizationMember({ role: "owner" });
     mockAuthenticatedSession(member.user);
