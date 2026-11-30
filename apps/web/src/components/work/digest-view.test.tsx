@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 // the app's locale is initialised by importing it, as the app's entry does
-import "@/lib/i18n";
+import "./work-test-strings";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const viewport = vi.hoisted(() => ({ mobile: false }));

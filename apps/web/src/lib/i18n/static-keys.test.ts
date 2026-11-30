@@ -1,13 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import tablesResources from "@i18n/lazy/en-US-tables.json";
+import workResources from "@i18n/lazy/en-US-work.json";
 import { defaultResources } from "@i18n/resources";
 import { describe, expect, it } from "vitest";
 
-// The tables/dashboards slice ships as a lazy bundle (entry-chunk budget),
-// so the resolver must see the merged view just like the runtime does.
+// The tables/dashboards slice and the Work pages ship as lazy bundles
+// (entry-chunk budget), so the resolver must see the merged view just like
+// the runtime does. Each bundle holds one namespace's content.
 const resources = {
   ...defaultResources,
+  work: workResources,
   navigation: {
     ...defaultResources.navigation,
     ...tablesResources,

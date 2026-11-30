@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 // the app's locale is initialised by importing it, as the app's entry does
-import "@/lib/i18n";
+import "./work-test-strings";
 import { afterEach, describe, expect, it } from "vitest";
 import { WorkHeader, WorkSection } from "./work-page";
 

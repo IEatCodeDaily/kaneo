@@ -60,6 +60,19 @@ export function ensureTablesStrings(): Promise<void> {
   return tablesStrings;
 }
 
+/**
+ * The Work pages' strings ship the same way (`@i18n/lazy/en-US-work.json`),
+ * for the same reason. The Work routes wait on this before a page renders,
+ * so a reader never sees a raw key.
+ */
+let workStrings: Promise<void> | null = null;
+export function ensureWorkStrings(): Promise<void> {
+  workStrings ??= import("@i18n/lazy/en-US-work.json").then((m) => {
+    i18n.addResourceBundle("en-US", "work", m.default, true, true);
+  });
+  return workStrings;
+}
+
 // Init synchronously with the fallback language only. Bundling all twelve
 // locales up front put ~1 MB of JSON in the entry chunk for a user who reads
 // one language; the rest are fetched on demand by ensureLocale below.

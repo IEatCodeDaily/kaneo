@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 // the app's locale is initialised by importing it, as the app's entry does; without it t() returns the key
-import "@/lib/i18n";
+import "./work-test-strings";
 import { WorkHealth, WorkReason, WorkStatus } from "./work-status";
 
 afterEach(cleanup);
