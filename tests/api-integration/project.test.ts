@@ -267,6 +267,70 @@ describe("API integration: project foundation", () => {
     expect(unarchivedPayload.archivedBy).toBeNull();
   });
 
+  it("a resolved project says what the viewer may do with it, and the initiative it is in", async () => {
+    const owner = await createOrganizationMember({ role: "owner" });
+    const organizationId = owner.organization.id;
+    mockAuthenticatedSession(owner.user);
+    const { app } = createApp();
+    async function api(path: string, method = "GET", body?: unknown) {
+      const res = await app.request(`/api${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      expect(
+        res.status,
+        `${method} ${path}${res.ok ? "" : `: ${await res.text()}`}`,
+      ).toBe(200);
+      return res.json();
+    }
+    const pilot = (await api("/project", "POST", {
+      organizationId,
+      name: "Installer pilot",
+      summary: "Three installers, unaided",
+      leadUserId: owner.user.id,
+      status: "started",
+    })) as { id: string; slug: string };
+    const loose = (await api("/project", "POST", {
+      organizationId,
+      name: "Loose ends",
+      summary: "In no initiative",
+      leadUserId: owner.user.id,
+      status: "planned",
+    })) as { id: string; slug: string };
+    const initiative = (await api("/initiative", "POST", {
+      organizationId,
+      name: "Faster customer onboarding",
+      objective: "Sign in within a day",
+      successCriteria: "Nine of ten installs unaided",
+      ownerId: owner.user.id,
+      status: "active",
+      targetDate: "2099-12-31",
+    })) as { id: string; slug: string };
+    await api(
+      `/initiative/${initiative.id}/projects?organizationId=${organizationId}`,
+      "PUT",
+      { projectId: pilot.id },
+    );
+
+    // the page decides who may write, and where the project sits, from this one record
+    const resolved = (await api(
+      `/project/resolve?organizationId=${organizationId}&slug=${pilot.slug}`,
+    )) as { viewerPrivilege: string; initiative: unknown };
+    expect(["edit", "manage"]).toContain(resolved.viewerPrivilege);
+    expect(resolved.initiative).toEqual({
+      id: initiative.id,
+      name: "Faster customer onboarding",
+      slug: initiative.slug,
+    });
+
+    const apart = (await api(
+      `/project/resolve?organizationId=${organizationId}&slug=${loose.slug}`,
+    )) as { viewerPrivilege: string; initiative: unknown };
+    expect(["edit", "manage"]).toContain(apart.viewerPrivilege);
+    expect(apart.initiative).toBeNull();
+  });
+
   it("lists only visible Projects and makes missing/inaccessible resolve identical", async () => {
     const member = await createOrganizationMember();
     // Same organization, ordinary member with no elevated role and no grant.

@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectSlugAliasTable } from "../../database/schema";
+import { projectInitiative } from "../../initiative/projection";
 import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
 import { findProjectById, findProjectBySlug } from "../project-projection";
 
@@ -54,6 +55,9 @@ async function resolveProject(
 
   return {
     ...project,
+    // the page decides who may write, and where the project sits, from this one record
+    viewerPrivilege: privilege,
+    initiative: await projectInitiative(organizationId, project.id, userId),
     usedSlugAlias,
   };
 }
