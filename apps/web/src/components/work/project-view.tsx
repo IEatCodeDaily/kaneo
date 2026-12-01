@@ -19,15 +19,6 @@ import ProjectPropertiesForm, {
   type ProjectPropertiesFormProject,
 } from "@/components/project/project-properties-form";
 import type { ProjectRowData } from "@/components/project/project-row";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,7 +27,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,13 +39,6 @@ import type { ProjectMilestone } from "@/fetchers/project/get-project-milestones
 import type { ProjectTicket } from "@/fetchers/project/get-project-tickets";
 import useArchiveProject from "@/hooks/mutations/project/use-archive-project";
 import useCreateProjectUpdate from "@/hooks/mutations/project/use-create-project-update";
-import {
-  useCompleteProjectMilestone,
-  useCreateProjectMilestone,
-  useDeleteProjectMilestone,
-  useReopenProjectMilestone,
-  useUpdateProjectMilestone,
-} from "@/hooks/mutations/project/use-project-milestone-mutations";
 import useGetLatestProjectUpdate from "@/hooks/queries/project/use-get-latest-project-update";
 import useGetProjectMilestones from "@/hooks/queries/project/use-get-project-milestones";
 import useGetProjectUpdates from "@/hooks/queries/project/use-get-project-updates";
@@ -63,6 +46,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { cn } from "@/lib/cn";
 import { formatDateShort, formatRelativeTime } from "@/lib/format";
+import { useMilestoneActions } from "./use-milestone-actions";
 import { WorkDate } from "./work-date";
 import { Choice, WriteError } from "./work-form";
 import { Owner, OwnerAvatar } from "./work-owner";
@@ -111,17 +95,23 @@ const ticketsRoute = `${projectRoute}/tickets`;
 const ticketRoute =
   "/dashboard/organization/$organizationSlug/board/$boardSlug/task/$taskId";
 
-type Translate = ReturnType<typeof useTranslation>["t"];
+export type Translate = ReturnType<typeof useTranslation>["t"];
 
 /**
  * A count's words. Each key is written out, so the key-coverage gate can see
  * it; the translator comes in, because a helper is no place for a hook.
  */
-function plural(t: Translate, one: string, other: string, count: number) {
-  return t(count === 1 ? one : other, { count });
+export function plural(
+  t: Translate,
+  one: string,
+  other: string,
+  count: number,
+  values: Record<string, number> = {},
+) {
+  return t(count === 1 ? one : other, { count, ...values });
 }
 
-const ticketLink = (
+export const ticketLink = (
   ticket: ProjectTicket,
   organizationSlug: string,
   extra?: { "aria-label"?: string },
@@ -140,8 +130,11 @@ const ticketLink = (
  * is part of, then the project.
  */
 export function useProjectPath(
-  project: Pick<ProjectDetail, "name" | "initiative">,
+  project: Pick<ProjectDetail, "name" | "initiative"> &
+    Partial<Pick<ProjectDetail, "slug">>,
   organizationSlug: string,
+  /** A milestone of the project the page has open, when one is. */
+  openMilestone?: string,
 ): HeaderPathItem[] {
   const { t } = useTranslation();
   return [
@@ -165,11 +158,28 @@ export function useProjectPath(
           },
         ]
       : []),
-    { label: project.name },
+    {
+      label: project.name,
+      // with a milestone of its open under it, the project itself is a step back
+      link:
+        openMilestone && project.slug ? (
+          <Link
+            to={projectRoute}
+            params={{ organizationSlug, projectSlug: project.slug }}
+          />
+        ) : undefined,
+    },
+    // what is open is the last step, and it is not a link
+    ...(openMilestone ? [{ label: openMilestone }] : []),
   ];
 }
 
-type Can = { edit: boolean };
+export type Can = { edit: boolean };
+/** What can be done to a milestone from a menu. */
+export type MilestoneActions = Pick<
+  On,
+  "editMilestone" | "completeMilestone" | "reopenMilestone" | "deleteMilestone"
+>;
 type On = {
   edit: () => void;
   archive: () => void;
@@ -415,6 +425,7 @@ export function ProjectPage({
                         ticket={ticket}
                         organizationSlug={organizationSlug}
                         now={now}
+                        finished={finished}
                       />
                     ))}
                 </Fragment>
@@ -478,6 +489,7 @@ export function ProjectPage({
                           ticket={ticket}
                           organizationSlug={organizationSlug}
                           now={now}
+                          finished={finished}
                         />
                       ))}
                   </Fragment>
@@ -569,14 +581,17 @@ const milestoneLink = (
   className,
 });
 
-function MilestoneMenu({
+export function MilestoneMenu({
   milestone,
   label,
   on,
+  reveal = true,
 }: {
   milestone: ProjectMilestone;
   label: string;
-  on: On;
+  on: MilestoneActions;
+  /** Hidden until the row is hovered or focused, as on a desk. */
+  reveal?: boolean;
 }) {
   const { t } = useTranslation();
   const done = Boolean(milestone.completedAt);
@@ -588,7 +603,11 @@ function MilestoneMenu({
             size="icon-sm"
             variant="ghost"
             aria-label={t("work:rowActions", { name: label })}
-            className="text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            className={cn(
+              "text-muted-foreground",
+              reveal &&
+                "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+            )}
           >
             <MoreHorizontalIcon />
           </Button>
@@ -718,10 +737,13 @@ function TicketRow({
   ticket,
   organizationSlug,
   now,
+  /** A finished project's tickets are never overdue. */
+  finished,
 }: {
   ticket: ProjectTicket;
   organizationSlug: string;
   now: Date;
+  finished: boolean;
 }) {
   const { t } = useTranslation();
   const done = ticketStage(ticket.status) === "done";
@@ -747,7 +769,7 @@ function TicketRow({
         />
       </td>
       <td className="whitespace-nowrap pr-3 align-middle">
-        <WorkDate date={ticket.dueDate} done={done} now={now} />
+        <WorkDate date={ticket.dueDate} done={done || finished} now={now} />
       </td>
       <td />
       <td className="align-middle text-right">
@@ -857,10 +879,13 @@ function StackedTicket({
   ticket,
   organizationSlug,
   now,
+  /** A finished project's tickets are never overdue. */
+  finished,
 }: {
   ticket: ProjectTicket;
   organizationSlug: string;
   now: Date;
+  finished: boolean;
 }) {
   const done = ticketStage(ticket.status) === "done";
   return (
@@ -880,7 +905,7 @@ function StackedTicket({
           status={ticket.status}
           archived={Boolean(ticket.archivedAt)}
         />
-        <WorkDate date={ticket.dueDate} done={done} now={now} />
+        <WorkDate date={ticket.dueDate} done={done || finished} now={now} />
       </div>
     </li>
   );
@@ -912,6 +937,22 @@ function UpdateItem({ update, now }: { update: ProjectUpdateItem; now: Date }) {
 }
 
 /** The whole page as the route shows it: it fetches, decides who may write, and owns the dialogs. */
+/**
+ * Whether this viewer may change the project: the organization's permission,
+ * and the privilege the project itself gave them. One answer for every control
+ * on its pages.
+ */
+export function useProjectEdit(
+  project: Pick<ProjectDetail, "archivedAt" | "viewerPrivilege">,
+) {
+  const { canUpdateProjects } = useOrganizationPermission();
+  return (
+    !project.archivedAt &&
+    canUpdateProjects() &&
+    (project.viewerPrivilege === "edit" || project.viewerPrivilege === "manage")
+  );
+}
+
 export function ProjectView({
   project,
   tickets,
@@ -927,14 +968,8 @@ export function ProjectView({
   now?: Date;
 }) {
   const { t } = useTranslation();
-  const { canUpdateProjects } = useOrganizationPermission();
-  const live = !project.archivedAt;
   // the same two checks the server makes: the organization's permission and the project's own privilege
-  const edit =
-    live &&
-    canUpdateProjects() &&
-    (project.viewerPrivilege === "edit" ||
-      project.viewerPrivilege === "manage");
+  const edit = useProjectEdit(project);
   const milestones = useGetProjectMilestones(project.id).data ?? [];
   const { data: latest } = useGetLatestProjectUpdate({
     projectId: project.id,
@@ -942,29 +977,17 @@ export function ProjectView({
   const { data: updates = [] } = useGetProjectUpdates({
     projectId: project.id,
   }) as { data?: ProjectUpdateItem[] };
-  const create = useCreateProjectMilestone();
-  const update = useUpdateProjectMilestone();
-  const complete = useCompleteProjectMilestone();
-  const reopen = useReopenProjectMilestone();
-  const remove = useDeleteProjectMilestone();
   const archive = useArchiveProject();
+  const milestone = useMilestoneActions(project.id);
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
-  const [form, setForm] = useState<{ current?: ProjectMilestone } | null>(null);
-  const [deleting, setDeleting] = useState<ProjectMilestone | null>(null);
   const [publishing, setPublishing] = useState(false);
 
   const on: On = {
     edit: () => setEditing(true),
     archive: () => setArchiving(true),
-    addMilestone: () => setForm({}),
-    editMilestone: (milestone) => setForm({ current: milestone }),
-    completeMilestone: (milestone) =>
-      complete.mutate({ projectId: project.id, milestoneId: milestone.id }),
-    reopenMilestone: (milestone) =>
-      reopen.mutate({ projectId: project.id, milestoneId: milestone.id }),
-    deleteMilestone: (milestone) => setDeleting(milestone),
     publish: () => setPublishing(true),
+    ...milestone.on,
   };
 
   return (
@@ -987,66 +1010,7 @@ export function ProjectView({
           />
         }
       />
-      {form && (
-        <MilestoneForm
-          current={form.current}
-          pending={create.isPending || update.isPending}
-          error={create.error ?? update.error}
-          onClose={() => setForm(null)}
-          onSubmit={(fields) => {
-            if (form.current)
-              update.mutate({
-                ...fields,
-                projectId: project.id,
-                milestoneId: form.current.id,
-              });
-            else create.mutate({ ...fields, projectId: project.id });
-            setForm(null);
-          }}
-        />
-      )}
-      {deleting && (
-        <AlertDialog
-          open
-          onOpenChange={(open) =>
-            !open && !remove.isPending && setDeleting(null)
-          }
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {t("projects:milestones.deleteTitle")}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {t("projects:milestones.deleteDescription")}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <WriteError error={remove.error} />
-            <AlertDialogFooter>
-              <Button
-                disabled={remove.isPending}
-                variant="outline"
-                size="sm"
-                render={<AlertDialogClose />}
-              >
-                {t("work:cancel")}
-              </Button>
-              <Button
-                disabled={remove.isPending}
-                size="sm"
-                onClick={() => {
-                  remove.mutate(
-                    { projectId: project.id, milestoneId: deleting.id },
-                    { onSuccess: () => setDeleting(null) },
-                  );
-                }}
-              >
-                {t("projects:milestones.delete")}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
+      {milestone.dialogs}
       {publishing && (
         <PublishForm
           projectId={project.id}
@@ -1084,104 +1048,6 @@ export function ProjectView({
         </Dialog>
       )}
     </>
-  );
-}
-
-function MilestoneForm({
-  current,
-  pending,
-  error,
-  onClose,
-  onSubmit,
-}: {
-  current?: ProjectMilestone;
-  pending: boolean;
-  error: Error | null;
-  onClose: () => void;
-  onSubmit: (fields: {
-    name: string;
-    description: string | null;
-    targetDate: string | null;
-    rank: number;
-  }) => void;
-}) {
-  const { t } = useTranslation();
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    onSubmit({
-      name: String(form.get("name") ?? "").trim(),
-      description: String(form.get("description") ?? "").trim() || null,
-      targetDate: String(form.get("targetDate") ?? "") || null,
-      rank: Number.parseInt(String(form.get("rank") ?? "0"), 10) || 0,
-    });
-  }
-  return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent size="sm">
-        <DialogHeader>
-          <DialogTitle>
-            {current
-              ? t("projects:milestones.edit")
-              : t("projects:milestones.add")}
-          </DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit}>
-          <div className="grid gap-3">
-            <label htmlFor="milestone-name" className="grid gap-1 text-sm">
-              {t("projects:milestones.name")}
-              <Input
-                id="milestone-name"
-                name="name"
-                defaultValue={current?.name}
-                required
-                maxLength={200}
-              />
-            </label>
-            <label
-              htmlFor="milestone-description"
-              className="grid gap-1 text-sm"
-            >
-              {t("projects:milestones.description")}
-              <Input
-                id="milestone-description"
-                name="description"
-                defaultValue={current?.description ?? ""}
-                maxLength={2000}
-              />
-            </label>
-            <label htmlFor="milestone-target" className="grid gap-1 text-sm">
-              {t("projects:milestones.targetDate")}
-              <Input
-                id="milestone-target"
-                name="targetDate"
-                type="date"
-                defaultValue={current?.targetDate ?? ""}
-              />
-            </label>
-            <label htmlFor="milestone-rank" className="grid gap-1 text-sm">
-              {t("projects:milestones.rank")}
-              <Input
-                id="milestone-rank"
-                name="rank"
-                type="number"
-                min={0}
-                defaultValue={current?.rank ?? 0}
-              />
-            </label>
-            <WriteError error={error} />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={onClose}>
-              {t("work:cancel")}
-            </Button>
-            <Button type="submit" size="sm" loading={pending}>
-              {t("work:save")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 

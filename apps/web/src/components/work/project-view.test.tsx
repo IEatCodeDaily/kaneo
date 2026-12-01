@@ -2,6 +2,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   within,
 } from "@testing-library/react";
@@ -49,6 +50,7 @@ import {
   type ProjectDetail,
   ProjectPage,
   type ProjectUpdateItem,
+  useProjectPath,
 } from "./project-view";
 
 afterEach(() => {
@@ -498,6 +500,33 @@ describe("the project's path", () => {
   it("leads up through its initiative when there is one", () => {
     draw({ project: project({ initiative: null }) });
     expect(screen.queryByText("In initiative")).toBeNull();
+  });
+
+  it("on the project's own pages the project is what is open, so it is the last step", () => {
+    const { result } = renderHook(() => useProjectPath(project(), "acme"));
+    const steps = result.current;
+    expect(steps.map((step) => step.label).slice(1)).toEqual([
+      project().initiative?.name,
+      project().name,
+    ]);
+    expect(steps.at(-1)?.link).toBeUndefined();
+  });
+
+  it("with one of its milestones open, the project becomes the step back", () => {
+    const { result } = renderHook(() =>
+      useProjectPath(project(), "acme", "Rebuild signing pipeline"),
+    );
+    const steps = result.current;
+    expect(steps.map((step) => step.label).slice(1)).toEqual([
+      project().initiative?.name,
+      project().name,
+      "Rebuild signing pipeline",
+    ]);
+    // every step above what is open is a way up; what is open is not
+    expect(steps[0]?.link).toBeTruthy();
+    expect(steps[1]?.link).toBeTruthy();
+    expect(steps[2]?.link).toBeTruthy();
+    expect(steps.at(-1)?.link).toBeUndefined();
   });
 });
 
