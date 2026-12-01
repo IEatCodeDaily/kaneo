@@ -154,5 +154,7 @@
 	"openNamed": "Open {{name}}",
 	"projectUpdates": "Project updates",
 	"lastUpdate": "Last update",
-	"properties": "Properties"
+	"properties": "Properties",
+	"milestone": "Milestone",
+	"removeFromProject": "Remove from project"
 }

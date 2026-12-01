@@ -13999,6 +13999,12 @@
         },
         "properties": {
           "type": "string"
+        },
+        "milestone": {
+          "type": "string"
+        },
+        "removeFromProject": {
+          "type": "string"
         }
       },
       "required": [
@@ -14157,7 +14163,9 @@
         "openNamed",
         "projectUpdates",
         "lastUpdate",
-        "properties"
+        "properties",
+        "milestone",
+        "removeFromProject"
       ],
       "additionalProperties": false
     },
