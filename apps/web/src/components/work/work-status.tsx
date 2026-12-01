@@ -11,6 +11,7 @@ import {
   RingHalfIcon,
 } from "./work-icons";
 import { healthTone, reasonTone, statusTone, type Tone } from "./work-state";
+import { type TicketStage, ticketStage, ticketTone } from "./work-tickets";
 
 // Written out in full, never built from parts: a tone is chosen at run time and
 // the stylesheet only holds the names it could see in the source.
@@ -45,16 +46,25 @@ const SHAPES: Record<Shape, Icon> = {
   clock: RingClockIcon,
 };
 
-/** The grammar itself: an icon in its tone, then the word in plain text. */
+/**
+ * The grammar itself: an icon in its tone, then the word. A status keeps its
+ * word plain; health and a digest reason wear the tone on the word as well,
+ * as in the approved set.
+ */
 function StatusWord({
   shape,
   tone,
   word,
+  tonedWord = false,
+  iconOnly = false,
   className,
 }: {
   shape: Shape;
   tone: Tone;
   word: string;
+  tonedWord?: boolean;
+  /** The icon alone, where there is no room for the word. It still says it. */
+  iconOnly?: boolean;
   className?: string;
 }) {
   const ShapeIcon = SHAPES[shape];
@@ -71,9 +81,14 @@ function StatusWord({
         className={cn("size-4 shrink-0", toneText(tone))}
       />
       {/* the icon carries the name; the visible word must not say it a second time */}
-      <span className="min-w-0 truncate" aria-hidden="true">
-        {word}
-      </span>
+      {!iconOnly && (
+        <span
+          className={cn("min-w-0 truncate", tonedWord && toneText(tone))}
+          aria-hidden="true"
+        >
+          {word}
+        </span>
+      )}
     </span>
   );
 }
@@ -94,7 +109,8 @@ export function WorkStatus({
   archived = false,
   className,
 }: {
-  kind: "initiative" | "project" | "milestone";
+  /** A ticket keeps its board's own words; the others have theirs. */
+  kind: "initiative" | "project" | "milestone" | "ticket";
   status: string;
   archived?: boolean;
   className?: string;
@@ -108,14 +124,24 @@ export function WorkStatus({
         : t("projects:overview.archived");
   } else if (kind === "project") {
     word = t(`projects:lifecycle.${status}`);
+  } else if (kind === "ticket") {
+    // a ticket keeps its board's own words, a board's own status included
+    word = t(`tasks:status.${status}`, { defaultValue: status });
   } else {
     // planned, active, completed, canceled for an initiative; in-progress and not-started for a milestone
     word = t(`work:${status}`);
   }
+  const ticket = kind === "ticket" && !archived ? ticketStage(status) : null;
+  const ticketShape: Record<TicketStage, Shape> = {
+    "to-do": "dashed",
+    doing: "half",
+    done: "tick",
+    stopped: "cross",
+  };
   return (
     <StatusWord
-      shape={statusShape(status, archived)}
-      tone={statusTone(status, archived)}
+      shape={ticket ? ticketShape[ticket] : statusShape(status, archived)}
+      tone={ticket ? ticketTone(status) : statusTone(status, archived)}
       word={word}
       className={className}
     />
@@ -125,9 +151,12 @@ export function WorkStatus({
 /** The latest reported health. No report says so, in grey. */
 export function WorkHealth({
   health,
+  iconOnly = false,
   className,
 }: {
   health: string | null | undefined;
+  /** The icon alone, where there is no room for the word. */
+  iconOnly?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -144,12 +173,14 @@ export function WorkHealth({
       shape={shape}
       tone={healthTone(health)}
       word={health ? t(`work:${health}`) : t("work:no-update")}
+      tonedWord
+      iconOnly={iconOnly}
       className={className}
     />
   );
 }
 
-/** Why the digest lists something: the alarm's tone on the alarm's icon. */
+/** Why the digest lists something: the alarm's tone on its icon and on its word. */
 export function WorkReason({
   reason,
   className,
@@ -171,6 +202,7 @@ export function WorkReason({
       shape={shape}
       tone={reasonTone(reason)}
       word={t(`work:${reason}`)}
+      tonedWord
       className={className}
     />
   );

@@ -32,7 +32,7 @@ async function seed(api) {
       throw new Error(`POST ${path} -> ${r.status()} ${body.slice(0, 300)}`);
     return body ? JSON.parse(body) : {};
   };
-  await post("/auth/sign-up/email", {
+  const { user } = await post("/auth/sign-up/email", {
     email: "render@local.test",
     password: "render-password-123",
     name: "Ayu Saraswati",
@@ -267,12 +267,252 @@ async function seed(api) {
     name: "Release bot",
     permissions: { board: ["read"] },
   });
-  return { org, board, tbl, tasks, invoices, customers, team };
+
+  // Work: initiatives with projects, milestones, tickets and updates, so the
+  // Work pages render with overdue, due, finished and unreported work in them.
+  // Dates are relative to today, so the pictures mean the same on any day.
+  const work = await seedWork(api, post, org, user, board);
+  return { org, board, tbl, tasks, invoices, customers, team, work };
+}
+
+async function seedWork(api, post, org, user, board) {
+  // `method` is the verb the app's own client uses for that route
+  const put = async (path, data, method = "put") => {
+    const r = await api[method](`${BASE}/api${path}`, {
+      data,
+      headers: { Origin: BASE },
+    });
+    const body = await r.text();
+    if (!r.ok())
+      throw new Error(
+        `${method.toUpperCase()} ${path} -> ${r.status()} ${body.slice(0, 300)}`,
+      );
+    return body ? JSON.parse(body) : {};
+  };
+  const day = 86_400_000;
+  const date = (offset) =>
+    new Date(Date.now() + offset * day).toISOString().slice(0, 10);
+  const organizationId = org.id;
+  const initiative = (name, objective, status, targetDate) =>
+    post("/initiative", {
+      organizationId,
+      name,
+      objective,
+      successCriteria: "Stated by the owner",
+      ownerId: user.id,
+      status,
+      targetDate,
+    });
+  const project = (name, summary, status, targetDate, more = {}) =>
+    post("/project", {
+      organizationId,
+      name,
+      summary,
+      leadUserId: user.id,
+      status,
+      startDate: date(-30),
+      targetDate,
+      ...more,
+    });
+  const include = (initiativeId, projectId) =>
+    put(
+      `/initiative/${initiativeId}/projects?organizationId=${organizationId}`,
+      {
+        projectId,
+      },
+    );
+  const milestone = async (projectId, name, rank, targetDate) => {
+    const made = await post(`/project/${projectId}/milestones`, {
+      name,
+      rank,
+    });
+    await put(`/project/${projectId}/milestones/${made.id}`, {
+      name,
+      description: "",
+      targetDate,
+      rank,
+    });
+    return made;
+  };
+  const ticket = async (projectId, title, status, milestoneId, dueDate) => {
+    const task = await post(`/task/${board.id}`, {
+      title,
+      description: "seeded",
+      status,
+      priority: "medium",
+      // days from today, or none: a ticket without a date says so with a dash
+      ...(dueDate === undefined ? {} : { dueDate: date(dueDate) }),
+    });
+    await post(`/project/${projectId}/tickets`, { taskId: task.id });
+    if (milestoneId)
+      await put(`/project/${projectId}/tickets/${task.id}`, {
+        projectMilestoneId: milestoneId,
+      });
+  };
+
+  const onboarding = await initiative(
+    "Faster customer onboarding",
+    "Reduce the time it takes a new customer to get set up.",
+    "active",
+    date(35),
+  );
+  const selfService = await initiative(
+    "Installer self-service",
+    "Let installers resolve their own scheduling and part requests.",
+    "active",
+    date(-6),
+  );
+  const retention = await initiative(
+    "Data retention policy",
+    "Keep what auditors ask for, for exactly as long as they ask.",
+    "completed",
+    date(-20),
+  );
+  // the one the Project page is drawn from: it says what it is for and how urgent it is
+  const pilot = await project(
+    "Installer pilot",
+    "Three installers, unaided",
+    "started",
+    date(23),
+    {
+      priority: "high",
+      description: "Signed builds, installed without our help.",
+      successCriteria:
+        "Five sites installed on a signed build, with a pilot report.",
+    },
+  );
+  const wizard = await project(
+    "Setup wizard",
+    "Rewrite in staging",
+    "started",
+    date(65),
+  );
+  const checklist = await project(
+    "Onboarding checklist",
+    "The first-day list",
+    "started",
+    date(9),
+  );
+  const sequencing = await project(
+    "Email sequencing",
+    "Day-one and day-three mail",
+    "completed",
+    date(-10),
+  );
+  const scheduling = await project(
+    "Scheduling rebuild",
+    "Installer-owned calendars",
+    "started",
+    date(12),
+  );
+  for (const projectId of [pilot.id, wizard.id, checklist.id, sequencing.id])
+    await include(onboarding.id, projectId);
+  await include(selfService.id, scheduling.id);
+
+  const binaries = await milestone(
+    pilot.id,
+    "Signed Windows binaries",
+    0,
+    date(-8),
+  );
+  const sites = await milestone(
+    pilot.id,
+    "Pilot install at 5 sites",
+    1,
+    date(6),
+  );
+  const report = await milestone(pilot.id, "Pilot report", 2, date(19));
+  await ticket(
+    pilot.id,
+    "Sign the Windows installer",
+    "done",
+    binaries.id,
+    -10,
+  );
+  await ticket(
+    pilot.id,
+    "Ship the signed build",
+    "in-progress",
+    binaries.id,
+    -2,
+  );
+  await ticket(pilot.id, "Publish checksums", "to-do", binaries.id, -9);
+  for (const site of ["Jakarta", "Bandung", "Surabaya"])
+    await ticket(pilot.id, `Install at ${site}`, "done", sites.id);
+  for (const site of ["Medan", "Makassar"])
+    await ticket(pilot.id, `Install at ${site}`, "to-do", sites.id);
+  await ticket(pilot.id, "Draft the pilot report", "to-do", report.id);
+  await ticket(
+    pilot.id,
+    "Review the report with support",
+    "in-progress",
+    report.id,
+  );
+  await post(
+    `/project/${pilot.id}/resources?organizationId=${organizationId}`,
+    {
+      resourceType: "board",
+      resourceId: board.id,
+      relationship: "context",
+    },
+  );
+  await milestone(wizard.id, "First five installs", 0, date(14));
+  await milestone(wizard.id, "GA", 1, date(50));
+  const shipped = await milestone(
+    sequencing.id,
+    "Welcome mail live",
+    0,
+    date(-12),
+  );
+  await ticket(sequencing.id, "Write the welcome mail", "done", shipped.id);
+  await ticket(
+    sequencing.id,
+    "Schedule the day-three mail",
+    "done",
+    shipped.id,
+  );
+
+  await post(
+    `/initiative/${onboarding.id}/updates?organizationId=${organizationId}`,
+    {
+      content: "The pilot is live, but median setup still takes five days.",
+      health: "at-risk",
+    },
+  );
+  await post(
+    `/initiative/${selfService.id}/updates?organizationId=${organizationId}`,
+    {
+      content:
+        "The target passed; scheduling edits by installers are still at a tenth.",
+      health: "on-track",
+    },
+  );
+  await post(`/project/${pilot.id}/updates`, {
+    content:
+      "Signed binaries still fail on Windows 11; half the pilot installs are blocked.",
+    health: "at-risk",
+  });
+  await post(`/project/${wizard.id}/updates`, {
+    content:
+      "Wizard rewrite is in staging; the first five installs are being watched.",
+    health: "on-track",
+  });
+  await post(`/project/${scheduling.id}/updates`, {
+    content: "Two of six scheduling rules still fail on credit notes.",
+    health: "off-track",
+  });
+  // the finished one is put away, so the archived page has something to show
+  await put(
+    `/initiative/${retention.id}?organizationId=${organizationId}`,
+    { archived: true },
+    "patch",
+  );
+  return { onboarding, selfService, retention, pilot };
 }
 
 await healthy();
 const api = await request.newContext();
-const { org, board, tbl, tasks, invoices, customers } = await seed(api);
+const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
 let pages = {
@@ -303,11 +543,155 @@ let pages = {
   "org-general": "/dashboard/settings/organization/general",
   "org-teams": "/dashboard/settings/organization/teams",
   "org-agents": "/dashboard/settings/organization/agents",
+  // Work: the redesigned pages. One initiative is overdue and at risk, one is
+  // finished, a milestone is overdue and another is due within the week.
+  "work-initiatives": `/dashboard/organization/${slug}/initiatives`,
+  "work-initiative": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  // the same page's other two tabs, and an archived initiative
+  "work-initiative-timeline": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  "work-initiative-updates": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
+  "work-initiative-archived": `/dashboard/organization/${slug}/initiatives/${work.retention.slug}`,
+  "work-project": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  // the same page with its first milestone opened, so its nested tickets are drawn
+  "work-project-open": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  // the same page's Tickets tab, and that tab as a milestone's name opens it
+  "work-project-tickets": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  "work-project-milestone": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  "work-digest": `/dashboard/organization/${slug}/digest`,
 };
+// which tab each of those states opens before it is read
+// a row to open before anything is read, by the name of its toggle
+const WORK_OPEN = { "work-project-open": /Show 3 tickets/ };
+const WORK_TABS = {
+  "work-initiative-timeline": "Timeline",
+  "work-initiative-updates": /^Updates/,
+  "work-project-tickets": "Tickets",
+  "work-project-milestone": "Tickets",
+};
+// a link to follow once the page (and its tab) is open, by the name it is given
+const WORK_FOLLOW = { "work-project-milestone": /^Signed Windows binaries/ };
 if (PAGES.length)
   pages = Object.fromEntries(
     Object.entries(pages).filter(([k]) => PAGES.includes(k)),
   );
+
+// The rules of the redesigned Work pages that a page can be read for: an empty
+// scope is never "0 of 0", the count above a list equals the rows drawn, every
+// stat tile shows its whole caption, nothing runs past the page's width, and on
+// a phone the line under the title keeps the width and a row's name is a
+// full-size target.
+async function workPageChecks(page, name, text, phone = false) {
+  const fails = [];
+  if (text.includes("0 of 0")) fails.push("printed 0 of 0");
+  // a string that never arrived shows as its key: "noInitiatives", "inDays_other"
+  const raw = text.match(
+    /\b[a-z]+[A-Z][A-Za-z]*\b|\b[a-z]+[A-Za-z]*_(?:one|other)\b/g,
+  );
+  if (raw)
+    fails.push(
+      `raw string key(s): ${[...new Set(raw)].slice(0, 6).join(", ")}`,
+    );
+  const read = await page.evaluate(() => {
+    const stats = [
+      ...document.querySelectorAll(
+        '[data-slot="work-stats"] [data-slot="stat"]',
+      ),
+    ];
+    const section = document.querySelector('[data-slot="work-section"]');
+    const table = document.querySelector("table[aria-label]");
+    const header = document.querySelector('[data-slot="work-header"]');
+    const intro = header?.querySelector("p");
+    return {
+      clipped: stats.filter((s) => s.scrollWidth > s.clientWidth + 1).length,
+      count: section
+        ? Number(section.textContent.replace(/\D/g, ""))
+        : Number.NaN,
+      rows: table
+        ? table.querySelectorAll("tbody tr").length
+        : document.querySelectorAll('[data-slot="work-section"] ~ ul > li')
+            .length,
+      overflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+      introShare:
+        header && intro
+          ? Math.round(
+              (intro.getBoundingClientRect().width /
+                header.getBoundingClientRect().width) *
+                100,
+            )
+          : null,
+      short: [
+        ...document.querySelectorAll('[data-slot="work-section"] ~ ul li a'),
+      ].filter((a) => a.getBoundingClientRect().height < 44).length,
+    };
+  });
+  if (read.clipped) fails.push(`${read.clipped} stat tile(s) clipped`);
+  if (read.overflow > 1)
+    fails.push(`page is ${read.overflow}px wider than the viewport`);
+  // a list's rows must equal the count above it; on a phone the project page
+  // has a second list under it (the updates), so its rows are counted at a desk only
+  if (
+    (name === "work-initiatives" || (name === "work-project" && !phone)) &&
+    read.rows !== read.count
+  )
+    fails.push(`rows ${read.rows} != the count above the list ${read.count}`);
+  // the Tickets tab: the pilot's three milestones over their ten tickets. Opened
+  // from a milestone's name it is that milestone alone, three rows under one,
+  // with no other view to switch to, under a path that ends at the milestone.
+  if (name === "work-project-tickets" || name === "work-project-milestone") {
+    const tab = await page.evaluate(() => ({
+      rows: document.querySelectorAll("table[aria-label] tbody tr").length,
+      stacked: document.querySelectorAll("ul[aria-label] > li").length,
+      views: document.querySelectorAll(
+        '[data-testid="project-ticket-controls"] button[aria-pressed]',
+      ).length,
+      crumbs: [
+        // the path's last step; its label is a translated word, so it is found by its slot
+        ...document.querySelectorAll(
+          'nav[data-slot="breadcrumb"] ol > li:last-child',
+        ),
+      ].map((li) => li.textContent.trim()),
+    }));
+    const drawn = phone ? tab.stacked : tab.rows;
+    const expected = name === "work-project-tickets" ? 13 : 4;
+    if (drawn !== expected)
+      fails.push(`the tickets tab draws ${drawn} rows, not ${expected}`);
+    const switched = name === "work-project-tickets";
+    if (switched !== (tab.views === 3))
+      fails.push(`the view switch has ${tab.views} buttons`);
+    if (name === "work-project-milestone") {
+      if (!page.url().includes("milestone="))
+        fails.push("the address does not name the milestone");
+      if (tab.crumbs.at(-1) !== "Signed Windows binaries")
+        fails.push(`the path ends at ${tab.crumbs.at(-1)}, not the milestone`);
+    }
+    if (name === "work-project-tickets" && !phone) {
+      // the way to add a ticket is one button, and it opens a form
+      const add = page.getByRole("button", { name: "Add ticket" });
+      if ((await add.count()) !== 1) {
+        fails.push(`${await add.count()} Add ticket buttons`);
+      } else {
+        await add.click();
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor({ timeout: 3000 }).catch(() => {});
+        if ((await dialog.count()) !== 1)
+          fails.push("Add ticket opens no form");
+        else if (!(await dialog.innerText()).includes("Add ticket"))
+          fails.push("the form does not say what it is for");
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(400);
+      }
+    }
+  }
+  if (phone && read.introShare !== null && read.introShare < 80)
+    fails.push(
+      `the line under the title has ${read.introShare}% of the header's width`,
+    );
+  if (phone && read.short)
+    fails.push(`${read.short} name link(s) under 44px tall`);
+  return fails;
+}
 
 // Theme acceptance fixtures: reproduce the owner's 31 / 2 + 50 sidebar.
 async function themeInboxFixtures(ctx) {
@@ -476,17 +860,36 @@ for (const [theme, tag, viewport, scale] of [
     page.on("pageerror", (e) => errs.push(String(e)));
     await page.goto(BASE + path, { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
+    if (WORK_OPEN[name]) {
+      // a row opened before anything is read
+      await page.getByRole("button", { name: WORK_OPEN[name] }).click();
+      await page.waitForTimeout(300);
+    }
+    if (WORK_TABS[name]) {
+      // a tab is not in the page's address: open it before anything is read
+      await page.getByRole("tab", { name: WORK_TABS[name] }).click();
+      await page.waitForTimeout(400);
+    }
+    if (WORK_FOLLOW[name]) {
+      await page.getByRole("link", { name: WORK_FOLLOW[name] }).first().click();
+      await page.waitForTimeout(400);
+    }
     await page.evaluate(
       () =>
         document.activeElement instanceof HTMLElement &&
         document.activeElement.blur(),
     );
     const text = await page.evaluate(() => document.body.innerText);
+    // the page's words, in order, beside its picture: a read that needs no eyes
+    writeFileSync(join(OUT, `${name}--${tag}.txt`), text);
     const fails = [
       ...errs,
       ...BAD.filter((b) => text.includes(b)).map((b) => `error text: ${b}`),
     ];
     if (text.trim().length < 40) fails.push("page rendered no content");
+    if (name.startsWith("work-")) {
+      fails.push(...(await workPageChecks(page, name, text, tag === "phone")));
+    }
     if (name === "table-lookup") {
       try {
         // Lookup cell: resolves the linked customer's credit limit (read-only).

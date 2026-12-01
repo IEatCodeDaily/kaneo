@@ -292,7 +292,7 @@
 		"apps/web/src/components/presence/board-access-avatars.tsx": 1,
 		"apps/web/src/components/principal-selector.tsx": 1,
 		"apps/web/src/components/project/project-resource-link-dialog.tsx": 3,
-		"apps/web/src/components/project/project-tickets.tsx": 8,
+		"apps/web/src/components/project/project-tickets.tsx": 1,
 		"apps/web/src/components/public-board/public-pr-badge.tsx": 3,
 		"apps/web/src/components/public-board/task-card.tsx": 1,
 		"apps/web/src/components/public-board/task-row.tsx": 1,

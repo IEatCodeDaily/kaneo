@@ -542,7 +542,8 @@ describe("Initiatives and Work Digest", () => {
     const done = await createTask("done");
     const open = await createTask("to-do");
     const canceled = await createTask("canceled");
-    for (const task of [done, open, canceled]) {
+    const late = await createTask("in-progress");
+    for (const task of [done, open, canceled, late]) {
       await api(`/project/${pilot.id}/tickets`, "POST", {
         taskId: task.id,
       });
@@ -560,6 +561,9 @@ describe("Initiatives and Work Digest", () => {
         projectMilestoneId: shipped.id,
       });
     }
+    await api(`/project/${pilot.id}/tickets/${late.id}`, "PUT", {
+      projectMilestoneId: field.id,
+    });
     await api(`/project/${pilot.id}/milestones/${shipped.id}/complete`, "PUT");
     await api(`/project/${pilot.id}/milestones/${field.id}`, "PUT", {
       name: field.name,
@@ -575,7 +579,7 @@ describe("Initiatives and Work Digest", () => {
       total: 2,
       completed: 1,
       active: 1,
-      tickets: { completed: 1, eligible: 2 },
+      tickets: { completed: 1, eligible: 3 },
       milestones: { completed: 1, total: 2 },
     });
     const [first, second] = shown.projects;
@@ -583,7 +587,7 @@ describe("Initiatives and Work Digest", () => {
       id: pilot.id,
       summary: "Three installers, unaided",
       leadUserName: owner.user.name,
-      progress: { completed: 1, eligible: 2, percent: 50 },
+      progress: { completed: 1, eligible: 3, percent: (1 / 3) * 100 },
       milestones: [
         {
           id: shipped.id,
@@ -594,7 +598,7 @@ describe("Initiatives and Work Digest", () => {
           id: field.id,
           targetDate: "2000-01-01",
           completedAt: null,
-          progress: { completed: 0, eligible: 0, percent: null },
+          progress: { completed: 0, eligible: 1, percent: 0 },
         },
       ],
     });
@@ -615,7 +619,7 @@ describe("Initiatives and Work Digest", () => {
     const milestoneRows = (digest: {
       attention: Array<Record<string, unknown>>;
     }) => digest.attention.filter((row) => row.kind === "milestone");
-    // one milestone is overdue and open: listed. The other is completed: not.
+    // one milestone is overdue and open, with one ticket still open: listed. The other is completed: not.
     expect(milestoneRows(await api(digestPath))).toEqual([
       expect.objectContaining({
         id: field.id,
@@ -623,8 +627,22 @@ describe("Initiatives and Work Digest", () => {
         projectName: "Installer pilot",
         slug: pilot.slug,
         reasons: ["overdue"],
+        openCount: 1,
       }),
     ]);
+    // a project's row names the initiative it sits in, as the digest draws it
+    expect(await api(digestPath)).toMatchObject({
+      attention: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "project",
+          id: pilot.id,
+          initiative: expect.objectContaining({
+            id: initiative.id,
+            name: "Faster customer onboarding",
+          }),
+        }),
+      ]),
+    });
 
     // a project the viewer cannot see contributes nothing: no tickets, no milestones, no digest row
     await db
@@ -640,5 +658,131 @@ describe("Initiatives and Work Digest", () => {
     });
     expect(JSON.stringify(limited)).not.toContain(pilot.id);
     expect(milestoneRows(await api(digestPath))).toEqual([]);
+  });
+
+  it("a page knows its lead team by name, and carries the updates of the projects it holds", async () => {
+    const owner = await createOrganizationMember({ role: "owner" });
+    const organizationId = owner.organization.id;
+    await db
+      .update(schema.organizationTable)
+      .set({ defaultResourcePrivilege: "view" })
+      .where(eq(schema.organizationTable.id, organizationId));
+    const viewer = await createOrganizationMember({ role: "member" });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId,
+      userId: viewer.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const teamId = randomUUID();
+    await db.insert(schema.teamTable).values({
+      id: teamId,
+      name: "Platform",
+      organizationId,
+      createdAt: new Date(),
+    });
+    const { app } = createApp();
+    async function api(path: string, method = "GET", body?: unknown) {
+      const res = await app.request(`/api${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      expect(
+        res.status,
+        `${method} ${path}${res.ok ? "" : `: ${await res.text()}`}`,
+      ).toBe(200);
+      return res.json();
+    }
+    type Shown = {
+      leadTeamName: string | null;
+      updates: {
+        kind: string;
+        name: string;
+        slug: string | null;
+        content: string;
+        health: string | null;
+        authorName: string | null;
+      }[];
+    };
+
+    mockAuthenticatedSession(owner.user);
+    const initiative = await api("/initiative", "POST", {
+      organizationId,
+      name: "Faster customer onboarding",
+      objective: "Sign in within a day",
+      successCriteria: "Nine of ten installs unaided",
+      ownerId: owner.user.id,
+      status: "active",
+      targetDate: "2099-12-31",
+      leadTeamId: teamId,
+    });
+    const pilot = await api("/project", "POST", {
+      organizationId,
+      name: "Installer pilot",
+      summary: "Three installers, unaided",
+      leadUserId: owner.user.id,
+      status: "started",
+    });
+    const hidden = await api("/project", "POST", {
+      organizationId,
+      name: "Secret rollout",
+      summary: "Not for the viewer",
+      leadUserId: owner.user.id,
+      status: "started",
+    });
+    for (const projectId of [pilot.id, hidden.id]) {
+      await api(
+        `/initiative/${initiative.id}/projects?organizationId=${organizationId}`,
+        "PUT",
+        { projectId },
+      );
+    }
+    await api(
+      `/initiative/${initiative.id}/updates?organizationId=${organizationId}`,
+      "POST",
+      { content: "The pilot is live.", health: "at-risk" },
+    );
+    await api(`/project/${pilot.id}/updates`, "POST", {
+      content: "Signed binaries still fail.",
+      health: "off-track",
+    });
+    await api(`/project/${hidden.id}/updates`, "POST", {
+      content: "Quietly slipped.",
+      health: "on-track",
+    });
+
+    const path = `/initiative/${initiative.id}?organizationId=${organizationId}`;
+    const shown = (await api(path)) as Shown;
+    // the page's header names the team; a team is not its id
+    expect(shown.leadTeamName).toBe("Platform");
+    // one stream, newest first, each saying what it is on
+    expect(
+      shown.updates.map((row) => [row.kind, row.name, row.content]),
+    ).toEqual([
+      ["project", "Secret rollout", "Quietly slipped."],
+      ["project", "Installer pilot", "Signed binaries still fail."],
+      ["initiative", "Faster customer onboarding", "The pilot is live."],
+    ]);
+    expect(shown.updates[1]).toMatchObject({
+      slug: pilot.slug,
+      health: "off-track",
+      authorName: owner.user.name,
+    });
+    expect(shown.updates[2]).toMatchObject({ slug: initiative.slug });
+
+    // a project the viewer cannot see keeps its updates to itself
+    await db
+      .update(schema.projectTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.projectTable.id, hidden.id));
+    mockAuthenticatedSession(viewer.user);
+    const limited = (await api(path)) as Shown;
+    expect(limited.updates.map((row) => row.name)).toEqual([
+      "Installer pilot",
+      "Faster customer onboarding",
+    ]);
+    expect(JSON.stringify(limited)).not.toContain(hidden.id);
+    expect(limited.leadTeamName).toBe("Platform");
   });
 });

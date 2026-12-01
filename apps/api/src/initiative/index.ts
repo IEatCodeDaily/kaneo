@@ -35,6 +35,7 @@ import {
   initiativeResources,
   initiativeSummaries,
   initiativeUpdates,
+  projectUpdatesOn,
   resourceColumns,
   resourceTypes,
 } from "./projection";
@@ -122,13 +123,38 @@ async function guard(
 
 async function detail(organizationId: string, userId: string, id: string) {
   const { privilege } = await guard(organizationId, userId, id, "view");
-  const [[summary], updates, resources] = await Promise.all([
+  const [[summary], own, resources] = await Promise.all([
     initiativeSummaries(organizationId, userId, true, id),
     initiativeUpdates([id]),
     initiativeResources(organizationId, userId, id),
   ]);
   if (!summary) throw notFound();
-  return { ...summary, updates, resources, viewerPrivilege: privilege };
+  // one stream for the page: the initiative's own updates and those of the projects it
+  // holds, newest first, each saying what it is on. `summary.projects` holds only
+  // projects the requester may see, so a hidden project's updates never reach the stream.
+  const updates = [
+    ...own.map((row) => ({
+      id: row.id,
+      kind: "initiative" as const,
+      resourceId: row.initiativeId,
+      name: summary.name,
+      slug: summary.slug,
+      content: row.content,
+      health: row.health,
+      createdAt: row.createdAt,
+      authorName: row.authorName,
+    })),
+    ...(await projectUpdatesOn(summary.projects)),
+  ].sort(
+    (a, b) =>
+      b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
+  );
+  return {
+    ...summary,
+    updates,
+    resources,
+    viewerPrivilege: privilege,
+  };
 }
 
 async function projectForLink(

@@ -1,45 +1,55 @@
-import { LayoutGrid, Ticket } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { ViewTabs } from "@/components/common/view-tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type ProjectTabsProps = {
   organizationSlug: string;
   projectSlug: string;
   active: "overview" | "tickets";
+  /** How many tickets the project holds, said beside the tab's word. */
+  ticketCount?: number;
 };
 
+const overviewRoute =
+  "/dashboard/organization/$organizationSlug/projects/$projectSlug";
+
 /**
- * Project-local navigation: Overview (root) and Tickets. Route-based tabs, so
- * alias replacement is preserved — the canonical `projectSlug` is passed from
- * the already-resolved Project route and used verbatim in the link params.
+ * Project-local navigation in the Work pages' tab grammar: Overview (root) and
+ * Tickets. Route links, so alias replacement is preserved — the canonical
+ * `projectSlug` is the already-resolved one — and the open one is marked.
  */
 export function ProjectTabs({
   organizationSlug,
   projectSlug,
   active,
+  ticketCount,
 }: ProjectTabsProps) {
   const { t } = useTranslation();
+  const params = { organizationSlug, projectSlug };
   return (
-    <ViewTabs
-      aria-label={t("projects:tabs.label")}
-      items={[
-        {
-          value: "overview",
-          label: t("projects:tabs.overview"),
-          icon: <LayoutGrid className="size-4" />,
-          to: "/dashboard/organization/$organizationSlug/projects/$projectSlug",
-          params: { organizationSlug, projectSlug },
-        },
-        {
-          value: "tickets",
-          label: t("projects:tabs.tickets"),
-          icon: <Ticket className="size-4" />,
-          to: "/dashboard/organization/$organizationSlug/projects/$projectSlug/tickets",
-          params: { organizationSlug, projectSlug },
-        },
-      ]}
-      value={active}
-    />
+    <Tabs value={active}>
+      <TabsList variant="underline">
+        <TabsTrigger
+          value="overview"
+          nativeButton={false}
+          render={<Link to={overviewRoute} params={params} />}
+        >
+          {t("work:tabOverview")}
+        </TabsTrigger>
+        <TabsTrigger
+          value="tickets"
+          nativeButton={false}
+          render={<Link to={`${overviewRoute}/tickets`} params={params} />}
+        >
+          {t("work:tickets")}
+          {ticketCount !== undefined && (
+            <span className="ml-1 text-xs text-muted-foreground tabular-nums">
+              {ticketCount}
+            </span>
+          )}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
   );
 }
 

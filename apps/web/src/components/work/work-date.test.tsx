@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { WorkDate } from "./work-date";
+import "./work-test-strings";
 
 afterEach(cleanup);
 
