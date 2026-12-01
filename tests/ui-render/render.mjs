@@ -554,6 +554,9 @@ let pages = {
   "work-project": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
   // the same page with its first milestone opened, so its nested tickets are drawn
   "work-project-open": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  // the same page's Tickets tab, and that tab as a milestone's name opens it
+  "work-project-tickets": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
+  "work-project-milestone": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
   "work-digest": `/dashboard/organization/${slug}/digest`,
 };
 // which tab each of those states opens before it is read
@@ -562,7 +565,11 @@ const WORK_OPEN = { "work-project-open": /Show 3 tickets/ };
 const WORK_TABS = {
   "work-initiative-timeline": "Timeline",
   "work-initiative-updates": /^Updates/,
+  "work-project-tickets": "Tickets",
+  "work-project-milestone": "Tickets",
 };
+// a link to follow once the page (and its tab) is open, by the name it is given
+const WORK_FOLLOW = { "work-project-milestone": /^Signed Windows binaries/ };
 if (PAGES.length)
   pages = Object.fromEntries(
     Object.entries(pages).filter(([k]) => PAGES.includes(k)),
@@ -629,6 +636,54 @@ async function workPageChecks(page, name, text, phone = false) {
     read.rows !== read.count
   )
     fails.push(`rows ${read.rows} != the count above the list ${read.count}`);
+  // the Tickets tab: the pilot's three milestones over their ten tickets. Opened
+  // from a milestone's name it is that milestone alone, three rows under one,
+  // with no other view to switch to, under a path that ends at the milestone.
+  if (name === "work-project-tickets" || name === "work-project-milestone") {
+    const tab = await page.evaluate(() => ({
+      rows: document.querySelectorAll("table[aria-label] tbody tr").length,
+      stacked: document.querySelectorAll("ul[aria-label] > li").length,
+      views: document.querySelectorAll(
+        '[data-testid="project-ticket-controls"] button[aria-pressed]',
+      ).length,
+      crumbs: [
+        // the path's last step; its label is a translated word, so it is found by its slot
+        ...document.querySelectorAll(
+          'nav[data-slot="breadcrumb"] ol > li:last-child',
+        ),
+      ].map((li) => li.textContent.trim()),
+    }));
+    const drawn = phone ? tab.stacked : tab.rows;
+    const expected = name === "work-project-tickets" ? 13 : 4;
+    if (drawn !== expected)
+      fails.push(`the tickets tab draws ${drawn} rows, not ${expected}`);
+    const switched = name === "work-project-tickets";
+    if (switched !== (tab.views === 3))
+      fails.push(`the view switch has ${tab.views} buttons`);
+    if (name === "work-project-milestone") {
+      if (!page.url().includes("milestone="))
+        fails.push("the address does not name the milestone");
+      if (tab.crumbs.at(-1) !== "Signed Windows binaries")
+        fails.push(`the path ends at ${tab.crumbs.at(-1)}, not the milestone`);
+    }
+    if (name === "work-project-tickets" && !phone) {
+      // the way to add a ticket is one button, and it opens a form
+      const add = page.getByRole("button", { name: "Add ticket" });
+      if ((await add.count()) !== 1) {
+        fails.push(`${await add.count()} Add ticket buttons`);
+      } else {
+        await add.click();
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor({ timeout: 3000 }).catch(() => {});
+        if ((await dialog.count()) !== 1)
+          fails.push("Add ticket opens no form");
+        else if (!(await dialog.innerText()).includes("Add ticket"))
+          fails.push("the form does not say what it is for");
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(400);
+      }
+    }
+  }
   if (phone && read.introShare !== null && read.introShare < 80)
     fails.push(
       `the line under the title has ${read.introShare}% of the header's width`,
@@ -815,12 +870,18 @@ for (const [theme, tag, viewport, scale] of [
       await page.getByRole("tab", { name: WORK_TABS[name] }).click();
       await page.waitForTimeout(400);
     }
+    if (WORK_FOLLOW[name]) {
+      await page.getByRole("link", { name: WORK_FOLLOW[name] }).first().click();
+      await page.waitForTimeout(400);
+    }
     await page.evaluate(
       () =>
         document.activeElement instanceof HTMLElement &&
         document.activeElement.blur(),
     );
     const text = await page.evaluate(() => document.body.innerText);
+    // the page's words, in order, beside its picture: a read that needs no eyes
+    writeFileSync(join(OUT, `${name}--${tag}.txt`), text);
     const fails = [
       ...errs,
       ...BAD.filter((b) => text.includes(b)).map((b) => `error text: ${b}`),
