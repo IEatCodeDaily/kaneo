@@ -15,21 +15,34 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// Design v3 (docs/plans/2026-11-12-design-v3-implementation.md) supersedes the #151 values and
-// inverts its sidebar rule: the sidebar is now the darkest surface in both themes.
+// Design v3 (docs/plans/2026-11-12-design-v3-implementation.md) set the light values and made the sidebar the
+// darkest surface in both themes. Dark is now theme B (the owner's choice on the Work redesign, 2026-11-28):
+// a true black viewport and sidebar, so that rule holds for the light theme only.
 describe("Cold monochrome palette", () => {
-  it("uses cold dark tokens and keeps the sidebar darker than the viewport", () => {
-    expect(value(dark, "background")).toBe("#0b0d10");
-    expect(value(dark, "sidebar")).toBe("#07090c");
-    expect(value(dark, "border")).toBe("#232830");
-    expect(value(dark, "foreground")).toBe("#e7eaf0");
-    expect(value(dark, "muted-foreground")).toBe("#a0a8b5");
-    const background = value(dark, "background");
-    const sidebar = value(dark, "sidebar");
-    expect(background).toBeDefined();
-    expect(sidebar).toBeDefined();
-    if (!background || !sidebar) throw new Error("Dark surface tokens missing");
-    expect(luminance(sidebar)).toBeLessThan(luminance(background));
+  it("dark is true black, and every dark preset shares its neutrals (theme B)", () => {
+    expect(value(dark, "background")).toBe("#000000");
+    expect(value(dark, "sidebar")).toBe("#000000");
+    expect(value(dark, "border")).toBe("#222222");
+    expect(value(dark, "foreground")).toBe("#ededed");
+    expect(value(dark, "muted-foreground")).toBe("#8f8f8f");
+    for (const preset of ["indigo", "slate", "graphite", "teal"]) {
+      const block =
+        css.match(
+          new RegExp(
+            `\\.dark\\[data-theme="${preset}"\\]\\s*\\{([\\s\\S]*?)\\n\\}`,
+          ),
+        )?.[1] ?? "";
+      expect(block, preset).not.toBe("");
+      for (const [token, hex] of [
+        ["background", "#000000"],
+        ["sidebar", "#000000"],
+        ["border", "#222222"],
+        ["foreground", "#ededed"],
+        ["muted-foreground", "#8f8f8f"],
+      ]) {
+        expect(value(block, token), `${preset} ${token}`).toBe(hex);
+      }
+    }
   });
 
   it("uses cool off-white tokens and keeps the sidebar darker than the viewport", () => {

@@ -3431,7 +3431,15 @@
 		"low": "Low",
 		"medium": "Medium",
 		"high": "High",
-		"urgent": "Urgent"
+		"urgent": "Urgent",
+		"due": "Due soon",
+		"of": "{{completed}} of {{total}}",
+		"inDays_one": "in {{count}} day",
+		"inDays_other": "in {{count}} days",
+		"daysOverdue_one": "{{count}} day overdue",
+		"daysOverdue_other": "{{count}} days overdue",
+		"in-progress": "In progress",
+		"not-started": "Not started"
 	},
 	"projects": {
 		"overview": {

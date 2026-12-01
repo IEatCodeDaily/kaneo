@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { HeaderPathItem } from "@/components/common/header-path";
 import OrganizationLayout from "@/components/common/organization-layout";
 import PageTitle from "@/components/page-title";
 import { Badge } from "@/components/ui/badge";
@@ -32,14 +33,11 @@ import useGetOrganizationMembers from "@/hooks/queries/organization-members/use-
 import useGetRepos from "@/hooks/queries/repo/use-get-repos";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { authClient } from "@/lib/auth-client";
+import { WorkLink } from "./work-link";
+import { detailRoute, listRoute } from "./work-routes";
 
 const api = client.initiative;
 const detailApi = api[":id"];
-const listRoute = "/dashboard/organization/$organizationSlug/initiatives";
-const detailRoute =
-  "/dashboard/organization/$organizationSlug/initiatives/$initiativeSlug";
-const projectRoute =
-  "/dashboard/organization/$organizationSlug/projects/$projectSlug";
 type Detail = InferResponseType<typeof detailApi.$get, 200>;
 type Fields = InferRequestType<typeof api.$post>["json"];
 type Health = Detail["updates"][number]["health"];
@@ -108,10 +106,13 @@ function useWorkOrg(slug: string) {
 function Surface({
   title,
   actions,
+  path,
   children,
 }: {
   title: string;
   actions?: ReactNode;
+  /** The open item's path for the page header; see HeaderPath. */
+  path?: HeaderPathItem[];
   children: ReactNode;
 }) {
   return (
@@ -119,6 +120,7 @@ function Surface({
       <PageTitle title={title} />
       <OrganizationLayout
         title={title}
+        path={path}
         hideMobileUserFab
         headerActions={
           <>
@@ -135,6 +137,18 @@ function Surface({
       </OrganizationLayout>
     </>
   );
+}
+
+/** The open item's path for the page header: Context (a link to the list), then the names given, the last one open. */
+function useWorkPath(organizationSlug: string) {
+  const { t } = useTranslation();
+  return (...names: HeaderPathItem[]) => [
+    {
+      label: t("work:context"),
+      link: <Link to={listRoute} params={{ organizationSlug }} />,
+    },
+    ...names,
+  ];
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -414,6 +428,7 @@ export function Initiatives({
   const { data: session } = authClient.useSession();
   const [form, setForm] = useState(false);
   const [archived, setArchived] = useState(false);
+  const path = useWorkPath(organizationSlug);
   const list = useQuery({
     queryKey: ["work", organizationId, "initiatives", archived],
     retry: retryWorkRead,
@@ -436,7 +451,11 @@ export function Initiatives({
     </Button>
   );
   return (
-    <Surface title={t("work:initiatives")} actions={action}>
+    <Surface
+      title={t("work:initiatives")}
+      actions={action}
+      path={path({ label: t("work:initiatives") })}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{t("work:intro")}</p>
         <Button
@@ -551,40 +570,13 @@ function UpdateText({
   );
 }
 
-function WorkLink({
-  kind,
-  name,
-  slug,
-  organizationSlug,
-}: {
-  kind: "initiative" | "project";
-  name: string;
-  slug: string;
-  organizationSlug: string;
-}) {
-  return kind === "initiative" ? (
-    <Link
-      className="break-words text-sm font-medium hover:underline"
-      to={detailRoute}
-      params={{ organizationSlug, initiativeSlug: slug }}
-    >
-      {name}
-    </Link>
-  ) : (
-    <Link
-      className="break-words text-sm font-medium hover:underline"
-      to={projectRoute}
-      params={{ organizationSlug, projectSlug: slug }}
-    >
-      {name}
-    </Link>
-  );
-}
+// A digest row's link lives in work-link.tsx: a milestone opens its project and names it.
 
 export function Digest({ organizationSlug }: { organizationSlug: string }) {
   const { t } = useTranslation();
   const { organization, unresolved } = useWorkOrg(organizationSlug);
   const organizationId = organization?.id ?? "";
+  const path = useWorkPath(organizationSlug);
   const digest = useQuery({
     queryKey: ["work", organizationId, "digest"],
     retry: retryWorkRead,
@@ -596,7 +588,7 @@ export function Digest({ organizationSlug }: { organizationSlug: string }) {
   });
   const data = digest.data;
   return (
-    <Surface title={t("work:digest")}>
+    <Surface title={t("work:digest")} path={path({ label: t("work:digest") })}>
       <p className="text-sm text-muted-foreground">{t("work:weekly")}</p>
       {unresolved || digest.isError || !data ? (
         <LoadState
@@ -869,6 +861,7 @@ export function Initiative({
   const navigate = useNavigate();
   const { organization, unresolved } = useWorkOrg(organizationSlug);
   const organizationId = organization?.id ?? "";
+  const path = useWorkPath(organizationSlug);
   const { data: session } = authClient.useSession();
   const { canUpdateProjects } = useOrganizationPermission();
   const [action, setAction] = useState<
@@ -890,7 +883,10 @@ export function Initiative({
   const row = detail.data;
   if (unresolved || detail.isError || !row)
     return (
-      <Surface title={t("work:initiatives")}>
+      <Surface
+        title={t("work:initiatives")}
+        path={path({ label: t("work:initiatives") })}
+      >
         <LoadState
           error={unresolved || detail.isError}
           retry={unresolved ? undefined : () => void detail.refetch()}
@@ -905,6 +901,7 @@ export function Initiative({
   return (
     <Surface
       title={row.name}
+      path={path({ label: row.name })}
       actions={
         canEdit && (
           <Button size="sm" variant="outline" onClick={() => setAction("edit")}>

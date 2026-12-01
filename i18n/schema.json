@@ -13744,6 +13744,30 @@
         },
         "urgent": {
           "type": "string"
+        },
+        "due": {
+          "type": "string"
+        },
+        "of": {
+          "type": "string"
+        },
+        "inDays_one": {
+          "type": "string"
+        },
+        "inDays_other": {
+          "type": "string"
+        },
+        "daysOverdue_one": {
+          "type": "string"
+        },
+        "daysOverdue_other": {
+          "type": "string"
+        },
+        "in-progress": {
+          "type": "string"
+        },
+        "not-started": {
+          "type": "string"
         }
       },
       "required": [
@@ -13817,7 +13841,15 @@
         "low",
         "medium",
         "high",
-        "urgent"
+        "urgent",
+        "due",
+        "of",
+        "inDays_one",
+        "inDays_other",
+        "daysOverdue_one",
+        "daysOverdue_other",
+        "in-progress",
+        "not-started"
       ],
       "additionalProperties": false
     },
