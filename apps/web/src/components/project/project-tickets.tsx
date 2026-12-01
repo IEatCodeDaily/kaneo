@@ -1,6 +1,29 @@
-import { Ticket } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowUpDownIcon,
+  ChartGanttIcon,
+  ChevronDownIcon,
+  KanbanIcon,
+  ListIcon,
+  PlusIcon,
+  SearchIcon,
+  Ticket,
+} from "lucide-react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Empty,
   EmptyDescription,
@@ -8,9 +31,26 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  type TicketActions,
+  TicketsTable,
+} from "@/components/work/project-tickets-view";
+import {
+  type MilestoneActions,
+  type ProjectDetail,
+  useProjectEdit,
+} from "@/components/work/project-view";
+import { useMilestoneActions } from "@/components/work/use-milestone-actions";
+import { WriteError } from "@/components/work/work-form";
 import { DEFAULT_STATUS_NAMES } from "@/constants/task-statuses";
+import type { ProjectMilestone } from "@/fetchers/project/get-project-milestones";
 import type { ProjectTicket } from "@/fetchers/project/get-project-tickets";
+import useAddProjectTicket from "@/hooks/mutations/project/use-add-project-ticket";
+import useAssignProjectTicketMilestone from "@/hooks/mutations/project/use-assign-project-ticket-milestone";
+import useRemoveProjectTicket from "@/hooks/mutations/project/use-remove-project-ticket";
+import useGetProjectMilestones from "@/hooks/queries/project/use-get-project-milestones";
 import ProjectTicketRow from "./project-ticket-row";
 import {
   canonicalStatusGroups,
@@ -20,6 +60,28 @@ import {
   type ProjectTicketSort,
   type ProjectTicketView,
 } from "./project-ticket-view-model";
+
+type ProjectTicketsProps = {
+  /** The project the tickets belong to; its id keys the saved preferences. */
+  project: Pick<
+    ProjectDetail,
+    "id" | "slug" | "name" | "status" | "archivedAt"
+  >;
+  tickets?: ProjectTicket[];
+  milestones?: ProjectMilestone[];
+  /** The one milestone the list is narrowed to, when it is. */
+  only?: string | null;
+  organizationSlug: string;
+  isLoading?: boolean;
+  error?: boolean;
+  /** The day dates are read against; tests pass the one the approved set was drawn for. */
+  now?: Date;
+  can?: { edit: boolean };
+  /** What a row's menu can start; needed only when someone may edit. */
+  on?: TicketActions & { milestone: MilestoneActions };
+  /** Opens the way to add a ticket; absent for who may not. */
+  onAdd?: () => void;
+};
 
 type ProjectTicketPreferences = {
   view: ProjectTicketView;
@@ -38,6 +100,42 @@ function readPreferences(storageKey: string): ProjectTicketPreferences {
     }
   } catch {}
   return { view: "list", filters: defaultProjectTicketFilters };
+}
+
+const VIEW_ICONS: Record<ProjectTicketView, typeof ListIcon> = {
+  list: ListIcon,
+  board: KanbanIcon,
+  timeline: ChartGanttIcon,
+};
+
+// a bare choice: the word, a chevron, nothing else. It is the select itself that is named.
+function BareSelect({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <span className="relative">
+      <select
+        aria-label={label}
+        className="h-8 appearance-none rounded-md bg-transparent pr-6 pl-2 text-sm text-muted-foreground hover:text-foreground"
+        onChange={(event) => onChange(event.target.value)}
+        value={value}
+      >
+        {children}
+      </select>
+      <ChevronDownIcon
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground"
+      />
+    </span>
+  );
 }
 
 function ProjectTicketTimeline({
@@ -120,23 +218,26 @@ function ProjectTicketTimeline({
   );
 }
 
-type ProjectTicketsProps = {
-  organizationSlug: string;
-  projectId?: string;
-  tickets?: ProjectTicket[];
-  isLoading?: boolean;
-  error?: boolean;
-};
-
+/**
+ * The Tickets tab as it stands: a toolbar (views, search, filters, sort, add)
+ * over the tickets in the chosen view. It fetches nothing and writes nothing;
+ * the tab around it does. Preferences are saved per project.
+ */
 export function ProjectTickets({
-  organizationSlug,
-  projectId = "unknown",
+  project,
   tickets,
+  milestones = [],
+  only = null,
+  organizationSlug,
   isLoading,
   error,
+  now,
+  can = { edit: false },
+  on,
+  onAdd,
 }: ProjectTicketsProps) {
   const { t } = useTranslation();
-  const storageKey = `project-ticket-preferences:${projectId}`;
+  const storageKey = `project-ticket-preferences:${project.id}`;
   const [preferences, setPreferences] = useState<ProjectTicketPreferences>(() =>
     readPreferences(storageKey),
   );
@@ -147,20 +248,26 @@ export function ProjectTickets({
     localStorage.setItem(storageKey, JSON.stringify(preferences));
   }, [preferences, storageKey]);
 
+  // narrowed to one milestone: only its tickets, and no other view to switch to
+  const scoped = useMemo(
+    () =>
+      only
+        ? (tickets ?? []).filter((ticket) => ticket.projectMilestoneId === only)
+        : (tickets ?? []),
+    [tickets, only],
+  );
   const visible = useMemo(
-    () => filterAndSortProjectTickets(tickets ?? [], filters),
-    [tickets, filters],
+    () => filterAndSortProjectTickets(scoped, filters),
+    [scoped, filters],
   );
   const update = (patch: Partial<ProjectTicketFilters>) =>
     setPreferences((current) => ({
       ...current,
       filters: { ...current.filters, ...patch },
     }));
-  const statuses = Array.from(
-    new Set((tickets ?? []).map((ticket) => ticket.status)),
-  );
+  const statuses = Array.from(new Set(scoped.map((ticket) => ticket.status)));
   const priorities = Array.from(
-    new Set((tickets ?? []).map((ticket) => ticket.priority).filter(Boolean)),
+    new Set(scoped.map((ticket) => ticket.priority).filter(Boolean)),
   );
 
   if (isLoading)
@@ -180,62 +287,84 @@ export function ProjectTickets({
       </Empty>
     );
 
+  const viewInUse: ProjectTicketView = only ? "list" : view;
+
   return (
     <section className="space-y-3" data-testid="project-ticket-shell">
       <div
-        className="flex flex-wrap gap-2 p-3"
+        className="flex flex-wrap items-center gap-2"
         data-testid="project-ticket-controls"
       >
-        {(["list", "board", "timeline"] as const).map((option) => (
-          <button
-            aria-pressed={view === option}
-            key={option}
-            onClick={() =>
-              setPreferences((current) => ({ ...current, view: option }))
-            }
-            type="button"
-          >
-            {t(`projects:tickets.views.${option}`)}
-          </button>
-        ))}
-        <input
-          aria-label={t("projects:tickets.filters.search")}
-          onChange={(event) => update({ search: event.target.value })}
-          placeholder={t("projects:tickets.filters.search")}
-          value={filters.search}
-        />
-        <select
-          aria-label={t("projects:tickets.filters.status")}
-          onChange={(event) => update({ status: event.target.value })}
+        {!only && (
+          <span className="inline-flex items-center gap-px rounded-md border border-border p-px">
+            {(["list", "board", "timeline"] as const).map((option) => {
+              const Icon = VIEW_ICONS[option];
+              return (
+                <Button
+                  key={option}
+                  size="icon-xs"
+                  variant={view === option ? "secondary" : "ghost"}
+                  aria-pressed={view === option}
+                  aria-label={t(`projects:tickets.views.${option}`)}
+                  title={t(`projects:tickets.views.${option}`)}
+                  onClick={() =>
+                    setPreferences((current) => ({ ...current, view: option }))
+                  }
+                >
+                  <Icon />
+                </Button>
+              );
+            })}
+          </span>
+        )}
+        <span className="text-sm font-medium">{t("work:tickets")}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {scoped.length}
+        </span>
+        <span className="flex-1" />
+        <span className="relative">
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label={t("projects:tickets.filters.search")}
+            className="h-8 w-44 pl-8"
+            onChange={(event) => update({ search: event.target.value })}
+            placeholder={t("projects:tickets.filters.search")}
+            value={filters.search}
+          />
+        </span>
+        <BareSelect
+          label={t("projects:tickets.filters.status")}
           value={filters.status}
+          onChange={(status) => update({ status })}
         >
           <option value="">{t("projects:tickets.filters.status")}</option>
           {statuses.map((status) => (
             <option key={status} value={status}>
-              {t(`projects:tickets.status.${status}`, { defaultValue: status })}
+              {t(`tasks:status.${status}`, { defaultValue: status })}
             </option>
           ))}
-        </select>
-        <select
-          aria-label={t("projects:tickets.filters.priority")}
-          onChange={(event) => update({ priority: event.target.value })}
+        </BareSelect>
+        <BareSelect
+          label={t("projects:tickets.filters.priority")}
           value={filters.priority}
+          onChange={(priority) => update({ priority })}
         >
           <option value="">{t("projects:tickets.filters.priority")}</option>
           {priorities.map((priority) => (
             <option key={priority} value={priority ?? ""}>
-              {priority}
+              {t(`work:${priority}`, { defaultValue: priority })}
             </option>
           ))}
-        </select>
-        <select
-          aria-label={t("projects:tickets.filters.schedule")}
-          onChange={(event) =>
-            update({
-              schedule: event.target.value as ProjectTicketFilters["schedule"],
-            })
-          }
+        </BareSelect>
+        <BareSelect
+          label={t("projects:tickets.filters.schedule")}
           value={filters.schedule}
+          onChange={(schedule) =>
+            update({ schedule: schedule as ProjectTicketFilters["schedule"] })
+          }
         >
           <option value="all">{t("projects:tickets.filters.schedule")}</option>
           <option value="scheduled">
@@ -244,13 +373,11 @@ export function ProjectTickets({
           <option value="unscheduled">
             {t("projects:tickets.filters.unscheduled")}
           </option>
-        </select>
-        <select
-          aria-label={t("projects:tickets.sort.rank")}
-          onChange={(event) =>
-            update({ sort: event.target.value as ProjectTicketSort })
-          }
+        </BareSelect>
+        <BareSelect
+          label={t("projects:tickets.sort.rank")}
           value={filters.sort}
+          onChange={(sort) => update({ sort: sort as ProjectTicketSort })}
         >
           <option value="rank">{t("projects:tickets.sort.rank")}</option>
           <option value="title">{t("projects:tickets.sort.title")}</option>
@@ -258,32 +385,46 @@ export function ProjectTickets({
             {t("projects:tickets.sort.priority")}
           </option>
           <option value="dueDate">{t("projects:tickets.sort.dueDate")}</option>
-        </select>
-        <button
-          onClick={() =>
-            update({ direction: filters.direction === "asc" ? "desc" : "asc" })
-          }
-          type="button"
-        >
-          {t(
+        </BareSelect>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t(
             filters.direction === "asc"
               ? "projects:tickets.sort.directionAsc"
               : "projects:tickets.sort.directionDesc",
           )}
-        </button>
-        <button
+          title={t(
+            filters.direction === "asc"
+              ? "projects:tickets.sort.directionAsc"
+              : "projects:tickets.sort.directionDesc",
+          )}
+          onClick={() =>
+            update({ direction: filters.direction === "asc" ? "desc" : "asc" })
+          }
+        >
+          <ArrowUpDownIcon />
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
           onClick={() =>
             setPreferences((current) => ({
               ...current,
               filters: defaultProjectTicketFilters,
             }))
           }
-          type="button"
         >
           {t("projects:tickets.filters.clear")}
-        </button>
+        </Button>
+        {onAdd && (
+          <Button size="sm" onClick={onAdd}>
+            <PlusIcon />
+            {t("projects:tickets.add")}
+          </Button>
+        )}
       </div>
-      {!tickets || tickets.length === 0 ? (
+      {scoped.length === 0 ? (
         <Empty data-testid="project-tickets-empty">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -304,25 +445,38 @@ export function ProjectTickets({
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
-      ) : view === "board" ? (
+      ) : viewInUse === "board" ? (
         <ProjectTicketBoard
           organizationSlug={organizationSlug}
           tickets={visible}
         />
-      ) : view === "timeline" ? (
+      ) : viewInUse === "timeline" ? (
         <ProjectTicketTimeline
           organizationSlug={organizationSlug}
           tickets={visible}
         />
       ) : (
-        <div className="space-y-1" data-testid="project-tickets-list">
-          {visible.map((ticket) => (
-            <ProjectTicketRow
-              key={ticket.id}
-              organizationSlug={organizationSlug}
-              ticket={ticket}
-            />
-          ))}
+        <div data-testid="project-tickets-list">
+          <TicketsTable
+            project={project}
+            tickets={visible}
+            milestones={milestones}
+            organizationSlug={organizationSlug}
+            now={now}
+            can={can}
+            on={
+              on ?? {
+                move: () => {},
+                remove: () => {},
+                milestone: {
+                  editMilestone: () => {},
+                  completeMilestone: () => {},
+                  reopenMilestone: () => {},
+                  deleteMilestone: () => {},
+                },
+              }
+            }
+          />
         </div>
       )}
     </section>
@@ -350,9 +504,7 @@ function ProjectTicketBoard({
     >
       {canonicalStatuses.map((status) => (
         <div data-testid={`project-ticket-board-${status}`} key={status}>
-          <h3>
-            {t(`projects:tickets.status.${status}`, { defaultValue: status })}
-          </h3>
+          <h3>{t(`tasks:status.${status}`, { defaultValue: status })}</h3>
           {(groups[status] ?? []).map((ticket) => (
             <ProjectTicketRow
               key={ticket.id}
@@ -375,6 +527,124 @@ function ProjectTicketBoard({
         </div>
       )}
     </div>
+  );
+}
+
+/** The way to add a ticket that already exists on a board: by its id. */
+function AddTicketForm({
+  projectId,
+  pending,
+  error,
+  onClose,
+}: {
+  projectId: string;
+  pending: boolean;
+  error: Error | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const add = useAddProjectTicket();
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const taskId = String(form.get("taskId") ?? "").trim();
+    if (!taskId) return;
+    add.mutate({ id: projectId, taskId }, { onSuccess: onClose });
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
+      <DialogContent size="sm">
+        <DialogHeader>
+          <DialogTitle>{t("projects:tickets.add")}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={submit}>
+          <div className="grid gap-3">
+            <label htmlFor="project-ticket-id" className="grid gap-1 text-sm">
+              {t("projects:tickets.boardKey")}
+              <Input id="project-ticket-id" name="taskId" required />
+            </label>
+            <WriteError error={error} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={onClose}>
+              {t("work:cancel")}
+            </Button>
+            <Button type="submit" size="sm" loading={pending}>
+              {t("projects:tickets.add")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The Tickets tab as the route shows it: it fetches the milestones, decides who
+ * may write, and owns every write a row's menu can start.
+ */
+export function ProjectTicketsTab({
+  project,
+  tickets,
+  organizationSlug,
+  now,
+  only = null,
+  isLoading,
+  error,
+}: {
+  project: Pick<
+    ProjectDetail,
+    "id" | "slug" | "name" | "status" | "archivedAt" | "viewerPrivilege"
+  >;
+  tickets: ProjectTicket[];
+  organizationSlug: string;
+  now?: Date;
+  only?: string | null;
+  isLoading?: boolean;
+  error?: boolean;
+}) {
+  const { data: milestones = [] } = useGetProjectMilestones(project.id);
+  const edit = useProjectEdit(project);
+  const milestone = useMilestoneActions(project.id);
+  const assign = useAssignProjectTicketMilestone();
+  const remove = useRemoveProjectTicket();
+  const add = useAddProjectTicket();
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <ProjectTickets
+        project={project}
+        tickets={tickets}
+        milestones={milestones}
+        only={only}
+        organizationSlug={organizationSlug}
+        now={now}
+        isLoading={isLoading}
+        error={error}
+        can={{ edit }}
+        on={{
+          move: (ticket, milestoneId) =>
+            assign.mutate({
+              projectId: project.id,
+              taskId: ticket.id,
+              projectMilestoneId: milestoneId,
+            }),
+          remove: (ticket) =>
+            remove.mutate({ id: project.id, taskId: ticket.id }),
+          milestone: milestone.on,
+        }}
+        onAdd={edit ? () => setAdding(true) : undefined}
+      />
+      {milestone.dialogs}
+      {adding && (
+        <AddTicketForm
+          projectId={project.id}
+          pending={add.isPending}
+          error={add.error}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </>
   );
 }
 

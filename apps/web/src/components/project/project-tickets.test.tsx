@@ -1,9 +1,48 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectTickets } from "./project-tickets";
 
-vi.mock("react-i18next", () => ({
+// words come back as their keys; the rest of the module stays real, as the app's locale needs it
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+// the list draws a desk or a phone layout, and links through the router
+const viewport = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/use-mobile", () => ({
+  useIsMobile: () => viewport.mobile,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    search,
+    className,
+    "aria-label": label,
+    children,
+  }: {
+    to: string;
+    params?: Record<string, string>;
+    search?: Record<string, string>;
+    className?: string;
+    "aria-label"?: string;
+    children?: ReactNode;
+  }) => {
+    const query = new URLSearchParams({ ...params, ...search }).toString();
+    return (
+      <a className={className} aria-label={label} href={`${to}?${query}`}>
+        {children}
+      </a>
+    );
+  },
 }));
 
 vi.mock("./project-ticket-row", () => ({
@@ -19,7 +58,18 @@ vi.mock("./project-ticket-row", () => ({
   ),
 }));
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  viewport.mobile = false;
+});
+
+const project = (id: string) => ({
+  id,
+  slug: id,
+  name: id,
+  status: "started" as const,
+  archivedAt: null,
+});
 
 const ticket = {
   id: "task-1",
@@ -42,11 +92,20 @@ const ticket = {
 
 describe("ProjectTickets", () => {
   it("renders canonical board keys and canonical Ticket routes for scoped tickets", () => {
-    render(<ProjectTickets organizationSlug="acme" tickets={[ticket]} />);
+    render(
+      <ProjectTickets
+        organizationSlug="acme"
+        project={project("one")}
+        tickets={[ticket]}
+      />,
+    );
     expect(screen.getByTestId("project-tickets-list")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("project-ticket-row").getAttribute("data-key"),
-    ).toBe("delivery-1");
+    expect(screen.getByText("delivery-1")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Ship it/ });
+    // the ticket's canonical address: its board's key and its id, through the organization
+    expect(link.getAttribute("href")).toBe(
+      "/dashboard/organization/$organizationSlug/board/$boardSlug/task/$taskId?organizationSlug=acme&boardSlug=delivery&taskId=task-1",
+    );
   });
 
   it("groups board tickets by canonical status instead of rendering flat rows", () => {
@@ -63,6 +122,7 @@ describe("ProjectTickets", () => {
     render(
       <ProjectTickets
         organizationSlug="acme"
+        project={project("one")}
         tickets={[
           ...statuses.map((status, index) => ({
             ...ticket,
@@ -99,6 +159,7 @@ describe("ProjectTickets", () => {
     render(
       <ProjectTickets
         organizationSlug="acme"
+        project={project("one")}
         tickets={[
           {
             ...ticket,
@@ -144,6 +205,7 @@ describe("ProjectTickets", () => {
     render(
       <ProjectTickets
         organizationSlug="acme"
+        project={project("one")}
         tickets={[
           {
             ...ticket,
@@ -186,7 +248,7 @@ describe("ProjectTickets", () => {
     const { rerender } = render(
       <ProjectTickets
         organizationSlug="acme"
-        projectId="one"
+        project={project("one")}
         tickets={[ticket]}
       />,
     );
@@ -200,7 +262,7 @@ describe("ProjectTickets", () => {
     rerender(
       <ProjectTickets
         organizationSlug="acme"
-        projectId="two"
+        project={project("two")}
         tickets={[ticket]}
       />,
     );
@@ -208,7 +270,7 @@ describe("ProjectTickets", () => {
     rerender(
       <ProjectTickets
         organizationSlug="acme"
-        projectId="one"
+        project={project("one")}
         tickets={[ticket]}
       />,
     );
@@ -218,8 +280,82 @@ describe("ProjectTickets", () => {
     ).toHaveValue("high");
   });
 
+  it("the Status and Priority choices, and the board's columns, say what the rows say", () => {
+    localStorage.removeItem("project-ticket-preferences:one");
+    render(
+      <ProjectTickets
+        organizationSlug="acme"
+        project={project("one")}
+        tickets={[ticket]}
+      />,
+    );
+    // a ticket keeps its board's words; a choice among tickets offers those words, not ids
+    const status = screen.getByLabelText("projects:tickets.filters.status");
+    expect(
+      within(status).getByRole("option", { name: "tasks:status.to-do" }),
+    ).toBeInTheDocument();
+    expect(within(status).queryByRole("option", { name: "to-do" })).toBeNull();
+    const priority = screen.getByLabelText("projects:tickets.filters.priority");
+    expect(
+      within(priority).getByRole("option", { name: "work:high" }),
+    ).toBeInTheDocument();
+    expect(within(priority).queryByRole("option", { name: "high" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "projects:tickets.views.board" }),
+    );
+    expect(screen.getByTestId("project-ticket-board-to-do")).toHaveTextContent(
+      "tasks:status.to-do",
+    );
+  });
+
+  it("narrowed to one milestone, holds only its tickets and offers no other view", () => {
+    // what earlier cases saved for this project must not choose the view here
+    localStorage.removeItem("project-ticket-preferences:one");
+    render(
+      <ProjectTickets
+        organizationSlug="acme"
+        project={project("one")}
+        only="milestone-1"
+        tickets={[
+          { ...ticket, projectMilestoneId: "milestone-1" },
+          {
+            ...ticket,
+            id: "task-2",
+            key: "delivery-2",
+            title: "Elsewhere",
+            projectMilestoneId: "milestone-2",
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("link", { name: /Ship it/ })).toBeInTheDocument();
+    expect(screen.queryByText("Elsewhere")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "projects:tickets.views.board" }),
+    ).toBeNull();
+    // and the same page, not narrowed, holds both
+    cleanup();
+    render(
+      <ProjectTickets
+        organizationSlug="acme"
+        project={project("one")}
+        tickets={[
+          { ...ticket, projectMilestoneId: "milestone-1" },
+          { ...ticket, id: "task-2", key: "delivery-2", title: "Elsewhere" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Elsewhere")).toBeInTheDocument();
+  });
+
   it("renders the empty state when there are no scoped tickets", () => {
-    render(<ProjectTickets organizationSlug="acme" tickets={[]} />);
+    render(
+      <ProjectTickets
+        organizationSlug="acme"
+        project={project("one")}
+        tickets={[]}
+      />,
+    );
     expect(screen.getByTestId("project-tickets-empty")).toBeInTheDocument();
   });
 });
