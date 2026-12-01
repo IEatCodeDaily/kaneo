@@ -1,4 +1,4 @@
-import { listAccessibleResourceIds } from "../../resource-access";
+import { getResourcePrivileges, privilegeAllows } from "../../resource-access";
 import { listProjectsForOrganization } from "../project-projection";
 
 async function listProjects(
@@ -12,16 +12,19 @@ async function listProjects(
     userId,
   );
 
-  const accessibleIds = new Set(
-    await listAccessibleResourceIds({
-      organizationId,
-      resourceType: "project",
-      userId,
-      resourceIds: projects.map((project) => project.id),
-    }),
-  );
+  const privileges = await getResourcePrivileges({
+    organizationId,
+    resourceType: "project",
+    userId,
+    resourceIds: projects.map((project) => project.id),
+  });
 
-  return projects.filter((project) => accessibleIds.has(project.id));
+  return projects.flatMap((project) => {
+    const viewerPrivilege = privileges.get(project.id) ?? "none";
+    return privilegeAllows(viewerPrivilege, "view")
+      ? [{ ...project, viewerPrivilege }]
+      : [];
+  });
 }
 
 export default listProjects;

@@ -378,7 +378,7 @@ export const resourceGrantTable = pgTable(
   (table) => [
     check(
       "resource_grant_resource_type_check",
-      sql`${table.resourceType} in ('board', 'repo', 'table')`,
+      sql`${table.resourceType} in ('board', 'repo', 'table', 'project', 'initiative')`,
     ),
     check(
       "resource_grant_privilege_check",
@@ -669,6 +669,178 @@ export const projectTable = pgTable(
     check(
       "project_status_check",
       sql`${table.status} in ('planned', 'started', 'completed', 'canceled')`,
+    ),
+  ],
+);
+
+export const INITIATIVE_STATUSES = [
+  "planned",
+  "active",
+  "completed",
+  "canceled",
+] as const;
+
+export const initiativeTable = pgTable(
+  "initiative",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizationTable.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    objective: text("objective").notNull(),
+    successCriteria: text("success_criteria").notNull(),
+    ownerId: text("owner_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    leadTeamId: text("lead_team_id").references(() => teamTable.id, {
+      onDelete: "set null",
+    }),
+    icon: text("icon"),
+    color: text("color"),
+    priority: text("priority"),
+    targetDate: text("target_date"),
+    status: text("status", { enum: INITIATIVE_STATUSES })
+      .default("planned")
+      .notNull(),
+    orgPrivilege: text("org_privilege", {
+      enum: ["none", "view", "edit", "manage"],
+    }),
+    archivedAt: timestamp("archived_at"),
+    archivedBy: text("archived_by").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    createdBy: text("created_by").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    unique("initiative_org_id_unique").on(t.organizationId, t.id),
+    index("initiative_org_archived_idx").on(t.organizationId, t.archivedAt),
+    check(
+      "initiative_status_check",
+      sql`${t.status} in ('planned', 'active', 'completed', 'canceled')`,
+    ),
+  ],
+);
+
+// A single namespace reserves canonical slugs and every historical alias.
+export const initiativeSlugTable = pgTable(
+  "initiative_slug",
+  {
+    organizationId: text("organization_id").notNull(),
+    initiativeId: text("initiative_id").notNull(),
+    slug: text("slug").notNull(),
+  },
+  (t) => [
+    unique("initiative_slug_org_slug_unique").on(t.organizationId, t.slug),
+    foreignKey({
+      columns: [t.organizationId, t.initiativeId],
+      foreignColumns: [initiativeTable.organizationId, initiativeTable.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const initiativeProjectTable = pgTable(
+  "initiative_project",
+  {
+    organizationId: text("organization_id").notNull(),
+    initiativeId: text("initiative_id").notNull(),
+    projectId: text("project_id").primaryKey(),
+    addedAt: timestamp("added_at").defaultNow().notNull(),
+    addedBy: text("added_by").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    index("initiative_project_parent_idx").on(t.initiativeId),
+    foreignKey({
+      columns: [t.organizationId, t.initiativeId],
+      foreignColumns: [initiativeTable.organizationId, initiativeTable.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.organizationId, t.projectId],
+      foreignColumns: [projectTable.organizationId, projectTable.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const initiativeUpdateTable = pgTable(
+  "initiative_update",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    initiativeId: text("initiative_id")
+      .notNull()
+      .references(() => initiativeTable.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    content: text("content").notNull(),
+    health: text("health", {
+      enum: ["on-track", "at-risk", "off-track"],
+    }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("initiative_update_parent_created_idx").on(
+      t.initiativeId,
+      t.createdAt,
+    ),
+    check(
+      "initiative_update_health_check",
+      sql`${t.health} in ('on-track', 'at-risk', 'off-track')`,
+    ),
+  ],
+);
+
+export const initiativeResourceTable = pgTable(
+  "initiative_resource",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    initiativeId: text("initiative_id")
+      .notNull()
+      .references(() => initiativeTable.id, { onDelete: "cascade" }),
+    boardId: text("board_id").references(() => boardTable.id, {
+      onDelete: "cascade",
+    }),
+    repoId: text("repo_id").references(() => repoTable.id, {
+      onDelete: "cascade",
+    }),
+    tableId: text("table_id").references(() => dataTableTable.id, {
+      onDelete: "cascade",
+    }),
+    relationship: text("relationship", {
+      enum: ["context", "supporting"],
+    }).notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdBy: text("created_by").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    unique("initiative_resource_board_unique").on(t.initiativeId, t.boardId),
+    unique("initiative_resource_repo_unique").on(t.initiativeId, t.repoId),
+    unique("initiative_resource_table_unique").on(t.initiativeId, t.tableId),
+    check(
+      "initiative_resource_one_target",
+      sql`num_nonnulls(${t.boardId}, ${t.repoId}, ${t.tableId}) = 1`,
+    ),
+    check(
+      "initiative_resource_relationship_check",
+      sql`${t.relationship} in ('context', 'supporting')`,
     ),
   ],
 );

@@ -1310,14 +1310,15 @@ for (const [theme, tag, viewport, scale] of [
         (b) => b.getAttribute("aria-label") === name,
       );
     const members = btn("Members");
-    const account = btn("Open profile menu");
+    const appbar = q('nav[aria-label="Appbar"]');
+    const account = appbar?.querySelector('[aria-label="Open profile menu"]');
     const rect = (el) => el?.getBoundingClientRect();
     const r = rect(members);
     const a = rect(account);
     return {
       members_label_visible: !!members?.innerText.includes("Members"),
       members_h: r ? Math.round(r.height) : null,
-      account_label_visible: !!account?.innerText.trim(),
+      settings_in_appbar: !!appbar?.querySelector('[aria-label="Settings"]'),
       account_h: a ? Math.round(a.height) : null,
       org_aria: q(
         '[data-testid="sidebar-organization-identity"]',
@@ -1328,8 +1329,10 @@ for (const [theme, tag, viewport, scale] of [
     fails.push(
       "mobile sheet shows collapsed chrome (Members is a bare square)",
     );
-  if (!m.account_label_visible)
-    fails.push("account row has no visible name in the mobile sheet");
+  if (!m.settings_in_appbar || (m.account_h ?? 0) < 40)
+    fails.push(
+      "mobile Appbar is missing Settings or a touch-sized profile trigger",
+    );
   if (m.members_h !== null && m.members_h < 40)
     fails.push(`Members touch target ${m.members_h}px, want >=44 coarse`);
   const shot = "sheet-phone--phone-dark.png";

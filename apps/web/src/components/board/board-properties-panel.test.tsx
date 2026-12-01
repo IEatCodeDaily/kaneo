@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
     dueDate?: string | null;
   }>,
   members: [] as Array<{ id: string; role: string; user: { name: string } }>,
-  create: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
   updateBoard: vi.fn(),
@@ -25,10 +24,6 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/hooks/queries/milestone/use-get-milestones-by-board", () => ({
   default: () => ({ data: mocks.milestones, isLoading: false }),
-}));
-
-vi.mock("@/hooks/mutations/milestone/use-create-milestone", () => ({
-  default: () => ({ mutateAsync: mocks.create, isPending: false }),
 }));
 
 vi.mock("@/hooks/mutations/milestone/use-update-milestone", () => ({
@@ -102,7 +97,6 @@ describe("BoardPropertiesPanel", () => {
   afterEach(() => {
     mocks.milestones.length = 0;
     mocks.members.length = 0;
-    mocks.create.mockReset();
     mocks.update.mockReset();
     mocks.remove.mockReset();
     mocks.updateBoard.mockReset();
@@ -162,27 +156,13 @@ describe("BoardPropertiesPanel", () => {
     ).not.toHaveTextContent("milestone.manage.noDates");
   });
 
-  it("creates a milestone scoped to the board", async () => {
-    mocks.create.mockResolvedValue({ id: "m-new" });
-
+  it("shows existing board milestones without offering creation", () => {
+    mocks.milestones.push({ id: "m-1", name: "Existing", status: "active" });
     renderPanel();
-
-    fireEvent.click(screen.getByTestId("board-milestone-add"));
-    fireEvent.change(screen.getByTestId("board-milestone-name-input"), {
-      target: { value: "Launch" },
-    });
-    fireEvent.change(screen.getByTestId("board-milestone-due-date-input"), {
-      target: { value: "2026-06-30" },
-    });
-    fireEvent.click(screen.getByTestId("board-milestone-create-submit"));
-
-    expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        boardId: "board-1",
-        name: "Launch",
-        dueDate: "2026-06-30",
-      }),
+    expect(screen.getByTestId("board-milestone-m-1")).toHaveTextContent(
+      "Existing",
     );
+    expect(screen.queryByTestId("board-milestone-add")).toBeNull();
   });
 
   it("edits an explicit due date without hiding the inferred task range", () => {

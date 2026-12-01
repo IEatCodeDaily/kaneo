@@ -127,7 +127,7 @@ export function UserAvatar({
             aria-label="Open profile menu"
             variant="ghost"
             size="icon"
-            className="size-11 rounded-full p-0 hover:bg-sidebar-accent sm:size-8"
+            className="size-11 rounded-full p-0 hover:bg-sidebar-accent sm:size-11 md:size-8"
           >
             {/* The tone tints initials only; behind a real picture it leaked
                 through transparent avatars as a halo (dark mode report). */}

@@ -20,6 +20,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
  */
 
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, ...props }: React.ComponentProps<"a"> & { to: string }) => (
+    <a {...props} href={to} />
+  ),
+  useMatchRoute: () => () => false,
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: "/dashboard/organization/acme/projects" }),
 }));
@@ -66,7 +70,7 @@ afterEach(cleanup);
 describe("sidebar polish contracts", () => {
   it("gives disabled Work placeholders a non-colour cue and a real disabled role", () => {
     renderWork();
-    for (const label of ["Initiatives", "Digest", "Views"]) {
+    for (const label of ["Views"]) {
       const row = screen.getByRole("button", { name: new RegExp(label) });
       // better-accessibility: state must not be carried by opacity alone.
       expect(row).toHaveAttribute("aria-disabled", "true");
@@ -74,9 +78,21 @@ describe("sidebar polish contracts", () => {
     }
   });
 
+  it("opens Initiatives and Digest as links", () => {
+    renderWork();
+    expect(screen.getByRole("link", { name: /initiatives/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/initiatives"),
+    );
+    expect(screen.getByRole("link", { name: /digest/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/digest"),
+    );
+  });
+
   it("keeps placeholder icons at the stroke weight of the label text", () => {
     renderWork();
-    const row = screen.getByRole("button", { name: /Initiatives/ });
+    const row = screen.getByRole("button", { name: /Views/ });
     const svg = row.querySelector("svg");
     // better-ui: 1.5px stroke beside regular (400) 12px text.
     expect(svg?.getAttribute("stroke-width")).toBe("1.5");

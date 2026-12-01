@@ -15,6 +15,7 @@ import { useUserPreferencesStore } from "@/store/user-preferences";
 
 type LayoutProps = {
   children: ReactNode;
+  hideMobileUserFab?: boolean;
   className?: string;
 };
 
@@ -74,7 +75,7 @@ function LayoutContent({ children, className }: ContentProps) {
   );
 }
 
-function Layout({ children, className }: LayoutProps) {
+function Layout({ children, className, hideMobileUserFab }: LayoutProps) {
   const { sidebarDefaultOpen, setSidebarDefaultOpen } =
     useUserPreferencesStore();
   /*
@@ -109,7 +110,7 @@ function Layout({ children, className }: LayoutProps) {
         >
           {isDemoMode && <DemoAlert />}
           {children}
-          <MobileUserFab />
+          {!hideMobileUserFab && <MobileUserFab />}
         </SidebarInset>
       </SidebarProvider>
     </div>

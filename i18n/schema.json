@@ -13529,6 +13529,298 @@
         "membersTable"
       ]
     },
+    "work": {
+      "type": "object",
+      "properties": {
+        "initiatives": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "intro": {
+          "type": "string"
+        },
+        "weekly": {
+          "type": "string"
+        },
+        "new": {
+          "type": "string"
+        },
+        "edit": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "objective": {
+          "type": "string"
+        },
+        "success": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "team": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "save": {
+          "type": "string"
+        },
+        "cancel": {
+          "type": "string"
+        },
+        "archived": {
+          "type": "string"
+        },
+        "showArchived": {
+          "type": "string"
+        },
+        "archive": {
+          "type": "string"
+        },
+        "restore": {
+          "type": "string"
+        },
+        "projects": {
+          "type": "string"
+        },
+        "resources": {
+          "type": "string"
+        },
+        "details": {
+          "type": "string"
+        },
+        "addProject": {
+          "type": "string"
+        },
+        "addResource": {
+          "type": "string"
+        },
+        "publish": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "relationship": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "remove": {
+          "type": "string"
+        },
+        "none": {
+          "type": "string"
+        },
+        "noInitiatives": {
+          "type": "string"
+        },
+        "noProjects": {
+          "type": "string"
+        },
+        "noResources": {
+          "type": "string"
+        },
+        "noUpdates": {
+          "type": "string"
+        },
+        "noAttention": {
+          "type": "string"
+        },
+        "noRecent": {
+          "type": "string"
+        },
+        "attention": {
+          "type": "string"
+        },
+        "recent": {
+          "type": "string"
+        },
+        "loading": {
+          "type": "string"
+        },
+        "unavailable": {
+          "type": "string"
+        },
+        "retry": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "string"
+        },
+        "completedCount": {
+          "type": "string"
+        },
+        "atRiskCount": {
+          "type": "string"
+        },
+        "context": {
+          "type": "string"
+        },
+        "supporting": {
+          "type": "string"
+        },
+        "planned": {
+          "type": "string"
+        },
+        "active": {
+          "type": "string"
+        },
+        "completed": {
+          "type": "string"
+        },
+        "canceled": {
+          "type": "string"
+        },
+        "board": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string"
+        },
+        "stale": {
+          "type": "string"
+        },
+        "overdue": {
+          "type": "string"
+        },
+        "unknown": {
+          "type": "string"
+        },
+        "choose": {
+          "type": "string"
+        },
+        "updated": {
+          "type": "string"
+        },
+        "linkHint": {
+          "type": "string"
+        },
+        "no-update": {
+          "type": "string"
+        },
+        "on-track": {
+          "type": "string"
+        },
+        "at-risk": {
+          "type": "string"
+        },
+        "off-track": {
+          "type": "string"
+        },
+        "no-priority": {
+          "type": "string"
+        },
+        "low": {
+          "type": "string"
+        },
+        "medium": {
+          "type": "string"
+        },
+        "high": {
+          "type": "string"
+        },
+        "urgent": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "initiatives",
+        "digest",
+        "intro",
+        "weekly",
+        "new",
+        "edit",
+        "name",
+        "objective",
+        "success",
+        "owner",
+        "team",
+        "status",
+        "priority",
+        "target",
+        "slug",
+        "save",
+        "cancel",
+        "archived",
+        "showArchived",
+        "archive",
+        "restore",
+        "projects",
+        "resources",
+        "details",
+        "addProject",
+        "addResource",
+        "publish",
+        "content",
+        "relationship",
+        "note",
+        "remove",
+        "none",
+        "noInitiatives",
+        "noProjects",
+        "noResources",
+        "noUpdates",
+        "noAttention",
+        "noRecent",
+        "attention",
+        "recent",
+        "loading",
+        "unavailable",
+        "retry",
+        "failed",
+        "completedCount",
+        "atRiskCount",
+        "context",
+        "supporting",
+        "planned",
+        "active",
+        "completed",
+        "canceled",
+        "board",
+        "repo",
+        "table",
+        "health",
+        "stale",
+        "overdue",
+        "unknown",
+        "choose",
+        "updated",
+        "linkHint",
+        "no-update",
+        "on-track",
+        "at-risk",
+        "off-track",
+        "no-priority",
+        "low",
+        "medium",
+        "high",
+        "urgent"
+      ],
+      "additionalProperties": false
+    },
     "projects": {
       "type": "object",
       "additionalProperties": false,
@@ -14622,6 +14914,7 @@
     "inbox",
     "organization",
     "team",
-    "projects"
+    "projects",
+    "work"
   ]
 }

@@ -59,9 +59,16 @@ export function SidebarResizeHandle() {
         makes live dragging rubber-band behind the pointer.
       */
       provider?.setAttribute("data-sidebar-resizing", "true");
+      const left =
+        event.currentTarget
+          .closest('[data-slot="sidebar-container"]')
+          ?.getBoundingClientRect().left ?? 0;
 
       const onMove = (move: PointerEvent) => {
-        const width = sidebarWidthFromPointer(move.clientX, window.innerWidth);
+        const width = sidebarWidthFromPointer(
+          move.clientX - left,
+          window.innerWidth,
+        );
         liveWidthRef.current = width;
         // Direct variable write during the drag: a React state update per
         // pointermove re-renders the whole layout tree at 60hz.

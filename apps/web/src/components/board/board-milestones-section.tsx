@@ -1,10 +1,9 @@
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Milestone as MilestoneRow } from "@/fetchers/milestone/get-milestones-by-board";
-import useCreateMilestone from "@/hooks/mutations/milestone/use-create-milestone";
 import useDeleteMilestone from "@/hooks/mutations/milestone/use-delete-milestone";
 import useUpdateMilestone from "@/hooks/mutations/milestone/use-update-milestone";
 import useGetMilestonesByBoard from "@/hooks/queries/milestone/use-get-milestones-by-board";
@@ -42,7 +41,7 @@ function formatRange(start: Date | null, end: Date | null, fallback: string) {
 }
 
 /**
- * Milestone management for the board properties panel: list, create, rename,
+ * Legacy Board Milestone management: list, rename,
  * change status, delete. Dates and percent-complete are never entered by hand —
  * they are derived from the tasks pointing at each milestone.
  */
@@ -52,36 +51,12 @@ export default function BoardMilestonesSection({
 }: BoardMilestonesSectionProps) {
   const { t } = useTranslation();
   const { data: milestones = [], isLoading } = useGetMilestonesByBoard(boardId);
-  const createMilestone = useCreateMilestone();
   const updateMilestone = useUpdateMilestone();
   const deleteMilestone = useDeleteMilestone();
 
-  const [isCreating, setIsCreating] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newDueDate, setNewDueDate] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [editingDueDate, setEditingDueDate] = useState("");
-
-  const handleCreate = async () => {
-    const name = newName.trim();
-    if (!name) return;
-    try {
-      await createMilestone.mutateAsync({
-        boardId,
-        name,
-        description: null,
-        dueDate: newDueDate || null,
-        status: "planned",
-      });
-      setNewName("");
-      setNewDueDate("");
-      setIsCreating(false);
-      toast.success(t("tasks:milestone.manage.created"));
-    } catch {
-      toast.error(t("tasks:milestone.manage.saveFailed"));
-    }
-  };
 
   const handleRename = async (milestone: MilestoneRow) => {
     const name = editingName.trim();
@@ -126,52 +101,9 @@ export default function BoardMilestonesSection({
 
   return (
     <section className="flex flex-col gap-2" data-testid="board-milestones">
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-          {t("tasks:milestone.manage.title")}
-        </h3>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          data-testid="board-milestone-add"
-          onClick={() => setIsCreating((open) => !open)}
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
-      {isCreating ? (
-        <div className="flex items-center gap-1.5">
-          <Input
-            autoFocus
-            value={newName}
-            data-testid="board-milestone-name-input"
-            placeholder={t("tasks:milestone.manage.namePlaceholder")}
-            onChange={(event) => setNewName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void handleCreate();
-              if (event.key === "Escape") setIsCreating(false);
-            }}
-          />
-          <Input
-            type="date"
-            value={newDueDate}
-            aria-label={t("tasks:milestone.manage.dueDate")}
-            data-testid="board-milestone-due-date-input"
-            onChange={(event) => setNewDueDate(event.target.value)}
-          />
-          <Button
-            type="button"
-            size="sm"
-            data-testid="board-milestone-create-submit"
-            disabled={!newName.trim() || createMilestone.isPending}
-            onClick={() => void handleCreate()}
-          >
-            <Check className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      ) : null}
+      <h3 className="font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+        {t("tasks:milestone.manage.title")}
+      </h3>
 
       {isLoading ? (
         <p className="text-muted-foreground text-xs">

@@ -64,6 +64,7 @@ import {
   githubDelegationStateTable,
   githubIntegrationTable,
   githubUserGrantTable,
+  initiativeTable,
   integrationTable,
   invitationTable,
   labelTable,
@@ -198,6 +199,7 @@ export const schema = {
   projectTableLinkTableRelations,
   projectMilestoneTable,
   projectMilestoneTableRelations,
+  initiativeTable,
   projectUpdateTable,
   projectUpdateTableRelations,
 };

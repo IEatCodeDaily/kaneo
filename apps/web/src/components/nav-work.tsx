@@ -1,3 +1,4 @@
+import { Link, useMatchRoute } from "@tanstack/react-router";
 import { BarChart3, Eye, Goal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -6,47 +7,69 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
+import { SIDEBAR_ACTIVE_PILL } from "@/hooks/use-sidebar-active";
 import { NavProjects } from "./nav-projects";
+
+const pages = [
+  {
+    key: "initiatives",
+    to: "/dashboard/organization/$organizationSlug/initiatives",
+    icon: Goal,
+  },
+  {
+    key: "digest",
+    to: "/dashboard/organization/$organizationSlug/digest",
+    icon: BarChart3,
+  },
+] as const;
 
 export function NavWork() {
   const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
+  const matchRoute = useMatchRoute();
+  const { isMobile, setOpenMobile } = useSidebar();
   if (!organization) return null;
-  const placeholders = [
-    { label: "Initiatives", icon: Goal },
-    { label: "Digest", icon: BarChart3 },
-    { label: "Views", icon: Eye },
-  ];
+  const params = { organizationSlug: organization.slug };
   return (
     <>
       <SidebarGroup className="p-2 pb-0">
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
-            {placeholders.map(({ label, icon: Icon }) => (
-              <SidebarMenuItem key={label}>
+            {pages.map(({ key, to, icon: Icon }) => (
+              <SidebarMenuItem key={key}>
                 <SidebarMenuButton
-                  aria-disabled="true"
-                  className="h-7 text-xs opacity-60"
-                  tooltip={`${label} — ${t("navigation:sidebar.comingSoon")}`}
+                  render={
+                    <Link
+                      to={to}
+                      params={params}
+                      onClick={() => isMobile && setOpenMobile(false)}
+                    />
+                  }
+                  isActive={Boolean(matchRoute({ to, params, fuzzy: true }))}
+                  className={`h-7 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+                  tooltip={t(`work:${key}`)}
                 >
-                  {/*
-                    better-ui: 1.5px stroke matches regular-weight 12px text;
-                    the default 2px reads heavier than the label beside it.
-                  */}
                   <Icon strokeWidth={1.5} />
-                  <span className="flex-1">{label}</span>
-                  {/*
-                    better-accessibility: unavailability must not be carried
-                    by opacity alone. This badge is the redundant cue.
-                  */}
-                  <span className="rounded-sm bg-sidebar-accent px-1 text-xs text-sidebar-accent-foreground uppercase tracking-wide">
-                    {t("navigation:sidebar.soon")}
-                  </span>
+                  <span>{t(`work:${key}`)}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                aria-disabled="true"
+                className="h-7 text-xs opacity-60"
+                tooltip={`Views — ${t("navigation:sidebar.comingSoon")}`}
+              >
+                <Eye strokeWidth={1.5} />
+                <span className="flex-1">Views</span>
+                <span className="rounded-sm bg-sidebar-accent px-1 text-xs text-sidebar-accent-foreground uppercase tracking-wide">
+                  {t("navigation:sidebar.soon")}
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>

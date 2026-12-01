@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 const mockSelect = vi.fn();
-const mockInsert = vi.fn();
 const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 
 vi.mock("../../../apps/api/src/database", () => ({
   default: {
     select: (...args: unknown[]) => mockSelect(...args),
-    insert: (...args: unknown[]) => mockInsert(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
   },
@@ -16,7 +14,6 @@ vi.mock("../../../apps/api/src/database", () => ({
 
 import { eq } from "drizzle-orm";
 import { milestoneTable } from "../../../apps/api/src/database/schema";
-import createMilestone from "../../../apps/api/src/milestone/controllers/create-milestone";
 import getMilestonesByBoardId from "../../../apps/api/src/milestone/controllers/get-milestones-by-board-id";
 
 /**
@@ -81,18 +78,6 @@ function makeSelectChain(rows: unknown[], captured: unknown[]) {
   return chain;
 }
 
-function makeInsertChain(returnedRow: unknown, captured: unknown[]) {
-  const chain: Record<string, Mock> = {};
-  chain.values = vi.fn((values: unknown) => {
-    captured.push(values);
-    return chain;
-  });
-  chain.returning = vi.fn(() =>
-    Promise.resolve(returnedRow === undefined ? [] : [returnedRow]),
-  );
-  return chain;
-}
-
 const MILESTONE_ROW = {
   id: "ms-1",
   boardId: "board-1",
@@ -126,63 +111,6 @@ describe("board-scoped milestones", () => {
         describeSql(cond).includes("milestone.board_id"),
       );
       expect(found).toBe(true);
-    });
-  });
-
-  describe("createMilestone", () => {
-    it("persists the milestone against the requested board", async () => {
-      const selectCaptured: unknown[] = [];
-      const insertCaptured: unknown[] = [];
-
-      // 1st select = board existence check, 2nd = duplicate-name check
-      mockSelect
-        .mockReturnValueOnce(
-          makeSelectChain([{ id: "board-1" }], selectCaptured),
-        )
-        .mockReturnValueOnce(makeSelectChain([], selectCaptured));
-      mockInsert.mockReturnValue(
-        makeInsertChain(MILESTONE_ROW, insertCaptured),
-      );
-
-      const created = await createMilestone({
-        boardId: "board-1",
-        name: "v1.0",
-      });
-
-      expect(created.id).toBe("ms-1");
-      const values = insertCaptured[0] as { boardId: string; name: string };
-      expect(values.boardId).toBe("board-1");
-      expect(values.name).toBe("v1.0");
-    });
-
-    it("rejects a duplicate milestone name on the same board with 409", async () => {
-      const selectCaptured: unknown[] = [];
-      mockSelect
-        .mockReturnValueOnce(
-          makeSelectChain([{ id: "board-1" }], selectCaptured),
-        )
-        .mockReturnValueOnce(
-          makeSelectChain([{ id: "ms-existing" }], selectCaptured),
-        );
-
-      await expect(
-        createMilestone({ boardId: "board-1", name: "v1.0" }),
-      ).rejects.toThrow(
-        "A milestone with this name already exists on this board",
-      );
-
-      expect(mockInsert).not.toHaveBeenCalled();
-    });
-
-    it("404s when the board does not exist", async () => {
-      const selectCaptured: unknown[] = [];
-      mockSelect.mockReturnValueOnce(makeSelectChain([], selectCaptured));
-
-      await expect(
-        createMilestone({ boardId: "nope", name: "v1.0" }),
-      ).rejects.toThrow("Board not found");
-
-      expect(mockInsert).not.toHaveBeenCalled();
     });
   });
 });

@@ -37,11 +37,29 @@ async function broadcastProjectSync(
     .where(eq(organizationMemberTable.organizationId, organizationId));
 
   for (const { userId } of members) {
-    broadcastToUser(userId, { type: messageType, projectId });
+    broadcastToUser(userId, { type: messageType, projectId, organizationId });
   }
 }
 
 export async function registerProjectSyncBroadcast(): Promise<void> {
+  for (const [event, type] of [
+    ["initiative.changed", "INITIATIVE_CHANGED"],
+    ["resource-access.changed", "WORK_ACCESS_CHANGED"],
+  ]) {
+    await subscribeToEvent<{
+      organizationId: string;
+      removedUserId?: string;
+    }>(event, async ({ organizationId, removedUserId }) => {
+      const members = await db
+        .select({ userId: organizationMemberTable.userId })
+        .from(organizationMemberTable)
+        .where(eq(organizationMemberTable.organizationId, organizationId));
+      const recipients = new Set(members.map(({ userId }) => userId));
+      if (removedUserId) recipients.add(removedUserId);
+      for (const userId of recipients)
+        broadcastToUser(userId, { type, organizationId });
+    });
+  }
   await subscribeToEvent<ProjectSyncEvent>("project.created", (data) =>
     broadcastProjectSync("PROJECT_CREATED", data),
   );
