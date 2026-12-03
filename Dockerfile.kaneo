@@ -11,6 +11,7 @@ COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/email/package.json ./packages/email/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/permissions/package.json ./packages/permissions/
+COPY packages/search/package.json ./packages/search/
 COPY apps/api/package.json ./apps/api/
 
 RUN pnpm install --frozen-lockfile
@@ -19,6 +20,7 @@ COPY packages/typescript-config ./packages/typescript-config
 COPY packages/email ./packages/email
 COPY packages/libs ./packages/libs
 COPY packages/permissions ./packages/permissions
+COPY packages/search ./packages/search
 COPY i18n ./i18n
 COPY apps/api ./apps/api
 
@@ -26,6 +28,9 @@ WORKDIR /app/packages/email
 RUN pnpm run build
 
 WORKDIR /app/packages/permissions
+RUN pnpm run build
+
+WORKDIR /app/packages/search
 RUN pnpm run build
 
 WORKDIR /app/apps/api
@@ -44,6 +49,7 @@ COPY --from=api-builder /app/packages/typescript-config/package.json ./packages/
 COPY --from=api-builder /app/packages/libs/package.json ./packages/libs/
 COPY --from=api-builder /app/packages/email/package.json ./packages/email/
 COPY --from=api-builder /app/packages/permissions/package.json ./packages/permissions/
+COPY --from=api-builder /app/packages/search/package.json ./packages/search/
 
 RUN sed -i 's/"prepare": "husky"/"prepare": ""/g' package.json && \
   corepack enable && \
@@ -54,6 +60,7 @@ COPY --from=api-builder /app/apps/api/dist ./apps/api/dist
 COPY --from=api-builder /app/apps/api/drizzle ./apps/api/drizzle
 COPY --from=api-builder /app/packages/email ./packages/email
 COPY --from=api-builder /app/packages/permissions ./packages/permissions
+COPY --from=api-builder /app/packages/search ./packages/search
 
 FROM --platform=$BUILDPLATFORM node:20.20.2-alpine AS web-builder
 
@@ -67,18 +74,21 @@ COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY apps/web/package.json ./apps/web/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/libs/package.json ./packages/libs/
+COPY packages/search/package.json ./packages/search/
 COPY packages/typescript-config ./packages/typescript-config
 COPY packages/libs ./packages/libs
 COPY packages/permissions ./packages/permissions
+COPY packages/search ./packages/search
 COPY i18n ./i18n
 COPY apps/web ./apps/web
-# Search query syntax is shared with the API (dependency-free module).
-COPY apps/api/src/search/query.ts ./apps/api/src/search/query.ts
 COPY apps/api/src/data-table/filter-expression.ts ./apps/api/src/data-table/filter-expression.ts
 
 RUN pnpm install --frozen-lockfile
 
 WORKDIR /app/packages/permissions
+RUN pnpm run build
+
+WORKDIR /app/packages/search
 RUN pnpm run build
 
 WORKDIR /app/apps/web
@@ -101,7 +111,7 @@ WORKDIR /app
 COPY --from=api-runtime --chown=appuser:appuser /app /app
 
 # Fail the build early if the runtime dependency layout is broken on the target architecture
-RUN cd /app/apps/api && node -e "const fs=require('fs');for(const m of ['bcryptjs','hono','pg','drizzle-orm','better-auth','ioredis','valibot','octokit','@modelcontextprotocol/sdk']){fs.accessSync('node_modules/'+m+'/package.json')}"
+RUN cd /app/apps/api && node -e "const fs=require('fs');for(const m of ['bcryptjs','hono','pg','drizzle-orm','better-auth','ioredis','valibot','octokit','@modelcontextprotocol/sdk','@kaneo/search']){fs.accessSync('node_modules/'+m+'/package.json')}"
 
 COPY --from=web-builder --chown=appuser:appuser /app/apps/web/dist /usr/share/nginx/html
 COPY --chown=appuser:appuser apps/web/nginx.kaneo.conf /etc/nginx/conf.d/default.conf

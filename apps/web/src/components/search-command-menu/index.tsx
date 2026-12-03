@@ -1,21 +1,10 @@
+import { parseSearchQuery } from "@kaneo/search";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  CircleDot,
-  FileText,
-  FolderGit2,
-  FolderKanban,
-  GitPullRequest,
-  Hash,
-  type LucideIcon,
-  MessageSquare,
-  Users,
-  Zap,
-} from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import useGlobalSearch from "@/hooks/queries/search/use-global-search";
-import { parseSearchQuery } from "../../../../../apps/api/src/search/query";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getSearchResultRoute } from "./search-result-route";
 
 /**
@@ -29,6 +18,8 @@ export const SEARCH_MIN_CHARS = 3;
 export type SearchResultItem = {
   id: string;
   title: string;
+  reference?: string;
+  context?: string;
   description?: string;
   content?: string;
   type:
@@ -42,10 +33,12 @@ export type SearchResultItem = {
     | "pull_request";
   boardId?: string;
   organizationId?: string;
+  userName?: string;
   taskNumber?: number;
   boardSlug?: string;
   priority?: string;
   status?: string;
+  state?: string;
   repoId?: string;
   repoSlug?: string;
   repoOwner?: string;
@@ -60,42 +53,22 @@ export type SearchResultGroup = {
   items: SearchResultItem[];
 };
 
-export function getSearchResultIcon(type: string): LucideIcon {
-  switch (type) {
-    case "task":
-      return Hash;
-    case "board":
-      return FolderKanban;
-    case "organization":
-      return Users;
-    case "comment":
-      return MessageSquare;
-    case "activity":
-      return Zap;
-    case "repository":
-      return FolderGit2;
-    case "issue":
-      return CircleDot;
-    case "pull_request":
-      return GitPullRequest;
-    default:
-      return FileText;
-  }
-}
-
 export function useSearchResults(query: string) {
   const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
   const navigate = useNavigate();
 
   const searchEnabled = parseSearchQuery(query).enabled;
+  const debouncedQuery = useDebouncedValue(query, 120);
+  const isDebouncing = debouncedQuery !== query;
+  const debouncedSearchEnabled = parseSearchQuery(debouncedQuery).enabled;
 
   const {
     data: searchResults,
     isFetching,
     error,
   } = useGlobalSearch({
-    q: searchEnabled ? query : "",
+    q: debouncedSearchEnabled ? debouncedQuery : "",
     type: "all",
     organizationId: organization?.id,
     limit: 20,
@@ -132,7 +105,7 @@ export function useSearchResults(query: string) {
             navigate({
               to: "/dashboard/organization/$organizationSlug",
               params: {
-                organizationSlug: item.id,
+                organizationSlug: item.reference ?? item.id,
               },
             });
           }
@@ -208,5 +181,5 @@ export function useSearchResults(query: string) {
     }));
   }, [searchEnabled, searchResults?.results, t]);
 
-  return { groups, openResult, searchEnabled, isFetching, error };
+  return { groups, openResult, searchEnabled, isFetching, isDebouncing, error };
 }

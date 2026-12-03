@@ -1,51 +1,52 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import { activitySchema, boardSchema, taskSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import globalSearch from "./controllers/global-search";
 
-const organizationSchema = v.object({
-  id: v.string(),
-  name: v.string(),
-  slug: v.string(),
-  logo: v.nullable(v.string()),
-  metadata: v.nullable(v.string()),
-  description: v.nullable(v.string()),
-  createdAt: v.date(),
-});
-
-const repositorySchema = v.object({
-  id: v.string(),
-  organizationId: v.string(),
-  provider: v.string(),
-  owner: v.string(),
-  name: v.string(),
-  slug: v.string(),
-  description: v.nullable(v.string()),
-  url: v.string(),
-  createdAt: v.date(),
-});
-
-const repoItemSchema = v.object({
-  id: v.string(),
-  repoId: v.string(),
-  number: v.number(),
-  title: v.string(),
-  state: v.string(),
-  url: v.string(),
-  createdAt: v.date(),
-});
-
 const searchResultSchema = v.object({
-  tasks: v.optional(v.array(taskSchema)),
-  boards: v.optional(v.array(boardSchema)),
-  organizations: v.optional(v.array(organizationSchema)),
-  comments: v.optional(v.array(activitySchema)),
-  activities: v.optional(v.array(activitySchema)),
-  repositories: v.optional(v.array(repositorySchema)),
-  issues: v.optional(v.array(repoItemSchema)),
-  pullRequests: v.optional(v.array(repoItemSchema)),
+  id: v.string(),
+  type: v.picklist([
+    "task",
+    "board",
+    "organization",
+    "comment",
+    "activity",
+    "repository",
+    "issue",
+    "pull_request",
+  ]),
+  title: v.string(),
+  reference: v.optional(v.string()),
+  context: v.optional(v.string()),
+  description: v.optional(v.string()),
+  content: v.optional(v.string()),
+  boardId: v.optional(v.string()),
+  boardName: v.optional(v.string()),
+  organizationId: v.optional(v.string()),
+  organizationName: v.optional(v.string()),
+  userId: v.optional(v.string()),
+  userName: v.optional(v.string()),
+  createdAt: v.date(),
+  relevanceScore: v.number(),
+  taskNumber: v.optional(v.number()),
+  boardSlug: v.optional(v.string()),
+  priority: v.optional(v.string()),
+  status: v.optional(v.string()),
+  repoId: v.optional(v.string()),
+  repoOwner: v.optional(v.string()),
+  repoName: v.optional(v.string()),
+  repoSlug: v.optional(v.string()),
+  repoProvider: v.optional(v.string()),
+  itemNumber: v.optional(v.number()),
+  state: v.optional(v.string()),
+  url: v.optional(v.string()),
+});
+
+const searchResponseSchema = v.object({
+  results: v.array(searchResultSchema),
+  totalCount: v.number(),
+  searchQuery: v.string(),
 });
 
 const search = new Hono<{
@@ -63,7 +64,7 @@ const search = new Hono<{
       200: {
         description: "Search results",
         content: {
-          "application/json": { schema: resolver(searchResultSchema) },
+          "application/json": { schema: resolver(searchResponseSchema) },
         },
       },
     },

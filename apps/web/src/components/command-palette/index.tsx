@@ -1,12 +1,13 @@
+import { scoreSearchItem } from "@kaneo/search";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  getSearchResultIcon,
   type SearchResultItem,
   useSearchResults,
 } from "@/components/search-command-menu";
+import { SearchResultContent } from "@/components/search-command-menu/search-result-content";
 import CreateOrganizationModal from "@/components/shared/modals/create-organization-modal";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
 import { Button } from "@/components/ui/button";
@@ -40,12 +41,7 @@ import { useUserPreferencesStore } from "@/store/user-preferences";
 import { openKeyboardShortcutsHelp } from "../keyboard-shortcuts-help";
 import CreateBoardModal from "../shared/modals/create-board-modal";
 import { getOrganizationMembersRoute } from "./members-route";
-import {
-  Highlight,
-  SearchHelp,
-  SearchShortcut,
-  searchSnippet,
-} from "./search-help";
+import { SearchHelp, SearchShortcut } from "./search-help";
 
 type PaletteActionItem = {
   value: string;
@@ -71,12 +67,7 @@ type PaletteSearchGroup = {
 type PaletteGroup = PaletteActionGroup | PaletteSearchGroup;
 
 function matchesQuery(label: string, query: string) {
-  const haystack = label.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((token) => haystack.includes(token));
+  return scoreSearchItem({ title: label }, query) > 0;
 }
 
 function CommandPalette() {
@@ -94,6 +85,7 @@ function CommandPalette() {
     openResult,
     searchEnabled,
     isFetching,
+    isDebouncing,
     error,
   } = useSearchResults(query);
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
@@ -303,11 +295,12 @@ function CommandPalette() {
     return trimmed ? [...results, ...filteredActions] : filteredActions;
   }, [actionGroups, query, searchGroups]);
 
+  const isSearchPending = isFetching || isDebouncing;
   const emptyMessage = error
     ? t("navigation:search.failed", {
         defaultValue: "Search failed. Try again.",
       })
-    : isFetching
+    : isSearchPending
       ? t("navigation:search.loading", { defaultValue: "Searching…" })
       : searchEnabled
         ? t("navigation:search.noResults", {
@@ -352,7 +345,7 @@ function CommandPalette() {
                 <p className="text-center text-muted-foreground text-sm">
                   {emptyMessage}
                 </p>
-                {searchEnabled && !isFetching && !error && (
+                {searchEnabled && !isSearchPending && !error && (
                   <p className="mt-2 text-center text-muted-foreground text-xs">
                     {t("navigation:search.dropFilter", {
                       defaultValue: "Try fewer words or drop a filter.",
@@ -369,7 +362,6 @@ function CommandPalette() {
                         {(item: PaletteActionItem | SearchResultItem) => {
                           if (group.kind === "search") {
                             const result = item as SearchResultItem;
-                            const Icon = getSearchResultIcon(result.type);
                             return (
                               <CommandItem
                                 key={`${result.type}-${result.id}`}
@@ -380,34 +372,10 @@ function CommandPalette() {
                                 className="flex items-start gap-3 py-2"
                                 aria-label={`${result.type}: ${result.title}`}
                               >
-                                <Icon
-                                  className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground"
-                                  aria-hidden="true"
+                                <SearchResultContent
+                                  result={result}
+                                  query={query}
                                 />
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate font-medium text-sm">
-                                    <Highlight
-                                      text={result.title}
-                                      query={query}
-                                    />
-                                  </div>
-                                  {(result.content || result.description) && (
-                                    <div
-                                      className="mt-1 line-clamp-2 text-muted-foreground text-xs"
-                                      data-testid="search-snippet"
-                                    >
-                                      <Highlight
-                                        text={searchSnippet(
-                                          result.content ||
-                                            result.description ||
-                                            "",
-                                          query,
-                                        )}
-                                        query={query}
-                                      />
-                                    </div>
-                                  )}
-                                </div>
                               </CommandItem>
                             );
                           }
