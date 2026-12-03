@@ -82,8 +82,8 @@ describe("ranked global search on Postgres", () => {
     const hits = (await search("pressure control type:ticket")).results;
     expect(hits.map((hit) => hit.id)).toEqual([
       tasks[1].id,
-      tasks[2].id,
       tasks[0].id,
+      tasks[2].id,
       tasks[3].id,
     ]);
     expect(hits[3].content).toContain("measured");
@@ -98,6 +98,22 @@ describe("ranked global search on Postgres", () => {
     expect(
       (await search("calibration pressure type:ticket")).results[0].id,
     ).toBe(tasks[3].id);
+  });
+  it("snippets only come from comments on the matched task", async () => {
+    const { search, tasks, user } = await fixture();
+    await db.insert(schema.activityTable).values({
+      taskId: tasks[0].id,
+      type: "comment",
+      content: "measured decoy",
+      createdAt: new Date("2027-01-01T00:00:00.000Z"),
+      userId: user.id,
+    });
+
+    const hit = (await search("sensor measured type:ticket")).results.find(
+      (result) => result.id === tasks[3].id,
+    );
+
+    expect(hit?.content).toBe("control pressure measured");
   });
   it("uses trigram typo matching when installed, otherwise the FTS-only predicate is safe", async () => {
     const { search, tasks } = await fixture();
@@ -138,7 +154,7 @@ describe("ranked global search on Postgres", () => {
     );
   });
   it("scopes entity types and repository states", async () => {
-    const { search, organization } = await fixture();
+    const { search, organization, tasks, user } = await fixture();
     const [repo] = await db
       .insert(schema.repoTable)
       .values({
@@ -164,6 +180,12 @@ describe("ranked global search on Postgres", () => {
       state: "closed",
       url: "https://github.com/acme/pressure/pull/2",
     });
+    await db.insert(schema.activityTable).values({
+      taskId: tasks[0].id,
+      type: "status_changed",
+      eventData: { oldStatus: "to-do", newStatus: "done" },
+      userId: user.id,
+    });
     for (const [kind, resultType] of [
       ["ticket", "task"],
       ["board", "board"],
@@ -171,6 +193,7 @@ describe("ranked global search on Postgres", () => {
       ["issue", "issue"],
       ["pr", "pull_request"],
       ["comment", "comment"],
+      ["activity", "activity"],
     ]) {
       const results = (await search(`type:${kind}`)).results;
       expect(results.length).toBeGreaterThan(0);
@@ -180,6 +203,77 @@ describe("ranked global search on Postgres", () => {
     expect((await search("is:closed type:pr")).results).toHaveLength(1);
     expect((await search("is:closed type:issue")).results).toHaveLength(0);
   });
+  it("finds boards and repositories by stable identifiers, not only prose", async () => {
+    const { search, board, organization } = await fixture();
+    const [repo] = await db
+      .insert(schema.repoTable)
+      .values({
+        organizationId: organization.id,
+        provider: "github",
+        owner: "acme",
+        name: "delivery",
+        slug: "core",
+        url: "https://github.com/acme/delivery",
+      })
+      .returning();
+
+    const boardHits = (await search("KFL type:board")).results;
+    expect(
+      boardHits.some((hit) => hit.type === "board" && hit.id === board.id),
+    ).toBe(true);
+    expect(boardHits.find((hit) => hit.id === board.id)?.reference).toBe("KFL");
+
+    const repoHits = (await search("core type:repo")).results;
+    expect(
+      repoHits.some((hit) => hit.type === "repository" && hit.id === repo.id),
+    ).toBe(true);
+    expect(repoHits.find((hit) => hit.id === repo.id)?.reference).toBe(
+      "acme/delivery",
+    );
+
+    const ownerNameHits = (await search("acme/delivery type:repo")).results;
+    expect(ownerNameHits[0]?.id).toBe(repo.id);
+  });
+
+  it("returns stable display references for ticket keys", async () => {
+    const { search, tasks } = await fixture();
+    const hit = (await search("KFL-123 type:ticket")).results.find(
+      (result) => result.id === tasks[0].id,
+    );
+    expect(hit?.reference).toBe("KFL-123");
+    expect(hit?.context).toContain("Integration Board");
+  });
+
+  it("reranks exact titles ahead of newer longer matches", async () => {
+    const { search, board } = await fixture();
+    const fillers = Array.from({ length: 24 }, (_, index) => ({
+      boardId: board.id,
+      number: 320 + index,
+      title: `Hydraulic pressure control variant ${index + 1}`,
+      status: "to-do",
+      createdAt: new Date(
+        `2026-02-${String(index + 1).padStart(2, "0")}T00:00:00.000Z`,
+      ),
+    }));
+    const [exact] = await db
+      .insert(schema.taskTable)
+      .values([
+        {
+          boardId: board.id,
+          number: 301,
+          title: "Hydraulic pressure control",
+          status: "to-do",
+          createdAt: new Date("2025-01-01T00:00:00.000Z"),
+        },
+        ...fillers,
+      ])
+      .returning();
+
+    const hits = (await search("hydraulic pressure control type:ticket"))
+      .results;
+    expect(hits[0]?.id).toBe(exact.id);
+  });
+
   it("never returns hidden-board tickets/comments, foreign organizations or deleted tickets", async () => {
     const { search, organization, user, tasks } = await fixture();
     const { board: hidden } = await createBoardFixture({

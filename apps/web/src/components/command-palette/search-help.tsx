@@ -1,7 +1,7 @@
+import { parseSearchQuery } from "@kaneo/search";
 import { useTranslation } from "react-i18next";
 import { Kbd } from "@/components/ui/kbd";
 import { getModifierKeyText } from "@/hooks/use-keyboard-shortcuts";
-import { parseSearchQuery } from "../../../../../apps/api/src/search/query";
 
 export function SearchShortcut() {
   const modifier = getModifierKeyText();

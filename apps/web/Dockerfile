@@ -14,6 +14,7 @@ COPY apps/web/package.json ./apps/web/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/permissions/package.json ./packages/permissions/
+COPY packages/search/package.json ./packages/search/
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile
@@ -22,14 +23,17 @@ RUN pnpm install --frozen-lockfile
 COPY packages/typescript-config ./packages/typescript-config
 COPY packages/libs ./packages/libs
 COPY packages/permissions ./packages/permissions
+COPY packages/search ./packages/search
 COPY i18n ./i18n
 COPY apps/web ./apps/web
-# Search query syntax is shared with the API (dependency-free module).
-COPY apps/api/src/search/query.ts ./apps/api/src/search/query.ts
 COPY apps/api/src/data-table/filter-expression.ts ./apps/api/src/data-table/filter-expression.ts
 
 # Build the permissions package first
 WORKDIR /app/packages/permissions
+RUN pnpm run build
+
+# Build the search package
+WORKDIR /app/packages/search
 RUN pnpm run build
 
 # Build the application

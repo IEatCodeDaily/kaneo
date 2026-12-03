@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import globalSearch from "@/fetchers/search/global-search";
 
 type SearchParams = {
@@ -9,7 +9,10 @@ type SearchParams = {
     | "boards"
     | "organizations"
     | "comments"
-    | "activities";
+    | "activities"
+    | "repositories"
+    | "issues"
+    | "pullRequests";
   organizationId?: string;
   boardId?: string;
   limit?: number;
@@ -20,6 +23,7 @@ function useGlobalSearch(params: SearchParams) {
     queryKey: ["search", params],
     queryFn: () => globalSearch(params),
     enabled: !!params.q && params.q.length >= 1,
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 30, // 30 seconds
   });
 }
