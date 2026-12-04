@@ -78,7 +78,7 @@
 		"esbuild"
 	],
 	"packageManager": "bun@1.4.5",
-	"version": "3.7.0",
+	"version": "3.8.0",
 	"dependencies": {
 		"dotenv-mono": "^1.5.1"
 	}
