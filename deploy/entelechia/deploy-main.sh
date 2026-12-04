@@ -118,7 +118,7 @@ bun install --frozen-lockfile --ignore-scripts >"$STATE/install.log" 2>&1 \
   || fail "bun install failed"
 KANEO_VERSION="main-${SHA:0:8}" bun run build >"$STATE/build.log" 2>&1 \
   || fail "build failed"
-grep -q '6 successful, 6 total' "$STATE/build.log" || fail "build incomplete"
+grep -qE '([0-9]+) successful, \1 total' "$STATE/build.log" || fail "build incomplete"
 
 # Backup before cutover: migrations run when the new API boots.
 BACKUP="$BACKUP" node --input-type=module <<'JS' || fail "database backup failed"
