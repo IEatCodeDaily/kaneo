@@ -49,9 +49,11 @@ describe("Cold monochrome palette", () => {
             ),
           )?.[1] ?? "";
         expect(block, `${preset} ${mode}`).not.toBe("");
-        const [sidebar, background, card] = ["sidebar", "background", "card"].map(
-          (token) => value(block, token) ?? "",
-        );
+        const [sidebar, background, card] = [
+          "sidebar",
+          "background",
+          "card",
+        ].map((token) => value(block, token) ?? "");
         expect(sidebar, `${preset} ${mode} sidebar`).toMatch(/^#[0-9a-f]{6}$/);
         if (mode === "dark") {
           expect(luminance(sidebar), `${preset} dark sidebar`).toBeLessThan(
