@@ -9,7 +9,7 @@ Kaneo is a self-hosted project management platform built with a focus on simplic
 
 ## Project Structure
 
-Kaneo is organized as a **monorepo** using pnpm workspaces:
+Kaneo is organized as a **monorepo** using bun workspaces:
 
 ```
 kaneo/
@@ -46,7 +46,7 @@ kaneo/
 - **UI Components**: Custom component library
 
 ### Development Tools
-- **Package Manager**: pnpm
+- **Package Manager**: bun
 - **Linting/Formatting**: Biome
 - **TypeScript**: Strict mode enabled
 - **Git Hooks**: Husky
@@ -60,10 +60,10 @@ kaneo/
 
 ## Development Workflow
 
-1. **Install dependencies**: `pnpm install`
-2. **Start development**: `pnpm dev` (starts both API and web)
-3. **Lint code**: `pnpm lint` (runs Biome)
-4. **Database migrations**: `pnpm --filter @kaneo/api db:generate` and `db:migrate`
+1. **Install dependencies**: `bun install`
+2. **Start development**: `bun run dev` (starts both API and web)
+3. **Lint code**: `bun run lint` (runs Biome)
+4. **Database migrations**: `bun run --filter @kaneo/api db:generate` and `db:migrate`
 
 ## Environment Setup
 

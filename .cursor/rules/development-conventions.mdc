@@ -66,10 +66,10 @@ const x = 1, y = 2;
 
 ```bash
 # Check and auto-fix
-pnpm lint
+bun run lint
 
 # Check only (no fixes)
-pnpm biome check .
+bun biome check .
 ```
 
 ## TypeScript Conventions

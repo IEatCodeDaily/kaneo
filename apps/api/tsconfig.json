@@ -11,6 +11,7 @@
       "ES2022",
       "DOM"
     ],
+    "types": ["bun", "node"],
     "sourceMap": true,
     "skipLibCheck": true,
     "isolatedModules": true,

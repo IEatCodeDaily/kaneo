@@ -43,11 +43,11 @@ KFL ticket → branch → **RED** → **GREEN** → refactor → gates → self-
 ## 3. Gates (must be green before commit)
 
 ```
-pnpm test           # vitest unit — RED/GREEN suite
-pnpm exec biome ci .  # lint + format, zero warnings
-pnpm build          # type + build across the monorepo
+bun run test           # vitest unit — RED/GREEN suite
+bun run biome ci .  # lint + format, zero warnings
+bun run build          # type + build across the monorepo
 ```
-API changes also: `pnpm --filter @kaneo/api test:integration` (needs a Postgres).
+API changes also: `bun run --filter @kaneo/api test:integration` (needs a Postgres).
 Pre-commit runs biome + affected tests + build; do not `--no-verify` past a real failure.
 CI additionally enforces a **coverage floor** — a PR may not drop coverage below the
 threshold in `vitest.config.ts`. Raise the floor when you raise coverage; never lower it.

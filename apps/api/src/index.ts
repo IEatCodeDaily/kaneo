@@ -1,10 +1,8 @@
 import "./instrument";
 
 import { dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { serve } from "@hono/node-server";
-import { createNodeWebSocket } from "@hono/node-ws";
-import * as Sentry from "@sentry/node";
+import { fileURLToPath } from "node:url";
+import * as Sentry from "@sentry/bun";
 import type { Session, User } from "better-auth/types";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -119,6 +117,7 @@ import {
   removeUserConnection,
   shutdownWebSocketAdapter,
 } from "./ws";
+import { upgradeWebSocket, websocket } from "./ws/bun-adapter";
 import { registerProjectSyncBroadcast } from "./ws/project-sync-broadcast";
 import { registerRepoSyncBroadcast } from "./ws/repo-sync-broadcast";
 
@@ -207,8 +206,6 @@ export function createApp() {
       500,
     );
   });
-  const nodeWs = createNodeWebSocket({ app });
-  const { upgradeWebSocket, injectWebSocket } = nodeWs;
   const corsOriginSource = [
     process.env.CORS_ORIGINS,
     process.env.KANEO_CLIENT_URL,
@@ -946,8 +943,8 @@ export function createApp() {
             const raw =
               typeof evt.data === "string"
                 ? evt.data
-                : Buffer.isBuffer(evt.data)
-                  ? evt.data.toString()
+                : evt.data instanceof ArrayBuffer
+                  ? new TextDecoder().decode(evt.data)
                   : null;
             if (raw) {
               const msg = JSON.parse(raw) as { type?: string };
@@ -1025,8 +1022,8 @@ export function createApp() {
             const raw =
               typeof evt.data === "string"
                 ? evt.data
-                : Buffer.isBuffer(evt.data)
-                  ? evt.data.toString()
+                : evt.data instanceof ArrayBuffer
+                  ? new TextDecoder().decode(evt.data)
                   : null;
             if (raw) {
               const msg = JSON.parse(raw) as { type?: string };
@@ -1053,7 +1050,6 @@ export function createApp() {
   return {
     app,
     api,
-    injectWebSocket,
     activityApi,
     agentApi,
     aiApi,
@@ -1151,9 +1147,36 @@ export async function runStartupTasks() {
   await registerProjectSyncBroadcast();
 }
 
-export async function startServer(
-  injectWebSocket: ReturnType<typeof createNodeWebSocket>["injectWebSocket"],
+// handler is a seam for the runtime tests only.
+export function createServer(
   port = 1337,
+  idleTimeout = 255,
+  handler: (
+    req: Request,
+    server: Bun.Server<unknown>,
+  ) => Response | Promise<Response> = app.fetch,
+) {
+  return Bun.serve({
+    port,
+    fetch(req, server) {
+      // Bun applies idleTimeout to streaming bodies too; MCP streams SSE, so a
+      // quiet stream must not be cut. (Same instance Hono hands to ws upgrades.)
+      if (new URL(req.url).pathname.startsWith("/api/mcp")) {
+        server.timeout(req, 0);
+      }
+      return handler(req, server);
+    },
+    websocket,
+    // Bun closes a connection after 10s without traffic by default, which would
+    // cut slow AI/MCP responses. 255s is Bun's maximum; Cloudflare caps at 100s.
+    idleTimeout,
+  });
+}
+
+// KANEO_API_PORT exists so tests can boot the real entry beside a busy 1337.
+// (Not PORT: Bun's own auto-serve reads that.)
+export async function startServer(
+  port = Number(process.env.KANEO_API_PORT) || 1337,
 ) {
   try {
     await runStartupTasks();
@@ -1164,19 +1187,10 @@ export async function startServer(
 
   let shuttingDown = false;
 
-  const server = serve(
-    {
-      fetch: app.fetch,
-      port,
-    },
-    () => {
-      console.log(
-        `⚡ API is running at ${process.env.KANEO_API_URL || "http://localhost:1337"}`,
-      );
-    },
+  const server = createServer(port);
+  console.log(
+    `⚡ API is running at ${process.env.KANEO_API_URL || "http://localhost:1337"}`,
   );
-
-  injectWebSocket(server);
 
   const gracefulShutdown = async () => {
     if (shuttingDown) return;
@@ -1185,7 +1199,8 @@ export async function startServer(
     console.log("🛑 Shutting down gracefully...");
     shutdownScheduler();
     await shutdownWebSocketAdapter();
-    server.close();
+    // true: do not wait for open WebSockets, or SIGTERM never completes
+    await server.stop(true);
     process.exit(0);
   };
 
@@ -1201,7 +1216,6 @@ export async function startServer(
 const createdApp = createApp();
 const {
   app,
-  injectWebSocket,
   activityApi,
   agentApi,
   aiApi,
@@ -1236,12 +1250,9 @@ const {
   oauthApi,
 } = createdApp;
 
-const isMainModule =
-  Boolean(process.argv[1]) &&
-  import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
-  void startServer(injectWebSocket);
+// `import.meta.main` is Bun's own entrypoint check (undefined under vitest/Node).
+if (import.meta.main) {
+  void startServer();
 }
 
 export type AppType =
@@ -1283,5 +1294,3 @@ export type AppType =
   | typeof publicBoardApi
   | typeof invitationPublicApi
   | typeof oauthApi;
-
-export default app;

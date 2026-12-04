@@ -1,11 +1,11 @@
 version: 2
 updates:
-  # Single entry at the workspace root. This repo is a pnpm workspace with one
-  # root pnpm-lock.yaml, so dependabot must run from "/" to discover every
+  # Single entry at the workspace root. This repo is a Bun workspace with one
+  # root bun.lock, so dependabot must run from "/" to discover every
   # workspace package AND regenerate the shared lockfile. Targeting individual
   # subdirectories bumps each package.json but leaves the root lockfile stale,
-  # which breaks `pnpm install --frozen-lockfile` in CI.
-  - package-ecosystem: "npm"
+  # which breaks `bun install --frozen-lockfile` in CI.
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "weekly"

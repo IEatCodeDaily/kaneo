@@ -26,8 +26,8 @@ We want everyone to feel welcome here. Please be respectful and follow our [Code
 
 ### What You'll Need
 
-- **Node.js** (18 or newer)
-- **pnpm** (we use this instead of npm/yarn)
+- **Bun** (1.4.5 or newer)
+- **Node.js** (20 or newer, still used by Vite/Vitest/tsc tooling)
 - **Git**
 - **Docker** (optional, for testing full deployments)
 
@@ -41,7 +41,7 @@ cd kaneo
 
 2. **Install dependencies**:
 ```bash
-pnpm install
+bun install
 ```
 
 3. **Set up environment variables**:
@@ -49,7 +49,7 @@ pnpm install
 
 4. **Start everything up**:
 ```bash
-pnpm run dev
+bun run dev
 ```
 
 This starts both the API (port 1337) and web app (port 5173). Both will automatically reload when you make changes.
@@ -75,7 +75,7 @@ git checkout -b fix/whatever-youre-fixing
 git checkout -b feat/cool-new-feature
 ```
 
-2. **Make your changes** and test them locally (`pnpm test` for unit tests; `pnpm test:integration` for API integration tests with PostgreSQL)
+2. **Make your changes** and test them locally (`bun run test` for unit tests; `bun run test:integration` for API integration tests with PostgreSQL)
 
 3. **Commit using conventional commits**:
 ```bash
@@ -98,7 +98,7 @@ Then open a pull request on GitHub with a clear description of what you changed 
 We use **Biome** for formatting and linting. Before you commit:
 
 ```bash
-pnpm run lint
+bun run lint
 ```
 
 This will check and automatically fix formatting issues. Most editors can auto-format on save if you install the Biome extension.
@@ -132,11 +132,11 @@ The root `package.json` includes scripts to keep locale files in sync:
 
 | Command | Description |
 | ------- | ----------- |
-| `pnpm i18n:check [locale]` | Compares `en-US.json` with the other locale files and reports missing or extra keys. You can filter by locale, for example `pnpm i18n:check de-DE`. |
-| `pnpm i18n:check:fix [locale]` | Adds missing keys to other locale files using the English source text from `en-US.json`. |
-| `pnpm i18n:report` | Scans `.ts` and `.tsx` files in the React app and reports missing keys, unused locale keys, and dynamic translation calls that static analysis cannot verify. |
-| `pnpm i18n:report:fix` | Removes unused keys from `en-US.json` and the other locale files. |
-| `pnpm i18n:schema` | Generates [`i18n/schema.json`](./i18n/schema.json) from `en-US.json` for editor and tooling validation. |
+| `bun run i18n:check [locale]` | Compares `en-US.json` with the other locale files and reports missing or extra keys. You can filter by locale, for example `bun run i18n:check de-DE`. |
+| `bun run i18n:check:fix [locale]` | Adds missing keys to other locale files using the English source text from `en-US.json`. |
+| `bun run i18n:report` | Scans `.ts` and `.tsx` files in the React app and reports missing keys, unused locale keys, and dynamic translation calls that static analysis cannot verify. |
+| `bun run i18n:report:fix` | Removes unused keys from `en-US.json` and the other locale files. |
+| `bun run i18n:schema` | Generates [`i18n/schema.json`](./i18n/schema.json) from `en-US.json` for editor and tooling validation. |
 
 #### Adding a new locale
 
@@ -144,7 +144,7 @@ The root `package.json` includes scripts to keep locale files in sync:
 2. Copy [`i18n/en-US.json`](./i18n/en-US.json) and translate the values.
 3. Register the locale in [`i18n/resources.ts`](./i18n/resources.ts) by updating `supportedLocales` and `resources`.
 4. If the locale should be selectable in the UI, add it to the language picker in [`apps/web/src/routes/_layout/_authenticated/dashboard/settings/account/preferences.tsx`](./apps/web/src/routes/_layout/_authenticated/dashboard/settings/account/preferences.tsx).
-5. Run `pnpm i18n:check`, `pnpm i18n:report`, and `pnpm i18n:schema` before opening your PR.
+5. Run `bun run i18n:check`, `bun run i18n:report`, and `bun run i18n:schema` before opening your PR.
 
 #### Adding translations
 
@@ -176,7 +176,7 @@ t("projects:greeting", { name: userName });
 #### Contribution notes
 
 - If you change UI copy, update the locale files in the same PR
-- If you remove or rename translation keys, run `pnpm i18n:report:fix` to keep locale files clean
+- If you remove or rename translation keys, run `bun run i18n:report:fix` to keep locale files clean
 - If a locale is not fully translated yet, leaving the English source text as a placeholder is fine
 
 ### Project Structure
@@ -184,7 +184,7 @@ t("projects:greeting", { name: userName });
 ```
 kaneo/
 ├── apps/
-│   ├── api/          # Backend API (Node.js/Hono)
+│   ├── api/          # Backend API (Bun/Hono)
 │   ├── docs/         # Documentation site (Next.js)
 │   └── web/          # Frontend app (React/Vite)
 ├── packages/         # Shared code and configs

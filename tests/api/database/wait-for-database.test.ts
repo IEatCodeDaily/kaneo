@@ -63,6 +63,37 @@ describe("wait-for-database", () => {
     expect(sleep).toHaveBeenNthCalledWith(2, 25);
   });
 
+  it("rejects with the exact error the last attempt threw", async () => {
+    const finalError = new Error("connection refused");
+
+    await expect(
+      waitForDatabase({
+        query: async () => {
+          throw finalError;
+        },
+        sleep: async () => undefined,
+        maxAttempts: 2,
+      }),
+    ).rejects.toBe(finalError);
+  });
+
+  it("does not sleep after the final failed attempt", async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      waitForDatabase({
+        query: async () => {
+          throw new Error("down");
+        },
+        sleep,
+        maxAttempts: 3,
+        retryDelayMs: 10,
+      }),
+    ).rejects.toThrow("down");
+
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+
   it("throws the last error after exhausting all retries", async () => {
     const finalError = new Error("getaddrinfo EAI_AGAIN postgres");
     const query = vi

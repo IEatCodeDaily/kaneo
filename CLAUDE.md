@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Kaneo is a self-hosted project management platform built with simplicity and performance as core principles. The codebase is organized as a **pnpm monorepo** with TurboRepo.
+Kaneo is a self-hosted project management platform built with simplicity and performance as core principles. The codebase is organized as a **Bun workspace monorepo** with TurboRepo.
 
 **Key Philosophy**: Features exist to solve real problems, not to impress. Avoid over-engineering - keep solutions simple and focused. Don't add features, refactoring, or improvements beyond what was asked.
 
@@ -14,53 +14,53 @@ Kaneo is a self-hosted project management platform built with simplicity and per
 
 ### Getting Started
 ```bash
-# Install dependencies (uses pnpm)
-pnpm install
+# Install dependencies (uses Bun)
+bun install
 
 # Start all development servers (API + web)
-pnpm dev
+bun run dev
 
 # Lint and auto-fix code (Biome)
-pnpm lint
+bun run lint
 
 # Build all packages
-pnpm build
+bun run build
 ```
 
 ### API-Specific Commands
 ```bash
 # Run API in development mode
-pnpm --filter @kaneo/api dev
+bun run --filter @kaneo/api dev
 
 # Build API
-pnpm --filter @kaneo/api build
+bun run --filter @kaneo/api build
 
 # Generate database migrations (after schema changes)
-pnpm --filter @kaneo/api db:generate
+bun run --filter @kaneo/api db:generate
 
 # Run database migrations (auto-runs on API startup)
-pnpm --filter @kaneo/api db:migrate
+bun run --filter @kaneo/api db:migrate
 
 # Open Drizzle Studio (database GUI)
-pnpm --filter @kaneo/api db:studio
+bun run --filter @kaneo/api db:studio
 
 # Lint API code
-pnpm --filter @kaneo/api lint
+bun run --filter @kaneo/api lint
 ```
 
 ### Web-Specific Commands
 ```bash
 # Run web app in development mode
-pnpm --filter @kaneo/web dev
+bun run --filter @kaneo/web dev
 
 # Build web app for production
-pnpm --filter @kaneo/web build
+bun run --filter @kaneo/web build
 
 # Preview production build
-pnpm --filter @kaneo/web preview
+bun run --filter @kaneo/web preview
 
 # Lint web code
-pnpm --filter @kaneo/web lint
+bun run --filter @kaneo/web lint
 ```
 
 ## Architecture Overview
@@ -69,7 +69,7 @@ pnpm --filter @kaneo/web lint
 ```
 kaneo/
 ├── apps/
-│   ├── api/          # Backend API (Hono/Node.js/PostgreSQL)
+│   ├── api/          # Backend API (Hono/Bun/PostgreSQL)
 │   ├── web/          # Frontend app (React/Vite/TanStack)
 │   └── docs/         # Documentation site (Next.js)
 ├── packages/
@@ -140,7 +140,7 @@ kaneo/
 - **Quotes**: Double quotes
 - **Semicolons**: Required
 - **Ignored files**: CSS and `package.json` files are excluded from Biome linting/formatting
-- Run `pnpm lint` to auto-fix
+- Run `bun run lint` to auto-fix
 
 ### TypeScript Conventions
 - Prefer `type` over `interface` (only use interface when extending/merging)
@@ -167,7 +167,7 @@ Husky enforces commit message format via commitlint.
 ### Pre-commit Hooks
 The pre-commit hook (`.husky/pre-commit`) runs two checks:
 1. `biome ci .` — linting and formatting validation
-2. `pnpm run build` — full monorepo build
+2. `bun run build` — full monorepo build
 
 Commits will be slow due to the build step. Ensure code compiles before committing.
 
@@ -205,7 +205,7 @@ See `ENVIRONMENT_SETUP.md` for detailed configuration and troubleshooting.
 ### Database Changes
 
 1. Modify schema in `apps/api/src/database/schema.ts`
-2. Generate migration: `pnpm --filter @kaneo/api db:generate`
+2. Generate migration: `bun run --filter @kaneo/api db:generate`
 3. Migration auto-runs on next API startup
 4. Always use CUID2 for IDs, include timestamps, specify cascade behavior
 
@@ -227,12 +227,12 @@ See `ENVIRONMENT_SETUP.md` for detailed configuration and troubleshooting.
 
 ## Important Notes
 
-- **Package Manager**: This project uses **pnpm** (pinned to `10.32.1` via `packageManager` field), not npm or yarn. Requires Node `>=18`
+- **Package Manager**: This project uses **Bun** (pinned to `1.4.5` via the `packageManager` field), not npm, yarn or pnpm. The API runs on Bun; Vite, Vitest and `tsc` still need Node `>=20` on PATH
 - **Migrations**: Auto-run on API startup, stored in `apps/api/drizzle/`
 - **Development Ports**: API runs on 1337, web runs on 5173
-- **Hot Reload**: Both API and web have watch mode via `pnpm dev`
+- **Hot Reload**: Both API and web have watch mode via `bun run dev`
 - **CORS**: Configured in API index.ts, controlled by `CORS_ORIGINS` env var
-- **Testing**: Run `pnpm test` at the repo root (Turbo runs `test` in packages that define it: API unit tests, web unit/component tests, shared packages). API integration tests: `pnpm test:integration` (requires PostgreSQL; env is set in `tests/api-integration/setup.ts`; CI uses `.github/workflows/ci.yml`). Vitest configs: `apps/api/vitest.config.ts` (unit), `apps/api/vitest.integration.config.ts` (integration), `apps/web/vitest.config.ts` (web). Integration tests live under `tests/api-integration/`; API unit tests under `tests/api/`.
+- **Testing**: Run `bun run test` at the repo root (Turbo runs `test` in packages that define it: API unit tests, web unit/component tests, shared packages). API integration tests: `bun run test:integration` (requires PostgreSQL; env is set in `tests/api-integration/setup.ts`; CI uses `.github/workflows/ci.yml`). Vitest configs: `apps/api/vitest.config.ts` (unit), `apps/api/vitest.integration.config.ts` (integration), `apps/web/vitest.config.ts` (web). Integration tests live under `tests/api-integration/`; API unit tests under `tests/api/`.
 - **Security**: Never commit secrets, always validate inputs, sanitize outputs
 
 ## Common Patterns

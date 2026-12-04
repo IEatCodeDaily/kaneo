@@ -27,18 +27,23 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          version: 10.32.1
+          bun-version: 1.4.5
+      # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20.20.2
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       - name: Biome
-        run: pnpm exec biome ci .
+        run: bun run biome ci .
       - name: Design lint
-        run: node scripts/design-lint.mjs
+        run: bun scripts/design-lint.mjs
       - name: Workflow lint (actionlint + shellcheck)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Workflow security audit (zizmor)
@@ -54,22 +59,27 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          version: 10.32.1
+          bun-version: 1.4.5
+      # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20.20.2
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       # Full monorepo build (this is also the build gate). The API imports built workspace
       # packages (dist/) and the entry-chunk test reads apps/web/dist, so it precedes the tests.
       - name: Build monorepo
-        run: pnpm build
+        run: bun run build
       - name: API unit tests (coverage floor)
-        run: pnpm --filter @kaneo/api test:coverage
+        run: bun run --filter @kaneo/api test:coverage
       - name: Workspace package tests
-        run: pnpm --filter "./packages/*" run --if-present test
+        run: bun run --filter "./packages/*" --if-present test
 
   # PRs only: fail on newly added dependencies with known high/critical advisories.
   dependency-review:
@@ -88,25 +98,30 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          version: 10.32.1
+          bun-version: 1.4.5
+      # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20.20.2
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       - name: Build workspace packages the web app imports
-        run: pnpm turbo build --filter=@kaneo/web^...
+        run: bun run turbo build --filter=@kaneo/web^...
       - name: Web typecheck
         # The checker needs more than 2 GB of heap: it aborts at a 2 GB limit and peaks at about
         # 2.3 GB. Node 20's default on the runner sat right at that edge, so the step passed or
         # aborted with the weather. The limit is stated instead of inherited.
-        run: pnpm --filter @kaneo/web typecheck
+        run: bun run --filter @kaneo/web typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       - name: Web unit tests
-        run: pnpm --filter @kaneo/web test
+        run: bun run --filter @kaneo/web test
 
   integration:
     runs-on: ubuntu-24.04
@@ -136,16 +151,23 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          version: 10.32.1
+          bun-version: 1.4.5
+      # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20.20.2
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       - name: API integration tests
-        run: pnpm test:integration
+        run: bun run test:integration
+      - name: API on the Bun runtime (HTTP + WebSocket)
+        run: bun run --filter @kaneo/api test:bun
 
   # Builds the real kaneo image (the Docker smoke test), runs it against Postgres, seeds it
   # through the API and screenshots real pages (tests/ui-render/render.mjs). Artifact: ui-shots.
@@ -184,14 +206,22 @@ jobs:
             -e AUTH_SECRET=render-secret-with-at-least-32-characters \
             -e KANEO_API_URL=http://localhost:5173/api -e KANEO_CLIENT_URL=http://localhost:5173 \
             -e DISABLE_GUEST_ACCESS=true kaneo:render
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # zizmor flags every cache in a job that builds an image; the render image is only
+      # loaded locally, never published, so the Bun download cache is the one cache kept.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          version: 10.32.1
+          bun-version: 1.4.5
+          no-cache: true
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20.20.2
-          cache: pnpm # zizmor: ignore[cache-poisoning] render image is loaded locally, never published
-      - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile && bun x playwright install --with-deps chromium
       - name: Seed and render
         run: node tests/ui-render/render.mjs
         env:
