@@ -16,33 +16,65 @@ function luminance(hex: string) {
 }
 
 // Design v3 (docs/plans/2026-11-12-design-v3-implementation.md) set the light values and made the sidebar the
-// darkest surface in both themes. Dark is now theme B (the owner's choice on the Work redesign, 2026-11-28):
-// a true black viewport and sidebar, so that rule holds for the light theme only.
+// darkest surface in both themes. Dark is theme B (the owner's choice on the Work redesign, 2026-11-28): a true
+// black sidebar. 2026-12-04: the content sits one small step above it so the two no longer merge, and every
+// preset carries its own tinted surfaces (sidebar < content < card), not just its own primary colour.
 describe("Cold monochrome palette", () => {
-  it("dark is true black, and every dark preset shares its neutrals (theme B)", () => {
-    expect(value(dark, "background")).toBe("#000000");
+  it("dark: true-black sidebar, content one small step lighter, shared ink and hairlines (mono)", () => {
     expect(value(dark, "sidebar")).toBe("#000000");
+    expect(value(dark, "background")).toBe("#080808");
+    expect(value(dark, "card")).toBe("#101010");
     expect(value(dark, "border")).toBe("#222222");
     expect(value(dark, "foreground")).toBe("#ededed");
     expect(value(dark, "muted-foreground")).toBe("#8f8f8f");
-    for (const preset of ["indigo", "slate", "graphite", "teal"]) {
-      const block =
-        css.match(
-          new RegExp(
-            `\\.dark\\[data-theme="${preset}"\\]\\s*\\{([\\s\\S]*?)\\n\\}`,
-          ),
-        )?.[1] ?? "";
-      expect(block, preset).not.toBe("");
-      for (const [token, hex] of [
-        ["background", "#000000"],
-        ["sidebar", "#000000"],
-        ["border", "#222222"],
-        ["foreground", "#ededed"],
-        ["muted-foreground", "#8f8f8f"],
-      ]) {
-        expect(value(block, token), `${preset} ${token}`).toBe(hex);
+  });
+
+  it("every preset keeps sidebar < content < card in both modes, and the presets differ from each other", () => {
+    const seen = new Set<string>();
+    for (const preset of [
+      "indigo",
+      "slate",
+      "graphite",
+      "teal",
+      "rose",
+      "forest",
+      "ember",
+    ]) {
+      for (const mode of ["light", "dark"] as const) {
+        const header = mode === "dark" ? ".dark" : "";
+        const block =
+          css.match(
+            new RegExp(
+              `\\n${header.replace(".", "\\.")}\\[data-theme="${preset}"\\]\\s*\\{([\\s\\S]*?)\\n\\}`,
+            ),
+          )?.[1] ?? "";
+        expect(block, `${preset} ${mode}`).not.toBe("");
+        const [sidebar, background, card] = [
+          "sidebar",
+          "background",
+          "card",
+        ].map((token) => value(block, token) ?? "");
+        expect(sidebar, `${preset} ${mode} sidebar`).toMatch(/^#[0-9a-f]{6}$/);
+        if (mode === "dark") {
+          expect(luminance(sidebar), `${preset} dark sidebar`).toBeLessThan(
+            luminance(background),
+          );
+          expect(luminance(background), `${preset} dark content`).toBeLessThan(
+            luminance(card),
+          );
+        } else {
+          expect(luminance(sidebar), `${preset} light sidebar`).toBeLessThan(
+            luminance(background),
+          );
+          expect(luminance(background), `${preset} light content`).toBeLessThan(
+            luminance(card),
+          );
+        }
+        seen.add(`${mode}:${background}`);
       }
     }
+    // seven presets x two modes, no two sharing a content colour within a mode
+    expect(seen.size).toBe(14);
   });
 
   it("uses cool off-white tokens and keeps the sidebar darker than the viewport", () => {
