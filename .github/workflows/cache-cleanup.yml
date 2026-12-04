@@ -1,5 +1,5 @@
 name: Cache cleanup
-# PR caches (pnpm store, buildkit layers) are only readable by that PR, so they are dead
+# PR caches (bun cache, buildkit layers) are only readable by that PR, so they are dead
 # weight once it closes. Purge them so main's caches stay under the 10 GB repo limit.
 # Fork PRs get a read-only token here and fail harmlessly (7-day eviction covers them).
 

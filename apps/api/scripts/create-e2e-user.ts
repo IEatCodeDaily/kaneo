@@ -2,7 +2,7 @@
  * Create (or reset) a dedicated e2e test user using better-auth's own password
  * hasher, so the normal email+password sign-in flow works end to end.
  *
- * Usage: node --import tsx scripts/create-e2e-user.ts <email> <password> <name>
+ * Usage: bun scripts/create-e2e-user.ts <email> <password> <name>
  */
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";

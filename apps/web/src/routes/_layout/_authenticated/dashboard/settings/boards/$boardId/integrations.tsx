@@ -129,7 +129,7 @@ function IntegrationSection({
           </div>
         </div>
 
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[panel-open]:rotate-180" />
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[open]:rotate-180" />
       </CollapsibleTrigger>
 
       <CollapsibleContent>

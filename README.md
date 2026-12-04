@@ -133,13 +133,13 @@ Quick start:
 # Clone and install dependencies
 git clone https://github.com/usekaneo/kaneo.git
 cd kaneo
-pnpm install
+bun install
 
 # Create a .env file in the root with required environment variables
 # See ENVIRONMENT_SETUP.md for detailed instructions
 
 # Start development servers
-pnpm dev
+bun run dev
 ```
 
 For contributing guidelines, code structure, and development best practices, check out our [contributing guide](CONTRIBUTING.md) and [documentation](https://kaneo.app/docs/core).

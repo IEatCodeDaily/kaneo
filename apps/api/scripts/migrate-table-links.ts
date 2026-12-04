@@ -8,7 +8,7 @@ if (
   args.some((arg) => !arg.startsWith("--actor=") && arg !== "--apply")
 )
   throw new Error(
-    "Usage: pnpm exec tsx scripts/migrate-table-links.ts --actor=<existing-user-id> [--apply]. Apply only after a coordinated backup and restore rehearsal; stop old writers first.",
+    "Usage: bun scripts/migrate-table-links.ts --actor=<existing-user-id> [--apply]. Apply only after a coordinated backup and restore rehearsal; stop old writers first.",
   );
 try {
   const fields = await migrateLegacyLinks(actor, args.includes("--apply"));

@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit, Schedule } from "effect";
+
 type WaitForDatabaseOptions = {
   query: () => Promise<unknown>;
   sleep?: (delayMs: number) => Promise<void>;
@@ -27,20 +29,18 @@ export async function waitForDatabase({
     );
   }
 
-  let lastError: unknown;
+  // The first try is free; `recurs` allows the remaining attempts. The tap
+  // runs only when another attempt follows, never after the last failure.
+  const retries = Schedule.recurs(maxAttempts - 1).pipe(
+    Schedule.tap(() => Effect.promise(() => sleep(retryDelayMs))),
+  );
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      await query();
-      return;
-    } catch (error) {
-      lastError = error;
+  const exit = await Effect.runPromiseExit(
+    Effect.tryPromise({ try: () => query(), catch: (error) => error }).pipe(
+      Effect.retry(retries),
+    ),
+  );
 
-      if (attempt === maxAttempts) {
-        throw lastError;
-      }
-
-      await sleep(retryDelayMs);
-    }
-  }
+  // Callers and the startup message expect the driver's own error, not a wrapper.
+  if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
 }

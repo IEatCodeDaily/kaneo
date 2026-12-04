@@ -13,7 +13,8 @@
 # Runtime env lives in ~/.config/kaneo-entelechia/ (api.env, web.env, web.env.production.local).
 # Force a redeploy of the current main: rm ~/.local/state/kaneo-entelechia/*-sha
 set -euo pipefail
-export PATH="$HOME/.local/share/fnm/node-versions/v22.23.1/installation/bin:/usr/local/bin:/usr/bin:/bin"
+NODE_BIN="$HOME/.local/share/fnm/node-versions/v22.23.1/installation/bin"
+export PATH="$HOME/.bun/bin:$NODE_BIN:/usr/local/bin:/usr/bin:/bin"
 
 REPO=IEatCodeDaily/kaneo
 GIT_DIR="$HOME/repos/kaneo"
@@ -27,16 +28,25 @@ mkdir -p "$STATE"
 exec 9>"$STATE/lock"
 flock -n 9 || exit 0
 
-# This script is the only owner of the units' WorkingDirectory: drop-ins from
-# older deploy schemes (sorting after ours would silently win) are retired.
+# This script is the only owner of the units' WorkingDirectory and ExecStart: drop-ins
+# from older deploy schemes (sorting after ours would silently win) are retired.
+# A Bun tree (has the Bun lockfile) runs on Bun; a pre-Bun tree (a rollback target) keeps Node.
+exec_for() { # unit tree
+  case "$1:$([ -f "$2/bun.lock" ] && echo bun || echo node)" in
+    kaneo-dev-api:bun) echo "$HOME/.bun/bin/bun apps/api/dist/index.js" ;;
+    kaneo-dev-web:bun) echo "$HOME/.bun/bin/bun run --cwd apps/web preview" ;;
+    kaneo-dev-api:node) echo "$NODE_BIN/node --enable-source-maps apps/api/dist/index.js" ;;
+    kaneo-dev-web:node) echo "$NODE_BIN/corepack pnpm --filter @kaneo/web preview" ;;
+  esac
+}
 point_units_at() {
   for u in "${UNITS[@]}"; do
     d="$HOME/.config/systemd/user/$u.service.d"
     for f in "$d"/*.conf; do
       [ "$(basename "$f")" = "$DROPIN" ] && continue
-      if grep -q '^WorkingDirectory=' "$f"; then mv "$f" "$STATE/retired-$u-$(basename "$f")"; fi
+      if grep -Eq '^(WorkingDirectory|ExecStart)=' "$f"; then mv "$f" "$STATE/retired-$u-$(basename "$f")"; fi
     done
-    printf '[Service]\nWorkingDirectory=%s\n' "$1" >"$d/$DROPIN"
+    printf '[Service]\nWorkingDirectory=%s\nExecStart=\nExecStart=%s\n' "$1" "$(exec_for "$u" "$1")" >"$d/$DROPIN"
   done
   systemctl --user daemon-reload
 }
@@ -56,7 +66,8 @@ if [ "$SHA" = "$(cat "$STATE/deployed-sha" 2>/dev/null)" ]; then
   # Entelechia serves main only: if anything repointed the units since the
   # last deploy (a hand-run branch preview), put them back on main's tree.
   TREE=$(cat "$STATE/deployed-tree" 2>/dev/null || true)
-  if [ -n "$TREE" ] && [ "$(systemctl --user show kaneo-dev-api -p WorkingDirectory --value)" != "$TREE" ]; then
+  if [ -n "$TREE" ] && { [ "$(systemctl --user show kaneo-dev-api -p WorkingDirectory --value)" != "$TREE" ] \
+    || [[ "$(systemctl --user show kaneo-dev-api -p ExecStart --value)" != *"$(exec_for kaneo-dev-api "$TREE")"* ]]; }; then
     echo "units drifted off $TREE; restoring main ${SHA:0:8}"
     point_units_at "$TREE"
     systemctl --user restart "${UNITS[@]}"
@@ -103,9 +114,9 @@ install -m600 "$ENV_DIR/web.env" "$NEW/apps/web/.env"
 install -m600 "$ENV_DIR/web.env.production.local" "$NEW/apps/web/.env.production.local"
 
 cd "$NEW"
-corepack pnpm install --frozen-lockfile --prefer-offline --ignore-scripts >"$STATE/install.log" 2>&1 \
-  || fail "pnpm install failed"
-KANEO_VERSION="main-${SHA:0:8}" corepack pnpm build >"$STATE/build.log" 2>&1 \
+bun install --frozen-lockfile --ignore-scripts >"$STATE/install.log" 2>&1 \
+  || fail "bun install failed"
+KANEO_VERSION="main-${SHA:0:8}" bun run build >"$STATE/build.log" 2>&1 \
   || fail "build failed"
 grep -q '6 successful, 6 total' "$STATE/build.log" || fail "build incomplete"
 

@@ -1,23 +1,27 @@
+# oven/bun:1.4.5-alpine, manifest list covering linux/amd64 + linux/arm64.
+# Bump: docker buildx imagetools inspect oven/bun:<tag> -> the top-level Digest.
 # Build stage
-FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS builder
 
 # Install build dependencies in a single layer
-RUN apk add --no-cache python3 make g++ && \
-  corepack enable && \
-  corepack prepare pnpm@10.7.0 --activate
+RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 
 # Copy package files first for better layer caching
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY package.json bun.lock ./
 COPY apps/web/package.json ./apps/web/
+COPY apps/api/package.json ./apps/api/
+COPY apps/site/package.json ./apps/site/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
+COPY packages/email/package.json ./packages/email/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/permissions/package.json ./packages/permissions/
 COPY packages/search/package.json ./packages/search/
+COPY packages/mcp/package.json ./packages/mcp/
 
 # Install dependencies
-RUN pnpm install --frozen-lockfile
+RUN HUSKY=0 bun install --frozen-lockfile --filter @kaneo/web --filter .
 
 # Copy only necessary source code
 COPY packages/typescript-config ./packages/typescript-config
@@ -30,16 +34,16 @@ COPY apps/api/src/data-table/filter-expression.ts ./apps/api/src/data-table/filt
 
 # Build the permissions package first
 WORKDIR /app/packages/permissions
-RUN pnpm run build
+RUN bun run build
 
 # Build the search package
 WORKDIR /app/packages/search
-RUN pnpm run build
+RUN bun run build
 
 # Build the application
 WORKDIR /app/apps/web
 ARG KANEO_VERSION
-RUN pnpm run build
+RUN bun run build
 
 # Production stage with specific version
 FROM nginx:1.29.5-alpine AS runtime
