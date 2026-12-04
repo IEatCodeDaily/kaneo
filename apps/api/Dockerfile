@@ -13,6 +13,7 @@ COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/email/package.json ./packages/email/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/permissions/package.json ./packages/permissions/
+COPY packages/search/package.json ./packages/search/
 COPY packages/mcp/package.json ./packages/mcp/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
@@ -26,6 +27,7 @@ COPY packages/typescript-config ./packages/typescript-config
 COPY packages/email ./packages/email
 COPY packages/libs ./packages/libs
 COPY packages/permissions ./packages/permissions
+COPY packages/search ./packages/search
 COPY i18n ./i18n
 COPY apps/api ./apps/api
 
@@ -35,6 +37,10 @@ RUN bun run build
 
 # Build permissions package
 WORKDIR /app/packages/permissions
+RUN bun run build
+
+# Build search package
+WORKDIR /app/packages/search
 RUN bun run build
 
 # Fix TypeScript config and build API
@@ -54,6 +60,7 @@ COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/email/package.json ./packages/email/
 COPY packages/permissions/package.json ./packages/permissions/
+COPY packages/search/package.json ./packages/search/
 COPY packages/mcp/package.json ./packages/mcp/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
@@ -69,12 +76,13 @@ COPY --from=builder /app/apps/api/drizzle ./apps/api/drizzle
 # from this --production install, so copying them breaks resolution.
 COPY --from=builder /app/packages/email/dist ./packages/email/dist
 COPY --from=builder /app/packages/permissions/dist ./packages/permissions/dist
+COPY --from=builder /app/packages/search/dist ./packages/search/dist
 
 # Bun aborts under QEMU emulation ("qemu: uncaught target signal 6"), so nothing that runs
 # bun may sit in a target-platform stage: this check runs on the build platform instead.
 # The tree is pure JavaScript, hence identical for every target architecture.
 RUN cd /app/apps/api && bun -e "const fs=require('fs');for(const m of ['bcryptjs','hono','pg','drizzle-orm','better-auth','ioredis','valibot','octokit','@modelcontextprotocol/sdk','@sentry/bun']){fs.accessSync('node_modules/'+m+'/package.json')}" && \
-  bun -e "await import('@kaneo/permissions'); await import('@kaneo/email'); console.log('workspace packages resolve')"
+  bun -e "await import('@kaneo/permissions'); await import('@kaneo/email'); await import('@kaneo/search'); console.log('workspace packages resolve')"
 
 # Production stage
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS runtime

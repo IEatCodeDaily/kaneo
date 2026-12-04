@@ -11,6 +11,7 @@ COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/email/package.json ./packages/email/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/permissions/package.json ./packages/permissions/
+COPY packages/search/package.json ./packages/search/
 COPY packages/mcp/package.json ./packages/mcp/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
@@ -22,6 +23,7 @@ COPY packages/typescript-config ./packages/typescript-config
 COPY packages/email ./packages/email
 COPY packages/libs ./packages/libs
 COPY packages/permissions ./packages/permissions
+COPY packages/search ./packages/search
 COPY i18n ./i18n
 COPY apps/api ./apps/api
 
@@ -29,6 +31,9 @@ WORKDIR /app/packages/email
 RUN bun run build
 
 WORKDIR /app/packages/permissions
+RUN bun run build
+
+WORKDIR /app/packages/search
 RUN bun run build
 
 WORKDIR /app/apps/api
@@ -49,6 +54,7 @@ COPY --from=api-builder /app/packages/typescript-config/package.json ./packages/
 COPY --from=api-builder /app/packages/libs/package.json ./packages/libs/
 COPY --from=api-builder /app/packages/email/package.json ./packages/email/
 COPY --from=api-builder /app/packages/permissions/package.json ./packages/permissions/
+COPY --from=api-builder /app/packages/search/package.json ./packages/search/
 COPY --from=api-builder /app/packages/mcp/package.json ./packages/mcp/
 
 RUN sed -i 's/"prepare": "husky"/"prepare": ""/g' package.json && \
@@ -60,12 +66,13 @@ COPY --from=api-builder /app/apps/api/drizzle ./apps/api/drizzle
 # from this stage's --production install, so copying them breaks resolution.
 COPY --from=api-builder /app/packages/email/dist ./packages/email/dist
 COPY --from=api-builder /app/packages/permissions/dist ./packages/permissions/dist
+COPY --from=api-builder /app/packages/search/dist ./packages/search/dist
 
 # Bun aborts under QEMU emulation ("qemu: uncaught target signal 6"), so nothing that runs
 # bun may sit in a target-platform stage: this check runs on the build platform instead.
 # The tree is pure JavaScript, hence identical for every target architecture.
 RUN cd /app/apps/api && bun -e "const fs=require('fs');for(const m of ['bcryptjs','hono','pg','drizzle-orm','better-auth','ioredis','valibot','octokit','@modelcontextprotocol/sdk','@sentry/bun']){fs.accessSync('node_modules/'+m+'/package.json')}" && \
-  bun -e "await import('@kaneo/permissions'); await import('@kaneo/email'); console.log('workspace packages resolve')"
+  bun -e "await import('@kaneo/permissions'); await import('@kaneo/email'); await import('@kaneo/search'); console.log('workspace packages resolve')"
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS web-builder
 
@@ -81,19 +88,22 @@ COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/email/package.json ./packages/email/
 COPY packages/libs/package.json ./packages/libs/
 COPY packages/permissions/package.json ./packages/permissions/
+COPY packages/search/package.json ./packages/search/
 COPY packages/mcp/package.json ./packages/mcp/
 COPY packages/typescript-config ./packages/typescript-config
 COPY packages/libs ./packages/libs
 COPY packages/permissions ./packages/permissions
+COPY packages/search ./packages/search
 COPY i18n ./i18n
 COPY apps/web ./apps/web
-# Search query syntax is shared with the API (dependency-free module).
-COPY apps/api/src/search/query.ts ./apps/api/src/search/query.ts
 COPY apps/api/src/data-table/filter-expression.ts ./apps/api/src/data-table/filter-expression.ts
 
 RUN HUSKY=0 bun install --frozen-lockfile --filter @kaneo/web --filter .
 
 WORKDIR /app/packages/permissions
+RUN bun run build
+
+WORKDIR /app/packages/search
 RUN bun run build
 
 WORKDIR /app/apps/web

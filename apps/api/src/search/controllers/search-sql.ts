@@ -1,5 +1,5 @@
+import { parseSearchQuery } from "@kaneo/search";
 import { and, ilike, or, type SQL, sql } from "drizzle-orm";
-import { parseSearchQuery } from "../query";
 
 export { parseSearchQuery };
 export function searchDocument(title: SQL, body: SQL) {

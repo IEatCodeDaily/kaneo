@@ -1,4 +1,5 @@
-import { and, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
+import { parseSearchQuery, rankSearchItems } from "@kaneo/search";
+import { and, desc, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
 import db from "../../database";
 import {
   activityTable,
@@ -13,7 +14,7 @@ import {
   userTable,
 } from "../../database/schema";
 import { requireResourcePrivilege } from "../../resource-access";
-import { parseSearchQuery, rankedSearch, textMatch } from "./search-sql";
+import { rankedSearch, textMatch } from "./search-sql";
 
 type SearchParams = {
   query: string;
@@ -46,6 +47,8 @@ type SearchResult = {
     | "issue"
     | "pull_request";
   title: string;
+  reference?: string;
+  context?: string;
   description?: string;
   content?: string;
   boardId?: string;
@@ -77,6 +80,36 @@ function toDisplayCase(value: string) {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
     .join(" ");
+}
+
+function contextLabel(...parts: Array<string | null | undefined>) {
+  const label = parts.filter(Boolean).join(" · ");
+  return label || undefined;
+}
+
+function ticketReference(
+  boardSlug: string | undefined,
+  taskNumber: number | undefined,
+) {
+  return boardSlug && taskNumber
+    ? `${boardSlug.toUpperCase()}-${taskNumber}`
+    : undefined;
+}
+
+function repositoryReference(
+  owner: string | undefined,
+  name: string | undefined,
+) {
+  return owner && name ? `${owner}/${name}` : undefined;
+}
+
+function resultKeywords(result: SearchResult) {
+  return [
+    result.boardSlug,
+    result.repoSlug,
+    result.repoOwner,
+    result.repoName,
+  ].filter((value): value is string => Boolean(value));
 }
 
 function getActivitySearchContent(
@@ -168,6 +201,7 @@ async function globalSearch(params: SearchParams): Promise<{
   const parsed = parseSearchQuery(query);
   if (!parsed.enabled)
     return { results: [], totalCount: 0, searchQuery: query };
+  const candidateLimit = Math.min(limit * 3, 50);
   const { filters } = parsed;
 
   const organizationFilter = organizationId
@@ -217,6 +251,8 @@ async function globalSearch(params: SearchParams): Promise<{
     filters.label
   );
   const allows = (kind: string) => !filters.type || filters.type.includes(kind);
+  const commentTypeRequested = filters.type?.includes("comment") ?? false;
+  const activityTypeRequested = filters.type?.includes("activity") ?? false;
   const boardScope = filters.board || boardId;
   const comments = (term: string) =>
     sql`exists (select 1 from ${activityTable} where ${activityTable.taskId} = ${taskTable.id} and ${activityTable.type} = 'comment' and ${textMatch(sql`coalesce(${activityTable.content}, '')`, term)})`;
@@ -258,12 +294,12 @@ async function globalSearch(params: SearchParams): Promise<{
         relevanceScore: taskRelevanceScore.as("relevanceScore"),
         content: sql<string>`(select ${activityTable.content} from ${activityTable} where ${activityTable.taskId} = ${taskTable.id} and ${activityTable.type} = 'comment' and ${
           parsed.terms.length
-            ? sql.join(
+            ? sql`(${sql.join(
                 parsed.terms.map((term) =>
                   textMatch(sql`coalesce(${activityTable.content}, '')`, term),
                 ),
                 sql` or `,
-              )
+              )})`
             : sql`false`
         } order by ${activityTable.createdAt} desc limit 1)`,
       })
@@ -284,7 +320,7 @@ async function globalSearch(params: SearchParams): Promise<{
         ),
       )
       .orderBy(desc(taskRelevanceScore), desc(taskTable.createdAt))
-      .limit(limit);
+      .limit(candidateLimit);
 
     const tasks = await taskQuery;
 
@@ -293,6 +329,11 @@ async function globalSearch(params: SearchParams): Promise<{
         id: task.id,
         type: "task",
         title: task.title,
+        reference: ticketReference(
+          task.boardSlug || undefined,
+          task.taskNumber || undefined,
+        ),
+        context: contextLabel(task.boardName, task.organizationName),
         description: task.description || undefined,
         content: task.content || undefined,
         boardId: task.boardId,
@@ -319,7 +360,7 @@ async function globalSearch(params: SearchParams): Promise<{
   ) {
     const boardSearch = rankedSearch(
       sql`${boardTable.name}`,
-      sql`${boardTable.description}`,
+      sql`coalesce(${boardTable.slug}, '') || ' ' || coalesce(${boardTable.description}, '')`,
       parsed,
     );
     const boardRelevanceScore = boardSearch.score;
@@ -351,7 +392,7 @@ async function globalSearch(params: SearchParams): Promise<{
         ),
       )
       .orderBy(desc(boardRelevanceScore), desc(boardTable.createdAt))
-      .limit(limit);
+      .limit(candidateLimit);
 
     const boards = await boardQuery;
 
@@ -360,6 +401,8 @@ async function globalSearch(params: SearchParams): Promise<{
         id: board.id,
         type: "board",
         title: board.name,
+        reference: board.slug?.toUpperCase(),
+        context: contextLabel(board.organizationName),
         description: board.description || undefined,
         boardId: board.id,
         boardSlug: board.slug || undefined,
@@ -380,7 +423,7 @@ async function globalSearch(params: SearchParams): Promise<{
   ) {
     const organizationSearch = rankedSearch(
       sql`${organizationTable.name}`,
-      sql`${organizationTable.description}`,
+      sql`coalesce(${organizationTable.slug}, '') || ' ' || coalesce(${organizationTable.description}, '')`,
       parsed,
     );
     const organizationRelevanceScore = organizationSearch.score;
@@ -389,6 +432,7 @@ async function globalSearch(params: SearchParams): Promise<{
       .select({
         id: organizationTable.id,
         name: organizationTable.name,
+        slug: organizationTable.slug,
         description: organizationTable.description,
         createdAt: organizationTable.createdAt,
         relevanceScore: organizationRelevanceScore.as("relevanceScore"),
@@ -405,7 +449,7 @@ async function globalSearch(params: SearchParams): Promise<{
         desc(organizationRelevanceScore),
         desc(organizationTable.createdAt),
       )
-      .limit(limit);
+      .limit(candidateLimit);
 
     const organizations = await organizationQuery;
 
@@ -414,6 +458,7 @@ async function globalSearch(params: SearchParams): Promise<{
         id: organization.id,
         type: "organization",
         title: organization.name,
+        reference: organization.slug,
         description: organization.description || undefined,
         organizationId: organization.id,
         organizationName: organization.name,
@@ -425,7 +470,7 @@ async function globalSearch(params: SearchParams): Promise<{
 
   if (
     (type === "all" || type === "comments" || type === "activities") &&
-    allows("comment")
+    (allows("comment") || allows("activity"))
   ) {
     const searchableActivityText = sql<string>`COALESCE(${activityTable.content}, CAST(${activityTable.eventData} AS text), '')`;
     const activitySearch = rankedSearch(
@@ -469,13 +514,16 @@ async function globalSearch(params: SearchParams): Promise<{
           activitySearch.match,
           taskFilters,
           isNull(taskTable.deletedAt),
-          type === "comments" || filters.type?.includes("comment")
+          type === "comments" ||
+            (commentTypeRequested && !activityTypeRequested)
             ? eq(activityTable.type, "comment")
-            : undefined,
+            : activityTypeRequested && !commentTypeRequested
+              ? ne(activityTable.type, "comment")
+              : undefined,
         ),
       )
       .orderBy(desc(activityRelevanceScore), desc(activityTable.createdAt))
-      .limit(limit);
+      .limit(candidateLimit);
 
     const activities = await activityQuery;
 
@@ -492,6 +540,11 @@ async function globalSearch(params: SearchParams): Promise<{
         title: isComment
           ? `Comment on ${activity.taskTitle || "task"}`
           : `${activity.type} on ${activity.taskTitle || "task"}`,
+        reference: ticketReference(
+          activity.boardSlug || undefined,
+          activity.taskNumber || undefined,
+        ),
+        context: contextLabel(activity.boardName, activity.organizationName),
         content: activityContent,
         boardId: activity.boardId || undefined,
         boardName: activity.boardName || undefined,
@@ -515,8 +568,8 @@ async function globalSearch(params: SearchParams): Promise<{
     !boardScope
   ) {
     const repoSearch = rankedSearch(
-      sql`${repoTable.name}`,
-      sql`coalesce(${repoTable.owner}, '') || ' ' || coalesce(${repoTable.description}, '')`,
+      sql`${repoTable.owner} || '/' || ${repoTable.name}`,
+      sql`coalesce(${repoTable.slug}, '') || ' ' || coalesce(${repoTable.owner}, '') || ' ' || coalesce(${repoTable.description}, '')`,
       parsed,
     );
     const repoRelevanceScore = repoSearch.score;
@@ -542,13 +595,15 @@ async function globalSearch(params: SearchParams): Promise<{
       )
       .where(and(repoOrganizationFilter, repoSearch.match))
       .orderBy(desc(repoRelevanceScore), desc(repoTable.createdAt))
-      .limit(limit);
+      .limit(candidateLimit);
 
     for (const repo of repos) {
       results.push({
         id: repo.id,
         type: "repository",
         title: `${repo.owner}/${repo.name}`,
+        reference: repositoryReference(repo.owner, repo.name),
+        context: contextLabel(repo.organizationName),
         description: repo.description || undefined,
         organizationId: repo.organizationId,
         organizationName: repo.organizationName || undefined,
@@ -614,13 +669,15 @@ async function globalSearch(params: SearchParams): Promise<{
         ),
       )
       .orderBy(desc(issueRelevanceScore), desc(repoIssueTable.createdAt))
-      .limit(limit);
+      .limit(candidateLimit);
 
     for (const issue of issues) {
       results.push({
         id: issue.id,
         type: "issue",
         title: `#${issue.number} ${issue.title}`,
+        reference: `#${issue.number}`,
+        context: repositoryReference(issue.repoOwner, issue.repoName),
         description: issue.body || undefined,
         organizationId: issue.organizationId,
         organizationName: issue.organizationName || undefined,
@@ -694,13 +751,18 @@ async function globalSearch(params: SearchParams): Promise<{
         desc(pullRequestRelevanceScore),
         desc(repoPullRequestTable.createdAt),
       )
-      .limit(limit);
+      .limit(candidateLimit);
 
     for (const pullRequest of pullRequests) {
       results.push({
         id: pullRequest.id,
         type: "pull_request",
         title: `#${pullRequest.number} ${pullRequest.title}`,
+        reference: `#${pullRequest.number}`,
+        context: repositoryReference(
+          pullRequest.repoOwner,
+          pullRequest.repoName,
+        ),
         description: pullRequest.body || undefined,
         organizationId: pullRequest.organizationId,
         organizationName: pullRequest.organizationName || undefined,
@@ -748,14 +810,16 @@ async function globalSearch(params: SearchParams): Promise<{
   );
   const filteredResults = results.filter((_, index) => visibility[index]);
 
-  filteredResults.sort((a, b) => {
-    if (a.relevanceScore !== b.relevanceScore) {
-      return b.relevanceScore - a.relevanceScore;
-    }
-    return b.createdAt.getTime() - a.createdAt.getTime();
-  });
-
-  const finalResults = filteredResults.slice(0, limit);
+  const rankedResults = rankSearchItems(
+    filteredResults.map((result) => ({
+      ...result,
+      keywords: resultKeywords(result),
+    })),
+    parsed,
+  );
+  const finalResults = rankedResults
+    .slice(0, limit)
+    .map(({ keywords: _keywords, ...result }) => result);
 
   return {
     results: finalResults,

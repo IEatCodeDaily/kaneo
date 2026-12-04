@@ -34,6 +34,7 @@
     "@hono/standard-validator": "^0.3.0",
     "@kaneo/email": "workspace:*",
     "@kaneo/permissions": "workspace:*",
+    "@kaneo/search": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@octokit/webhooks": "^14.2.0",
     "@oslojs/crypto": "^1.0.1",
