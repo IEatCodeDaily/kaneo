@@ -4,6 +4,9 @@ export const THEME_PRESETS = [
   "slate",
   "graphite",
   "teal",
+  "rose",
+  "forest",
+  "ember",
 ] as const;
 export type ThemePreset = (typeof THEME_PRESETS)[number];
 export type Appearance = {

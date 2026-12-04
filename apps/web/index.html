@@ -11,7 +11,7 @@
       const root = document.documentElement;
       const dark = prefs.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : prefs.theme !== 'light';
       root.classList.add(dark ? 'dark' : 'light');
-      root.dataset.theme = ['mono', 'indigo', 'slate', 'graphite', 'teal'].includes(prefs.themePreset) ? prefs.themePreset : 'mono';
+      root.dataset.theme = ['mono', 'indigo', 'slate', 'graphite', 'teal', 'rose', 'forest', 'ember'].includes(prefs.themePreset) ? prefs.themePreset : 'mono';
       if (/^#[\da-f]{6}$/i.test(prefs.accentColor || '')) {
         const accent = prefs.accentColor.toLowerCase();
         const luminance = hex => {

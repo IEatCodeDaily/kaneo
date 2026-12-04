@@ -4603,7 +4603,7 @@ if (pages.board) {
 for (const [preset, mode, tag, appearance] of [
   ["mono", "dark", "desktop", true],
   ["mono", "dark", "phone", true],
-  ...["mono", "indigo", "slate", "graphite", "teal"].map((id) => [
+  ...["mono", "indigo", "slate", "graphite", "teal", "rose", "forest", "ember"].map((id) => [
     id,
     "dark",
     "desktop",
