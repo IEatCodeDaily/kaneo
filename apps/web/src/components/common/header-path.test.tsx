@@ -114,4 +114,26 @@ describe("HeaderPath", () => {
     const { container } = render(<HeaderPath path={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  // S1 (KFL-422): the crumbs sit in the 13px chrome face (spec S11,
+  // candidates/W3/kit.css:107) on the bar, the links and the open page; fails
+  // today because all three are `text-xs` (header-path.tsx:43, 64, 77). The
+  // first crumb's word is the caller's (`work:context`), pinned in
+  // work/project-view.test.tsx.
+  it("sets the crumbs in the 13px chrome face", () => {
+    render(
+      <HeaderPath
+        path={[
+          { label: "Work", link: up("Work", "/initiatives") },
+          { label: "Installer pilot" },
+        ]}
+      />,
+    );
+    const link = within(nav()).getByText("Work");
+    const open = within(nav()).getByText("Installer pilot");
+    for (const el of [nav(), link, open]) {
+      expect(el.className).toContain("text-ui");
+      expect(el.className).not.toContain("text-xs");
+    }
+  });
 });

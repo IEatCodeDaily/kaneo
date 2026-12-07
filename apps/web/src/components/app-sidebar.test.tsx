@@ -242,12 +242,38 @@ describe("AppSidebar work and footer structure", () => {
       screen.getByRole("button", { name: "Settings" }).className,
     ).toContain("hover:bg-sidebar-accent");
   });
+  // S1: rewritten — the shared pill is the neutral fill and its inset hairline
+  // (hooks/use-sidebar-active.ts), no longer the primary tint; the hover
+  // surface is the base row's, not the pill's.
   it("gives the pinned entries the shared active pill", () => {
     render(<AppSidebar />);
     for (const name of ["Members", "Settings"]) {
       const cls = screen.getByRole("button", { name }).className;
-      expect(cls).toContain("data-[active=true]:bg-primary-soft");
-      expect(cls).toContain("hover:bg-sidebar-accent");
+      expect(cls).toContain("data-[active=true]:bg-(--nav-on)");
+      expect(cls).toContain(
+        "data-[active=true]:shadow-[inset_0_0_0_1px_var(--nav-on-line)]",
+      );
+      expect(cls).toContain("data-[active=true]:font-semibold");
+    }
+  });
+  // S1 (KFL-422): the current mode and the pinned items are told by the neutral
+  // fill and a hairline, never a bar at the left edge and never the primary
+  // tint (the owner's rule, candidates/W3/kit.css:53-54, 62, 90); fails today
+  // because the shared pill is `bg-primary-soft` (hooks/use-sidebar-active.ts
+  // :45-46) on the mode buttons (app-sidebar.tsx:115, 128) and the footer
+  // (app-sidebar.tsx:194).
+  it("lights the current mode and item with the neutral fill and a hairline, never a left bar and never the primary tint", () => {
+    render(<AppSidebar />);
+    const mode = screen.getByRole("button", { name: "Work" });
+    expect(mode).toHaveAttribute("data-active", "true");
+    expect(mode.className).toContain("data-[active=true]:bg-(--nav-on)");
+    expect(mode.className).toContain(
+      "data-[active=true]:shadow-[inset_0_0_0_1px_var(--nav-on-line)]",
+    );
+    for (const name of ["Work", "Resources", "Members", "Settings"]) {
+      const cls = screen.getByRole("button", { name }).className;
+      expect(cls).not.toContain("bg-primary-soft");
+      expect(cls).not.toMatch(/\bborder-l\b/);
     }
   });
   it("lights the pinned Members entry through the shared active mechanism", () => {

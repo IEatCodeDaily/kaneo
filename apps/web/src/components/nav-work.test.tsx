@@ -28,7 +28,10 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: "/dashboard/organization/acme/projects" }),
 }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (k: string) => k }),
+  useTranslation: () => ({
+    // the one word a test reads as a word; every other key stays a key
+    t: (k: string) => (k === "navigation:sidebar.work" ? "Work" : k),
+  }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
@@ -112,5 +115,36 @@ describe("sidebar polish contracts", () => {
     const gapStep = Number(contentClass?.match(/(?:^|\s)gap-(\d+)/)?.[1]);
     // rows use gap-0.5 and menus gap-1, so the group rail must exceed gap-2
     expect(gapStep).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// S1 (KFL-422): the Work rows at the W3 size, 32px tall in the 13px chrome
+// face (candidates/W3/kit.css:87); fails today because NavWork passes
+// `h-7 text-xs` (nav-work.tsx:52) over the base `md:h-7 md:!text-xs`
+// (ui/sidebar.tsx:539, 531).
+describe("Work navigation (S1, KFL-422)", () => {
+  it("draws Work rows 32px tall in 13px type", () => {
+    renderWork();
+    for (const name of [/initiatives/i, /digest/i]) {
+      const cls = screen.getByRole("link", { name }).className;
+      expect(cls).toContain("md:h-8");
+      expect(cls).toContain("text-ui");
+    }
+  });
+
+  // S1 (KFL-422): the group is named "Work" above its rows, under a hairline
+  // (candidates/W3/kit.css:96, home.html:83), through the existing key
+  // `navigation:sidebar.work`; fails today because NavWork's group carries no
+  // label (nav-work.tsx:38-40).
+  it("names the group Work above its rows", () => {
+    renderWork();
+    const label = document.querySelector('[data-sidebar="group-label"]');
+    expect(label?.textContent?.trim()).toBe("Work");
+    const initiatives = screen.getByRole("link", { name: /initiatives/i });
+    // document order: the label first, then the row
+    expect(
+      (label?.compareDocumentPosition(initiatives) ?? 0) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

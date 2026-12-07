@@ -830,6 +830,120 @@ function navBadgeGeometry() {
   return badges;
 }
 
+// S1 (KFL-422): the shell's three planes as W3 draws them, in sRGB bytes ±1 —
+// the values the chair measured on the owner's pictures (r2-chair/w6/SINCE.md,
+// round 13): dark, the appbar lighter over the navigation, the field between;
+// light, the appbar darker over the navigation. One table: if the owner
+// re-pins a plane, this is the only place to change. Measured the way
+// themeContrast reads a token: the element's computed background painted to a
+// 1x1 canvas, so a color-mix() resolves to what the screen gets.
+const SHELL_PLANES = {
+  dark: { rail: [47, 47, 47], navigation: [15, 15, 15], field: [24, 24, 24] },
+  light: { rail: [208, 210, 214], navigation: [238, 240, 244] },
+};
+function shellFails(shell, theme) {
+  const fails = [];
+  for (const [plane, want] of Object.entries(SHELL_PLANES[theme])) {
+    const got = shell[plane];
+    if (!got) fails.push(`${plane} plane is not on the page`);
+    else if (!got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 1))
+      fails.push(
+        `${plane} plane rgb(${got.slice(0, 3)}), want rgb(${want}) ±1`,
+      );
+  }
+  return fails;
+}
+// Runs in the page. A selector that matches nothing reports null / an empty
+// list, so the caller fails on a missing measurement instead of passing.
+function shellGeometry() {
+  const paint = (color) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data];
+  };
+  const bg = (el) =>
+    el ? paint(getComputedStyle(el).backgroundColor) : null;
+  const visible = (el) => el.offsetParent !== null;
+  const rail = document.querySelector('nav[aria-label="Appbar"]');
+  const navigation = document.querySelector('[data-slot="sidebar-inner"]');
+  const field = document.querySelector('[data-slot="sidebar-inset"]');
+  const rows = [
+    ...(navigation?.querySelectorAll('[data-sidebar="menu-button"]') ?? []),
+  ].filter(visible);
+  // the Initiatives row: text first, so the icon and the collapsed rail do not matter
+  const initiatives = rows.find((el) =>
+    /^Initiatives/.test(el.textContent?.trim() ?? ""),
+  );
+  const active = [
+    ...(navigation?.querySelectorAll('[data-active="true"]') ?? []),
+  ].filter(visible);
+  const primarySoft = paint(
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--primary-soft")
+      .trim(),
+  );
+  return {
+    rail: bg(rail),
+    navigation: bg(navigation),
+    field: bg(field),
+    row: initiatives ? { h: initiatives.getBoundingClientRect().height } : null,
+    // a fill is alpha > 0; a left bar is any left border width
+    active: active.map((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        text: el.textContent?.trim().slice(0, 24),
+        bg: paint(cs.backgroundColor),
+        borderLeft: cs.borderLeftWidth,
+      };
+    }),
+    primarySoft,
+    pills: [
+      "inbox-unread-badge",
+      "my-tasks-flagged-badge",
+      "my-tasks-count-badge",
+    ].map((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) return { id, missing: true };
+      const r = el.getBoundingClientRect();
+      return { id, text: el.textContent.trim(), w: r.width, h: r.height };
+    }),
+  };
+}
+// The S1 shell rules on a capture where the Work shell is visible: planes,
+// nav rows 32px at >= 768 (kit.css:87), count pills 24x18 (kit.css:95), one
+// current item with a fill and no left bar (kit.css:90). Every missing
+// measurement fails.
+function workShellFails(shell, theme) {
+  const fails = shellFails(shell, theme);
+  if (!shell.row)
+    fails.push("Initiatives nav row missing: no Work navigation drawn");
+  else if (Math.abs(shell.row.h - 32) > 0.5)
+    fails.push(`nav row ${shell.row.h}px tall, want 32`);
+  const pills = shell.pills.filter((p) => !p.missing);
+  if (pills.length === 0) fails.push("no count pill on the page to measure");
+  for (const p of pills)
+    if (Math.abs(p.h - 18) > 0.5 || p.w < 23.5)
+      fails.push(`count pill ${JSON.stringify(p)}, want 24x18`);
+  if (shell.active.length !== 1)
+    fails.push(
+      `${shell.active.length} current items in the navigation, want 1`,
+    );
+  for (const a of shell.active) {
+    if (a.bg[3] === 0) fails.push(`current item "${a.text}" has no fill`);
+    if (
+      a.bg[3] > 0 &&
+      a.bg.slice(0, 3).join() === shell.primarySoft.slice(0, 3).join()
+    )
+      fails.push(`current item "${a.text}" is the primary tint`);
+    if (a.borderLeft !== "0px")
+      fails.push(`current item "${a.text}" has a ${a.borderLeft} left bar`);
+  }
+  return fails;
+}
+
 const browser = await chromium.launch();
 const checks = {};
 for (const [theme, tag, viewport, scale] of [
@@ -1487,6 +1601,14 @@ for (const [theme, tag, viewport, scale] of [
       fails.push(`theme not applied (dark=${m.dark})`);
     if (m.header_h !== null && m.header_h !== 44)
       fails.push(`header ${m.header_h}px, want 44`);
+    // S1 (KFL-422): the shell as W3 draws it, on the Work capture at a desk in
+    // both themes (planes, 32px rows, 24x18 pills, one current item). Fails
+    // today: every plane is bg-sidebar / bg-background, rows are 24-28px, pills
+    // 16px, and the current item is the primary tint.
+    if (name === "work-initiatives" && tag === "desktop") {
+      m.shell = await page.evaluate(shellGeometry);
+      fails.push(...workShellFails(m.shell, theme));
+    }
     // One stage-badge style everywhere: sidebar sections and settings rows.
     if (tag === "desktop" && (name === "table" || name === "features")) {
       const badges = await page.evaluate(() =>
@@ -1632,9 +1754,10 @@ for (const [theme, tag, viewport, scale] of [
       const badges = await page.evaluate(navBadgeGeometry);
       const badgeFails = [];
       for (const badge of badges) {
+        // S1 (KFL-422): the count pill is 18px tall (kit.css:95), no longer 16
         if (
           badge.missing ||
-          badge.height !== 16 ||
+          badge.height !== 18 ||
           badge.width < 24 ||
           badge.width <= badge.height
         )
@@ -1936,7 +2059,20 @@ for (const [tag, scheme] of [
           fails.push(
             "active-with-children: no visible board row under the active header",
           );
-        return { fails, header: m, visible_board_rows: rows };
+        // S1 (KFL-422): the three planes on this page too, the same samples
+        // as the Work capture (dark and light)
+        const shell = await page.evaluate(shellGeometry);
+        fails.push(...shellFails(shell, scheme));
+        return {
+          fails,
+          header: m,
+          visible_board_rows: rows,
+          planes: {
+            rail: shell.rail,
+            navigation: shell.navigation,
+            field: shell.field,
+          },
+        };
       },
     ],
     [

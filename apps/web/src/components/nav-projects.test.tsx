@@ -177,6 +177,19 @@ describe("Projects section navigation", () => {
       params: { organizationSlug: "acme" },
     });
   });
+
+  // S1 (KFL-422): a project row is a round identity dot and its name, nothing
+  // else — no percent, a second number competes with the count pills
+  // (candidates/W3/kit.css:91-93, home.html:87-92; spec D3); fails today
+  // because the mark is `rounded-sm` and a `w-5` span prints "60%"
+  // (nav-projects.tsx:248-259).
+  it("lists project rows as a round dot and a name, with no percent", () => {
+    render(<NavProjects />);
+    const row = screen.getByRole("button", { name: "Launch" });
+    expect(row).toHaveTextContent("Launch");
+    expect(row).not.toHaveTextContent("%");
+    expect(row.firstElementChild?.className).toContain("rounded-full");
+  });
 });
 
 describe("NavProjects project tree (KFL-378)", () => {
