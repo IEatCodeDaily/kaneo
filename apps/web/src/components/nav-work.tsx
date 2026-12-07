@@ -39,9 +39,7 @@ export function NavWork() {
       <SidebarGroup className="p-2 pb-0">
         {/* KFL-422: the group is named under a hairline, in the muted tone (the
             mock's .sec) */}
-        <SidebarGroupLabel
-          className="border-t border-(--line) font-semibold text-muted-foreground"
-        >
+        <SidebarGroupLabel className="border-t border-(--line) font-semibold text-muted-foreground">
           {t("navigation:sidebar.work")}
         </SidebarGroupLabel>
         <SidebarGroupContent>

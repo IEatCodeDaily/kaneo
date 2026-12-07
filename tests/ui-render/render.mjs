@@ -866,8 +866,7 @@ function shellGeometry() {
     ctx.fillRect(0, 0, 1, 1);
     return [...ctx.getImageData(0, 0, 1, 1).data];
   };
-  const bg = (el) =>
-    el ? paint(getComputedStyle(el).backgroundColor) : null;
+  const bg = (el) => (el ? paint(getComputedStyle(el).backgroundColor) : null);
   const visible = (el) => el.offsetParent !== null;
   const rail = document.querySelector('nav[aria-label="Appbar"]');
   const navigation = document.querySelector('[data-slot="sidebar-inner"]');
@@ -2195,20 +2194,17 @@ for (const [tag, scheme] of [
       reducedMotion: "reduce",
       colorScheme: scheme,
     });
-    await ctx.addInitScript(
-      (t) => {
-        const k = "user-preferences";
-        const cur = JSON.parse(
-          localStorage.getItem(k) ?? '{"state":{},"version":0}',
-        );
-        cur.state = { ...cur.state, theme: t };
-        localStorage.setItem(k, JSON.stringify(cur));
-        // KFL-422: these are the Resources sidebar's contracts (section headers,
-        // rows under them); with Work enabled the mode is pinned per org
-        sessionStorage.setItem(`kaneo:sidebar-mode:${org.id}`, "resources");
-      },
-      scheme,
-    );
+    await ctx.addInitScript((t) => {
+      const k = "user-preferences";
+      const cur = JSON.parse(
+        localStorage.getItem(k) ?? '{"state":{},"version":0}',
+      );
+      cur.state = { ...cur.state, theme: t };
+      localStorage.setItem(k, JSON.stringify(cur));
+      // KFL-422: these are the Resources sidebar's contracts (section headers,
+      // rows under them); with Work enabled the mode is pinned per org
+      sessionStorage.setItem(`kaneo:sidebar-mode:${org.id}`, "resources");
+    }, scheme);
     const page = await ctx.newPage();
     const fails = [];
     page.on("pageerror", (e) => fails.push(String(e)));

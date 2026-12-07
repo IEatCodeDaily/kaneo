@@ -213,9 +213,11 @@ describe("NavMain compact personal group", () => {
   it("uses the shell's 32px rows and separate count and chevron columns", () => {
     render(<NavMain />);
     expect(
-      screen.getByRole("button", { name: "navigation:sidebar.inbox" })
-        .className,
-    ).toContain("md:h-8"); // S1: the base row (ui/sidebar.tsx), 44px on the phone
+      screen.getByRole("button", { name: "navigation:sidebar.inbox" }),
+    ).toHaveAttribute("data-sidebar", "menu-button"); // S1: a base row, size default (ui/sidebar.tsx pins 32px), 44px on the phone
+    expect(
+      screen.getByRole("button", { name: "navigation:sidebar.inbox" }),
+    ).toHaveAttribute("data-size", "default");
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
       "data-slot",
       "nav-trailing",
