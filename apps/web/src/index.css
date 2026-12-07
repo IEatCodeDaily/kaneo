@@ -308,6 +308,46 @@ input:-webkit-autofill:active {
   color-scheme: dark;
 }
 
+/*
+ * W3 shell planes (KFL-422): the appbar, the navigation, the field and the panel as
+ * steps of the preset's own tokens, so the palettes below keep their hexes and these
+ * follow them (and a personal token override). The mock's black plane is `--sidebar`
+ * here, not `--background`: the owner's pictures measured dark rail 47 and field 24,
+ * light rail rgb(208,210,214). Dark mono also rebases the five tokens that ride on the
+ * lighter panel, as the mock does; the named palettes override them.
+ */
+:root {
+  --s-bar: color-mix(in srgb, var(--foreground) 14%, var(--sidebar));
+  --s-side: var(--sidebar);
+  --s-field: var(--muted);
+  --s-panel: var(--card);
+  --avatar-bg: color-mix(in srgb, var(--foreground) 28%, var(--s-panel));
+  --line: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --nav-on: var(--card);
+  --nav-on-line: var(--border);
+  --nav-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --nav-seam: color-mix(in srgb, var(--foreground) 20%, transparent);
+  --r-sm: calc(var(--radius) / 4);
+  --nav-row: 32px;
+}
+.dark[data-theme="mono"],
+.dark {
+  --s-bar: color-mix(in srgb, var(--foreground) 20%, var(--sidebar));
+  --s-side: color-mix(in srgb, var(--foreground) 6%, var(--sidebar));
+  --s-field: color-mix(in srgb, var(--foreground) 10%, var(--sidebar));
+  --s-panel: color-mix(in srgb, var(--foreground) 20%, var(--sidebar));
+  --nav-on: color-mix(in srgb, var(--foreground) 24%, var(--s-side));
+  --nav-on-line: transparent;
+  --muted-foreground: color-mix(in srgb, var(--foreground) 20%, var(--ring));
+  --accent: color-mix(in srgb, var(--foreground) 8%, var(--s-panel));
+  --row-hover: color-mix(in srgb, var(--foreground) 5%, var(--s-panel));
+  --input: color-mix(in srgb, var(--foreground) 32%, var(--sidebar));
+  --faint-foreground: color-mix(
+    in srgb,
+    var(--background) 8%,
+    var(--sidebar-foreground)
+  );
+}
 
 /* Complete named palettes. Shared typography and semantic token meanings stay global. */
 [data-theme="indigo"] {

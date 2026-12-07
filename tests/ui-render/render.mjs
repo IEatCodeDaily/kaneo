@@ -49,7 +49,9 @@ async function seed(api) {
   await post("/auth/organization/set-active", { organizationId: org.id });
   await post("/auth/organization/update", {
     organizationId: org.id,
-    data: { tablesEnabled: true, dashboardsEnabled: true },
+    // KFL-422: Work on, so the shell renders its Work navigation (the mode tiles,
+    // the Work group, the project rows) wherever a capture does not pin Resources.
+    data: { tablesEnabled: true, dashboardsEnabled: true, workEnabled: true },
   });
   const board = await post("/board", {
     name: "Pilot line",
@@ -960,15 +962,34 @@ for (const [theme, tag, viewport, scale] of [
       reducedMotion: "reduce",
       colorScheme: theme,
     });
-    await ctx.addInitScript((t) => {
-      const k = "user-preferences";
-      const cur = JSON.parse(
-        localStorage.getItem(k) ?? '{"state":{},"version":0}',
-      );
-      cur.state = { ...cur.state, theme: t };
-      localStorage.setItem(k, JSON.stringify(cur));
-    }, theme);
-    if (name === "inbox") await themeInboxFixtures(ctx);
+    await ctx.addInitScript(
+      ({ t, mode }) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+        // KFL-422: with Work enabled the sidebar opens in Work mode; a capture of
+        // another page keeps the Resources navigation it was written against
+        // (section headers, stage badges) by pinning the org-scoped mode.
+        if (mode)
+          sessionStorage.setItem(
+            `kaneo:sidebar-mode:${mode.orgId}`,
+            mode.value,
+          );
+      },
+      {
+        t: theme,
+        mode: name.startsWith("work-")
+          ? null
+          : { orgId: org.id, value: "resources" },
+      },
+    );
+    // KFL-422: the Work capture also carries the 31 / 2 + 50 count fixtures,
+    // so the 24x18 pill assert measures a one-digit and a two-digit pill.
+    if (name === "inbox" || name === "work-initiatives")
+      await themeInboxFixtures(ctx);
     const page = await ctx.newPage();
     const errs = [];
     page.on("pageerror", (e) => errs.push(String(e)));
@@ -1780,8 +1801,8 @@ for (const [theme, tag, viewport, scale] of [
           .size !== 1
       )
         badgeFails.push("nav count styles differ");
-      if (flagged.bg === assigned.bg || flagged.border === flagged.bg)
-        badgeFails.push("attention badge lacks a distinct outline");
+      if (flagged.border === assigned.border || flagged.border === flagged.bg)
+        badgeFails.push("attention badge lacks a distinct outline"); // S1: both pills are outlined; the attention one's outline differs
       if (badges.map((b) => b.text).join(",") !== "31,2,50")
         badgeFails.push("theme count fixtures did not load");
       const navShot = `nav-badges--${tag}-${theme}.png`;
@@ -2174,14 +2195,20 @@ for (const [tag, scheme] of [
       reducedMotion: "reduce",
       colorScheme: scheme,
     });
-    await ctx.addInitScript((t) => {
-      const k = "user-preferences";
-      const cur = JSON.parse(
-        localStorage.getItem(k) ?? '{"state":{},"version":0}',
-      );
-      cur.state = { ...cur.state, theme: t };
-      localStorage.setItem(k, JSON.stringify(cur));
-    }, scheme);
+    await ctx.addInitScript(
+      (t) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+        // KFL-422: these are the Resources sidebar's contracts (section headers,
+        // rows under them); with Work enabled the mode is pinned per org
+        sessionStorage.setItem(`kaneo:sidebar-mode:${org.id}`, "resources");
+      },
+      scheme,
+    );
     const page = await ctx.newPage();
     const fails = [];
     page.on("pageerror", (e) => fails.push(String(e)));

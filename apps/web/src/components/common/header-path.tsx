@@ -21,9 +21,10 @@ export type HeaderPathItem = {
 };
 
 /**
- * The open item's path in the page header: Context, then the names of the open
- * item and its parents, cut at what is open. Every name above the open item is
- * a link up; the last name is the open page.
+ * The open item's path in the page header: Work (the list, `work:context`), then the
+ * names of the open item and its parents, cut at what is open. Every name above the
+ * open item is a link up; the last name is the open page. Set in the 13px chrome
+ * face (KFL-422).
  *
  * Below `sm` the bar has no room for a path. A path of three or more shows one
  * ellipsis in place of the names above the open item, and a path of two shows
@@ -40,7 +41,7 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
     return count ? `${label}#${count}` : label;
   });
   return (
-    <Breadcrumb className="flex h-8 min-w-0 shrink items-center gap-1 overflow-hidden text-xs">
+    <Breadcrumb className="flex h-8 min-w-0 shrink items-center gap-1 overflow-hidden text-ui">
       <BreadcrumbList className="flex-nowrap">
         {path.map((item, index) => {
           const isOpen = index === open;
@@ -61,7 +62,7 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
               {isOpen ? (
                 <BreadcrumbItem className="min-w-0">
                   <BreadcrumbPage
-                    className="block truncate text-xs font-normal"
+                    className="block truncate text-ui font-normal"
                     title={item.label}
                   >
                     {item.label}
@@ -74,7 +75,7 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
                       render={cloneElement(
                         item.link,
                         undefined,
-                        <span className="block truncate text-xs font-normal text-muted-foreground">
+                        <span className="block truncate text-ui font-normal text-muted-foreground">
                           {item.label}
                         </span>,
                       )}

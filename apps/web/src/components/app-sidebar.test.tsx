@@ -185,7 +185,7 @@ describe("AppSidebar work and footer structure", () => {
     const pinned = main.firstElementChild as HTMLElement;
     expect(pinned.className).toContain("sticky");
     expect(pinned.className).toContain("top-0");
-    expect(pinned.className).toContain("bg-sidebar");
+    expect(pinned.className).toContain("bg-(--s-side)"); // S1: the navigation's plane
     expect(pinned).toContainElement(screen.getByTestId("nav-main"));
   });
   it("lays out the team selector and toggle horizontally", () => {
@@ -240,7 +240,7 @@ describe("AppSidebar work and footer structure", () => {
     render(<AppSidebar />);
     expect(
       screen.getByRole("button", { name: "Settings" }).className,
-    ).toContain("hover:bg-sidebar-accent");
+    ).toContain("hover:bg-(--nav-hover)"); // S1: the shell's hover step
   });
   // S1: rewritten — the shared pill is the neutral fill and its inset hairline
   // (hooks/use-sidebar-active.ts), no longer the primary tint; the hover

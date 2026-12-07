@@ -194,7 +194,7 @@ export function NavProjects() {
         <SidebarMenu className="gap-0.5">
           <SidebarMenuItem>
             <SidebarMenuButton
-              className={`h-7 gap-2 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+              className={`gap-2 ${SIDEBAR_ACTIVE_PILL}`}
               isActive={projectsHeaderActive}
               onClick={() =>
                 navigate({
@@ -222,7 +222,7 @@ export function NavProjects() {
                         type="button"
                         aria-expanded={open}
                         aria-label={`${open ? "Collapse" : "Expand"} ${project.name}`}
-                        className="size-7 shrink-0 cursor-pointer rounded-md text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                        className="size-8 shrink-0 cursor-pointer rounded-md text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                         onClick={() => toggle(project.id)}
                       >
                         {open ? (
@@ -231,8 +231,10 @@ export function NavProjects() {
                           <ChevronRight className="size-4" />
                         )}
                       </button>
+                      {/* KFL-422: one step in, a round identity dot and the name — no
+                          percent, a second number competes with the count pills */}
                       <SidebarMenuButton
-                        className={`h-7 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+                        className={`pl-6 ${SIDEBAR_ACTIVE_PILL}`}
                         isActive={isProjectActive(project)}
                         tooltip={project.name}
                         onClick={() =>
@@ -246,17 +248,12 @@ export function NavProjects() {
                         }
                       >
                         <span
-                          className="size-2 rounded-sm"
+                          className="size-2 shrink-0 rounded-full"
                           style={{
                             backgroundColor: project.color ?? "currentColor",
                           }}
                         />
                         <span className="flex-1">{project.name}</span>
-                        <span className="w-5 text-xs text-muted-foreground">
-                          {project.progress.percent !== null
-                            ? `${project.progress.percent}%`
-                            : ""}
-                        </span>
                         <span className="w-5" />
                       </SidebarMenuButton>
                     </div>

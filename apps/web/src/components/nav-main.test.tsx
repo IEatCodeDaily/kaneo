@@ -210,12 +210,12 @@ describe("NavMain compact personal group", () => {
       screen.getByRole("button", { name: /Delivery/ }),
     ).toBeInTheDocument();
   });
-  it("uses compact rows and separate count and chevron columns", () => {
+  it("uses the shell's 32px rows and separate count and chevron columns", () => {
     render(<NavMain />);
     expect(
       screen.getByRole("button", { name: "navigation:sidebar.inbox" })
         .className,
-    ).toContain("h-6");
+    ).toContain("md:h-8"); // S1: the base row (ui/sidebar.tsx), 44px on the phone
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
       "data-slot",
       "nav-trailing",

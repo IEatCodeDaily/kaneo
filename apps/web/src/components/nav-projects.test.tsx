@@ -166,7 +166,7 @@ describe("Projects section navigation", () => {
     render(<NavProjects />);
 
     const projects = screen.getByRole("button", { name: "Projects" });
-    expect(projects.className).toContain("h-7");
+    expect(projects.className).toContain("md:h-8"); // S1: the base row (ui/sidebar.tsx)
     expect(projects.querySelector("svg")).toBeTruthy();
     expect(projects).toHaveTextContent("ProjectsAlpha");
     expect(projects).not.toHaveAttribute("aria-expanded");

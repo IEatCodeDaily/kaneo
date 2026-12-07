@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -36,6 +37,13 @@ export function NavWork() {
   return (
     <>
       <SidebarGroup className="p-2 pb-0">
+        {/* KFL-422: the group is named under a hairline, in the muted tone (the
+            mock's .sec) */}
+        <SidebarGroupLabel
+          className="border-t border-(--line) font-semibold text-muted-foreground"
+        >
+          {t("navigation:sidebar.work")}
+        </SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
             {pages.map(({ key, to, icon: Icon }) => (
@@ -49,7 +57,7 @@ export function NavWork() {
                     />
                   }
                   isActive={Boolean(matchRoute({ to, params, fuzzy: true }))}
-                  className={`h-7 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+                  className={SIDEBAR_ACTIVE_PILL}
                   tooltip={t(`work:${key}`)}
                 >
                   <Icon strokeWidth={1.5} />
@@ -60,7 +68,7 @@ export function NavWork() {
             <SidebarMenuItem>
               <SidebarMenuButton
                 aria-disabled="true"
-                className="h-7 text-xs opacity-60"
+                className="opacity-60"
                 tooltip={`Views — ${t("navigation:sidebar.comingSoon")}`}
               >
                 <Eye strokeWidth={1.5} />

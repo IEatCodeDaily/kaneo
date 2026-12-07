@@ -91,7 +91,7 @@ export function NavMain() {
           {primary.map(({ label, icon: Icon, url, pattern, badge }) => (
             <SidebarMenuItem key={url}>
               <SidebarMenuButton
-                className={`h-6 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+                className={SIDEBAR_ACTIVE_PILL}
                 isActive={isActive(pattern, orgParams)}
                 onClick={() => navigate({ to: url })}
                 tooltip={label}
@@ -117,7 +117,6 @@ export function NavMain() {
                 <SidebarMenuButton
                   aria-expanded={recentOpen}
                   aria-label={t("navigation:sidebar.recent")}
-                  className="h-6 text-xs"
                   onClick={() => setRecentOpen(!recentOpen)}
                 >
                   <Clock3 />
