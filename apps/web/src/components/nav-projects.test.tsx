@@ -166,8 +166,7 @@ describe("Projects section navigation", () => {
     render(<NavProjects />);
 
     const projects = screen.getByRole("button", { name: "Projects" });
-    expect(projects).toHaveAttribute("data-sidebar", "menu-button"); // S1: a base row, size default (ui/sidebar.tsx pins 32px)
-    expect(projects).toHaveAttribute("data-size", "default");
+    // S1: the row's 32px height lives in the real primitive (ui/sidebar.tsx; pinned by sidebar-density.test.tsx); this file stubs it
     expect(projects.querySelector("svg")).toBeTruthy();
     expect(projects).toHaveTextContent("ProjectsAlpha");
     expect(projects).not.toHaveAttribute("aria-expanded");

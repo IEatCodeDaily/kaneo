@@ -210,14 +210,9 @@ describe("NavMain compact personal group", () => {
       screen.getByRole("button", { name: /Delivery/ }),
     ).toBeInTheDocument();
   });
-  it("uses the shell's 32px rows and separate count and chevron columns", () => {
+  it("uses separate count and chevron columns", () => {
     render(<NavMain />);
-    expect(
-      screen.getByRole("button", { name: "navigation:sidebar.inbox" }),
-    ).toHaveAttribute("data-sidebar", "menu-button"); // S1: a base row, size default (ui/sidebar.tsx pins 32px), 44px on the phone
-    expect(
-      screen.getByRole("button", { name: "navigation:sidebar.inbox" }),
-    ).toHaveAttribute("data-size", "default");
+    // S1: the row's 32px height lives in the real primitive (ui/sidebar.tsx; pinned by sidebar-density.test.tsx); this file stubs it
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
       "data-slot",
       "nav-trailing",
