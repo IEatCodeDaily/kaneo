@@ -2194,17 +2194,22 @@ for (const [tag, scheme] of [
       reducedMotion: "reduce",
       colorScheme: scheme,
     });
-    await ctx.addInitScript((t) => {
-      const k = "user-preferences";
-      const cur = JSON.parse(
-        localStorage.getItem(k) ?? '{"state":{},"version":0}',
-      );
-      cur.state = { ...cur.state, theme: t };
-      localStorage.setItem(k, JSON.stringify(cur));
-      // KFL-422: these are the Resources sidebar's contracts (section headers,
-      // rows under them); with Work enabled the mode is pinned per org
-      sessionStorage.setItem(`kaneo:sidebar-mode:${org.id}`, "resources");
-    }, scheme);
+    await ctx.addInitScript(
+      ({ t, orgId }) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+        // KFL-422: these are the Resources sidebar's contracts (section headers,
+        // rows under them); with Work enabled the mode is pinned per org. The org
+        // id is passed in: an init script runs in the page, where nothing of this
+        // file's scope exists.
+        sessionStorage.setItem(`kaneo:sidebar-mode:${orgId}`, "resources");
+      },
+      { t: scheme, orgId: org.id },
+    );
     const page = await ctx.newPage();
     const fails = [];
     page.on("pageerror", (e) => fails.push(String(e)));

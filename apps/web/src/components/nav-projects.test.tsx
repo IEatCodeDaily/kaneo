@@ -188,7 +188,13 @@ describe("Projects section navigation", () => {
     const row = screen.getByRole("button", { name: "Launch" });
     expect(row).toHaveTextContent("Launch");
     expect(row).not.toHaveTextContent("%");
-    expect(row.firstElementChild?.className).toContain("rounded-full");
+    expect(row.firstElementChild?.tagName).toBe("svg"); // KFL-422: the identity dot is an svg so the icon rail keeps it
+    expect(row.firstElementChild?.getAttribute("class")).toContain( // svg elements carry no string className in jsdom
+      "group-data-[collapsible=icon]:size-4",
+    );
+    expect(
+      screen.getByRole("button", { name: "Expand Launch" }).className,
+    ).toContain("group-data-[collapsible=icon]:hidden");
   });
 });
 

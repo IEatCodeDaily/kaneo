@@ -222,7 +222,7 @@ export function NavProjects() {
                         type="button"
                         aria-expanded={open}
                         aria-label={`${open ? "Collapse" : "Expand"} ${project.name}`}
-                        className="size-8 shrink-0 cursor-pointer rounded-md text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                        className="size-8 shrink-0 cursor-pointer rounded-md text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden" // KFL-422: the icon rail keeps one control per row — the dot stands for the project
                         onClick={() => toggle(project.id)}
                       >
                         {open ? (
@@ -247,12 +247,20 @@ export function NavProjects() {
                           })
                         }
                       >
-                        <span
-                          className="size-2 shrink-0 rounded-full"
-                          style={{
-                            backgroundColor: project.color ?? "currentColor",
-                          }}
-                        />
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 16 16"
+                          className="size-2 shrink-0 group-data-[collapsible=icon]:size-4"
+                        >
+                          {/* KFL-422: an svg, so the icon rail keeps the dot (the base
+                              hides non-svg children there) at the row's 16px icon box */}
+                          <circle
+                            cx="8"
+                            cy="8"
+                            r="4"
+                            fill={project.color ?? "currentColor"}
+                          />
+                        </svg>
                         <span className="flex-1">{project.name}</span>
                         <span className="w-5" />
                       </SidebarMenuButton>
