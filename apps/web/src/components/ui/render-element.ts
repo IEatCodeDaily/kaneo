@@ -1,0 +1,92 @@
+import {
+  type RenderProp,
+  renderElement as renderSdkElement,
+} from "@ui-sdk/react/primitive";
+import * as React from "react";
+
+type Props = Record<string, unknown>;
+type Handler = (...args: unknown[]) => unknown;
+type PreventableEvent = {
+  nativeEvent: unknown;
+  baseUIHandlerPrevented?: boolean;
+  preventBaseUIHandler?: () => void;
+};
+
+function isEventHandler(key: string, value: unknown): value is Handler {
+  return (
+    key.charCodeAt(0) === 111 &&
+    key.charCodeAt(1) === 110 &&
+    key.charCodeAt(2) >= 65 &&
+    key.charCodeAt(2) <= 90 &&
+    typeof value === "function"
+  );
+}
+
+function isSyntheticEvent(event: unknown): event is PreventableEvent {
+  return event !== null && typeof event === "object" && "nativeEvent" in event;
+}
+
+function makeEventPreventable(event: PreventableEvent) {
+  event.preventBaseUIHandler = () => {
+    event.baseUIHandlerPrevented = true;
+  };
+}
+
+function composeHandlers(earlier: Handler, later: Handler): Handler {
+  return (...args) => {
+    const event = args[0];
+    if (isSyntheticEvent(event)) {
+      makeEventPreventable(event);
+      const result = later(...args);
+      if (!event.baseUIHandlerPrevented) {
+        earlier(...args);
+      }
+      return result;
+    }
+
+    const result = later(...args);
+    earlier(...args);
+    return result;
+  };
+}
+
+export function renderElement<State>(
+  tag: string,
+  props: Record<string, unknown>,
+  render?: RenderProp<State>,
+  state?: State,
+): React.ReactElement {
+  let outerProps = props;
+  let preparedRender = render;
+
+  if (React.isValidElement(render)) {
+    const overrides: Props = {};
+    outerProps = { ...props };
+    const renderProps = render.props as Props;
+
+    for (const key in renderProps) {
+      const outer = outerProps[key];
+      const inner = renderProps[key];
+      if (outer === undefined || inner === undefined) {
+        continue;
+      }
+      if (key === "className") {
+        overrides[key] = `${inner} ${outer}`;
+        delete outerProps[key];
+      } else if (isEventHandler(key, inner) && isEventHandler(key, outer)) {
+        overrides[key] = composeHandlers(outer, inner);
+        delete outerProps[key];
+      }
+    }
+
+    if (Object.keys(overrides).length > 0) {
+      preparedRender = React.cloneElement(render, overrides);
+    }
+  }
+
+  if (!preparedRender && tag === "button" && outerProps.type == null) {
+    outerProps = { ...outerProps, type: "button" };
+  }
+
+  return renderSdkElement(tag, outerProps, preparedRender, state);
+}
