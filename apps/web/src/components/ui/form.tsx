@@ -1,6 +1,6 @@
 "use client";
 
-import { Slot } from "@radix-ui/react-slot";
+import { mergeProps } from "@ui-sdk/react/primitive";
 import * as React from "react";
 import {
   Controller,
@@ -12,6 +12,7 @@ import {
 } from "react-hook-form";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/cn";
+import { renderElement } from "./render-element";
 
 const Form = FormProvider;
 
@@ -100,20 +101,29 @@ function FormLabel({
   );
 }
 
-function FormControl({ ...props }: React.ComponentProps<typeof Slot>) {
+function FormControl({
+  children,
+  ...props
+}: Omit<React.ComponentProps<"div">, "children"> & {
+  children: React.ReactElement;
+}) {
   const { error, formDescriptionId, formItemId, formMessageId } =
     useFormField();
 
-  return (
-    <Slot
-      aria-describedby={
-        error ? `${formDescriptionId} ${formMessageId}` : formDescriptionId
-      }
-      aria-invalid={!!error}
-      data-slot="form-control"
-      id={formItemId}
-      {...props}
-    />
+  return renderElement(
+    "div",
+    mergeProps(
+      {
+        "aria-describedby": error
+          ? `${formDescriptionId} ${formMessageId}`
+          : formDescriptionId,
+        "aria-invalid": !!error,
+        "data-slot": "form-control",
+        id: formItemId,
+      },
+      props,
+    ),
+    children,
   );
 }
 
@@ -162,5 +172,4 @@ export {
   FormItem,
   FormLabel,
   FormMessage,
-  useFormField,
 };

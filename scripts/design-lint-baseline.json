@@ -238,7 +238,6 @@
 		"apps/web/src/components/ui/calendar.tsx": 1,
 		"apps/web/src/components/ui/error-display.tsx": 1,
 		"apps/web/src/components/ui/error-test.tsx": 1,
-		"apps/web/src/components/ui/sidebar.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/invitations.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/board/$boardSlug/calendar.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/board/$boardSlug/gantt.tsx": 1,

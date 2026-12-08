@@ -1,12 +1,11 @@
 "use client";
 
-import { mergeProps } from "@base-ui/react/merge-props";
-import { useRender } from "@base-ui/react/use-render";
+import { mergeProps, type PartProps } from "@ui-sdk/react/primitive";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import type * as React from "react";
-
 import { cn } from "@/lib/cn";
 import { i18n } from "@/lib/i18n";
+import { renderElement } from "./render-element";
 
 function Breadcrumb({ ...props }: React.ComponentProps<"nav">) {
   return (
@@ -41,21 +40,13 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<"li">) {
   );
 }
 
-function BreadcrumbLink({
-  className,
-  render,
-  ...props
-}: useRender.ComponentProps<"a">) {
+function BreadcrumbLink({ className, render, ...props }: PartProps<"a">) {
   const defaultProps = {
     className: cn("transition-colors hover:text-foreground", className),
     "data-slot": "breadcrumb-link",
   };
 
-  return useRender({
-    defaultTagName: "a",
-    props: mergeProps<"a">(defaultProps, props),
-    render,
-  });
+  return renderElement("a", mergeProps(defaultProps, props), render);
 }
 
 function BreadcrumbPage({ className, ...props }: React.ComponentProps<"span">) {
