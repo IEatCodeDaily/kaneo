@@ -63,10 +63,9 @@ export class RedisBroadcastAdapter implements BroadcastAdapter {
       getRedisSub().off("pmessage", this._pmessageHandler);
       this._pmessageHandler = null;
     }
-    // Unsubscribe from the pattern — covers all board channels
-    await getRedisSub().punsubscribe(CHANNEL_PATTERN);
     this.subscribed = false;
-    await closeRedis();
+    // Closing the dedicated subscriber also removes its pattern subscriptions.
+    closeRedis();
   }
 
   private channelForBoard(boardId: string): string {

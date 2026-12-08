@@ -6,6 +6,8 @@ vi.mock("../../../apps/api/src/events", () => ({
   publishEvent: vi.fn(),
 }));
 
+import { deferred } from "../../../apps/api/src/utils/deferred";
+import { InMemoryBroadcastAdapter } from "../../../apps/api/src/ws/in-memory-broadcast-adapter";
 import {
   addConnection,
   broadcastToBoard,
@@ -162,6 +164,50 @@ describe("broadcastToBoard", () => {
     ).not.toHaveBeenCalled();
 
     removeConnection("board-2", conn);
+  });
+
+  it("joins a timed batch already publishing and does not enqueue late presence", async () => {
+    const entered = deferred<void>();
+    const publishing = deferred<void>();
+    const stopEntered = deferred<void>();
+    const stopping = deferred<void>();
+    const ws = makeFakeWs();
+    const conn = addConnection("shutdown-board", ws, "user", "window");
+    await clearPresenceMessages(ws);
+    const publish = vi
+      .spyOn(InMemoryBroadcastAdapter.prototype, "publish")
+      .mockImplementation(async () => {
+        entered.resolve();
+        await publishing.promise;
+      });
+    const stopAdapter = vi
+      .spyOn(InMemoryBroadcastAdapter.prototype, "shutdown")
+      .mockImplementation(async () => {
+        stopEntered.resolve();
+        await stopping.promise;
+      });
+    try {
+      broadcastToBoard("shutdown-board", {
+        type: "TASK_UPDATED",
+        boardId: "shutdown-board",
+      });
+      await entered.promise;
+      const stopped = shutdownWebSocketAdapter();
+      try {
+        expect(stopAdapter).not.toHaveBeenCalled();
+      } finally {
+        publishing.resolve();
+        await stopEntered.promise;
+        removeConnection("shutdown-board", conn);
+        await clearPresenceMessages(ws);
+        stopping.resolve();
+        await stopped;
+      }
+      expect(publish).toHaveBeenCalledTimes(1);
+    } finally {
+      publish.mockRestore();
+      stopAdapter.mockRestore();
+    }
   });
 
   it("warns when called before adapter initialization", async () => {

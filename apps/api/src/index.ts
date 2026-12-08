@@ -6,6 +6,7 @@ import * as Sentry from "@sentry/bun";
 import type { Session, User } from "better-auth/types";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Cause, Effect, Exit } from "effect";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -34,7 +35,7 @@ import db, { getDatabase, schema } from "./database";
 import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
-import { eventContext } from "./events";
+import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
 import flag from "./flag";
 import genericWebhookIntegration from "./generic-webhook-integration";
@@ -49,6 +50,7 @@ import initiative from "./initiative";
 import getInstanceStatus from "./instance/controllers/get-instance-status";
 import invitation from "./invitation";
 import label from "./label";
+import { startMapleMetrics } from "./maple-metrics";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
 import { migrateColumns } from "./migrations/column-migration";
 import milestone from "./milestone";
@@ -67,6 +69,7 @@ import { getResourcePrivilege, privilegeAllows } from "./resource-access";
 import resourceGrant from "./resource-grant";
 import { initializeScheduler, shutdownScheduler } from "./scheduler";
 import search from "./search";
+import { withShutdownDeadline } from "./shutdown-deadline";
 import slackIntegration from "./slack-integration";
 import { getPrivateObject } from "./storage/s3";
 import task from "./task";
@@ -85,6 +88,7 @@ import {
 } from "./utils/authenticate-api-request";
 import { getInvitationDetails } from "./utils/check-registration-allowed";
 import { crossSiteCookieGuard } from "./utils/cross-site-cookie-guard";
+import { deferred } from "./utils/deferred";
 import { migrateApiKeyReferenceId } from "./utils/migrate-apikey-reference-id";
 import { migrateNotificationPreferencesSchema } from "./utils/migrate-notification-preferences-schema";
 import { migrateOrganizationUserEmail } from "./utils/migrate-organization-user-email";
@@ -1147,7 +1151,6 @@ export async function runStartupTasks() {
   await registerProjectSyncBroadcast();
 }
 
-// handler is a seam for the runtime tests only.
 export function createServer(
   port = 1337,
   idleTimeout = 255,
@@ -1186,8 +1189,22 @@ export async function startServer(
   }
 
   let shuttingDown = false;
-
-  const server = createServer(port);
+  let activeRequests = 0;
+  const requestsDrained = deferred<void>();
+  const metrics = startMapleMetrics();
+  const server = createServer(port, undefined, async (request, bunServer) => {
+    if (shuttingDown)
+      return new Response("Server shutting down", { status: 503 });
+    activeRequests++;
+    try {
+      const response = await app.fetch(request, bunServer);
+      if (!shuttingDown && response) metrics?.record(response.status);
+      return response;
+    } finally {
+      activeRequests--;
+      if (shuttingDown && activeRequests === 0) requestsDrained.resolve();
+    }
+  });
   console.log(
     `⚡ API is running at ${process.env.KANEO_API_URL || "http://localhost:1337"}`,
   );
@@ -1197,10 +1214,42 @@ export async function startServer(
     shuttingDown = true;
 
     console.log("🛑 Shutting down gracefully...");
-    shutdownScheduler();
-    await shutdownWebSocketAdapter();
-    // true: do not wait for open WebSockets, or SIGTERM never completes
-    await server.stop(true);
+    const result = await Effect.runPromiseExit(
+      Effect.scoped(
+        Effect.gen(function* () {
+          // Finalizers run in reverse order, even after a cleanup rejects.
+          if (metrics) {
+            yield* Effect.addFinalizer(() =>
+              Effect.promise(() => metrics.stop()),
+            );
+          }
+          // Do not wait for open WebSockets to close on their own.
+          yield* Effect.addFinalizer(() =>
+            Effect.promise(() => server.stop(true)),
+          );
+          // Do not dispose of listeners/transports if there may still be
+          // writers. The failed drain goes straight to forced close and exit.
+          yield* Effect.promise(() =>
+            withShutdownDeadline(
+              async () => {
+                const schedulerStopped = shutdownScheduler();
+                if (activeRequests === 0) requestsDrained.resolve();
+                await Promise.all([schedulerStopped, requestsDrained.promise]);
+                await drainEventHandlers();
+              },
+              5_000,
+              "API work drain timed out",
+            ),
+          );
+          shutdownEventBus();
+          yield* Effect.promise(shutdownWebSocketAdapter);
+        }),
+      ),
+    );
+    if (Exit.isFailure(result)) {
+      console.error("API shutdown failed:", Cause.pretty(result.cause));
+      process.exit(1);
+    }
     process.exit(0);
   };
 

@@ -171,13 +171,11 @@ export function getRedisSub(): RedisClient {
   return _redisSub;
 }
 
-export async function closeRedis(): Promise<void> {
-  if (_redisPub) {
-    await _redisPub.quit();
-    _redisPub = null;
-  }
-  if (_redisSub) {
-    await _redisSub.quit();
-    _redisSub = null;
-  }
+export function closeRedis(): void {
+  // Broadcasts have already drained (or failed their deadline). Do not wait
+  // for a stalled Redis peer to acknowledge QUIT on either connection.
+  _redisPub?.disconnect();
+  _redisSub?.disconnect();
+  _redisPub = null;
+  _redisSub = null;
 }

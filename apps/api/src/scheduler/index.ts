@@ -1,28 +1,32 @@
-import { Cron } from "croner";
+import { Cron, Effect, Fiber, Result, Schedule } from "effect";
 import { checkBoardWebhookReminders } from "./board-webhook-reminders";
 import { checkDueDateReminders } from "./due-date-reminders";
 import { purgeExpiredTrashedTasks } from "./purge-trashed-tasks";
 import { syncStaleRepos } from "./sync-stale-repos";
 
-const jobs: Cron[] = [];
-
-/**
- * A job that throws (e.g. a database connection timeout) must log and wait for
- * its next tick. Without `catch`, croner rethrows from its timer and the
- * unhandled rejection terminates the whole API process.
- */
-export function logJobFailure(error: unknown, job: Cron): void {
-  console.error(`[Scheduler] ${job.name ?? "job"} failed`, error);
-}
+const jobs: Fiber.Fiber<unknown, Cron.CronParseError>[] = [];
+const running = new Set<Promise<void>>();
 
 export function scheduleJob(
   pattern: string,
   name: string,
   run: () => Promise<void>,
-): Cron {
-  const job = new Cron(pattern, { name, catch: logJobFailure }, run);
-  jobs.push(job);
-  return job;
+): void {
+  const cron = Cron.parse(pattern);
+  if (Result.isFailure(cron)) throw cron.failure;
+
+  // Wait for the next wall-clock tick after each run; never overlap writes.
+  const tick = Effect.promise(() => {
+    const pending = Promise.resolve()
+      .then(run)
+      .catch((error) => console.error(`[Scheduler] ${name} failed`, error))
+      .finally(() => {
+        running.delete(pending);
+      });
+    running.add(pending);
+    return pending;
+  });
+  jobs.push(Effect.runFork(Effect.schedule(tick, Schedule.cron(cron.success))));
 }
 
 export function initializeScheduler(): void {
@@ -39,9 +43,8 @@ export function initializeScheduler(): void {
   );
 }
 
-export function shutdownScheduler(): void {
-  for (const job of jobs) {
-    job.stop();
-  }
-  jobs.length = 0;
+export async function shutdownScheduler(): Promise<void> {
+  await Effect.runPromise(Fiber.interruptAll(jobs.splice(0)));
+  // Interruption stops recurrence, not the already-started JS promises.
+  await Promise.all(running);
 }

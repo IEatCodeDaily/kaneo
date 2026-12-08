@@ -6,8 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as Sentry from "@sentry/bun";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Client } from "pg";
 import db, { schema } from "../src/database";
 import { createApp, createServer } from "../src/index";
 import { broadcastToUser } from "../src/ws";
@@ -251,18 +252,371 @@ describe("MCP routes are exempt from the idle timeout", () => {
   }, 30_000);
 });
 
+async function eventually(check: () => boolean | Promise<boolean>) {
+  const deadline = performance.now() + 3_000;
+  while (performance.now() < deadline) {
+    if (await check()) return;
+    await Bun.sleep(10);
+  }
+  throw new Error("shutdown fixture did not reach its next barrier");
+}
+
+function bootDrain() {
+  const ready = Promise.withResolvers<number>();
+  const trace: string[] = [];
+  const child = Bun.spawn(
+    [process.execPath, `${import.meta.dir}/shutdown-drain.ts`],
+    {
+      env: { ...process.env },
+      stdout: "inherit",
+      stderr: "pipe",
+      timeout: 12_000,
+      killSignal: "SIGKILL",
+      ipc(message) {
+        if (typeof message === "number") ready.resolve(message);
+        else if (typeof message === "string") trace.push(message);
+      },
+    },
+  );
+  const stderr = new Response(child.stderr).text();
+  const port = Promise.race([
+    ready.promise,
+    child.exited.then(async (code) => {
+      throw new Error(
+        `shutdown fixture failed to boot (${code}): ${await stderr}`,
+      );
+    }),
+  ]);
+  return { child, port, trace, stderr };
+}
+
+describe("API shutdown", () => {
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    for (const rollsPastDeadline of [false, true]) {
+      it(`drains an admitted task and its assignee notification on ${signal}${rollsPastDeadline ? " (deadline exceeded)" : ""}`, async () => {
+        const actor = await signUp();
+        const assignee = await signUp();
+        const organizationId = randomUUID();
+        await db.insert(schema.organizationTable).values({
+          id: organizationId,
+          name: "Shutdown fixture",
+          slug: organizationId,
+          createdAt: new Date(),
+        });
+        await db.insert(schema.organizationMemberTable).values([
+          {
+            organizationId,
+            userId: actor.userId,
+            role: "owner",
+            joinedAt: new Date(),
+          },
+          {
+            organizationId,
+            userId: assignee.userId,
+            role: "member",
+            joinedAt: new Date(),
+          },
+        ]);
+        const [board] = await db
+          .insert(schema.boardTable)
+          .values({
+            organizationId,
+            name: "Shutdown fixture",
+            slug: organizationId,
+            icon: "Folder",
+          })
+          .returning();
+        const boardLock = new Client({
+          connectionString: process.env.DATABASE_URL,
+        });
+        const notificationLock = new Client({
+          connectionString: process.env.DATABASE_URL,
+        });
+        const { child, port, trace, stderr } = bootDrain();
+        let socket: WebSocket | undefined;
+        try {
+          const origin = `http://localhost:${await port}`;
+          const received: { type: string; taskId?: string }[] = [];
+          socket = open(
+            `${origin.replace("http", "ws")}/api/ws/${board.id}`,
+            assignee.cookie,
+          );
+          socket.onmessage = ({ data }) =>
+            received.push(JSON.parse(String(data)));
+          let upgradeFailed = false;
+          socket.onerror = () => {
+            upgradeFailed = true;
+          };
+          await eventually(
+            () =>
+              upgradeFailed ||
+              received.some(({ type }) => type === "PRESENCE_SNAPSHOT"),
+          );
+          if (upgradeFailed) {
+            const status = await upgradeStatus(
+              `${origin}/api/ws/${board.id}`,
+              assignee.cookie,
+            );
+            throw new Error(`board upgrade failed (${status})`);
+          }
+
+          await boardLock.connect();
+          await notificationLock.connect();
+          await boardLock.query("BEGIN");
+          await boardLock.query(
+            "SELECT id FROM board WHERE id = $1 FOR UPDATE",
+            [board.id],
+          );
+          await notificationLock.query("BEGIN");
+          await notificationLock.query(
+            "LOCK TABLE notification IN ACCESS EXCLUSIVE MODE",
+          );
+          const waitingOn = async (lock: Client, query: string) => {
+            await lock.query("SELECT pg_stat_clear_snapshot()");
+            const {
+              rows: [{ blocked }],
+            } = await lock.query(
+              "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE $2) AS blocked",
+              [
+                (await lock.query("SELECT pg_backend_pid() AS pid")).rows[0]
+                  .pid,
+                query,
+              ],
+            );
+            return blocked === true;
+          };
+          const writing = fetch(`${origin}/api/task/${board.id}`, {
+            method: "POST",
+            headers: {
+              cookie: actor.cookie,
+              origin: process.env.KANEO_CLIENT_URL ?? "",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              title: "Admitted task",
+              description: "",
+              status: "to-do",
+              priority: "no-priority",
+              userId: assignee.userId,
+            }),
+          });
+          let earlyResponse: Response | undefined;
+          void writing.then(
+            (response) => {
+              earlyResponse = response;
+            },
+            () => {},
+          );
+          await eventually(
+            async () =>
+              !!earlyResponse ||
+              (await waitingOn(
+                boardLock,
+                'update "board" set "last_task_number"%',
+              )),
+          );
+          if (earlyResponse)
+            throw new Error(
+              `write did not reach PostgreSQL lock (${earlyResponse.status}): ${await earlyResponse.text()}`,
+            );
+          child.kill(signal);
+          await eventually(() => trace.includes("shutdown-started"));
+          child.kill(signal === "SIGTERM" ? "SIGINT" : "SIGTERM");
+
+          const [httpStatus, wsStatus] = await Promise.all([
+            fetch(`${origin}/api/health`).then((r) => r.status),
+            upgradeStatus(`${origin}/api/ws/user`),
+          ]);
+          const adapterStoppedWhileWriting = trace.includes("adapter-stop");
+          if (rollsPastDeadline) {
+            if (adapterStoppedWhileWriting) child.send("finish-adapter");
+            expect(await child.exited).toBe(1);
+            expect(await stderr).toContain("API work drain timed out");
+            expect(trace).toEqual(["shutdown-started", "http-stop:true"]);
+            await expect(writing).rejects.toBeDefined();
+            await boardLock.query("COMMIT");
+            expect(
+              await db.query.taskTable.findFirst({
+                where: eq(schema.taskTable.boardId, board.id),
+              }),
+            ).toBeUndefined();
+            return;
+          }
+          await boardLock.query("COMMIT");
+          const response = await writing;
+          expect(response.status).toBe(200);
+          const { id } = (await response.json()) as { id: string };
+          expect(id).toBeTruthy();
+          const task = await db.query.taskTable.findFirst({
+            where: eq(schema.taskTable.id, id),
+          });
+          expect(task).toMatchObject({
+            title: "Admitted task",
+            userId: assignee.userId,
+          });
+
+          // The subscriber is detached from the HTTP result. Its actual INSERT
+          // must be joined, not inferred from a response or synchronous emit.
+          await eventually(
+            async () =>
+              trace.includes("adapter-stop") ||
+              (await waitingOn(
+                notificationLock,
+                'insert into "notification"%',
+              )),
+          );
+          const adapterStoppedWhileNotifying = trace.includes("adapter-stop");
+          await notificationLock.query("COMMIT");
+          await eventually(() => trace.includes("adapter-stop"));
+          const includesBroadcast = () =>
+            received.some(
+              (msg) => msg.type === "TASK_CREATED" && msg.taskId === id,
+            );
+          if (!adapterStoppedWhileWriting && !adapterStoppedWhileNotifying) {
+            await eventually(includesBroadcast);
+          }
+          const broadcastBeforeStop = includesBroadcast();
+          child.send("finish-adapter");
+          expect(await child.exited).toBe(0);
+          expect(await stderr).not.toContain("API shutdown failed");
+          const notification = await db.query.notificationTable.findFirst({
+            where: and(
+              eq(schema.notificationTable.resourceId, id),
+              eq(schema.notificationTable.userId, assignee.userId),
+            ),
+          });
+          expect({
+            httpStatus,
+            wsStatus,
+            adapterStoppedWhileWriting,
+            adapterStoppedWhileNotifying,
+            notification: notification?.type,
+            broadcast: broadcastBeforeStop,
+            trace,
+          }).toEqual({
+            httpStatus: 503,
+            wsStatus: 503,
+            adapterStoppedWhileWriting: false,
+            adapterStoppedWhileNotifying: false,
+            notification: "task_created",
+            broadcast: true,
+            trace: ["shutdown-started", "adapter-stop", "http-stop:true"],
+          });
+        } finally {
+          socket?.close();
+          if (child.exitCode === null) child.kill("SIGKILL");
+          await Promise.all([
+            child.exited,
+            boardLock.end(),
+            notificationLock.end(),
+          ]);
+        }
+      }, 14_000);
+    }
+
+    it(`fails boundedly when WebSocket cleanup does not settle on ${signal}`, async () => {
+      const { child, port, trace, stderr } = bootDrain();
+      try {
+        await port;
+        child.kill(signal);
+        await eventually(() => trace.includes("adapter-stop"));
+        expect(await child.exited).toBe(1);
+        expect(await stderr).toContain("WebSocket shutdown timed out");
+        expect(trace).toEqual([
+          "shutdown-started",
+          "adapter-stop",
+          "http-stop:true",
+        ]);
+      } finally {
+        if (child.exitCode === null) child.kill("SIGKILL");
+        await child.exited;
+      }
+    }, 14_000);
+
+    for (const mode of ["queued", "in-flight", "before-signal"]) {
+      it(`handles a rejected Redis publish (${mode}) on ${signal}`, async () => {
+        const child = Bun.spawn(
+          [
+            process.execPath,
+            `${import.meta.dir}/shutdown-publish.ts`,
+            signal,
+            mode,
+          ],
+          {
+            stdout: "pipe",
+            stderr: "pipe",
+            timeout: 8_000,
+            killSignal: "SIGKILL",
+          },
+        );
+        try {
+          const [code, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]);
+          expect(stdout.match(/^fixture:.*$/gm)).toEqual([
+            "fixture:bad-started",
+            "fixture:sibling-settled",
+            "fixture:adapter-stop",
+            "fixture:http-stop:true",
+          ]);
+          expect(stderr).toContain("fixture:publish-rejected");
+          const failedBeforeSignal = mode === "before-signal";
+          expect(code).toBe(failedBeforeSignal ? 0 : 1);
+          expect(stderr.includes("WebSocket broadcast drain failed")).toBe(
+            !failedBeforeSignal,
+          );
+        } finally {
+          if (child.exitCode === null) child.kill("SIGKILL");
+          await child.exited;
+        }
+      }, 10_000);
+    }
+
+    it(`finishes shutdown after WebSocket cleanup rejects on ${signal}`, async () => {
+      const child = Bun.spawn(
+        [process.execPath, `${import.meta.dir}/shutdown-fault.ts`, signal],
+        {
+          stdout: "pipe",
+          stderr: "pipe",
+          timeout: 8_000,
+          killSignal: "SIGKILL",
+        },
+      );
+      try {
+        const [code, stdout, stderr] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        expect(stdout.match(/^fixture:.*$/gm)).toEqual([
+          "fixture:pending-broadcast-delivered",
+          "fixture:adapter-stop",
+          "fixture:http-stop:true",
+        ]);
+        expect(stderr).toContain("fixture:adapter-rejected");
+        expect(code).toBe(1);
+      } finally {
+        if (child.exitCode === null) child.kill("SIGKILL");
+        await child.exited;
+      }
+    }, 10_000);
+  }
+});
+
 describe("the entry bundle", () => {
   const dist = mkdtempSync(`${import.meta.dir}/../dist.test-`);
   const children: ReturnType<typeof Bun.spawn>[] = [];
   let port = 0;
 
-  async function boot() {
+  async function boot(env: Record<string, string> = {}) {
     const probe = Bun.serve({ port: 0, fetch: () => new Response() });
     port = probe.port;
     probe.stop(true);
     const child = Bun.spawn([process.execPath, `${dist}/index.js`], {
       cwd: dist,
-      env: { ...process.env, KANEO_API_PORT: String(port) },
+      env: { ...process.env, ...env, KANEO_API_PORT: String(port) },
       stdout: "ignore",
       stderr: "ignore",
     });
@@ -311,8 +665,33 @@ describe("the entry bundle", () => {
     await started.exited;
   });
 
-  it("exits within 5s of SIGTERM with a WebSocket still open", async () => {
-    const started = await boot();
+  it("exits within 5s of SIGTERM with a WebSocket still open and flushes metrics", async () => {
+    let exported = false;
+    const collector = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const payload = JSON.stringify(await request.json());
+        exported =
+          new URL(request.url).pathname === "/v1/metrics" &&
+          request.headers.get("authorization") === "Bearer fixture-key" &&
+          payload.includes('"name":"kaneo.api.requests"');
+        return Response.json({});
+      },
+    });
+    try {
+      const started = await boot({
+        MAPLE_METRICS_URL: `http://127.0.0.1:${collector.port}/v1/metrics`,
+        MAPLE_METRICS_KEY: "fixture-key",
+      });
+      await checkShutdown(started);
+      expect(exported).toBe(true);
+    } finally {
+      collector.stop(true);
+    }
+  }, 15_000);
+
+  async function checkShutdown(started: Awaited<ReturnType<typeof boot>>) {
     const { cookie } = await signUp();
     const socket = open(`ws://127.0.0.1:${port}/api/ws/user`, cookie);
     await new Promise<void>((resolve, reject) => {
@@ -327,5 +706,5 @@ describe("the entry bundle", () => {
       Bun.sleep(5000).then(() => "hung"),
     ]);
     expect(outcome).toBe("exit 0");
-  });
+  }
 });
