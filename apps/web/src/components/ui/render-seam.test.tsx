@@ -173,28 +173,31 @@ describe("W1 render seam parity", () => {
     expect(calls).toEqual(["link", "button"]);
   });
 
-  it("lets a conflicting caller class win in computed style", () => {
-    const style = document.createElement("style");
-    style.textContent = ".h-6{height:24px}.h-9{height:36px}";
-    document.head.appendChild(style);
+  it("puts the caller class after the render element class so the caller wins a conflict", () => {
+    render(
+      <Button
+        className="h-6"
+        render={<Link href="/conflict" className="h-9" />}
+      >
+        Conflict
+      </Button>,
+    );
+    const link = screen.getByRole("link", { name: "Conflict" });
+    const tokens = link.className.split(/\s+/);
 
-    render(<Button className="h-6">Conflict</Button>);
-    const button = screen.getByRole("button", { name: "Conflict" });
-
-    expect(button.className).toContain("h-6");
-    expect(button.className).not.toContain("h-9");
-    expect(getComputedStyle(button).height).toBe("24px");
-    style.remove();
+    // tailwind-merge in a composed child resolves a conflict by token order,
+    // so the caller's class has to come last.
+    expect(tokens).toContain("h-9");
+    expect(tokens).toContain("h-6");
+    expect(tokens.lastIndexOf("h-6")).toBeGreaterThan(tokens.indexOf("h-9"));
   });
 
   it("keeps Button render={<Close />} one closing element", async () => {
     const Fixture = closeFixture("button-renders-close");
-    const { container } = render(<Fixture />);
+    render(<Fixture />);
 
     const close = screen.getByRole("button", { name: "Cancel" });
-    expect(
-      container.ownerDocument.querySelectorAll("[data-slot]"),
-    ).not.toHaveLength(0);
+    expect(close.querySelectorAll("button")).toHaveLength(0);
     expect(close.className).toContain("button-side-class");
     expect(close.className).toContain("close-side-class");
     expect(close).toHaveAttribute("data-slot", "button");
@@ -211,6 +214,7 @@ describe("W1 render seam parity", () => {
     render(<Fixture />);
 
     const close = screen.getByRole("button", { name: "Cancel" });
+    expect(close.querySelectorAll("button")).toHaveLength(0);
     expect(close.className).toContain("button-side-class");
     expect(close.className).toContain("close-side-class");
     expect(close).toHaveAttribute("data-slot", "dialog-close");
