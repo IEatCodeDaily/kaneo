@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
+import { trackTaskCreated } from "../maple";
 
 const EVENTS = new EventEmitter();
 EVENTS.setMaxListeners(100);
+const pendingHandlers = new Set<Promise<void>>();
 export const eventContext = new AsyncLocalStorage<{ initiatorId: string }>();
 
 export type EventPayload<T = unknown> = {
@@ -11,8 +13,21 @@ export type EventPayload<T = unknown> = {
   timestamp: string;
 };
 
-export async function shutdownEventBus(): Promise<void> {
+export async function drainEventHandlers(): Promise<void> {
+  // A subscriber may publish another event (e.g. notification.created).
+  while (pendingHandlers.size > 0) {
+    await Promise.allSettled(pendingHandlers);
+  }
+}
+
+export function shutdownEventBus(): void {
   EVENTS.removeAllListeners();
+}
+
+function track(promise: Promise<void>) {
+  pendingHandlers.add(promise);
+  const settled = () => pendingHandlers.delete(promise);
+  void promise.then(settled, settled);
 }
 
 export async function publishEvent(
@@ -33,6 +48,7 @@ export async function publishEvent(
 
   try {
     EVENTS.emit(eventType, payload);
+    if (eventType === "task.created") track(trackTaskCreated());
   } catch (error) {
     console.error("Failed to publish event:", error);
     throw error;
@@ -44,19 +60,16 @@ export async function subscribeToEvent<T>(
   handler: (data: T) => Promise<void>,
 ): Promise<void> {
   try {
-    EVENTS.on(eventType, async (payload: EventPayload<T>) => {
+    const invoke = async (payload: EventPayload<T>) => {
       try {
         await handler(payload.data);
       } catch (error) {
         console.error(`Error processing event ${eventType}:`, error);
       }
-    });
+    };
+    EVENTS.on(eventType, (payload: EventPayload<T>) => track(invoke(payload)));
   } catch (error) {
     console.error("Failed to subscribe to event:", error);
     throw error;
   }
 }
-
-process.on("SIGTERM", () => {
-  shutdownEventBus().catch(console.error);
-});
