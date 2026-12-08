@@ -1,6 +1,6 @@
 # Bun, Effect and UI SDK: full Bun migration
 
-Status: built and gated on the Mac, not committed, not pushed · 2026-12-04 · base `0ddf556f` (v3.6.0) · branch `feat/bun-effect-ui-sdk-rerun`
+Status: merged (#122, #127) · 2026-12-04 · base `0ddf556f` (v3.6.0) · branch `feat/bun-effect-ui-sdk-rerun`
 
 ## What changed
 
@@ -111,8 +111,19 @@ Lockfile note: `bun install` with `bun.lock` deleted resolves fresh and produces
 - **GitHub Actions not run.** `actionlint` and `zizmor` pass on the workflow edits; the workflows have not executed on GitHub.
 - **Build host disk.** The Mac's colima VM disk was 100% full (406 orphaned anonymous Docker volumes, 20.46 GB, 0 containers); with the owner's approval they were pruned (`docker volume prune`) and the unused build cache dropped, leaving 18 GB free before the third-pass builds.
 - **Hook coverage: `.husky/pre-commit` also runs `bun run test` and `bun run build`**, which the scratch-repo check did not exercise; only the lint line and the commit-msg hook were run for real.
-- Nothing committed, pushed or opened as a PR.
 
 ## Rollback
 
 The migration is one coherent diff; reverting it restores pnpm, Node and the old lock. The database is untouched: no schema change, and migrations are the same files run by the same drizzle migrator.
+
+## Remaining work
+
+Open lanes after #122 and #127 (base `0e78b073`):
+
+- A: UI SDK primitives — progress, switch, separator
+- B: API shutdown + Maple (one PR)
+- C: Ops — talos deploy-main install, OTEL under Bun, amd64 boot smoke, Sentry check (research + runbook; no deploy)
+- D: Leftover cleanup — this PR
+- E: UI SDK inventory: remaining base-ui wrappers with @ui-sdk parts, risk-ranked wave plan (no code)
+- F: Landing-site collapsible swap + before/after shots (after A/E; needs owner visual sign-off)
+- G: UI SDK waves from E's plan
