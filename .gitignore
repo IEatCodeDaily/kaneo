@@ -33,6 +33,8 @@ dist
 # scanned by biome/tsc.
 dist.*
 .source
+# TypeScript incremental-build state (holds absolute paths into the package store)
+*.tsbuildinfo
 
 # Debug
 npm-debug.log*
