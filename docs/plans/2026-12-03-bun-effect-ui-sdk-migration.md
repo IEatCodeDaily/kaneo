@@ -111,7 +111,6 @@ Lockfile note: `bun install` with `bun.lock` deleted resolves fresh and produces
 - **GitHub Actions not run.** `actionlint` and `zizmor` pass on the workflow edits; the workflows have not executed on GitHub.
 - **Build host disk.** The Mac's colima VM disk was 100% full (406 orphaned anonymous Docker volumes, 20.46 GB, 0 containers); with the owner's approval they were pruned (`docker volume prune`) and the unused build cache dropped, leaving 18 GB free before the third-pass builds.
 - **Hook coverage: `.husky/pre-commit` also runs `bun run test` and `bun run build`**, which the scratch-repo check did not exercise; only the lint line and the commit-msg hook were run for real.
-- Nothing committed, pushed or opened as a PR.
 
 ## Rollback
 
@@ -119,7 +118,7 @@ The migration is one coherent diff; reverting it restores pnpm, Node and the old
 
 ## Remaining work
 
-Tracked in the migration map at `/home/rpw/work/kfl411-migration/MAP.md` (lane table, base `0e78b073`):
+Open lanes after #122 and #127 (base `0e78b073`):
 
 - A: UI SDK primitives — progress, switch, separator
 - B: API shutdown + Maple (one PR)
