@@ -56,8 +56,6 @@ vi.mock(
   }),
 );
 
-vi.mock("./comment-card", () => ({ default: () => <div /> }));
-
 import Activity from "@/components/activity";
 import { Timeline } from "@/components/ui/timeline";
 

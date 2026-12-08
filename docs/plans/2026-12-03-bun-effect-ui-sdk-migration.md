@@ -1,6 +1,6 @@
 # Bun, Effect and UI SDK: full Bun migration
 
-Status: built and gated on the Mac, not committed, not pushed · 2026-12-04 · base `0ddf556f` (v3.6.0) · branch `feat/bun-effect-ui-sdk-rerun`
+Status: merged (#122, #127) · 2026-12-04 · base `0ddf556f` (v3.6.0) · branch `feat/bun-effect-ui-sdk-rerun`
 
 ## What changed
 
@@ -116,3 +116,15 @@ Lockfile note: `bun install` with `bun.lock` deleted resolves fresh and produces
 ## Rollback
 
 The migration is one coherent diff; reverting it restores pnpm, Node and the old lock. The database is untouched: no schema change, and migrations are the same files run by the same drizzle migrator.
+
+## Remaining work
+
+Tracked in the migration map at `/home/rpw/work/kfl411-migration/MAP.md` (lane table, base `0e78b073`):
+
+- A: UI SDK primitives — progress, switch, separator
+- B: API shutdown + Maple (one PR)
+- C: Ops — talos deploy-main install, OTEL under Bun, amd64 boot smoke, Sentry check (research + runbook; no deploy)
+- D: Leftover cleanup — this PR
+- E: UI SDK inventory: remaining base-ui wrappers with @ui-sdk parts, risk-ranked wave plan (no code)
+- F: Landing-site collapsible swap + before/after shots (after A/E; needs owner visual sign-off)
+- G: UI SDK waves from E's plan
