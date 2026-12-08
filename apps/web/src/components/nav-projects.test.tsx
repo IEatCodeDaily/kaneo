@@ -166,7 +166,7 @@ describe("Projects section navigation", () => {
     render(<NavProjects />);
 
     const projects = screen.getByRole("button", { name: "Projects" });
-    expect(projects.className).toContain("h-7");
+    // S1: the row's 32px height lives in the real primitive (ui/sidebar.tsx; pinned by sidebar-density.test.tsx); this file stubs it
     expect(projects.querySelector("svg")).toBeTruthy();
     expect(projects).toHaveTextContent("ProjectsAlpha");
     expect(projects).not.toHaveAttribute("aria-expanded");
@@ -176,6 +176,26 @@ describe("Projects section navigation", () => {
       to: "/dashboard/organization/$organizationSlug/projects",
       params: { organizationSlug: "acme" },
     });
+  });
+
+  // S1 (KFL-422): a project row is a round identity dot and its name, nothing
+  // else — no percent, a second number competes with the count pills
+  // (candidates/W3/kit.css:91-93, home.html:87-92; spec D3); fails today
+  // because the mark is `rounded-sm` and a `w-5` span prints "60%"
+  // (nav-projects.tsx:248-259).
+  it("lists project rows as a round dot and a name, with no percent", () => {
+    render(<NavProjects />);
+    const row = screen.getByRole("button", { name: "Launch" });
+    expect(row).toHaveTextContent("Launch");
+    expect(row).not.toHaveTextContent("%");
+    expect(row.firstElementChild?.tagName).toBe("svg"); // KFL-422: the identity dot is an svg so the icon rail keeps it
+    expect(row.firstElementChild?.getAttribute("class")).toContain(
+      // svg elements carry no string className in jsdom
+      "group-data-[collapsible=icon]:size-4",
+    );
+    expect(
+      screen.getByRole("button", { name: "Expand Launch" }).className,
+    ).toContain("group-data-[collapsible=icon]:hidden");
   });
 });
 
