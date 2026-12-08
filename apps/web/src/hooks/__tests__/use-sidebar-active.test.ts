@@ -423,7 +423,7 @@ describe("pinned entries", () => {
 describe("shared selected treatment", () => {
   it("is a single pill constant every depth reuses", () => {
     expect(SIDEBAR_ACTIVE_PILL).toBe(
-      "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary-soft data-[active=true]:font-semibold data-[active=true]:text-primary-soft-foreground",
+      "hover:bg-(--nav-hover) data-[active=true]:bg-(--nav-on) data-[active=true]:text-foreground data-[active=true]:font-semibold data-[active=true]:shadow-[inset_0_0_0_1px_var(--nav-on-line)]", // S1 (KFL-422): the neutral fill with an inset hairline, never the primary tint
     );
   });
 

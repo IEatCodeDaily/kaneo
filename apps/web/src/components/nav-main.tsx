@@ -91,7 +91,7 @@ export function NavMain() {
           {primary.map(({ label, icon: Icon, url, pattern, badge }) => (
             <SidebarMenuItem key={url}>
               <SidebarMenuButton
-                className={`h-6 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+                className={SIDEBAR_ACTIVE_PILL}
                 isActive={isActive(pattern, orgParams)}
                 onClick={() => navigate({ to: url })}
                 tooltip={label}
@@ -117,7 +117,6 @@ export function NavMain() {
                 <SidebarMenuButton
                   aria-expanded={recentOpen}
                   aria-label={t("navigation:sidebar.recent")}
-                  className="h-6 text-xs"
                   onClick={() => setRecentOpen(!recentOpen)}
                 >
                   <Clock3 />
@@ -157,9 +156,7 @@ export function NavMain() {
                           >
                             <SidebarMenuSubButton
                               className={`h-6 text-xs ${SIDEBAR_ACTIVE_PILL}`}
-                              isActive={isActive(page.pathname, undefined, {
-                                exact: true,
-                              })}
+                              // KFL-422: one current item in the navigation — the page's own row is it; Recent is history
                               onClick={() => navigate({ to: page.pathname })}
                             >
                               <span className="min-w-0 flex-1 truncate">
