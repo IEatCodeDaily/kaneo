@@ -1,4 +1,5 @@
-import { Separator as SeparatorPrimitive } from "@base-ui/react/separator";
+import { Separator as SeparatorPrimitive } from "@ui-sdk/react/separator";
+import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -6,7 +7,9 @@ function Separator({
   className,
   orientation = "horizontal",
   ...props
-}: SeparatorPrimitive.Props) {
+}: Omit<ComponentProps<typeof SeparatorPrimitive>, "className"> & {
+  className?: string;
+}) {
   return (
     <SeparatorPrimitive
       className={cn(
