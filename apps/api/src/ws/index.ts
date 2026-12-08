@@ -1,6 +1,7 @@
 import type { WSContext } from "hono/ws";
 import { subscribeToEvent } from "../events";
 import { isRedisConfigured } from "../redis";
+import { withShutdownDeadline } from "../shutdown-deadline";
 import type {
   BoardBroadcastMessage,
   BroadcastAdapter,
@@ -78,8 +79,10 @@ const boardBroadcastQueues = new Map<
   Map<string, { message: BoardBroadcastMessage; excludeInitiatorId?: string }>
 >();
 const boardBroadcastTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+const pendingPublishes = new Set<Promise<boolean>>();
 
 let adapter: BroadcastAdapter | null = null;
+let closing = false;
 
 // --- Subscribe to incoming broadcasts and deliver to local connections ---
 export async function initializeWebSocketAdapter() {
@@ -107,27 +110,66 @@ export async function initializeWebSocketAdapter() {
 }
 
 export async function shutdownWebSocketAdapter() {
-  const pendingQueues = [...boardBroadcastQueues.entries()];
-
-  for (const timeout of boardBroadcastTimeouts.values()) {
-    clearTimeout(timeout);
-  }
+  const currentAdapter = adapter;
+  if (!currentAdapter) return;
+  // Socket open/close hooks can still run during drain.
+  closing = true;
+  for (const timeout of boardBroadcastTimeouts.values()) clearTimeout(timeout);
   boardBroadcastTimeouts.clear();
+  for (const [boardId, queue] of boardBroadcastQueues) {
+    for (const { message, excludeInitiatorId } of queue.values()) {
+      publishBroadcast(currentAdapter, {
+        boardId,
+        message,
+        excludeInitiatorId,
+      });
+    }
+  }
   boardBroadcastQueues.clear();
 
-  const currentAdapter = adapter;
-  if (currentAdapter) {
-    await Promise.allSettled(
-      pendingQueues.flatMap(([boardId, queue]) =>
-        [...queue.values()].map(({ message, excludeInitiatorId }) =>
-          currentAdapter.publish({ boardId, message, excludeInitiatorId }),
-        ),
-      ),
+  try {
+    const published = await withShutdownDeadline(
+      () => Promise.all(pendingPublishes),
+      1_000,
+      "WebSocket broadcast drain timed out",
     );
+    if (published.includes(false)) {
+      throw new Error("WebSocket broadcast drain failed");
+    }
+  } finally {
+    try {
+      await withShutdownDeadline(
+        () => currentAdapter.shutdown(),
+        1_000,
+        "WebSocket shutdown timed out",
+      );
+    } finally {
+      adapter = null;
+      closing = false;
+    }
   }
+}
 
-  await currentAdapter?.shutdown();
-  adapter = null;
+function publishBroadcast(
+  currentAdapter: BroadcastAdapter,
+  msg: BroadcastMessage,
+) {
+  const pending = currentAdapter
+    .publish(msg)
+    .then(
+      () => true,
+      (error) => {
+        console.error(
+          `Failed to publish broadcast for board ${msg.boardId}:`,
+          error,
+        );
+        return false;
+      },
+    )
+    .finally(() => {
+      pendingPublishes.delete(pending);
+    });
+  pendingPublishes.add(pending);
 }
 
 function deliverToLocalConnections(
@@ -193,6 +235,7 @@ export function broadcastToBoard(
   message: BoardBroadcastMessage,
   excludeInitiatorId?: string,
 ) {
+  if (closing) return;
   if (!adapter) {
     console.warn("broadcastToBoard called before adapter initialization");
     return;
@@ -218,20 +261,8 @@ export function broadcastToBoard(
 
     if (!queue || !adapter) return;
 
-    // Publish each queued message through the adapter
-    for (const { message: msg, excludeInitiatorId: exId } of queue.values()) {
-      void adapter
-        .publish({
-          boardId,
-          message: msg,
-          excludeInitiatorId: exId,
-        })
-        .catch((err) => {
-          console.error(
-            `Failed to publish broadcast for board ${boardId}:`,
-            err,
-          );
-        });
+    for (const { message, excludeInitiatorId } of queue.values()) {
+      publishBroadcast(adapter, { boardId, message, excludeInitiatorId });
     }
   }, 100);
 

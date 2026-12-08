@@ -14,16 +14,20 @@ const badgeVariants = cva(
     },
     variants: {
       size: {
+        // KFL-422: the sidebar count pill — 18px tall, 24px wide for one digit or two
         count:
-          "h-4 min-w-6 rounded-full px-1.5 text-xs tabular-nums leading-none",
+          "h-4.5 min-w-6 rounded-full px-1.5 text-xs leading-none tabular-nums",
         default:
           "h-5.5 min-w-5.5 px-[calc(--spacing(1)-1px)] text-sm sm:h-4.5 sm:min-w-4.5 sm:text-xs",
         lg: "h-6.5 min-w-6.5 px-[calc(--spacing(1.5)-1px)] text-base sm:h-5.5 sm:min-w-5.5 sm:text-sm",
         sm: "h-5 min-w-5 rounded-[.25rem] px-[calc(--spacing(1)-1px)] text-xs sm:h-4 sm:min-w-4 sm:text-[.625rem]",
       },
       variant: {
-        count: "bg-secondary text-secondary-foreground",
-        attention: "border-transparent bg-warning text-[#1c1508]",
+        // outlined pills (the W3 count, kit.css:95): a hairline in the line tone,
+        // muted 600 digits, no fill — a fill is the current item's alone. The
+        // attention count is the same pill in the warning tone (KFL-141).
+        count: "border-(--line) font-semibold text-muted-foreground",
+        attention: "border-warning font-semibold text-warning-foreground",
         default:
           "bg-primary text-primary-foreground [button&,a&]:hover:bg-primary/90",
         destructive:

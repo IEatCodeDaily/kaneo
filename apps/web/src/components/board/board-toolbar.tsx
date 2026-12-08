@@ -313,7 +313,7 @@ export default function BoardToolbar({
         className={
           filtersOnly
             ? "flex min-w-0 items-center"
-            : "flex min-h-10 items-center px-2 py-1.5 md:px-3"
+            : "flex min-h-10 items-center px-2 py-1.5 md:px-6"
         }
       >
         <div className="flex w-full min-w-0 items-start justify-between gap-2">
