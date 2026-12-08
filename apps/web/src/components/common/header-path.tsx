@@ -47,10 +47,16 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
           const isOpen = index === open;
           return (
             <Fragment key={keys[index]}>
+              {isOpen && path.length > 2 && (
+                <BreadcrumbItem className="sm:hidden">
+                  <BreadcrumbEllipsis />
+                </BreadcrumbItem>
+              )}
               {index > 0 && (
                 <BreadcrumbSeparator
                   // KFL-422: on the phone the path reads "Work › … <open item>": the first
-                  // separator always shows, the rest only from sm
+                  // separator always shows, the rest only from sm; the ellipsis stands where
+                  // the middle names were, before the open item's own separator
                   className={
                     index === 1
                       ? undefined
@@ -59,11 +65,6 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
                         : "hidden sm:block"
                   }
                 />
-              )}
-              {isOpen && path.length > 2 && (
-                <BreadcrumbItem className="sm:hidden">
-                  <BreadcrumbEllipsis />
-                </BreadcrumbItem>
               )}
               {isOpen ? (
                 <BreadcrumbItem className="min-w-0">
