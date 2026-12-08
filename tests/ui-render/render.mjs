@@ -4319,14 +4319,20 @@ if (pages.table) {
       colorScheme: theme,
       hasTouch: viewport.width < 600,
     });
-    await ctx.addInitScript((t) => {
-      const k = "user-preferences";
-      const cur = JSON.parse(
-        localStorage.getItem(k) ?? '{"state":{},"version":0}',
-      );
-      cur.state = { ...cur.state, theme: t };
-      localStorage.setItem(k, JSON.stringify(cur));
-    }, theme);
+    await ctx.addInitScript(
+      ({ t, orgId }) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+        // KFL-422: table and board overlays open from the Resources navigation
+        // (Create table, Add board); with Work enabled the mode is pinned per org
+        sessionStorage.setItem(`kaneo:sidebar-mode:${orgId}`, "resources");
+      },
+      { t: theme, orgId: org.id },
+    );
     const page = await ctx.newPage();
     const fails = [];
     page.on("pageerror", (e) => fails.push(String(e)));
