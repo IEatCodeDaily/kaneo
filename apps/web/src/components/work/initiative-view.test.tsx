@@ -497,7 +497,7 @@ describe("InitiativeView: the overview", () => {
       name: /^Onboarding runbook/,
     });
     expect(link.getAttribute("href")).toContain("tableId=runbook");
-    expect(within(rail).getByText("Table · Context")).toBeInTheDocument();
+    expect(within(rail).getByText("Table · Work")).toBeInTheDocument(); // S1: "Context" reads "Work"
   });
 });
 

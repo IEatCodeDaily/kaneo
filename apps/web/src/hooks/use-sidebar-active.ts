@@ -35,15 +35,15 @@ export const SIDEBAR_ROUTES = {
 
 /**
  * The one selected treatment for every active sidebar entry at every depth
- * (established on nav-main by #96/#102, shared since #104): a soft primary
- * surface instead of the inverse fill — `bg-primary` painted near-white in
- * dark mode and read as glare — plus the ONE hover surface every nav item
- * shares (`bg-sidebar-accent`, the same token the primitives hover with), so
- * hover no longer varies per component. Count badges stay visible on both
- * theme modes (#102's amber badge contract).
+ * (KFL-422, the owner's rule): a neutral fill (`--nav-on`) inside a 1px inset
+ * hairline (`--nav-on-line`), semibold, in the foreground — told by fill and
+ * weight, never a bar at the left edge and never the primary tint. Hover is the
+ * one surface every row shares (`--nav-hover`, 8% foreground on whichever plane
+ * the row sits). The hover ink is the base row's. Count badges stay visible on
+ * both theme modes (#102's amber badge contract, restyled as outlined pills).
  */
 export const SIDEBAR_ACTIVE_PILL =
-  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary-soft data-[active=true]:font-semibold data-[active=true]:text-primary-soft-foreground";
+  "hover:bg-(--nav-hover) data-[active=true]:bg-(--nav-on) data-[active=true]:text-foreground data-[active=true]:font-semibold data-[active=true]:shadow-[inset_0_0_0_1px_var(--nav-on-line)]";
 
 /**
  * The treatment for clickable SECTION HEADERS (Boards/Repos/Tables/Dashboards
