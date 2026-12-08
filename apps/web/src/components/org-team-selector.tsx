@@ -88,7 +88,7 @@ function TeamBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "absolute -bottom-0.5 -right-0.5 flex items-center justify-center overflow-hidden rounded-full bg-sidebar-primary text-sidebar-primary-foreground ring-2 ring-(--s-side)",
+        "absolute -bottom-1 -right-1 flex items-center justify-center overflow-hidden rounded-full bg-sidebar-primary text-sidebar-primary-foreground ring-2 ring-(--s-side)",
         className,
       )}
       data-testid="org-avatar-team-badge"

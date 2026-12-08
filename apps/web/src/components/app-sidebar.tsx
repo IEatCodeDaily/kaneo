@@ -186,7 +186,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         {workEnabled && mode === "work" ? <NavWork /> : <ResourceNavigation />}
       </SidebarContent>
       <SidebarFooter
-        className={cn("gap-0 px-1 pb-1", isCollapsed && "items-center px-0")}
+        className={cn("gap-0 px-2 pb-1", isCollapsed && "items-center px-0")}
       >
         <button
           type="button"

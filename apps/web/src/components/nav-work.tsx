@@ -39,7 +39,7 @@ export function NavWork() {
       <SidebarGroup className="p-2 pb-0">
         {/* KFL-422: the group is named under a hairline, in the muted tone (the
             mock's .sec) */}
-        <SidebarGroupLabel className="border-t border-(--line) font-semibold text-muted-foreground">
+        <SidebarGroupLabel className="rounded-none border-t border-(--line) font-semibold text-muted-foreground">
           {t("navigation:sidebar.work")}
         </SidebarGroupLabel>
         <SidebarGroupContent>
@@ -66,7 +66,7 @@ export function NavWork() {
             <SidebarMenuItem>
               <SidebarMenuButton
                 aria-disabled="true"
-                className="opacity-60"
+                className="text-muted-foreground" // KFL-422: at 60% on the dark navigation the label was close to unreadable
                 tooltip={`Views — ${t("navigation:sidebar.comingSoon")}`}
               >
                 <Eye strokeWidth={1.5} />

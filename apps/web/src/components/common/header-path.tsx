@@ -49,8 +49,14 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
             <Fragment key={keys[index]}>
               {index > 0 && (
                 <BreadcrumbSeparator
+                  // KFL-422: on the phone the path reads "Work › … <open item>": the first
+                  // separator always shows, the rest only from sm
                   className={
-                    isOpen && path.length > 2 ? undefined : "hidden sm:block"
+                    index === 1
+                      ? undefined
+                      : isOpen && path.length > 2
+                        ? undefined
+                        : "hidden sm:block"
                   }
                 />
               )}
@@ -70,7 +76,13 @@ export function HeaderPath({ path }: { path: HeaderPathItem[] }) {
                 </BreadcrumbItem>
               ) : (
                 item.link && (
-                  <BreadcrumbItem className="hidden min-w-0 sm:inline-flex">
+                  <BreadcrumbItem
+                    className={
+                      index === 0
+                        ? "inline-flex min-w-0"
+                        : "hidden min-w-0 sm:inline-flex" // KFL-422: the first crumb (Work) shows on the phone too
+                    }
+                  >
                     <BreadcrumbLink
                       render={cloneElement(
                         item.link,

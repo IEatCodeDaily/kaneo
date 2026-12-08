@@ -272,7 +272,7 @@ function Sidebar({
           // no ring: the navigation's plane runs edge to edge, its seam on the appbar
           // and its hairline on the field (the mock's .side).
           variant === "floating" || variant === "inset"
-            ? `${variant === "floating" ? "p-2 " : ""}group-data-[collapsible=icon]:p-1 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(2))+2px)]`
+            ? `${variant === "floating" ? "p-2 " : ""}group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+2px)]`
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           rail && "left-14",
           className,

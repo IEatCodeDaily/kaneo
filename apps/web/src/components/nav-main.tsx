@@ -156,9 +156,7 @@ export function NavMain() {
                           >
                             <SidebarMenuSubButton
                               className={`h-6 text-xs ${SIDEBAR_ACTIVE_PILL}`}
-                              isActive={isActive(page.pathname, undefined, {
-                                exact: true,
-                              })}
+                              // KFL-422: one current item in the navigation — the page's own row is it; Recent is history
                               onClick={() => navigate({ to: page.pathname })}
                             >
                               <span className="min-w-0 flex-1 truncate">

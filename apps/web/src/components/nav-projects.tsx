@@ -9,6 +9,7 @@ import {
   Library,
   RefreshCw,
 } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Fragment, useEffect, useState } from "react";
 import { FeatureStageBadge } from "@/components/feature-stage-badge";
 import { useAuth } from "@/components/providers/auth-provider/hooks/use-auth";
@@ -217,24 +218,14 @@ export function NavProjects() {
               <ContextMenu key={project.id}>
                 <ContextMenuTrigger asChild>
                   <SidebarMenuItem key={project.id}>
+                    {/* KFL-422: one row as the design draws it — the identity dot and the name take the
+                          width; the tree's toggle sits at the row's right edge like Recent's chevrons (a
+                          32px toggle before the name left a 50px gap and wrapped the longest names). The dot
+                          takes the kit's identity mix (the design's >= 3:1 rule) and grows to the icon box
+                          in the collapsed rail. */}
                     <div className="flex items-center">
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        aria-label={`${open ? "Collapse" : "Expand"} ${project.name}`}
-                        className="size-8 shrink-0 cursor-pointer rounded-md text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden" // KFL-422: the icon rail keeps one control per row — the dot stands for the project
-                        onClick={() => toggle(project.id)}
-                      >
-                        {open ? (
-                          <ChevronDown className="size-4" />
-                        ) : (
-                          <ChevronRight className="size-4" />
-                        )}
-                      </button>
-                      {/* KFL-422: one step in, a round identity dot and the name — no
-                          percent, a second number competes with the count pills */}
                       <SidebarMenuButton
-                        className={`pl-6 ${SIDEBAR_ACTIVE_PILL}`}
+                        className={`min-w-0 pl-6 ${SIDEBAR_ACTIVE_PILL}`}
                         isActive={isProjectActive(project)}
                         tooltip={project.name}
                         onClick={() =>
@@ -251,30 +242,42 @@ export function NavProjects() {
                           aria-hidden="true"
                           viewBox="0 0 16 16"
                           className="size-2 shrink-0 group-data-[collapsible=icon]:size-4"
+                          style={
+                            {
+                              "--nav-id": project.color ?? "currentColor",
+                            } as CSSProperties
+                          }
                         >
-                          {/* KFL-422: an svg, so the icon rail keeps the dot (the base
-                              hides non-svg children there) at the row's 16px icon box */}
                           <circle
                             cx="8"
                             cy="8"
                             r="4"
-                            fill={project.color ?? "currentColor"}
+                            fill="color-mix(in srgb, var(--foreground) var(--id-mix), var(--nav-id))"
                           />
                         </svg>
-                        <span className="flex-1">{project.name}</span>
-                        <span className="w-5" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {project.name}
+                        </span>
                       </SidebarMenuButton>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={`${open ? "Collapse" : "Expand"} ${project.name}`}
+                        className="size-6 shrink-0 cursor-pointer rounded-md text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
+                        onClick={() => toggle(project.id)}
+                      >
+                        {open ? (
+                          <ChevronDown className="size-4" />
+                        ) : (
+                          <ChevronRight className="size-4" />
+                        )}
+                      </button>
                     </div>
                     {open && (
                       <SidebarMenuSub>
                         <SidebarMenuSubItem>
                           <SidebarMenuSubButton
-                            className={SIDEBAR_ACTIVE_PILL}
-                            isActive={isActive(
-                              SIDEBAR_ROUTES.project,
-                              { ...orgParams, projectSlug: project.slug },
-                              { exact: true },
-                            )}
+                            // KFL-422: one current item — the project's own row above is it; Overview is the same page
                             onClick={() =>
                               navigate({
                                 to: "/dashboard/organization/$organizationSlug/projects/$projectSlug",

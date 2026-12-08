@@ -381,6 +381,7 @@ async function seedWork(api, post, org, user, board) {
       description: "Signed builds, installed without our help.",
       successCriteria:
         "Five sites installed on a signed build, with a pilot report.",
+      color: "#ad8dfd",
     },
   );
   const wizard = await project(
@@ -388,24 +389,28 @@ async function seedWork(api, post, org, user, board) {
     "Rewrite in staging",
     "started",
     date(65),
+    { color: "#cb4f90" },
   );
   const checklist = await project(
     "Onboarding checklist",
     "The first-day list",
     "started",
     date(9),
+    { color: "#2543c2" },
   );
   const sequencing = await project(
     "Email sequencing",
     "Day-one and day-three mail",
     "completed",
     date(-10),
+    { color: "#168f70" },
   );
   const scheduling = await project(
     "Scheduling rebuild",
     "Installer-owned calendars",
     "started",
     date(12),
+    { color: "#1899ec" },
   );
   for (const projectId of [pilot.id, wizard.id, checklist.id, sequencing.id])
     await include(onboarding.id, projectId);

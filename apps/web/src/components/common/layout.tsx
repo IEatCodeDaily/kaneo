@@ -58,7 +58,7 @@ function LayoutToolbar({ children, className }: ToolbarProps) {
   return (
     <div
       className={cn(
-        "@container/toolbar flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border px-3",
+        "@container/toolbar flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border px-6",
         className,
       )}
       data-slot="layout-toolbar"

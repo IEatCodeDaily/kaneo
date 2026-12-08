@@ -329,6 +329,8 @@ input:-webkit-autofill:active {
   --nav-seam: color-mix(in srgb, var(--foreground) 20%, transparent);
   --r-sm: calc(var(--radius) / 4);
   --nav-row: 32px;
+  /* identity marks (the project dot) mix their colour toward the foreground: >= 3:1 on the navigation in both themes */
+  --id-mix: 35%;
 }
 .dark[data-theme="mono"],
 .dark {
@@ -338,6 +340,7 @@ input:-webkit-autofill:active {
   --s-panel: color-mix(in srgb, var(--foreground) 20%, var(--sidebar));
   --nav-on: color-mix(in srgb, var(--foreground) 24%, var(--s-side));
   --nav-on-line: transparent;
+  --id-mix: 45%;
   --muted-foreground: color-mix(in srgb, var(--foreground) 20%, var(--ring));
   --accent: color-mix(in srgb, var(--foreground) 8%, var(--s-panel));
   --row-hover: color-mix(in srgb, var(--foreground) 5%, var(--s-panel));
@@ -347,6 +350,13 @@ input:-webkit-autofill:active {
     var(--background) 8%,
     var(--sidebar-foreground)
   );
+}
+
+/* KFL-422: inside the field, a page's own --background IS the field plane. Pages paint their
+   surface with bg-background (boards, inbox, my tasks); without this the board sat at rgb 8
+   under a rgb 24 header, darker than the navigation (the seeing review of the real renders). */
+[data-slot="sidebar-inset"] {
+  --background: var(--s-field);
 }
 
 /* Complete named palettes. Shared typography and semantic token meanings stay global. */
