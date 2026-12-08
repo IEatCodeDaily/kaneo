@@ -48,7 +48,7 @@ export async function publishEvent(
 
   try {
     EVENTS.emit(eventType, payload);
-    if (eventType === "task.created") track(trackTaskCreated());
+    if (eventType === "task.created") void trackTaskCreated();
   } catch (error) {
     console.error("Failed to publish event:", error);
     throw error;

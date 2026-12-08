@@ -240,6 +240,10 @@ it.each([
   "https://user:pass@metrics.example/v1/metrics",
   "https://metrics.example/v1/metrics?key=value",
   "https://metrics.example/v1/metrics#fragment",
+  "https://metrics.example/v1/metrics?",
+  "https://metrics.example/v1/metrics#",
+  "https://maple-ingest.entelechia.cloud/v1/metrics?",
+  "https://maple-ingest.entelechia.cloud/v1/metrics#",
   "https://metrics.example/v1/events",
 ])("rejects unsafe metrics URL %s", (url) => {
   expect(

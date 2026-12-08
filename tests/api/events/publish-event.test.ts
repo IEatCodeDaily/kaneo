@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  drainEventHandlers,
   eventContext,
   publishEvent,
   shutdownEventBus,
@@ -110,6 +111,25 @@ describe("publishEvent / subscribeToEvent", () => {
     } finally {
       end.resolve();
       warn.mockRestore();
+    }
+  });
+
+  it("does not hold the shutdown drain on a stalled Maple events collector", async () => {
+    vi.stubEnv("MAPLE_EVENTS_URL", "https://ingest.example.test/v1/events");
+    vi.stubEnv("MAPLE_EVENTS_KEY", "fixture-key");
+    const stalled = deferred<Response>();
+    vi.stubGlobal("fetch", () => stalled.promise);
+    try {
+      await publishEvent("task.created", {});
+      // Best-effort telemetry must not be part of the core work drain.
+      await expect(
+        Promise.race([
+          drainEventHandlers().then(() => "drained"),
+          new Promise((resolve) => setTimeout(() => resolve("held"), 200)),
+        ]),
+      ).resolves.toBe("drained");
+    } finally {
+      stalled.resolve(Response.json({ accepted: 1 }));
     }
   });
 

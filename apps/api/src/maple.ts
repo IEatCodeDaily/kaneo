@@ -8,7 +8,9 @@ export function mapleIngestUrl(value: string | undefined, path: string) {
     url.password ||
     url.search ||
     url.hash ||
-    url.pathname !== path
+    url.pathname !== path ||
+    // An empty "?" or "#" leaves search/hash empty but stays in href.
+    url.href !== url.origin + url.pathname
   )
     return;
   return url.href;
