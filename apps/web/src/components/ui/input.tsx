@@ -1,14 +1,19 @@
 "use client";
 
-import { Input as InputPrimitive } from "@base-ui/react/input";
+import { Input as InputPrimitive } from "@ui-sdk/react/input";
 import type * as React from "react";
 
 import { cn } from "@/lib/cn";
 
 type BaseInputProps = Omit<
-  InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
-  "size"
+  React.ComponentProps<typeof InputPrimitive>,
+  "size" | "className" | "value" | "defaultValue"
 > & {
+  className?: string;
+  // Base UI took numbers here (react-hook-form number fields); the SDK types
+  // them as strings, so the wrapper stringifies below.
+  value?: string | number;
+  defaultValue?: string | number;
   size?: "sm" | "default" | "lg" | number;
   unstyled?: boolean;
 };
@@ -50,12 +55,21 @@ function Input({
       />
     );
   } else {
-    const { nativeInput: _nativeInput, ...baseProps } = props;
+    const {
+      nativeInput: _nativeInput,
+      value,
+      defaultValue,
+      ...baseProps
+    } = props;
     control = (
       <InputPrimitive
         className={inputClassName}
         data-slot="input"
+        defaultValue={
+          defaultValue === undefined ? undefined : `${defaultValue}`
+        }
         size={typeof size === "number" ? size : undefined}
+        value={value === undefined ? undefined : `${value}`}
         {...baseProps}
       />
     );
@@ -78,4 +92,4 @@ function Input({
   );
 }
 
-export { Input, type InputProps };
+export { Input };

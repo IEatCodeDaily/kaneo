@@ -1,24 +1,23 @@
 "use client";
 
-import { Input as InputPrimitive } from "@base-ui/react/input";
+import { Input as InputPrimitive } from "@ui-sdk/react/input";
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
 type InputProps = Omit<
-  InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
-  "size"
+  React.ComponentProps<typeof InputPrimitive>,
+  "size" | "className"
 > & {
+  className?: string;
   size?: "sm" | "default" | "lg" | number;
   unstyled?: boolean;
-  nativeInput?: boolean;
 };
 
 function Input({
   className,
   size = "default",
   unstyled = false,
-  nativeInput = false,
   style,
   render,
   ...props
@@ -46,26 +45,16 @@ function Input({
       data-size={size}
       data-slot="input-control"
     >
-      {nativeInput ? (
-        <input
-          className={inputClassName}
-          data-slot="input"
-          size={typeof size === "number" ? size : undefined}
-          style={typeof style === "function" ? undefined : style}
-          {...props}
-        />
-      ) : (
-        <InputPrimitive
-          className={inputClassName}
-          data-slot="input"
-          size={typeof size === "number" ? size : undefined}
-          style={style}
-          render={render}
-          {...props}
-        />
-      )}
+      <InputPrimitive
+        className={inputClassName}
+        data-slot="input"
+        size={typeof size === "number" ? size : undefined}
+        style={style}
+        render={render}
+        {...props}
+      />
     </span>
   );
 }
 
-export { Input, type InputProps };
+export { Input };

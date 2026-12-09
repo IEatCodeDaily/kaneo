@@ -1,12 +1,22 @@
 "use client";
 
-import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
+import {
+  AvatarFallback as AvatarFallbackPart,
+  AvatarImage as AvatarImagePart,
+  Avatar as AvatarRoot,
+} from "@ui-sdk/react/avatar";
+import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Avatar({ className, ...props }: AvatarPrimitive.Root.Props) {
+type WithClassName<P> = Omit<P, "className"> & { className?: string };
+
+function Avatar({
+  className,
+  ...props
+}: WithClassName<React.ComponentProps<typeof AvatarRoot>>) {
   return (
-    <AvatarPrimitive.Root
+    <AvatarRoot
       className={cn(
         "inline-flex size-8 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-background align-middle font-medium text-xs",
         className,
@@ -17,11 +27,18 @@ function Avatar({ className, ...props }: AvatarPrimitive.Root.Props) {
   );
 }
 
-function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
+// The SDK image is a real <img> even before it loads: an empty src becomes
+// "no src" so React 19 does not warn and the fallback stays visible.
+function AvatarImage({
+  className,
+  src,
+  ...props
+}: WithClassName<React.ComponentProps<typeof AvatarImagePart>>) {
   return (
-    <AvatarPrimitive.Image
+    <AvatarImagePart
       className={cn("size-full object-cover", className)}
       data-slot="avatar-image"
+      src={src || undefined}
       {...props}
     />
   );
@@ -30,9 +47,9 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
 function AvatarFallback({
   className,
   ...props
-}: AvatarPrimitive.Fallback.Props) {
+}: WithClassName<React.ComponentProps<typeof AvatarFallbackPart>>) {
   return (
-    <AvatarPrimitive.Fallback
+    <AvatarFallbackPart
       className={cn(
         "flex size-full items-center justify-center rounded-full bg-muted",
         className,
