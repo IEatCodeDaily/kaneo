@@ -43,8 +43,6 @@ export type DigestRow = {
   openCount?: number;
 };
 
-const RISK = ["at-risk", "off-track"];
-
 /** A row's strongest colour: red over amber over grey. Several reasons may sit on one row. */
 export function rowTone(row: DigestRow): Tone {
   const tones = row.reasons.map(reasonTone);
@@ -69,24 +67,7 @@ export function bySeverity(rows: DigestRow[]) {
   return [...rows].sort((a, b) => SEVERITY[rowTone(a)] - SEVERITY[rowTone(b)]);
 }
 
-/** Every figure the digest can read off its rows, each a sum over the rows drawn. */
-export function digestFigures(rows: DigestRow[]) {
-  const withReason = (reason: string) =>
-    rows.filter((row) => row.reasons.includes(reason)).length;
-  const risk = rows.filter((row) =>
-    row.reasons.some((reason) => RISK.includes(reason)),
-  );
-  return {
-    attention: rows.length,
-    overdue: withReason("overdue"),
-    risk: risk.length,
-    riskInitiatives: risk.filter((row) => row.kind === "initiative").length,
-    riskProjects: risk.filter((row) => row.kind === "project").length,
-    due: withReason("due"),
-  };
-}
-
-/** How many updates the rail shows before "View all recent". */
+/** How many updates the rail shows before the earlier ones fold away. */
 export const RAIL_VISIBLE = 5;
 
 const LEAD = {
@@ -174,12 +155,17 @@ export function DigestView({
               </ul>
               {updates.length > shown.length && (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   className="mt-2 w-full"
                   onClick={() => setShowAll(true)}
                 >
-                  {t("work:viewAllRecent")}
+                  {t(
+                    updates.length - shown.length === 1
+                      ? "work:earlierUpdates_one"
+                      : "work:earlierUpdates_other",
+                    { count: updates.length - shown.length },
+                  )}
                 </Button>
               )}
             </>

@@ -61,6 +61,7 @@ export type InitiativeProject = {
   targetDate: string | null;
   health: string | null;
   progress: Share;
+  leadUserName?: string | null;
   milestones: MilestoneRow[];
   /** What the viewer may do with this project; absent in tests that need none of it. */
   viewerPrivilege?: string;
@@ -126,12 +127,9 @@ export type InitiativeViewProps = {
   /** What the viewer may do here. A way of writing shows only when it may. */
   can: {
     edit: boolean;
-    manage: boolean;
     removeProject: (project: InitiativeProject) => boolean;
   };
   on: {
-    edit: () => void;
-    archive: () => void;
     includeProject: () => void;
     removeProject: (project: InitiativeProject) => void;
     addResource: () => void;
@@ -268,11 +266,11 @@ export function InitiativeBarActions({
   on,
 }: {
   row: Pick<InitiativeDetail, "archivedAt">;
-  can: InitiativeViewProps["can"];
+  can: Pick<InitiativeViewProps["can"], "edit"> & { manage: boolean };
   on: Pick<
     InitiativeViewProps["on"],
-    "edit" | "archive" | "includeProject" | "addResource" | "publishUpdate"
-  >;
+    "includeProject" | "addResource" | "publishUpdate"
+  > & { edit: () => void; archive: () => void };
 }) {
   const { t } = useTranslation();
   if (row.archivedAt) {
@@ -350,18 +348,18 @@ function InitiativeBrief({
   const { tickets, milestones } = initiativeFigures(row);
   let sentence: string | null = null;
   if (tickets.eligible > 0 && milestones.eligible > 0) {
-    // ponytail: one plural picks both halves; a lone 1 beside many reads "1 of 1 tickets"
-    sentence = t(
-      tickets.eligible === 1 && milestones.eligible === 1
-        ? "work:progressSentence_one"
-        : "work:progressSentence_other",
-      {
-        completed: tickets.completed,
-        total: tickets.eligible,
-        milestonesCompleted: milestones.completed,
-        milestonesTotal: milestones.eligible,
-      },
-    );
+    // each half counts its own plural: "1 of 1 ticket done · 3 of 3 milestones complete"
+    sentence = `${t(
+      tickets.eligible === 1
+        ? "work:ticketsDone_one"
+        : "work:ticketsDone_other",
+      { completed: tickets.completed, total: tickets.eligible },
+    )} · ${t(
+      milestones.eligible === 1
+        ? "work:milestonesComplete_one"
+        : "work:milestonesComplete_other",
+      { completed: milestones.completed, total: milestones.eligible },
+    )}`;
   } else if (tickets.eligible > 0) {
     sentence = t(
       tickets.eligible === 1 ? "work:ofTickets_one" : "work:ofTickets_other",
@@ -725,7 +723,8 @@ function ProjectCard({
   const others = next ? open.slice(1) : open;
   const writable = live && can.edit;
   // milestone writes need the project's own edit privilege, not the initiative's
-  const mayEditProject = writable && can.removeProject(project);
+  const mayEditProject =
+    writable && !project.archivedAt && can.removeProject(project);
   return (
     <Card render={<article />}>
       <CardPanel className="grid gap-x-8 gap-y-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -765,6 +764,7 @@ function ProjectCard({
                 archived={!!project.archivedAt}
               />
             }
+            owner={<OwnerAvatar name={project.leadUserName ?? null} />}
             date={
               project.targetDate ? (
                 <WorkDate date={project.targetDate} done={finished} now={now} />

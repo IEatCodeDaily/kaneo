@@ -13778,15 +13778,6 @@
         "open": {
           "type": "string"
         },
-        "statProjectsCompleted": {
-          "type": "string"
-        },
-        "statTicketsDone": {
-          "type": "string"
-        },
-        "statAtRisk": {
-          "type": "string"
-        },
         "captionOfActive": {
           "type": "string"
         },
@@ -13832,25 +13823,10 @@
         "captionDue": {
           "type": "string"
         },
-        "countInitiatives_one": {
-          "type": "string"
-        },
-        "countInitiatives_other": {
-          "type": "string"
-        },
-        "countProjects_one": {
-          "type": "string"
-        },
-        "countProjects_other": {
-          "type": "string"
-        },
         "openCount_one": {
           "type": "string"
         },
         "openCount_other": {
-          "type": "string"
-        },
-        "viewAllRecent": {
           "type": "string"
         },
         "kindInitiative": {
@@ -13871,18 +13847,6 @@
         "noneTickets": {
           "type": "string"
         },
-        "statMilestonesComplete": {
-          "type": "string"
-        },
-        "statProjectsAtRisk": {
-          "type": "string"
-        },
-        "ofActiveRisk": {
-          "type": "string"
-        },
-        "activeFinished": {
-          "type": "string"
-        },
         "tabOverview": {
           "type": "string"
         },
@@ -13898,31 +13862,10 @@
         "otherOpenMilestones": {
           "type": "string"
         },
-        "msOverdue_one": {
-          "type": "string"
-        },
-        "msOverdue_other": {
-          "type": "string"
-        },
-        "unassigned_one": {
-          "type": "string"
-        },
-        "unassigned_other": {
-          "type": "string"
-        },
         "noMilestones": {
           "type": "string"
         },
-        "showMilestones": {
-          "type": "string"
-        },
-        "hideMilestones": {
-          "type": "string"
-        },
         "in": {
-          "type": "string"
-        },
-        "aboutInitiative": {
           "type": "string"
         },
         "rowActions": {
@@ -13958,24 +13901,6 @@
         "inInitiative": {
           "type": "string"
         },
-        "statTicketsInProgress": {
-          "type": "string"
-        },
-        "statMilestonesOverdue": {
-          "type": "string"
-        },
-        "ofTicketsTotal_one": {
-          "type": "string"
-        },
-        "ofTicketsTotal_other": {
-          "type": "string"
-        },
-        "ofMilestonesTotal_one": {
-          "type": "string"
-        },
-        "ofMilestonesTotal_other": {
-          "type": "string"
-        },
         "tickets": {
           "type": "string"
         },
@@ -13995,12 +13920,6 @@
           "type": "string"
         },
         "projectUpdates": {
-          "type": "string"
-        },
-        "lastUpdate": {
-          "type": "string"
-        },
-        "properties": {
           "type": "string"
         },
         "milestone": {
@@ -14027,11 +13946,21 @@
         "archivedCount_other": {
           "type": "string"
         },
-        "progressSentence_one": {
-          "type": "string"
+        "ticketsDone_one": {
+          "type": "string",
+          "default": "{{completed}} of {{total}} ticket done"
         },
-        "progressSentence_other": {
-          "type": "string"
+        "ticketsDone_other": {
+          "type": "string",
+          "default": "{{completed}} of {{total}} tickets done"
+        },
+        "milestonesComplete_one": {
+          "type": "string",
+          "default": "{{completed}} of {{total}} milestone complete"
+        },
+        "milestonesComplete_other": {
+          "type": "string",
+          "default": "{{completed}} of {{total}} milestones complete"
         }
       },
       "required": [
@@ -14117,9 +14046,6 @@
         "not-started",
         "moreActions",
         "open",
-        "statProjectsCompleted",
-        "statTicketsDone",
-        "statAtRisk",
         "captionOfActive",
         "captionActive",
         "captionPlanned",
@@ -14135,37 +14061,21 @@
         "captionAttention",
         "captionOverdue",
         "captionDue",
-        "countInitiatives_one",
-        "countInitiatives_other",
-        "countProjects_one",
-        "countProjects_other",
         "openCount_one",
         "openCount_other",
-        "viewAllRecent",
         "kindInitiative",
         "kindProject",
         "kindMilestone",
         "noneProjects",
         "noneMilestones",
         "noneTickets",
-        "statMilestonesComplete",
-        "statProjectsAtRisk",
-        "ofActiveRisk",
-        "activeFinished",
         "tabOverview",
         "tabTimeline",
         "tabUpdates",
         "archivedHint",
         "otherOpenMilestones",
-        "msOverdue_one",
-        "msOverdue_other",
-        "unassigned_one",
-        "unassigned_other",
         "noMilestones",
-        "showMilestones",
-        "hideMilestones",
         "in",
-        "aboutInitiative",
         "rowActions",
         "legendSpan",
         "legendNoStart",
@@ -14177,12 +14087,6 @@
         "noDates",
         "on",
         "inInitiative",
-        "statTicketsInProgress",
-        "statMilestonesOverdue",
-        "ofTicketsTotal_one",
-        "ofTicketsTotal_other",
-        "ofMilestonesTotal_one",
-        "ofMilestonesTotal_other",
         "tickets",
         "showTickets_one",
         "showTickets_other",
@@ -14190,8 +14094,6 @@
         "hideTickets_other",
         "openNamed",
         "projectUpdates",
-        "lastUpdate",
-        "properties",
         "milestone",
         "removeFromProject",
         "earlierUpdates_one",
@@ -14200,8 +14102,10 @@
         "latestUpdate",
         "archivedCount_one",
         "archivedCount_other",
-        "progressSentence_one",
-        "progressSentence_other"
+        "ticketsDone_one",
+        "ticketsDone_other",
+        "milestonesComplete_one",
+        "milestonesComplete_other"
       ],
       "additionalProperties": false
     },

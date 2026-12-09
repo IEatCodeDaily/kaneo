@@ -38,7 +38,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-import { type DigestRow, DigestView, digestFigures } from "./digest-view";
+import { type DigestRow, DigestView } from "./digest-view";
 import type { UpdateRow } from "./update-card";
 import { detailRoute, projectRoute } from "./work-routes";
 
@@ -140,30 +140,6 @@ const rowNamed = (name: string) =>
   attentionRows().find((listed) =>
     within(listed).queryByRole("link", { name }),
   ) as HTMLElement;
-
-describe("digestFigures", () => {
-  it("counts each reason across the rows, and says which kinds are at risk", () => {
-    expect(digestFigures(rows)).toEqual({
-      attention: 7,
-      overdue: 2,
-      risk: 4,
-      riskInitiatives: 2,
-      riskProjects: 2,
-      due: 1,
-    });
-  });
-
-  it("counts nothing when nothing is listed", () => {
-    expect(digestFigures([])).toEqual({
-      attention: 0,
-      overdue: 0,
-      risk: 0,
-      riskInitiatives: 0,
-      riskProjects: 0,
-      due: 0,
-    });
-  });
-});
 
 describe("DigestView", () => {
   // S2 (KFL-423, replaces the pin's tile test, line 180): no band of figures on
@@ -301,10 +277,11 @@ describe("DigestView", () => {
     const rail = () =>
       within(screen.getByRole("list", { name: "Recent updates" }));
     expect(rail().getAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getByText("View all recent")).toBeTruthy();
-    fireEvent.click(screen.getByText("View all recent"));
+    // W23: the fold is a quiet bordered button that says how many it hides
+    expect(screen.getByText("Earlier updates · 2")).toBeTruthy();
+    fireEvent.click(screen.getByText("Earlier updates · 2"));
     expect(rail().getAllByRole("listitem")).toHaveLength(7);
-    expect(screen.queryByText("View all recent")).toBeNull();
+    expect(screen.queryByText("Earlier updates")).toBeNull();
   });
 
   it("gives an update its author, when it was written, and its health", () => {
@@ -329,7 +306,7 @@ describe("DigestView", () => {
     expect(card.textContent).toContain("Bimo Prakoso · yesterday");
     expect(card.textContent).toContain("Wizard rewrite is in staging");
     // five or fewer updates: nothing to reveal
-    expect(screen.queryByText("View all recent")).toBeNull();
+    expect(screen.queryByText("Earlier updates")).toBeNull();
   });
 
   // S2 (KFL-423, replaces the clamp of the pin's update card, update-card.tsx:78;
