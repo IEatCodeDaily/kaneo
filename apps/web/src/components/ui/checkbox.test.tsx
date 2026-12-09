@@ -92,7 +92,7 @@ describe("Checkbox", () => {
     box.focus();
 
     // Enter is a submit key on a checkbox, never an activate key.
-    fireEvent.keyDown(box, { key: "Enter" });
+    press(box, "Enter");
     await settle();
 
     expect(onSubmit).toHaveBeenCalledTimes(1);

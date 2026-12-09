@@ -102,7 +102,7 @@ describe("RadioGroup", () => {
     const radios = screen.getAllByRole("radio");
 
     radios[1].focus();
-    fireEvent.keyDown(radios[1], { key: "Enter" });
+    press(radios[1], "Enter");
     await settle();
 
     expect(onValueChange).not.toHaveBeenCalled();

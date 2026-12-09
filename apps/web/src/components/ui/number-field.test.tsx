@@ -63,8 +63,7 @@ describe("NumberField", () => {
   });
 
   it("types a number and commits it on blur", async () => {
-    const onValueChange = vi.fn();
-    render(<LeadTime onValueChange={onValueChange} />);
+    render(<LeadTime />);
 
     fireEvent.change(input(), { target: { value: "7" } });
     fireEvent.blur(input());
@@ -154,7 +153,9 @@ describe("NumberField", () => {
 
     expect(decrement).toBeDisabled();
     expect(decrement).toHaveAttribute("data-disabled");
+    expect(decrement).toHaveAttribute("data-at-bound");
     expect(increment).not.toBeDisabled();
+    expect(increment).not.toHaveAttribute("data-at-bound");
     fireEvent.click(decrement);
     expect(stateText()).toBe("1");
   });
