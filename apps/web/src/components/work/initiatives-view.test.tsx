@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 // the app's locale is initialised by importing it, as the app's entry does
 import "./work-test-strings";
@@ -34,6 +40,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 import {
   type InitiativeRow,
+  InitiativesBarActions,
   InitiativesView,
   listFigures,
 } from "./initiatives-view";
@@ -151,49 +158,26 @@ describe("listFigures", () => {
 });
 
 describe("InitiativesView", () => {
-  it("adds the rows up into four tiles, and every caption adds up to its number", () => {
+  // S2 (KFL-423, replaces the pin's tile tests, lines 154 and 183): no band of
+  // figures on any page (spec W13/D9, NOTES.md:60); the count stays above the
+  // list, in the section bar. Fails today because the page draws a WorkStats strip
+  // (initiatives-view.tsx:190-242) with four tiles.
+  it("draws no tiles and keeps the count above the list", () => {
     const { container } = renderView();
-    const stats = container.querySelectorAll('[data-slot="stat"]');
-    expect(stats).toHaveLength(4);
-    expect(within(stats[0] as HTMLElement).getByText("4")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="work-stats"]')).toBeNull();
+    expect(container.querySelector('[data-slot="stat"]')).toBeNull();
+    expect(container.querySelector('[data-slot="stat-segment"]')).toBeNull();
+    expect(screen.queryByText("Projects completed")).toBeNull();
+    expect(screen.queryByText("At risk or off track")).toBeNull();
+    const heads = container.querySelectorAll('[data-slot="work-section"]');
+    expect(heads).toHaveLength(1);
+    expect(heads[0].textContent).toBe("Initiatives4");
+    // the bar stands above the list it counts
+    const table = screen.getByRole("table", { name: "Initiatives" });
     expect(
-      within(stats[0] as HTMLElement).getByText(
-        "2 active · 1 planned · 1 completed",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(stats[1] as HTMLElement).getByText("60%"),
-    ).toBeInTheDocument();
-    expect(
-      within(stats[1] as HTMLElement).getByText("9 of 15"),
-    ).toBeInTheDocument();
-    expect(
-      within(stats[2] as HTMLElement).getByText("57%"),
-    ).toBeInTheDocument();
-    expect(
-      within(stats[2] as HTMLElement).getByText("26 of 46"),
-    ).toBeInTheDocument();
-    const risk = within(stats[3] as HTMLElement).getByText("1");
-    expect(risk).toHaveClass("text-tone-amber");
-    expect(
-      within(stats[3] as HTMLElement).getByText("of 2 active"),
-    ).toBeInTheDocument();
-  });
-
-  it("gives the first tile one segment per initiative in the tone of its status", () => {
-    const { container } = renderView();
-    const segments = container.querySelectorAll('[data-slot="stat-segment"]');
-    // 4 for the first tile, 2 for the active ones in the last tile
-    expect(segments).toHaveLength(6);
-    expect(segments[0]).toHaveClass("bg-tone-blue");
-    expect(segments[2]).toHaveClass("bg-tone-gray");
-    expect(segments[3]).toHaveClass("bg-tone-green");
-    expect(segments[0]).toHaveAttribute("title", "Faster customer onboarding");
-    expect(segments[4]).toHaveAttribute(
-      "title",
-      "Faster customer onboarding: At risk",
-    );
-    expect(segments[4]).toHaveClass("bg-tone-amber");
+      heads[0].compareDocumentPosition(table) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("the count above the list equals the rows drawn", () => {
@@ -254,7 +238,51 @@ describe("InitiativesView", () => {
     expect(screen.getByText("Archived")).toBeInTheDocument();
     expect(screen.queryByText("At risk")).toBeNull();
     expect(screen.queryByText("35 days overdue")).toBeNull();
-    expect(screen.getByText("1 archived")).toBeInTheDocument();
+    // S2: the "1 archived" caption belonged to the tile; the Archived count is
+    // the head the next test pins
+  });
+
+  // S2 (KFL-423): archived work sits under its own head, "Archived · N" (spec
+  // W29, home.html:245); fails today because archived rows are mixed into the one
+  // list under one count (initiatives-view.tsx:243-299).
+  it("with archived on, archived initiatives sit under an Archived count", () => {
+    const live = row({});
+    const retired = row({
+      id: "i9",
+      name: "Data retention policy",
+      slug: "retention",
+      status: "completed",
+      archivedAt: "2026-11-11T00:00:00.000Z",
+      targetDate: "2026-11-06",
+      latestUpdate: null,
+    });
+    const { container } = renderView({
+      archived: true,
+      rows: [live, retired],
+    });
+    const heads = [
+      ...container.querySelectorAll('[data-slot="work-section"]'),
+    ] as HTMLElement[];
+    expect(heads).toHaveLength(2);
+    // the first head counts the live ones only; the second is the archived count
+    expect(heads[0].textContent).toBe("Initiatives1");
+    expect(heads[1].textContent).toMatch(/^Archived\D*1\D*$/);
+    const live1 = screen.getByRole("link", { name: /Faster customer onboarding/ });
+    const old = screen.getByRole("link", { name: /Data retention policy/ });
+    const after = (first: Element, second: Element) =>
+      Boolean(
+        first.compareDocumentPosition(second) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    expect(after(heads[0], live1)).toBe(true);
+    expect(after(live1, heads[1])).toBe(true);
+    expect(after(heads[1], old)).toBe(true);
+  });
+
+  it("with archived off there is no Archived head", () => {
+    const { container } = renderView();
+    expect(container.querySelectorAll('[data-slot="work-section"]')).toHaveLength(1);
+    expect(screen.queryByText(/^Archived/)).toBeNull();
   });
 
   it("an empty list says so, and draws no tiles", () => {
@@ -263,25 +291,47 @@ describe("InitiativesView", () => {
     expect(screen.queryByText("Projects completed")).toBeNull();
   });
 
-  it("offers the new initiative only when it may, and the archived toggle as a pressed state", () => {
-    const { rerender } = renderView({ canCreate: true });
-    expect(screen.getByText("New initiative")).toBeInTheDocument();
-    const toggle = screen.getByText("Include archived");
-    expect(toggle.closest("button")).toHaveAttribute("aria-pressed", "false");
-    rerender(
-      <InitiativesView
-        rows={rows}
-        organizationSlug="acme"
-        archived
-        onToggleArchived={() => {}}
-        canCreate={false}
-        canUpdate={false}
-        now={now}
+  // S2 (KFL-423): the page's ways of writing are the top bar's (spec W2,
+  // home.html:97-104); fails today because the toggle and New initiative are the
+  // header's `actions` under the title (initiatives-view.tsx:164-185) and
+  // InitiativesBarActions does not exist.
+  it("the Include archived toggle and New initiative are in the top bar, not under the title", () => {
+    const { container } = renderView({ canCreate: true });
+    const header = container.querySelector('[data-slot="work-header"]');
+    expect(header).toBeTruthy();
+    expect(within(container).queryByText("Include archived")).toBeNull();
+    expect(within(container).queryByText("New initiative")).toBeNull();
+    expect(header?.querySelector("button")).toBeNull();
+
+    const toggle = vi.fn();
+    const create = vi.fn();
+    const bar = render(
+      <InitiativesBarActions
+        archived={false}
+        onToggleArchived={toggle}
+        canCreate
+        onCreate={create}
       />,
     );
-    expect(screen.queryByText("New initiative")).toBeNull();
+    const button = within(bar.container)
+      .getByText("Include archived")
+      .closest("button");
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(button as HTMLElement);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(bar.container).getByText("New initiative"));
+    expect(create).toHaveBeenCalledTimes(1);
+    bar.rerender(
+      <InitiativesBarActions
+        archived
+        onToggleArchived={toggle}
+        canCreate={false}
+        onCreate={create}
+      />,
+    );
+    expect(within(bar.container).queryByText("New initiative")).toBeNull();
     expect(
-      screen.getByText("Include archived").closest("button"),
+      within(bar.container).getByText("Include archived").closest("button"),
     ).toHaveAttribute("aria-pressed", "true");
   });
 

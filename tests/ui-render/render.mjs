@@ -583,10 +583,11 @@ if (PAGES.length)
   );
 
 // The rules of the redesigned Work pages that a page can be read for: an empty
-// scope is never "0 of 0", the count above a list equals the rows drawn, every
-// stat tile shows its whole caption, nothing runs past the page's width, and on
-// a phone the line under the title keeps the width and a row's name is a
-// full-size target.
+// scope is never "0 of 0", the counts above the lists equal the rows drawn (S2:
+// every section head is summed), no page draws a stat tile and no title is
+// 24px (S2, W3), nothing runs past the page's width, and on a phone the line
+// under the title keeps the width and a row's name is a full-size target.
+// A measurement that finds nothing to measure is a failure, never a pass.
 async function workPageChecks(page, name, text, phone = false) {
   const fails = [];
   if (text.includes("0 of 0")) fails.push("printed 0 of 0");
@@ -599,24 +600,33 @@ async function workPageChecks(page, name, text, phone = false) {
       `raw string key(s): ${[...new Set(raw)].slice(0, 6).join(", ")}`,
     );
   const read = await page.evaluate(() => {
-    const stats = [
-      ...document.querySelectorAll(
-        '[data-slot="work-stats"] [data-slot="stat"]',
-      ),
-    ];
-    const section = document.querySelector('[data-slot="work-section"]');
-    const table = document.querySelector("table[aria-label]");
+    const heads = [...document.querySelectorAll('[data-slot="work-section"]')];
+    const tables = [...document.querySelectorAll("table[aria-label]")];
     const header = document.querySelector('[data-slot="work-header"]');
     const intro = header?.querySelector("p");
+    const title = document.querySelector("h1");
+    const restore = [...document.querySelectorAll("button")].find((b) =>
+      /^Restore initiative/.test(b.textContent.trim()),
+    );
     return {
-      clipped: stats.filter((s) => s.scrollWidth > s.clientWidth + 1).length,
-      count: section
-        ? Number(section.textContent.replace(/\D/g, ""))
+      // S2: the stat strip is gone from every page
+      stats: document.querySelectorAll('[data-slot="work-stats"]').length,
+      // the page's title is 20px; only the Brief's objective is 24px
+      bigTitle: Boolean(title?.classList.contains("text-2xl")),
+      titleSeen: Boolean(title),
+      // every head's count, summed (an Archived head counts too)
+      heads: heads.length,
+      count: heads.length
+        ? heads
+            .map((head) => Number(head.textContent.replace(/\D/g, "")))
+            .reduce((sum, n) => sum + n, 0)
         : Number.NaN,
-      rows: table
-        ? table.querySelectorAll("tbody tr").length
-        : document.querySelectorAll('[data-slot="work-section"] ~ ul > li')
-            .length,
+      // every table's rows, plus the stacked rows under a head
+      rows:
+        tables.reduce(
+          (sum, table) => sum + table.querySelectorAll("tbody tr").length,
+          0,
+        ) + document.querySelectorAll('[data-slot="work-section"] ~ ul > li').length,
       overflow:
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
@@ -631,18 +641,38 @@ async function workPageChecks(page, name, text, phone = false) {
       short: [
         ...document.querySelectorAll('[data-slot="work-section"] ~ ul li a'),
       ].filter((a) => a.getBoundingClientRect().height < 44).length,
+      // S2: where the restore of an archived initiative is drawn
+      restore: restore
+        ? {
+            top: Boolean(restore.closest("header.h-11")),
+            underTitle: Boolean(restore.closest('[data-slot="work-header"]')),
+          }
+        : null,
     };
   });
-  if (read.clipped) fails.push(`${read.clipped} stat tile(s) clipped`);
+  if (!read.titleSeen) fails.push("no page title (h1) was measured");
+  if (read.stats) fails.push(`${read.stats} stat strip(s) drawn (W3 has none)`);
+  if (read.bigTitle) fails.push("the page title is 24px; W3's title is 20px");
+  // a list's rows must equal the counts above it, every head summed; on a phone
+  // the project page has a second list under it (the updates), so its rows are
+  // counted at a desk only. A page whose head or rows were not measured fails.
+  if (name === "work-initiatives" || (name === "work-project" && !phone)) {
+    if (!read.heads || Number.isNaN(read.count))
+      fails.push("no work-section head was measured");
+    else if (!read.rows) fails.push("no list rows were measured");
+    else if (read.rows !== read.count)
+      fails.push(
+        `rows ${read.rows} != the counts above the lists ${read.count}`,
+      );
+  }
   if (read.overflow > 1)
     fails.push(`page is ${read.overflow}px wider than the viewport`);
-  // a list's rows must equal the count above it; on a phone the project page
-  // has a second list under it (the updates), so its rows are counted at a desk only
-  if (
-    (name === "work-initiatives" || (name === "work-project" && !phone)) &&
-    read.rows !== read.count
-  )
-    fails.push(`rows ${read.rows} != the count above the list ${read.count}`);
+  // an archived initiative: the way back is the top bar's, not drawn under the title
+  if (name === "work-initiative-archived") {
+    if (!read.restore) fails.push("no Restore initiative button was found");
+    else if (!read.restore.top || read.restore.underTitle)
+      fails.push("Restore initiative is not in the top bar");
+  }
   // the Tickets tab: the pilot's three milestones over their ten tickets. Opened
   // from a milestone's name it is that milestone alone, three rows under one,
   // with no other view to switch to, under a path that ends at the milestone.

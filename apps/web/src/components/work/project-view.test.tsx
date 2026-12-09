@@ -44,12 +44,54 @@ vi.mock("@tanstack/react-router", () => ({
   },
 }));
 
+// S2 (KFL-423): ProjectView's own reads and writes are stood in, so the page's
+// Archive confirmation can be opened without a network (see the Archive test)
+const stood = vi.hoisted(() => ({ archive: vi.fn() }));
+vi.mock("@/hooks/queries/project/use-get-project-milestones", () => ({
+  default: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/queries/project/use-get-latest-project-update", () => ({
+  default: () => ({ data: undefined }),
+}));
+vi.mock("@/hooks/queries/project/use-get-project-updates", () => ({
+  default: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/mutations/project/use-archive-project", () => ({
+  default: () => ({ isPending: false, mutate: stood.archive }),
+}));
+vi.mock("@/hooks/mutations/project/use-create-project-update", () => ({
+  default: () => ({ isPending: false, mutate: vi.fn(), error: null }),
+}));
+vi.mock("@/hooks/use-organization-permission", () => ({
+  useOrganizationPermission: () => ({ canUpdateProjects: () => true }),
+}));
+vi.mock("./use-milestone-actions", () => ({
+  useMilestoneActions: () => ({
+    on: {
+      addMilestone: vi.fn(),
+      editMilestone: vi.fn(),
+      completeMilestone: vi.fn(),
+      reopenMilestone: vi.fn(),
+      deleteMilestone: vi.fn(),
+    },
+    dialogs: null,
+  }),
+}));
+vi.mock("@/components/project/project-contextual-resources", () => ({
+  default: () => <p>the resources stand in</p>,
+}));
+vi.mock("@/components/project/project-properties-form", () => ({
+  default: () => null,
+}));
+
 import type { ProjectMilestone } from "@/fetchers/project/get-project-milestones";
 import type { ProjectTicket } from "@/fetchers/project/get-project-tickets";
 import {
   type ProjectDetail,
+  ProjectActions,
   ProjectPage,
   type ProjectUpdateItem,
+  ProjectView,
   useProjectPath,
 } from "./project-view";
 
@@ -264,28 +306,26 @@ describe("ProjectPage", () => {
     expect(screen.getByText("Dec 19")).toBeInTheDocument();
   });
 
-  it("four figures, each counting what its label says", () => {
-    draw();
-    const done = tile("Tickets done");
-    expect(done).toHaveTextContent("30%");
-    expect(done).toHaveTextContent("3 of 10");
-    const complete = tile("Milestones complete");
-    expect(complete).toHaveTextContent("0%");
-    expect(complete).toHaveTextContent("0 of 3");
-    const working = tile("Tickets in progress");
-    // one of the four tickets is being worked on
-    expect(working).toHaveTextContent("1");
-    expect(working).toHaveTextContent("of 4 tickets");
-    expect(working.querySelectorAll('[data-slot="stat-segment"]')).toHaveLength(
-      4,
-    );
-    const overdue = tile("Milestones overdue");
-    expect(overdue).toHaveTextContent("1");
-    expect(overdue).toHaveTextContent("of 3 milestones");
-    // bad news wears its tone on the figure
+  // S2 (KFL-423, replaces the pin's "four figures" test, line 267): no band of
+  // tiles on any page (spec W13/D9); the head is the summary, one verdict line
+  // and the description (project.html:3-6). Fails today because the page draws
+  // four WorkStats tiles (project-view.tsx:324-382) and has no verdict line.
+  it("the header is the summary, the verdict and the description, with no tiles", () => {
+    const { container } = draw();
+    expect(container.querySelector('[data-slot="work-stats"]')).toBeNull();
+    expect(container.querySelector('[data-slot="stat"]')).toBeNull();
+    expect(screen.queryByText("Tickets done")).toBeNull();
+    expect(screen.getByText("Three installers, unaided")).toBeInTheDocument();
     expect(
-      within(overdue).getByText("1", { selector: "[data-slot='stat-value']" }),
-    ).toHaveClass("text-tone-red");
+      screen.getByText("Signed builds, installed without our help."),
+    ).toBeInTheDocument();
+    const verdict = container.querySelectorAll('[data-slot="work-verdict"]');
+    expect(verdict).toHaveLength(1);
+    const line = within(verdict[0] as HTMLElement);
+    expect(line.getByRole("img", { name: "Started" })).toBeInTheDocument();
+    expect(line.getByRole("img", { name: "At risk" })).toBeInTheDocument();
+    expect(line.getByText("Bimo Prakoso")).toBeInTheDocument();
+    expect(line.getByText("Dec 19")).toBeInTheDocument();
   });
 
   it("the milestones stand in one table, a line each, in their order", () => {
@@ -451,19 +491,118 @@ describe("ProjectPage", () => {
     expect(on.publish).toHaveBeenCalledTimes(1);
   });
 
-  it("the rail keeps the properties, the way to put the project away, and its resources", () => {
-    const { on } = draw();
-    const rail = screen.getByRole("complementary", { name: "Properties" });
-    expect(within(rail).getByText("Last update")).toBeInTheDocument();
-    expect(within(rail).getByText("4 days ago")).toBeInTheDocument();
+  // S2 (KFL-423, replaces the pin's rail test, line 454): the facts are three
+  // panels and there is no rail (spec W18). Fails today because the page draws
+  // <aside aria-label="Properties"> (project-view.tsx:529-565) with a "Last
+  // update" row and no Latest update or Resources panel.
+  it("the facts are Success criteria, Latest update and Resources, and no rail", () => {
+    draw();
+    expect(screen.queryByRole("complementary")).toBeNull();
+    const criteria = screen.getByRole("region", { name: "Success criteria" });
     expect(
-      within(rail).getByText("Five sites installed on a signed build."),
+      within(criteria).getByText("Five sites installed on a signed build."),
     ).toBeInTheDocument();
+    const update = screen.getByRole("region", { name: "Latest update" });
     expect(
-      within(rail).getByText("the resources stand in"),
+      within(update).getByText(/Signed binaries still fail on Windows 11/),
     ).toBeInTheDocument();
-    fireEvent.click(within(rail).getByRole("button", { name: "Archive" }));
-    expect(on.archive).toHaveBeenCalledTimes(1);
+    expect(within(update).getByText(/Ayu Saraswati/)).toBeInTheDocument();
+    const resources = screen.getByRole("region", { name: "Resources" });
+    expect(
+      within(resources).getByText("the resources stand in"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Last update")).toBeNull();
+  });
+
+  // S2 (KFL-423): on a phone the facts fold is a bordered fold button, the kit's
+  // `.folded>summary` form after the council's round 15 (SINCE.md:113,
+  // project.html:149); fails today because there is no facts fold at all
+  // (project-view.tsx:529 is a rail)
+  it("on a phone the facts fold is a bordered fold button, not a full-width row", () => {
+    viewport.mobile = true;
+    const { container } = draw();
+    const summary = container.querySelector("details > summary");
+    expect(summary).toBeTruthy();
+    expect(summary?.className).toMatch(/(^|\s)border(\s|$)/);
+    expect(summary?.className).toContain("border-(--line)");
+    expect(summary?.className).toMatch(/(^|\s)rounded-md(\s|$)/);
+    expect(summary?.className).not.toMatch(/(^|\s)w-full(\s|$)/);
+    // the Latest update stands open above the fold; the other two sit inside it
+    const fold = summary?.closest("details") as HTMLElement;
+    expect(
+      fold.contains(screen.getByRole("region", { name: "Latest update" })),
+    ).toBe(false);
+    expect(
+      fold.contains(screen.getByRole("region", { name: "Success criteria" })),
+    ).toBe(true);
+    expect(
+      fold.contains(screen.getByRole("region", { name: "Resources" })),
+    ).toBe(true);
+  });
+
+  // S2 (KFL-423, replaces the rail part of the pin's test at line 454): Archive
+  // lives in the top bar's More menu (spec W18/D10, project.html:183-192). Fails
+  // today because ProjectActions and ProjectView's renderActions do not exist and
+  // Archive is a ghost button in the rail (project-view.tsx:554-563).
+  it("Archive lives in More, opens the confirmation, and is absent for a viewer who may only look", async () => {
+    // the container hands its top-bar actions to the route's Surface through
+    // `renderActions`; here they are drawn in place. The confirmation is the real dialog.
+    render(
+      <ProjectView
+        project={project()}
+        tickets={[]}
+        organizationId="o1"
+        organizationSlug="acme"
+        now={NOW}
+        renderActions={(actions) => <header>{actions}</header>}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Archive project?");
+    expect(dialog).toHaveTextContent("Installer pilot");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Archive project" }),
+    );
+    expect(stood.archive).toHaveBeenCalledWith({ id: "p1" }, expect.anything());
+    cleanup();
+    // a viewer who may only look: no More, no Archive anywhere
+    render(
+      <ProjectActions
+        project={project({ viewerPrivilege: "view" })}
+        can={{ edit: false }}
+        on={{
+          edit: vi.fn(),
+          archive: vi.fn(),
+          addMilestone: vi.fn(),
+          publish: vi.fn(),
+          addResource: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+  });
+
+  it("the top bar offers Link resource, Publish update and a More menu of Edit, Add milestone, Archive, to those who may edit", () => {
+    const on = {
+      edit: vi.fn(),
+      archive: vi.fn(),
+      addMilestone: vi.fn(),
+      publish: vi.fn(),
+      addResource: vi.fn(),
+    };
+    render(<ProjectActions project={project()} can={{ edit: true }} on={on} />);
+    fireEvent.click(screen.getByRole("button", { name: "Publish update" }));
+    expect(on.publish).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Link resource" }));
+    expect(on.addResource).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add milestone" }));
+    expect(on.addMilestone).toHaveBeenCalledTimes(1);
   });
 
   it("an archived project keeps its page and loses every way of writing", () => {

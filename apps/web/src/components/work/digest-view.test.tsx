@@ -132,17 +132,6 @@ const updates: UpdateRow[] = Array.from({ length: 7 }, (_, index) =>
   update({ updateId: `u${index}` }),
 );
 
-const tile = (label: string) => {
-  const tiles = [...document.querySelectorAll('[data-slot="stat"]')];
-  const found = tiles.find((tile) => tile.textContent?.startsWith(label));
-  if (!found) throw new Error(`no tile "${label}"`);
-  const value = found.querySelector('[data-slot="stat-value"]');
-  return {
-    value: value?.textContent ?? "",
-    tone: value?.className ?? "",
-    text: found.textContent ?? "",
-  };
-};
 const attentionList = () =>
   screen.getByRole("list", { name: "Needs attention" });
 const attentionRows = () => within(attentionList()).getAllByRole("listitem");
@@ -177,27 +166,20 @@ describe("digestFigures", () => {
 });
 
 describe("DigestView", () => {
-  it("shows four tiles that each count what their list holds", () => {
-    render(
+  // S2 (KFL-423, replaces the pin's tile test, line 180): no band of figures on
+  // any page (spec W13/D9); the section bar still counts its list. Fails today
+  // because the Digest draws a WorkStats strip (digest-view.tsx:152-183).
+  it("draws no tiles", () => {
+    const { container } = render(
       <DigestView rows={rows} updates={[]} organizationSlug="acme" now={NOW} />,
     );
-    expect(tile("Needs attention")).toMatchObject({
-      value: "7",
-      text: expect.stringContaining("initiatives, projects, milestones"),
-    });
-    // bad news wears its tone; a count of nothing stays plain
-    expect(tile("Overdue")).toMatchObject({ value: "2" });
-    expect(tile("Overdue").tone).toContain("text-tone-red");
-    expect(tile("At risk or off track")).toMatchObject({
-      value: "4",
-      text: expect.stringContaining("2 initiatives · 2 projects"),
-    });
-    expect(tile("At risk or off track").tone).toContain("text-tone-amber");
-    expect(tile("Due soon")).toMatchObject({
-      value: "1",
-      text: expect.stringContaining("within seven days"),
-    });
-    expect(tile("Due soon").tone).not.toContain("text-tone");
+    expect(container.querySelector('[data-slot="work-stats"]')).toBeNull();
+    expect(container.querySelector('[data-slot="stat"]')).toBeNull();
+    expect(screen.queryByText("At risk or off track")).toBeNull();
+    expect(screen.queryByText("initiatives, projects, milestones")).toBeNull();
+    expect(
+      document.querySelector('[data-slot="work-section"]')?.textContent,
+    ).toBe("Needs attention7");
   });
 
   it("lists every row under a count that matches, each opening where it leads", () => {
@@ -304,7 +286,7 @@ describe("DigestView", () => {
     );
     expect(screen.getByText("No active work needs attention")).toBeTruthy();
     expect(screen.getByText("No updates in the last seven days")).toBeTruthy();
-    expect(tile("Needs attention").value).toBe("0");
+    expect(document.querySelector('[data-slot="stat"]')).toBeNull();
   });
 
   it("keeps the latest five updates, and reveals the rest in place", () => {
@@ -348,6 +330,29 @@ describe("DigestView", () => {
     expect(card.textContent).toContain("Wizard rewrite is in staging");
     // five or fewer updates: nothing to reveal
     expect(screen.queryByText("View all recent")).toBeNull();
+  });
+
+  // S2 (KFL-423, replaces the clamp of the pin's update card, update-card.tsx:78;
+  // spec W23/D11): an update's text is shown whole. Fails today because the card
+  // clamps the text to two lines (`line-clamp-2`).
+  it("an update shows its whole text", () => {
+    const body = `${"Signed builds still block half the pilot installs. ".repeat(8)}END`;
+    expect(body.length).toBeGreaterThan(400);
+    render(
+      <DigestView
+        rows={rows}
+        updates={[update({ content: body })]}
+        organizationSlug="acme"
+        now={NOW}
+      />,
+    );
+    const card = within(
+      screen.getByRole("list", { name: "Recent updates" }),
+    ).getByRole("listitem");
+    const text = within(card).getByText(body);
+    expect(text.textContent).toBe(body);
+    expect(text.className).not.toMatch(/line-clamp/);
+    expect(text.className).not.toMatch(/(^|\s)truncate(\s|$)/);
   });
 
   it("stacks each row on a phone, with names that are full-size targets", () => {
