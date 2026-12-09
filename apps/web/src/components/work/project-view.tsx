@@ -946,7 +946,12 @@ function StackedMilestone({
           )}
         </Link>
         {live && can.edit && (
-          <MilestoneMenu milestone={milestone} label={milestone.name} on={on} />
+          <MilestoneMenu
+            milestone={milestone}
+            label={milestone.name}
+            on={on}
+            reveal={false}
+          />
         )}
       </div>
       <div className="ml-6 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">

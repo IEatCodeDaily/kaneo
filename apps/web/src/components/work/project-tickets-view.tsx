@@ -139,7 +139,7 @@ export function TicketsTable({
         <ul className="divide-y divide-border" aria-label={t("work:tickets")}>
           {groups.map((group) => (
             <Fragment key={group.milestone?.id ?? UNASSIGNED}>
-              <li className="py-2">
+              <li className="px-3 py-2">
                 <div className="flex items-center gap-2">
                   {group.milestone ? (
                     <>
@@ -243,7 +243,7 @@ export function TicketsTable({
                 <th
                   scope="rowgroup"
                   colSpan={4}
-                  className="pr-3 align-middle text-left font-normal"
+                  className="pr-3 pl-4 align-middle text-left font-normal"
                 >
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="flex min-w-0 items-center gap-2">
@@ -288,7 +288,7 @@ export function TicketsTable({
                 <th
                   scope="rowgroup"
                   colSpan={4}
-                  className="pr-3 align-middle text-left font-normal"
+                  className="pr-3 pl-4 align-middle text-left font-normal"
                 >
                   <span className="text-sm font-medium text-muted-foreground">
                     {t("projects:milestones.unassigned")}
