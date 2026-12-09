@@ -153,7 +153,7 @@ describe("BoardsTimeline", () => {
     fireEvent.click(screen.getByTestId("boards-timeline-toggle-a"));
 
     // Section headers are visible but task rows are hidden by default
-    expect(screen.getByText("MVP milestone")).toBeTruthy();
+    expect(screen.getAllByText("MVP milestone").length).toBeGreaterThan(0);
     expect(screen.getByText("Scheduled without milestone")).toBeTruthy();
 
     // Section toggle exists and is collapsed

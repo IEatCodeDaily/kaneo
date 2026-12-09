@@ -418,16 +418,11 @@ function SidebarMenuButton({
   }
 
   return (
-    <Tooltip>
+    <Tooltip disabled={state !== "collapsed" || isMobile}>
       <TooltipTrigger
         render={buttonElement as React.ReactElement<Record<string, unknown>>}
       />
-      <TooltipPopup
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        side="right"
-        {...tooltip}
-      />
+      <TooltipPopup align="center" side="right" {...tooltip} />
     </Tooltip>
   );
 }

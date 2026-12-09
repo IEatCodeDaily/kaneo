@@ -1,26 +1,40 @@
 "use client";
 
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-
+import {
+  PopoverContent as PopoverContentPart,
+  Popover as PopoverRoot,
+  PopoverTrigger as PopoverTriggerPart,
+} from "@ui-sdk/react/popover";
+import * as React from "react";
+import { renderWithSlot } from "@/components/ui/render-element";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
-const PopoverCreateHandle = PopoverPrimitive.createHandle;
-
-const Popover = PopoverPrimitive.Root;
+const Popover = PopoverRoot;
 
 function PopoverTrigger({
+  asChild = false,
+  nativeButton: _nativeButton = true,
   className,
   children,
+  render,
   ...props
-}: PopoverPrimitive.Trigger.Props) {
+}: React.ComponentProps<typeof PopoverTriggerPart> & {
+  asChild?: boolean;
+  nativeButton?: boolean;
+}) {
+  const resolvedRender =
+    asChild && React.isValidElement(children) ? children : render;
+
   return (
-    <PopoverPrimitive.Trigger
+    <PopoverTriggerPart
       className={className}
       data-slot="popover-trigger"
+      render={resolvedRender}
       {...props}
     >
-      {children}
-    </PopoverPrimitive.Trigger>
+      {asChild ? undefined : children}
+    </PopoverTriggerPart>
   );
 }
 
@@ -32,88 +46,46 @@ function PopoverPopup({
   sideOffset = 4,
   alignOffset = 0,
   tooltipStyle = false,
+  inset = "menu",
   anchor,
+  render,
   ...props
-}: PopoverPrimitive.Popup.Props & {
-  side?: PopoverPrimitive.Positioner.Props["side"];
-  align?: PopoverPrimitive.Positioner.Props["align"];
-  sideOffset?: PopoverPrimitive.Positioner.Props["sideOffset"];
-  alignOffset?: PopoverPrimitive.Positioner.Props["alignOffset"];
+}: React.ComponentProps<typeof PopoverContentPart> & {
+  inset?: "menu" | "panel";
   tooltipStyle?: boolean;
-  anchor?: PopoverPrimitive.Positioner.Props["anchor"];
 }) {
+  const isMobile = useIsMobile();
   return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner
-        align={align}
-        alignOffset={alignOffset}
-        anchor={anchor}
-        className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none"
-        data-slot="popover-positioner"
-        side={side}
-        sideOffset={sideOffset}
+    <PopoverContentPart
+      align={align}
+      alignOffset={alignOffset}
+      anchor={anchor}
+      className={cn(
+        "relative z-50 flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) overflow-visible rounded-lg border bg-popover not-dark:bg-clip-padding p-0 text-popover-foreground shadow-lg/5 outline-none transition-[width,height,scale,opacity,transform] duration-150 ease-out [--popup-available-height:var(--available-height)] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] has-data-[slot=calendar]:rounded-xl has-data-[slot=calendar]:before:rounded-[calc(var(--radius-xl)-1px)] data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+        tooltipStyle &&
+          "w-fit text-balance rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
+        className,
+        isMobile &&
+          "fixed! inset-x-0! bottom-0! top-auto! max-h-[70dvh] w-full! max-w-none! rounded-b-none rounded-t-lg border-x-0 border-b-0",
+      )}
+      data-slot="popover-popup"
+      render={renderWithSlot("popover-popup", render)}
+      side={side}
+      sideOffset={sideOffset}
+      {...props}
+    >
+      <div
+        className={cn(
+          "relative size-full max-h-(--popup-available-height) overflow-clip not-data-transitioning:overflow-y-auto p-(--viewport-inline-padding) [--viewport-inline-padding:--spacing(1)] has-data-[slot=calendar]:p-2 data-[inset=panel]:[--viewport-inline-padding:--spacing(2)]",
+          tooltipStyle && "py-0.5 [--viewport-inline-padding:--spacing(1)]",
+        )}
+        data-inset={inset}
+        data-slot="popover-viewport"
       >
-        <PopoverPrimitive.Popup
-          className={cn(
-            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 outline-none transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] has-data-[slot=calendar]:rounded-xl has-data-[slot=calendar]:before:rounded-[calc(var(--radius-xl)-1px)] data-starting-style:scale-98 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            tooltipStyle &&
-              "w-fit text-balance rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
-            className,
-          )}
-          data-slot="popover-popup"
-          {...props}
-        >
-          <PopoverPrimitive.Viewport
-            className={cn(
-              "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) py-4 [--viewport-inline-padding:--spacing(4)] has-data-[slot=calendar]:p-2 data-instant:transition-none **:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity",
-              tooltipStyle
-                ? "py-1 [--viewport-inline-padding:--spacing(2)]"
-                : "not-data-transitioning:overflow-y-auto",
-            )}
-            data-slot="popover-viewport"
-          >
-            {children}
-          </PopoverPrimitive.Viewport>
-        </PopoverPrimitive.Popup>
-      </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
+        {children as React.ReactNode}
+      </div>
+    </PopoverContentPart>
   );
 }
 
-function PopoverClose({ ...props }: PopoverPrimitive.Close.Props) {
-  return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
-}
-
-function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
-  return (
-    <PopoverPrimitive.Title
-      className={cn("font-semibold text-lg leading-none", className)}
-      data-slot="popover-title"
-      {...props}
-    />
-  );
-}
-
-function PopoverDescription({
-  className,
-  ...props
-}: PopoverPrimitive.Description.Props) {
-  return (
-    <PopoverPrimitive.Description
-      className={cn("text-muted-foreground text-sm", className)}
-      data-slot="popover-description"
-      {...props}
-    />
-  );
-}
-
-export {
-  Popover,
-  PopoverClose,
-  PopoverCreateHandle,
-  PopoverDescription,
-  PopoverPopup,
-  PopoverPopup as PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-};
+export { Popover, PopoverPopup as PopoverContent, PopoverTrigger };

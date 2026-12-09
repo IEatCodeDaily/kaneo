@@ -307,7 +307,7 @@ function DashboardDetailRoute() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("navigation:dashboards.delete")}
-                    className="data-popup-open:bg-secondary"
+                    className="data-open:bg-secondary"
                   />
                 }
               >
