@@ -36,10 +36,26 @@ describe("Checkbox", () => {
 
     fireEvent.click(screen.getByText("Notify me"));
     expect(box).toHaveAttribute("aria-checked", "true");
-    // Callers act on the plain boolean and nothing else: the incumbent handed
-    // event details as a second argument, the SDK hands its own, and the
-    // wrapper passes exactly one argument.
-    expect(onCheckedChange.mock.calls).toEqual([[true], [false], [true]]);
+    // Callers act on the plain boolean in the first argument.
+    expect(onCheckedChange.mock.calls.map((call) => call[0])).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  // DELTA PIN, not a parity test: red on the incumbent by design. Base UI passed
+  // event details as a second argument, the SDK passes its own; the wrapper
+  // drops it so a caller's handler receives exactly the boolean.
+  it("SDK pin: onCheckedChange receives the plain boolean and no second argument", () => {
+    const onCheckedChange = vi.fn();
+    render(<Checkbox aria-label="Row" onCheckedChange={onCheckedChange} />);
+    const box = screen.getByRole("checkbox", { name: "Row" });
+
+    fireEvent.click(box);
+    fireEvent.click(box);
+
+    expect(onCheckedChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it("does not change from pointer, Space, Enter or its label while disabled", () => {

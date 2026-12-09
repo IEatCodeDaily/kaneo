@@ -132,7 +132,9 @@ describe("ScrollArea", () => {
     expect(viewport).not.toHaveAttribute("data-has-overflow-y");
   });
 
-  it("hands the root's overflow variables to the viewport only when it draws the fade", () => {
+  // DELTA PIN, not a parity test: red on the incumbent by design (Base UI has no
+  // such variables). The SDK registers these non-inherited on the root.
+  it("SDK pin: hands the root's overflow variables to the viewport only when it draws the fade", () => {
     const fade = render(
       <ScrollArea scrollFade>
         <p>Fading</p>
