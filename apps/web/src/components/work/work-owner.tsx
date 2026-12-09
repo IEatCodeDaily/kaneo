@@ -14,7 +14,7 @@ export function Owner({ name }: { name: string | null }) {
     .join("");
   return (
     <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold leading-none text-secondary-foreground">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) text-xs font-semibold leading-none text-secondary-foreground">
         {initials}
       </span>
       <span className="truncate">{name}</span>
@@ -33,7 +33,7 @@ export function OwnerAvatar({ name }: { name: string | null }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold leading-none text-secondary-foreground"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) text-xs font-semibold leading-none text-secondary-foreground"
     >
       {initials || "·"}
     </span>

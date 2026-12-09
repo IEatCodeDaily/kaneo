@@ -26,8 +26,12 @@ import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { authClient } from "@/lib/auth-client";
 import { ensureWorkStrings } from "@/lib/i18n";
 import { DigestView } from "./digest-view";
-import { InitiativeView } from "./initiative-view";
-import { InitiativesView } from "./initiatives-view";
+import {
+  InitiativeBarActions,
+  type InitiativeProject,
+  InitiativeView,
+} from "./initiative-view";
+import { InitiativesBarActions, InitiativesView } from "./initiatives-view";
 import { Choice, WriteError } from "./work-form";
 import { detailRoute, listRoute } from "./work-routes";
 
@@ -388,6 +392,14 @@ export function Initiatives({
     <Surface
       title={t("work:initiatives")}
       path={path({ label: t("work:initiatives") })}
+      actions={
+        <InitiativesBarActions
+          archived={archived}
+          onToggleArchived={() => setArchived(!archived)}
+          canCreate={canCreateProjects()}
+          onCreate={() => setForm(true)}
+        />
+      }
     >
       {unresolved || list.isError || !rows ? (
         <LoadState
@@ -399,9 +411,6 @@ export function Initiatives({
           rows={rows}
           organizationSlug={organizationSlug}
           archived={archived}
-          onToggleArchived={() => setArchived(!archived)}
-          canCreate={canCreateProjects()}
-          onCreate={() => setForm(true)}
           canUpdate={canCreateProjects()}
           onArchive={(row) =>
             write.mutate(() =>
@@ -708,8 +717,39 @@ export function Initiative({
   const canManage = mayUpdate && row.viewerPrivilege === "manage";
   const canEdit =
     mayUpdate && !row.archivedAt && canEditResource(row.viewerPrivilege);
+  const can = {
+    edit: canEdit,
+    manage: canManage,
+    removeProject: (project: InitiativeProject) =>
+      canEditResource(project.viewerPrivilege ?? "none"),
+  };
+  const on = {
+    edit: () => setAction("edit"),
+    archive: () =>
+      write.mutate(() =>
+        detailApi.$patch({
+          param,
+          query,
+          json: { archived: !row.archivedAt },
+        }),
+      ),
+    includeProject: () => setAction("project"),
+    removeProject: (project: InitiativeProject) =>
+      write.mutate(() =>
+        detailApi.projects[":projectId"].$delete({
+          param: { ...param, projectId: project.id },
+          query,
+        }),
+      ),
+    addResource: () => setAction("resource"),
+    publishUpdate: () => setAction("update"),
+  };
   return (
-    <Surface title={row.name} path={path({ label: row.name })}>
+    <Surface
+      title={row.name}
+      path={path({ label: row.name })}
+      actions={<InitiativeBarActions row={row} can={can} on={on} />}
+    >
       <WriteError error={write.error} />
       <InitiativeView
         row={row}
@@ -726,33 +766,8 @@ export function Initiative({
         }))}
         resources={row.resources}
         organizationSlug={organizationSlug}
-        can={{
-          edit: canEdit,
-          manage: canManage,
-          removeProject: (project) =>
-            canEditResource(project.viewerPrivilege ?? "none"),
-        }}
-        on={{
-          edit: () => setAction("edit"),
-          archive: () =>
-            write.mutate(() =>
-              detailApi.$patch({
-                param,
-                query,
-                json: { archived: !row.archivedAt },
-              }),
-            ),
-          includeProject: () => setAction("project"),
-          removeProject: (project) =>
-            write.mutate(() =>
-              detailApi.projects[":projectId"].$delete({
-                param: { ...param, projectId: project.id },
-                query,
-              }),
-            ),
-          addResource: () => setAction("resource"),
-          publishUpdate: () => setAction("update"),
-        }}
+        can={can}
+        on={on}
       />
       {canEdit && action === "edit" ? (
         <InitiativeForm

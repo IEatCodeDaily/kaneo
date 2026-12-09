@@ -29,7 +29,7 @@ export function WorkHeader({
       )}
     >
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-xl font-heading font-semibold">{title}</h1>
         {description && (
           <p className="mt-1 text-ui text-muted-foreground">{description}</p>
         )}
@@ -40,9 +40,68 @@ export function WorkHeader({
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          {actions}
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The one verdict line: the state, then the date, owner and health travelling
+ * together in one group. A separator sits in the 16px gap left of its fact and
+ * is clipped when a line starts there, so no line begins or ends on a "·".
+ */
+export function WorkVerdict({
+  status,
+  date,
+  owner,
+  health,
+  className,
+}: {
+  status: ReactNode;
+  date?: ReactNode;
+  owner?: ReactNode;
+  health?: ReactNode;
+  className?: string;
+}) {
+  const facts = [
+    { slot: "date", node: date },
+    { slot: "owner", node: owner },
+    { slot: "health", node: health },
+  ].filter((fact) => Boolean(fact.node));
+  return (
+    <div
+      data-slot="work-verdict"
+      className={cn(
+        "flex flex-wrap items-center gap-x-4 gap-y-1 overflow-hidden",
+        "text-ui text-muted-foreground",
+        className,
+      )}
+    >
+      <span className="flex items-center gap-1 whitespace-nowrap">
+        {status}
+      </span>
+      {facts.length > 0 && (
+        <span
+          data-slot="work-verdict-group"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1"
+        >
+          {facts.map((fact, index) => (
+            <span
+              key={fact.slot}
+              className={cn(
+                "relative flex items-center gap-1 whitespace-nowrap",
+                index > 0 &&
+                  "before:absolute before:inset-y-0 before:right-full " +
+                    "before:flex before:w-4 before:items-center " +
+                    "before:justify-center before:text-faint-foreground " +
+                    "before:content-['·']",
+              )}
+            >
+              {fact.node}
+            </span>
+          ))}
+        </span>
       )}
     </div>
   );

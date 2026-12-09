@@ -1,18 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import {
-  CalendarDaysIcon,
   ChevronRightIcon,
   CircleDotIcon,
-  FolderKanbanIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
-  SignalIcon,
-  UsersIcon,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Card, CardPanel } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,26 +18,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@/components/ui/tabs";
-import { useIsMobile } from "@/hooks/use-mobile";
+import type { ProjectMilestone } from "@/fetchers/project/get-project-milestones";
 import { cn } from "@/lib/cn";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, formatRelativeTime } from "@/lib/format";
+import { type MilestoneActions, MilestoneMenu } from "./project-view";
 import { ResourceItem, type ResourceRow } from "./resource-list";
 import type { UpdateRow } from "./update-card";
+import { useMilestoneActions } from "./use-milestone-actions";
 import { WorkDate } from "./work-date";
 import { Owner, OwnerAvatar } from "./work-owner";
-import { WorkHeader, WorkProperty, WorkSection } from "./work-page";
-import { Dash, WorkProgress } from "./work-progress";
+import { WorkSection, WorkVerdict } from "./work-page";
+import { WorkProgress } from "./work-progress";
 import { detailRoute, projectRoute } from "./work-routes";
-import {
-  calendarDate,
-  healthTone,
-  isLate,
-  milestoneState,
-  type Share,
-  statusTone,
-  wholePercent,
-} from "./work-state";
-import { WorkStat, WorkStats } from "./work-stats";
+import { calendarDate, isLate, milestoneState, type Share } from "./work-state";
 import { WorkHealth, WorkStatus } from "./work-status";
 import { timelineMonths, timelinePercent, timelineSpan } from "./work-timeline";
 
@@ -55,6 +45,8 @@ export type MilestoneRow = {
   completedAt: string | null;
   rank: number;
   progress: Share;
+  /** Carried by the API's rows; the edit form must not blank it. */
+  description?: string | null;
 };
 
 export type InitiativeProject = {
@@ -69,6 +61,7 @@ export type InitiativeProject = {
   targetDate: string | null;
   health: string | null;
   progress: Share;
+  leadUserName?: string | null;
   milestones: MilestoneRow[];
   /** What the viewer may do with this project; absent in tests that need none of it. */
   viewerPrivilege?: string;
@@ -110,7 +103,7 @@ const share = (completed: number, total: number): Share => ({
 const isFinished = (row: { archivedAt: string | null; status: string }) =>
   !!row.archivedAt || row.status === "completed" || row.status === "canceled";
 
-/** Every figure the tiles show, each read off the initiative's own rollup. */
+/** Every figure the Brief reads, each off the initiative's own rollup. */
 export function initiativeFigures(row: InitiativeDetail) {
   return {
     projects: share(row.rollup.completed, row.rollup.total),
@@ -134,12 +127,9 @@ export type InitiativeViewProps = {
   /** What the viewer may do here. A way of writing shows only when it may. */
   can: {
     edit: boolean;
-    manage: boolean;
     removeProject: (project: InitiativeProject) => boolean;
   };
   on: {
-    edit: () => void;
-    archive: () => void;
     includeProject: () => void;
     removeProject: (project: InitiativeProject) => void;
     addResource: () => void;
@@ -149,30 +139,45 @@ export type InitiativeViewProps = {
 
 type Tab = "overview" | "timeline" | "updates";
 
-const percentText = (progress: Share) =>
-  wholePercent(progress) === null ? "—" : `${wholePercent(progress)}%`;
+const STAGES = ["planned", "started", "completed", "canceled"] as const;
 
-/** The open milestones of every project but the one whose row is open, soonest first. */
-export function otherOpenMilestones(
-  projects: InitiativeProject[],
-  openId: string | null,
-) {
-  return projects
-    .filter((project) => project.id !== openId)
-    .flatMap((project) =>
-      project.milestones
-        .filter((milestone) => !milestone.completedAt)
-        .map((milestone) => ({ milestone, project })),
-    )
-    .sort(
-      (a, b) =>
-        (a.milestone.targetDate ?? "9999-12-31").localeCompare(
-          b.milestone.targetDate ?? "9999-12-31",
-        ) || a.milestone.rank - b.milestone.rank,
-    );
-}
+/** Soonest target first, a milestone with none last, then by rank. */
+const byDue = (a: MilestoneRow, b: MilestoneRow) =>
+  (a.targetDate ?? "9999-12-31").localeCompare(b.targetDate ?? "9999-12-31") ||
+  a.rank - b.rank;
 
-/** An initiative's page: header, four tiles, then one of three tabs. */
+/** A project's open milestones, soonest first. */
+const openMilestones = (project: InitiativeProject) =>
+  project.milestones.filter((milestone) => !milestone.completedAt).sort(byDue);
+
+/** Only a started project of a live initiative has a Next up. */
+const hasNextUp = (project: InitiativeProject, live: boolean) =>
+  live && !project.archivedAt && project.status === "started";
+
+/** The page's milestone, as the project page's menu takes it. */
+const asProjectMilestone = (
+  milestone: MilestoneRow,
+  projectId: string,
+): ProjectMilestone => ({
+  ...milestone,
+  projectId,
+  description: milestone.description ?? null,
+  completedBy: null,
+  createdAt: "",
+  updatedAt: "",
+});
+
+const projectLink = (
+  project: { slug: string },
+  organizationSlug: string,
+  className?: string,
+) => ({
+  to: projectRoute,
+  params: { organizationSlug, projectSlug: project.slug },
+  className,
+});
+
+/** An initiative's page: the Brief, then one of three tabs. */
 export function InitiativeView({
   row,
   updates,
@@ -184,89 +189,17 @@ export function InitiativeView({
 }: InitiativeViewProps) {
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<Tab>("overview");
-  const figures = initiativeFigures(row);
   const live = !row.archivedAt;
   const at = now ?? new Date();
-  // "1 of 5" under a ratio; nothing under an empty scope
-  const captionOf = (progress: Share) =>
-    progress.eligible === 0
-      ? undefined
-      : t("work:of", {
-          completed: progress.completed,
-          total: progress.eligible,
-        });
 
   return (
     <>
-      <InitiativeHeader row={row} live={live} now={at} can={can} on={on} />
+      <InitiativeBrief row={row} live={live} now={at} />
       {!live && (
         <p className="text-ui text-muted-foreground">
           {t("work:archivedHint")}
         </p>
       )}
-      <WorkStats tight>
-        <WorkStat
-          label={t("work:statProjectsCompleted")}
-          value={percentText(figures.projects)}
-          caption={captionOf(figures.projects)}
-          line={{ kind: "bar", percent: figures.projects.percent ?? 0 }}
-        />
-        <WorkStat
-          label={t("work:statMilestonesComplete")}
-          value={percentText(figures.milestones)}
-          caption={captionOf(figures.milestones)}
-          line={{ kind: "bar", percent: figures.milestones.percent ?? 0 }}
-        />
-        <WorkStat
-          label={t("work:statTicketsDone")}
-          value={percentText(figures.tickets)}
-          caption={captionOf(figures.tickets)}
-          line={{ kind: "bar", percent: figures.tickets.percent ?? 0 }}
-        />
-        {live ? (
-          <WorkStat
-            label={t("work:statProjectsAtRisk")}
-            value={figures.atRisk}
-            tone={figures.atRisk > 0 ? "amber" : undefined}
-            caption={
-              figures.active > 0
-                ? t("work:ofActiveRisk", {
-                    count: figures.active,
-                    percent: Math.round(
-                      (figures.atRisk / figures.active) * 100,
-                    ),
-                  })
-                : undefined
-            }
-            line={{
-              kind: "segments",
-              items: row.projects
-                .filter((project) => !isFinished(project))
-                .map((project) => ({
-                  tone: healthTone(project.health),
-                  title: project.name,
-                })),
-            }}
-          />
-        ) : (
-          // an archive rings no alarm: it counts what it holds
-          <WorkStat
-            label={t("work:projects")}
-            value={row.rollup.total}
-            caption={t("work:activeFinished", {
-              active: figures.active,
-              finished: row.rollup.total - figures.active,
-            })}
-            line={{
-              kind: "segments",
-              items: row.projects.map((project) => ({
-                tone: statusTone(project.status, !!project.archivedAt),
-                title: project.name,
-              })),
-            }}
-          />
-        )}
-      </WorkStats>
       <Tabs
         value={tab}
         onValueChange={(value) => setTab(value as Tab)}
@@ -322,146 +255,214 @@ export function InitiativeView({
   );
 }
 
-function InitiativeHeader({
+/**
+ * The initiative's ways of writing, for the page's top bar: Edit and Publish
+ * update, then a More menu; an archived one offers Restore alone. Nothing for
+ * a viewer who may only look.
+ */
+export function InitiativeBarActions({
+  row,
+  can,
+  on,
+}: {
+  row: Pick<InitiativeDetail, "archivedAt">;
+  can: Pick<InitiativeViewProps["can"], "edit"> & { manage: boolean };
+  on: Pick<
+    InitiativeViewProps["on"],
+    "includeProject" | "addResource" | "publishUpdate"
+  > & { edit: () => void; archive: () => void };
+}) {
+  const { t } = useTranslation();
+  if (row.archivedAt) {
+    return can.manage ? (
+      <Button size="sm" onClick={on.archive}>
+        {t("work:restore")}
+      </Button>
+    ) : null;
+  }
+  if (!can.edit) return null;
+  return (
+    <>
+      {/* on a phone the button hides and Edit moves into More (initiative.html) */}
+      <Button
+        size="sm"
+        variant="outline"
+        className="max-md:hidden"
+        onClick={on.edit}
+      >
+        <PencilIcon />
+        {t("work:edit")}
+      </Button>
+      <Button size="sm" onClick={on.publishUpdate}>
+        {t("work:publish")}
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label={t("work:moreActions")}
+            >
+              <MoreHorizontalIcon />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end">
+          <DropdownMenuGroup>
+            <DropdownMenuItem className="md:hidden" onClick={on.edit}>
+              {t("work:edit")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={on.includeProject}>
+              {t("work:addProject")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={on.addResource}>
+              {t("work:addResource")}
+            </DropdownMenuItem>
+            {can.manage && (
+              <DropdownMenuItem onClick={on.archive}>
+                {t("work:archive")}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
+
+/**
+ * The Brief's head: the name, the objective at 24px, one verdict line, one
+ * sentence of progress. No tiles; a count over nothing is not said.
+ */
+function InitiativeBrief({
   row,
   live,
   now,
-  can,
-  on,
-}: Pick<InitiativeViewProps, "can" | "on"> & {
+}: {
   row: InitiativeDetail;
   live: boolean;
   now: Date;
 }) {
   const { t } = useTranslation();
-  return (
-    <WorkHeader
-      title={row.name}
-      properties={
-        <>
-          <WorkStatus kind="initiative" status={row.status} archived={!live} />
-          {live ? <WorkHealth health={row.latestUpdate?.health} /> : <Dash />}
-          <Owner name={row.ownerName} />
-          {row.leadTeamName && (
-            <WorkProperty icon={<UsersIcon aria-hidden="true" />}>
-              {row.leadTeamName}
-            </WorkProperty>
-          )}
-          <WorkProperty icon={<CalendarDaysIcon aria-hidden="true" />}>
-            <WorkDate date={row.targetDate} done={!live} now={now} />
-          </WorkProperty>
-          {row.priority && (
-            <WorkProperty icon={<SignalIcon aria-hidden="true" />}>
-              {t(`work:${row.priority}`)}
-            </WorkProperty>
-          )}
-        </>
-      }
-      actions={
-        <>
-          {live && can.edit && (
-            <Button size="sm" variant="outline" onClick={on.edit}>
-              <PencilIcon />
-              {t("work:edit")}
-            </Button>
-          )}
-          {!live && can.manage && (
-            <Button size="sm" onClick={on.archive}>
-              {t("work:restore")}
-            </Button>
-          )}
-        </>
-      }
-    />
-  );
-}
-
-/** What a project's milestones say on its second line. */
-function MilestoneLine({
-  project,
-  live,
-  now,
-}: {
-  project: InitiativeProject;
-  live: boolean;
-  now: Date;
-}) {
-  const { t } = useTranslation();
-  const total = project.milestones.length;
-  const open = project.milestones.filter((milestone) => !milestone.completedAt);
-  const parts: { key: string; text: string; alarm?: boolean }[] = [];
-  if (total === 0) {
-    // no milestones: every ticket that counts is waiting for one
-    parts.push({ key: "none", text: t("work:noMilestones") });
-    if (project.progress.eligible > 0) {
-      parts.push({
-        key: "unassigned",
-        text: t(
-          project.progress.eligible === 1
-            ? "work:unassigned_one"
-            : "work:unassigned_other",
-          { count: project.progress.eligible },
-        ),
-      });
-    }
-  } else {
-    parts.push({
-      key: "count",
-      text: t(
-        total === 1 ? "work:ofMilestones_one" : "work:ofMilestones_other",
-        {
-          completed: total - open.length,
-          total,
-        },
-      ),
-    });
-    const overdue = open.filter((milestone) =>
-      isLate(milestone.targetDate, false, now),
-    ).length;
-    if (live && overdue > 0) {
-      parts.push({
-        key: "overdue",
-        alarm: true,
-        text: t(overdue === 1 ? "work:msOverdue_one" : "work:msOverdue_other", {
-          count: overdue,
-        }),
-      });
-    }
+  const { tickets, milestones } = initiativeFigures(row);
+  let sentence: string | null = null;
+  if (tickets.eligible > 0 && milestones.eligible > 0) {
+    // each half counts its own plural: "1 of 1 ticket done · 3 of 3 milestones complete"
+    sentence = `${t(
+      tickets.eligible === 1
+        ? "work:ticketsDone_one"
+        : "work:ticketsDone_other",
+      { completed: tickets.completed, total: tickets.eligible },
+    )} · ${t(
+      milestones.eligible === 1
+        ? "work:milestonesComplete_one"
+        : "work:milestonesComplete_other",
+      { completed: milestones.completed, total: milestones.eligible },
+    )}`;
+  } else if (tickets.eligible > 0) {
+    sentence = t(
+      tickets.eligible === 1 ? "work:ofTickets_one" : "work:ofTickets_other",
+      { completed: tickets.completed, total: tickets.eligible },
+    );
+  } else if (milestones.eligible > 0) {
+    sentence = t(
+      milestones.eligible === 1
+        ? "work:ofMilestones_one"
+        : "work:ofMilestones_other",
+      { completed: milestones.completed, total: milestones.eligible },
+    );
   }
   return (
-    <>
-      {parts.map((part, index) => (
-        <Fragment key={part.key}>
-          {index > 0 && " · "}
-          <span className={cn(part.alarm && "font-medium text-tone-red")}>
-            {part.text}
-          </span>
-        </Fragment>
-      ))}
-    </>
+    <header data-slot="work-header" className="flex flex-col gap-2 py-2">
+      <h1 className="text-xl font-heading font-semibold">{row.name}</h1>
+      {row.objective && (
+        <p className="max-w-[32ch] font-heading text-2xl leading-8 font-semibold">
+          {row.objective}
+        </p>
+      )}
+      <WorkVerdict
+        status={
+          <WorkStatus kind="initiative" status={row.status} archived={!live} />
+        }
+        date={<WorkDate date={row.targetDate} done={!live} now={now} />}
+        owner={<Owner name={row.ownerName} />}
+        health={
+          live ? <WorkHealth health={row.latestUpdate?.health} /> : undefined
+        }
+      />
+      {sentence && <p className="text-ui text-muted-foreground">{sentence}</p>}
+    </header>
   );
 }
 
-/** A column header of a table here: its name, or nothing where a column has none. */
-function Head({ columns }: { columns: { key: string; label: string }[] }) {
+/** A named panel: its title, what can be done to it, then its content. */
+function Panel({
+  title,
+  action,
+  className,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
   return (
-    <tr className="h-7 text-xs text-muted-foreground">
-      <th scope="col" className="w-9" />
-      {columns.map((column) => (
-        <th
-          scope="col"
-          key={column.key}
-          className="whitespace-nowrap pr-3 text-left font-normal"
-        >
-          {column.label}
-        </th>
-      ))}
-      <th scope="col" className="w-7" />
-    </tr>
+    <Card role="region" aria-labelledby={id} className={className}>
+      <CardPanel className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <h2 id={id} className="text-sm font-semibold">
+            {title}
+          </h2>
+          <span className="flex-1" />
+          {action}
+        </div>
+        {children}
+      </CardPanel>
+    </Card>
   );
 }
 
-/** The first tab: the projects, with their milestones, and what the initiative is for. */
+/** One update, whole: what it says, who wrote it, when, how it was reported. */
+function UpdateQuote({ update, now }: { update: UpdateRow; now: Date }) {
+  const { t } = useTranslation();
+  return (
+    <blockquote className="flex flex-col gap-1">
+      <p className="whitespace-pre-wrap break-words text-sm leading-5">
+        {update.content}
+      </p>
+      <footer className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        <span>{update.authorName ?? t("work:unknown")}</span>
+        <span>·</span>
+        <time dateTime={update.createdAt}>
+          {formatRelativeTime(update.createdAt, undefined, now)}
+        </time>
+        <WorkHealth health={update.health} />
+      </footer>
+    </blockquote>
+  );
+}
+
+/** "3 of 10 tickets", or "No tickets": never "0 of 0". */
+function TicketCount({ progress }: { progress: Share }) {
+  const { t } = useTranslation();
+  return (
+    <span className="text-xs font-normal whitespace-nowrap text-muted-foreground">
+      {progress.eligible === 0
+        ? t("work:noneTickets")
+        : t(
+            progress.eligible === 1
+              ? "work:ofTickets_one"
+              : "work:ofTickets_other",
+            { completed: progress.completed, total: progress.eligible },
+          )}
+    </span>
+  );
+}
+
+/** The first tab: the Brief's panels, the projects by stage, the resources. */
 function InitiativeOverview({
   row,
   updates,
@@ -480,14 +481,105 @@ function InitiativeOverview({
   now: Date;
 }) {
   const { t } = useTranslation();
-  const isMobile = useIsMobile();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const others = otherOpenMilestones(row.projects, openId);
+  const editable = live && can.edit;
+  const [latest, ...earlier] = updates;
+  // the earliest open milestone of each started project, soonest first
+  const nextUps = row.projects
+    .filter((project) => hasNextUp(project, live))
+    .flatMap((project) =>
+      openMilestones(project)
+        .slice(0, 1)
+        .map((milestone) => ({ milestone, project })),
+    )
+    .sort((a, b) => byDue(a.milestone, b.milestone));
+  const stages = [
+    ...STAGES.map((stage) => ({
+      key: stage,
+      label: t(`projects:lifecycle.${stage}`),
+      projects: row.projects.filter(
+        (project) => !project.archivedAt && project.status === stage,
+      ),
+    })),
+    {
+      key: "archived",
+      label: t("projects:overview.archived"),
+      projects: row.projects.filter((project) => project.archivedAt),
+    },
+  ];
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <section className="min-w-0 flex-1">
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        {/* the two columns end together: the stack's last panel takes the rest */}
+        <div className="flex flex-col gap-4 [&>:last-child]:flex-1">
+          <Panel title={t("work:success")}>
+            <p
+              className={cn(
+                "text-sm",
+                !row.successCriteria && "text-muted-foreground",
+              )}
+            >
+              {row.successCriteria ?? t("work:none")}
+            </p>
+          </Panel>
+          <Panel title={t("work:latestUpdate")}>
+            {latest ? (
+              <UpdateQuote update={latest} now={now} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t("work:noUpdates")}
+              </p>
+            )}
+            {earlier.length > 0 && (
+              <details className="group">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-ui font-medium lg:min-h-8 [&::-webkit-details-marker]:hidden">
+                  <ChevronRightIcon
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground group-open:rotate-90"
+                  />
+                  {t(
+                    earlier.length === 1
+                      ? "work:earlierUpdates_one"
+                      : "work:earlierUpdates_other",
+                    { count: earlier.length },
+                  )}
+                </summary>
+                <div className="flex flex-col gap-3 pt-2">
+                  {earlier.map((update) => (
+                    <UpdateQuote
+                      key={`${update.kind}:${update.updateId}`}
+                      update={update}
+                      now={now}
+                    />
+                  ))}
+                </div>
+              </details>
+            )}
+          </Panel>
+        </div>
+        <Panel title={t("work:nextUp")}>
+          {nextUps.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("work:none")}</p>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {nextUps.map(({ milestone, project }) => (
+                <NextUpRow
+                  key={milestone.id}
+                  milestone={milestone}
+                  project={project}
+                  organizationSlug={organizationSlug}
+                  live={live}
+                  now={now}
+                  editable={editable && can.removeProject(project)}
+                />
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <section className="flex flex-col gap-2">
         <WorkSection title={t("work:projects")} count={row.projects.length}>
-          {live && can.edit && (
+          {editable && (
             <Button size="sm" onClick={on.includeProject}>
               <PlusIcon />
               {t("work:addProject")}
@@ -498,195 +590,65 @@ function InitiativeOverview({
           <p className="py-2 text-sm text-muted-foreground">
             {t("work:noProjects")}
           </p>
-        ) : isMobile ? (
-          <ul
-            className="divide-y divide-border"
-            aria-label={t("work:projects")}
-          >
-            {row.projects.map((project) => (
-              <Fragment key={project.id}>
-                <StackedProject
-                  project={project}
-                  organizationSlug={organizationSlug}
-                  live={live}
-                  now={now}
-                  open={openId === project.id}
-                  onToggle={
-                    project.milestones.length > 0
-                      ? () =>
-                          setOpenId(openId === project.id ? null : project.id)
-                      : undefined
-                  }
-                  can={can}
-                  on={on}
-                />
-                {openId === project.id &&
-                  project.milestones.map((milestone) => (
-                    <StackedMilestone
-                      key={milestone.id}
-                      milestone={milestone}
-                      project={project}
-                      organizationSlug={organizationSlug}
-                      live={live}
-                      now={now}
-                    />
-                  ))}
-              </Fragment>
-            ))}
-          </ul>
         ) : (
-          <table
-            className="w-full border-collapse tabular-nums"
-            aria-label={t("work:projects")}
-          >
-            <thead>
-              <Head
-                columns={[
-                  { key: "name", label: t("work:name") },
-                  { key: "status", label: t("work:status") },
-                  { key: "health", label: t("work:health") },
-                  { key: "target", label: t("work:target") },
-                  { key: "tickets", label: t("projects:tickets.title") },
-                ]}
-              />
-            </thead>
-            <tbody className="divide-y divide-border">
-              {row.projects.map((project) => (
-                <Fragment key={project.id}>
-                  <ProjectRow
-                    project={project}
-                    organizationSlug={organizationSlug}
-                    live={live}
-                    now={now}
-                    open={openId === project.id}
-                    onToggle={setOpenId}
-                    can={can}
-                    on={on}
-                  />
-                  {openId === project.id &&
-                    project.milestones.map((milestone) => (
-                      <NestedMilestoneRow
-                        key={milestone.id}
-                        milestone={milestone}
-                        project={project}
-                        organizationSlug={organizationSlug}
-                        live={live}
-                        now={now}
-                      />
-                    ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {others.length > 0 && (
-          <>
-            <WorkSection
-              title={t("work:otherOpenMilestones")}
-              count={others.length}
-              className="mt-6"
-            />
-            {isMobile ? (
-              <ul
-                className="divide-y divide-border"
-                aria-label={t("work:otherOpenMilestones")}
-              >
-                {others.map(({ milestone, project }) => (
-                  <StackedMilestone
-                    key={milestone.id}
-                    milestone={milestone}
-                    project={project}
-                    organizationSlug={organizationSlug}
-                    live={live}
-                    now={now}
-                    namesProject
-                  />
-                ))}
-              </ul>
-            ) : (
-              <table
-                className="w-full border-collapse tabular-nums"
-                aria-label={t("work:otherOpenMilestones")}
-              >
-                <thead>
-                  <Head
-                    columns={[
-                      { key: "name", label: t("work:name") },
-                      { key: "status", label: t("work:status") },
-                      { key: "health", label: "" },
-                      { key: "target", label: t("work:target") },
-                      { key: "tickets", label: t("projects:tickets.title") },
-                    ]}
-                  />
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {others.map(({ milestone, project }) => (
-                    <NestedMilestoneRow
-                      key={milestone.id}
-                      milestone={milestone}
+          <div className="flex flex-col gap-4">
+            {stages.map(({ key, label, projects }) => {
+              // an empty Planned is one line; any other empty stage is left out
+              if (projects.length === 0) {
+                return key === "planned" ? (
+                  <p key={key} className="text-ui text-muted-foreground">
+                    {label} <span className="text-xs">{projects.length}</span>
+                    {" · "}
+                    {t("work:noPlannedProjects")}
+                  </p>
+                ) : null;
+              }
+              return (
+                <section
+                  key={key}
+                  aria-label={label}
+                  className="flex flex-col gap-2"
+                >
+                  <h3 className="flex items-center gap-2 text-ui font-semibold">
+                    {label}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {projects.length}
+                    </span>
+                  </h3>
+                  {projects.map((project) => (
+                    <ProjectCard
+                      key={project.id}
                       project={project}
                       organizationSlug={organizationSlug}
                       live={live}
                       now={now}
-                      namesProject
+                      can={can}
+                      on={on}
                     />
                   ))}
-                </tbody>
-              </table>
-            )}
-          </>
+                </section>
+              );
+            })}
+          </div>
         )}
       </section>
-      <aside
-        className="w-full shrink-0 lg:w-64"
-        aria-label={t("work:aboutInitiative")}
-      >
-        <WorkSection title={t("work:objective")} />
-        {row.objective ? (
-          <p className="text-sm leading-snug">{row.objective}</p>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("work:none")}</p>
-        )}
-        {row.successCriteria && (
-          <>
-            <h3 className="mt-4 text-ui font-semibold">{t("work:success")}</h3>
-            <p className="text-sm leading-snug text-muted-foreground">
-              {row.successCriteria}
-            </p>
-          </>
-        )}
-        <WorkSection title={t("work:recent")} className="mt-6" />
-        {updates.length === 0 ? (
-          <p className="py-2 text-sm text-muted-foreground">
-            {t("work:noUpdates")}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border" aria-label={t("work:recent")}>
-            {updates.slice(0, 3).map((update) => (
-              <RailUpdate
-                key={`${update.kind}:${update.updateId}`}
-                update={update}
-              />
-            ))}
-          </ul>
-        )}
-        <WorkSection title={t("work:resources")} className="mt-6">
-          {live && can.edit && (
-            <Button size="sm" variant="ghost" onClick={on.addResource}>
-              <PlusIcon />
+
+      <Panel
+        title={t("work:resources")}
+        action={
+          editable ? (
+            <Button size="sm" variant="outline" onClick={on.addResource}>
               {t("work:addResource")}
             </Button>
-          )}
-        </WorkSection>
+          ) : undefined
+        }
+      >
         {resources.length === 0 ? (
-          <p className="py-2 text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {t("work:noResources")}
           </p>
         ) : (
-          <ul
-            className="divide-y divide-border"
-            aria-label={t("work:resources")}
-          >
+          <ul className="divide-y divide-border">
             {resources.map((resource) => (
               <ResourceItem
                 key={resource.id}
@@ -696,28 +658,55 @@ function InitiativeOverview({
             ))}
           </ul>
         )}
-      </aside>
+      </Panel>
     </div>
   );
 }
 
-const projectLink = (
-  project: { slug: string },
-  organizationSlug: string,
-  className?: string,
-) => ({
-  to: projectRoute,
-  params: { organizationSlug, projectSlug: project.slug },
-  className,
-});
-
-function ProjectRow({
+/** A Next up row: one hook instance per project, as every card has. */
+function NextUpRow({
+  milestone,
   project,
   organizationSlug,
   live,
   now,
-  open,
-  onToggle,
+  editable,
+}: {
+  milestone: MilestoneRow;
+  project: InitiativeProject;
+  organizationSlug: string;
+  live: boolean;
+  now: Date;
+  editable: boolean;
+}) {
+  const { on, dialogs } = useMilestoneActions(project.id);
+  return (
+    <>
+      <MilestoneItem
+        id={`m-${milestone.id}`}
+        milestone={milestone}
+        project={project}
+        organizationSlug={organizationSlug}
+        live={live}
+        now={now}
+        on={editable ? on : undefined}
+        namesProject
+      />
+      {dialogs}
+    </>
+  );
+}
+
+/**
+ * One project: its name and menu, then its summary, verdict and Next up on the
+ * left and its other open milestones on the right. One card, one
+ * useMilestoneActions: its menus and dialogs live here.
+ */
+function ProjectCard({
+  project,
+  organizationSlug,
+  live,
+  now,
   can,
   on,
 }: {
@@ -725,78 +714,252 @@ function ProjectRow({
   organizationSlug: string;
   live: boolean;
   now: Date;
-  open: boolean;
-  onToggle: (id: string | null) => void;
 } & Pick<InitiativeViewProps, "can" | "on">) {
   const { t } = useTranslation();
+  const milestoneActions = useMilestoneActions(project.id);
   const finished = !live || isFinished(project);
-  const hasMilestones = project.milestones.length > 0;
+  const open = openMilestones(project);
+  const next = hasNextUp(project, live) ? open[0] : undefined;
+  const others = next ? open.slice(1) : open;
+  const writable = live && can.edit;
+  // milestone writes need the project's own edit privilege, not the initiative's
+  const mayEditProject =
+    writable && !project.archivedAt && can.removeProject(project);
   return (
-    <tr className="group h-11 hover:bg-row-hover">
-      <td className="pr-1 align-middle">
-        {hasMilestones ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className={cn("text-muted-foreground", open && "rotate-90")}
-            aria-expanded={open}
-            aria-label={t(
-              open ? "work:hideMilestones" : "work:showMilestones",
-              {
-                name: project.name,
-              },
+    <Card render={<article />}>
+      <CardPanel className="grid gap-x-8 gap-y-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="flex min-w-0 items-center gap-2 lg:col-span-2">
+          <Link
+            {...projectLink(
+              project,
+              organizationSlug,
+              "inline-flex min-h-11 min-w-0 items-center text-sm font-semibold hover:underline lg:min-h-0",
             )}
-            onClick={() => onToggle(open ? null : project.id)}
           >
-            <ChevronRightIcon />
-          </Button>
-        ) : (
-          <span className="block size-7" />
+            <span className="truncate">{project.name}</span>
+          </Link>
+          <TicketCount progress={project.progress} />
+          <span className="flex-1" />
+          {writable && (
+            <RowMenu
+              label={project.name}
+              link={projectLink(project, organizationSlug)}
+              onRemove={
+                can.removeProject(project)
+                  ? () => on.removeProject(project)
+                  : undefined
+              }
+            />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          {project.summary && (
+            <p className="text-ui text-muted-foreground">{project.summary}</p>
+          )}
+          <WorkVerdict
+            status={
+              <WorkStatus
+                kind="project"
+                status={project.status}
+                archived={!!project.archivedAt}
+              />
+            }
+            owner={<OwnerAvatar name={project.leadUserName ?? null} />}
+            date={
+              project.targetDate ? (
+                <WorkDate date={project.targetDate} done={finished} now={now} />
+              ) : undefined
+            }
+            health={
+              finished ? undefined : <WorkHealth health={project.health} />
+            }
+          />
+          {next && (
+            <p className="text-ui text-muted-foreground">
+              {t("work:nextUp")}
+              {": "}
+              <a
+                href={`#m-${next.id}`}
+                className="inline-flex min-h-11 items-center gap-1 text-foreground hover:underline lg:min-h-0"
+              >
+                {next.name}
+                <ChevronRightIcon aria-hidden="true" className="size-4" />
+              </a>
+            </p>
+          )}
+        </div>
+        {(others.length > 0 || project.milestones.length === 0) && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-xs font-semibold text-muted-foreground">
+              {next
+                ? t("work:otherOpenMilestones")
+                : t("projects:milestones.title")}
+              {next && (
+                <>
+                  {" "}
+                  <span className="font-normal">
+                    {t("work:of", {
+                      completed: others.length,
+                      total: open.length,
+                    })}
+                  </span>
+                </>
+              )}
+            </p>
+            {others.length === 0 ? (
+              <p className="text-ui text-muted-foreground">
+                {t("work:noMilestones")}
+              </p>
+            ) : (
+              others.map((milestone) => (
+                <MilestoneItem
+                  key={milestone.id}
+                  milestone={milestone}
+                  project={project}
+                  organizationSlug={organizationSlug}
+                  live={live}
+                  now={now}
+                  on={mayEditProject ? milestoneActions.on : undefined}
+                />
+              ))
+            )}
+          </div>
         )}
-      </td>
-      {/* full width with no maximum: the one column that takes the space left */}
-      <td className="w-full max-w-0 pr-3 align-middle">
+      </CardPanel>
+      {milestoneActions.dialogs}
+    </Card>
+  );
+}
+
+/** One open milestone: its mark, name, count and menu, then its state and date. */
+function MilestoneItem({
+  milestone,
+  project,
+  organizationSlug,
+  live,
+  now,
+  on,
+  id,
+  namesProject = false,
+}: {
+  milestone: MilestoneRow;
+  project: InitiativeProject;
+  organizationSlug: string;
+  live: boolean;
+  now: Date;
+  /** The milestone menu's writes; absent for a viewer who may only look. */
+  on?: MilestoneActions;
+  /** The anchor a card's Next up link lands on. */
+  id?: string;
+  namesProject?: boolean;
+}) {
+  const done = !!milestone.completedAt;
+  const late = !done && live && isLate(milestone.targetDate, false, now);
+  return (
+    <div
+      id={id}
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-1"
+    >
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 font-medium">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-2 shrink-0 rotate-45 rounded-sm",
+            done
+              ? "bg-tone-green"
+              : late
+                ? "bg-tone-red"
+                : "bg-muted-foreground",
+          )}
+        />
         <Link
           {...projectLink(
             project,
             organizationSlug,
-            "flex min-w-0 flex-col justify-center gap-px font-medium hover:underline",
+            "inline-flex min-h-11 items-center hover:underline lg:min-h-0",
           )}
         >
-          <span className="truncate">{project.name}</span>
-          <span className="truncate text-xs font-normal text-muted-foreground">
-            <MilestoneLine project={project} live={!finished} now={now} />
-          </span>
+          {milestone.name}
         </Link>
-      </td>
-      <td className="whitespace-nowrap pr-3 align-middle">
-        <WorkStatus
-          kind="project"
-          status={project.status}
-          archived={!!project.archivedAt}
+        {namesProject && (
+          <span className="text-xs font-normal text-muted-foreground">
+            {project.name}
+          </span>
+        )}
+        <TicketCount progress={milestone.progress} />
+      </span>
+      {on && (
+        <MilestoneMenu
+          milestone={asProjectMilestone(milestone, project.id)}
+          label={milestone.name}
+          on={on}
+          reveal={false}
         />
-      </td>
-      <td className="whitespace-nowrap pr-3 align-middle">
-        {finished ? <Dash /> : <WorkHealth health={project.health} />}
-      </td>
-      <td className="whitespace-nowrap pr-3 align-middle">
-        <WorkDate date={project.targetDate} done={finished} now={now} />
-      </td>
-      <td className="whitespace-nowrap pr-3 align-middle">
-        <WorkProgress progress={project.progress} done={finished} />
-      </td>
-      <td className="align-middle text-right">
-        <RowMenu
-          reveal
-          label={project.name}
-          link={projectLink(project, organizationSlug)}
-          onRemove={
-            live && can.edit && can.removeProject(project)
-              ? () => on.removeProject(project)
-              : undefined
-          }
-        />
-      </td>
+      )}
+      <span className="col-span-2 ml-4 flex flex-wrap items-center gap-x-2 text-ui text-muted-foreground">
+        <WorkStatus kind="milestone" status={milestoneState(milestone)} />
+        <WorkDate date={milestone.targetDate} done={done || !live} now={now} />
+      </span>
+    </div>
+  );
+}
+
+/** A card's own menu: open the project, or take it out of the initiative. */
+function RowMenu({
+  link,
+  label,
+  onRemove,
+}: {
+  link: { to: string; params: Record<string, string>; className?: string };
+  label: string;
+  onRemove?: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("work:rowActions", { name: label })}
+            className="text-muted-foreground"
+          >
+            <MoreHorizontalIcon />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuItem render={<Link {...link} />}>
+            {t("work:open")}
+          </DropdownMenuItem>
+          {onRemove && (
+            <DropdownMenuItem onClick={onRemove}>
+              {t("work:remove")}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A column header of a table here: its name, or nothing where a column has none. */
+function Head({ columns }: { columns: { key: string; label: string }[] }) {
+  return (
+    <tr className="h-7 text-xs text-muted-foreground">
+      <th scope="col" className="w-9" />
+      {columns.map((column) => (
+        <th
+          scope="col"
+          key={column.key}
+          className="whitespace-nowrap pr-3 text-left font-normal"
+        >
+          {column.label}
+        </th>
+      ))}
+      <th scope="col" className="w-7" />
     </tr>
   );
 }
@@ -867,220 +1030,6 @@ function NestedMilestoneRow({
       </td>
       <td />
     </tr>
-  );
-}
-
-function RowMenu({
-  link,
-  label,
-  onRemove,
-  reveal = false,
-}: {
-  link: { to: string; params: Record<string, string>; className?: string };
-  label: string;
-  onRemove?: () => void;
-  /** Hidden until the row is hovered or focused, as on a desk. */
-  reveal?: boolean;
-}) {
-  const { t } = useTranslation();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("work:rowActions", { name: label })}
-            className={cn(
-              "text-muted-foreground",
-              reveal &&
-                "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-            )}
-          >
-            <MoreHorizontalIcon />
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link {...link} />}>
-            {t("work:open")}
-          </DropdownMenuItem>
-          {onRemove && (
-            <DropdownMenuItem onClick={onRemove}>
-              {t("work:remove")}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function StackedProject({
-  project,
-  organizationSlug,
-  live,
-  now,
-  open,
-  onToggle,
-  can,
-  on,
-}: {
-  project: InitiativeProject;
-  organizationSlug: string;
-  live: boolean;
-  now: Date;
-  open: boolean;
-  onToggle?: () => void;
-} & Pick<InitiativeViewProps, "can" | "on">) {
-  const { t } = useTranslation();
-  const finished = !live || isFinished(project);
-  return (
-    <li className="py-2">
-      <div className="flex items-center gap-1">
-        {onToggle ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className={cn(
-              "shrink-0 text-muted-foreground",
-              open && "rotate-90",
-            )}
-            aria-expanded={open}
-            aria-label={t(
-              open ? "work:hideMilestones" : "work:showMilestones",
-              {
-                name: project.name,
-              },
-            )}
-            onClick={onToggle}
-          >
-            <ChevronRightIcon />
-          </Button>
-        ) : (
-          <span className="block size-7 shrink-0" />
-        )}
-        <FolderKanbanIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground"
-        />
-        <Link
-          {...projectLink(
-            project,
-            organizationSlug,
-            "min-h-11 min-w-0 flex-1 break-words py-2 text-sm font-medium hover:underline",
-          )}
-        >
-          {project.name}
-        </Link>
-        <RowMenu
-          link={projectLink(project, organizationSlug)}
-          label={project.name}
-          onRemove={
-            live && can.edit && can.removeProject(project)
-              ? () => on.removeProject(project)
-              : undefined
-          }
-        />
-      </div>
-      <div className="ml-6 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <WorkStatus
-          kind="project"
-          status={project.status}
-          archived={!!project.archivedAt}
-        />
-        {finished ? <Dash /> : <WorkHealth health={project.health} />}
-        <WorkDate date={project.targetDate} done={finished} now={now} />
-      </div>
-      <p className="ml-6 text-xs text-muted-foreground">
-        <MilestoneLine project={project} live={!finished} now={now} />
-      </p>
-      <div className="ml-6 flex min-h-6 items-center text-xs">
-        <WorkProgress progress={project.progress} done={finished} />
-      </div>
-    </li>
-  );
-}
-
-function StackedMilestone({
-  milestone,
-  project,
-  organizationSlug,
-  live,
-  now,
-  namesProject = false,
-}: {
-  milestone: MilestoneRow;
-  project: InitiativeProject;
-  organizationSlug: string;
-  live: boolean;
-  now: Date;
-  namesProject?: boolean;
-}) {
-  const { t } = useTranslation();
-  const done = !!milestone.completedAt;
-  return (
-    <li className="py-2 pl-6">
-      <Link
-        {...projectLink(
-          project,
-          organizationSlug,
-          "flex min-h-11 min-w-0 items-center gap-2 py-2 text-sm font-medium hover:underline",
-        )}
-      >
-        <CircleDotIcon
-          aria-hidden="true"
-          className={cn(
-            "size-4 shrink-0",
-            done ? "text-tone-green" : "text-muted-foreground",
-          )}
-        />
-        <span className="min-w-0 flex-1 break-words">{milestone.name}</span>
-      </Link>
-      {namesProject && (
-        // the milestone's own name opens the project: the words only say which one
-        <p className="ml-6 text-xs text-muted-foreground">
-          {t("work:in")} {project.name}
-        </p>
-      )}
-      <div className="ml-6 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <WorkStatus kind="milestone" status={milestoneState(milestone)} />
-        <WorkDate date={milestone.targetDate} done={done || !live} now={now} />
-      </div>
-      <div className="ml-6 flex min-h-6 items-center text-xs">
-        <WorkProgress progress={milestone.progress} done={done} />
-      </div>
-    </li>
-  );
-}
-
-/** One update in the rail: who wrote it, when, how the thing stood, and what they wrote. */
-function RailUpdate({ update }: { update: UpdateRow }) {
-  const { t, i18n } = useTranslation();
-  return (
-    <li className="flex gap-2 py-2">
-      <OwnerAvatar name={update.authorName} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          <span className="truncate">
-            {update.authorName ?? t("work:unknown")}
-          </span>
-          <span>·</span>
-          <time dateTime={update.createdAt} className="truncate">
-            {new Date(update.createdAt).toLocaleDateString(i18n.language, {
-              month: "short",
-              day: "numeric",
-            })}
-          </time>
-          <span className="flex-1" />
-          <WorkHealth health={update.health} iconOnly />
-        </div>
-        <p className="mt-1 line-clamp-2 break-words text-ui leading-snug">
-          {update.content}
-        </p>
-      </div>
-    </li>
   );
 }
 
