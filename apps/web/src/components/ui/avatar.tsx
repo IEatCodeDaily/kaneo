@@ -1,13 +1,23 @@
 "use client";
 
-import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
+import {
+  AvatarFallback as AvatarFallbackPart,
+  AvatarImage as AvatarImagePart,
+  Avatar as AvatarRoot,
+} from "@ui-sdk/react/avatar";
+import type * as React from "react";
 
 import { cn } from "@/lib/cn";
 import { resolveAvatarSrc } from "@/lib/resolve-avatar-src";
 
-function Avatar({ className, ...props }: AvatarPrimitive.Root.Props) {
+type WithClassName<P> = Omit<P, "className"> & { className?: string };
+
+function Avatar({
+  className,
+  ...props
+}: WithClassName<React.ComponentProps<typeof AvatarRoot>>) {
   return (
-    <AvatarPrimitive.Root
+    <AvatarRoot
       className={cn(
         "inline-flex size-8 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-background align-middle font-medium text-xs",
         className,
@@ -18,16 +28,21 @@ function Avatar({ className, ...props }: AvatarPrimitive.Root.Props) {
   );
 }
 
+// The SDK image is a real <img> even before it loads, so an empty string must
+// become "no src" here: React 19 warns on src="" and the part then reports
+// "error" (fallback shown), the same outcome the empty-src guard always gave.
 function AvatarImage({
   className,
   src,
   ...props
-}: AvatarPrimitive.Image.Props) {
+}: WithClassName<React.ComponentProps<typeof AvatarImagePart>>) {
+  const resolved = typeof src === "string" ? resolveAvatarSrc(src) : src;
+
   return (
-    <AvatarPrimitive.Image
+    <AvatarImagePart
       className={cn("size-full object-cover", className)}
       data-slot="avatar-image"
-      src={typeof src === "string" ? resolveAvatarSrc(src) : src}
+      src={resolved || undefined}
       {...props}
     />
   );
@@ -36,9 +51,9 @@ function AvatarImage({
 function AvatarFallback({
   className,
   ...props
-}: AvatarPrimitive.Fallback.Props) {
+}: WithClassName<React.ComponentProps<typeof AvatarFallbackPart>>) {
   return (
-    <AvatarPrimitive.Fallback
+    <AvatarFallbackPart
       className={cn(
         "flex size-full items-center justify-center rounded-full bg-muted",
         className,

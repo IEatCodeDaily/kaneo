@@ -1,14 +1,33 @@
 "use client";
 
-import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
+import {
+  TabsIndicator as TabsIndicatorPart,
+  TabsList as TabsListPart,
+  TabsPanel as TabsPanelPart,
+  Tabs as TabsRoot,
+  TabsTab as TabsTabPart,
+} from "@ui-sdk/react/tabs";
+import type * as React from "react";
 
 import { cn } from "@/lib/cn";
 
 type TabsVariant = "default" | "underline";
+type WithClassName<P> = Omit<P, "className" | "children"> & {
+  className?: string;
+  children?: React.ReactNode;
+};
 
-function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
+// The SDK selects on arrow keys by default. Base UI only moved focus and
+// selected on Enter/Space, and Link-rendered tabs navigate on selection, so
+// keep that: callers can still pass activation="automatic".
+function Tabs({
+  className,
+  activation = "manual",
+  ...props
+}: WithClassName<React.ComponentProps<typeof TabsRoot>>) {
   return (
-    <TabsPrimitive.Root
+    <TabsRoot
+      activation={activation}
       className={cn(
         "flex flex-col gap-2 data-[orientation=vertical]:flex-row",
         className,
@@ -24,11 +43,11 @@ function TabsList({
   className,
   children,
   ...props
-}: TabsPrimitive.List.Props & {
+}: WithClassName<React.ComponentProps<typeof TabsListPart>> & {
   variant?: TabsVariant;
 }) {
   return (
-    <TabsPrimitive.List
+    <TabsListPart
       className={cn(
         "relative z-0 flex w-fit items-center justify-center gap-x-0.5 text-muted-foreground",
         "data-[orientation=vertical]:flex-col",
@@ -41,31 +60,39 @@ function TabsList({
       {...props}
     >
       {children}
-      <TabsPrimitive.Indicator
+      <TabsIndicatorPart
         className={cn(
           // `bottom-0` anchors the indicator to the list's PADDING box while
-          // Base UI derives --active-tab-bottom/-height from the tab's border
+          // the part derives --active-tab-bottom/-height from the tab's border
           // box. On a TabsList with a border (the rounded pill view switcher)
           // the two boxes differ by the border width, so the highlight sat
           // visibly offset vertically from the tab it was highlighting.
-          // `top-0` + an explicit translate measures from the same edge Base UI
-          // does, so the pill lines up on bordered and borderless lists alike.
+          // `top-0` + an explicit translate measures from the same edge the
+          // part does, so the pill lines up on bordered and borderless lists alike.
           "absolute top-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) transition-[width,translate] duration-200 ease-in-out",
           variant === "underline"
             ? "data-[orientation=vertical]:-translate-x-px z-10 bg-primary data-[orientation=horizontal]:h-0.5 data-[orientation=vertical]:w-0.5"
             : "-z-1 rounded-md bg-background shadow-sm/5 dark:bg-input",
         )}
-        data-slot="tab-indicator"
       />
-    </TabsPrimitive.List>
+    </TabsListPart>
   );
 }
 
-function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
+// `nativeButton` is Base UI's switch for non-button triggers; the SDK reads
+// the rendered tag instead. Existing Link-rendered tabs still pass it, so it
+// is swallowed here rather than leaking onto the DOM.
+function TabsTab({
+  className,
+  nativeButton: _nativeButton,
+  ...props
+}: WithClassName<React.ComponentProps<typeof TabsTabPart>> & {
+  nativeButton?: boolean;
+}) {
   return (
-    <TabsPrimitive.Tab
+    <TabsTabPart
       className={cn(
-        "[&_svg]:-mx-0.5 relative flex h-9 shrink-0 grow cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-[calc(--spacing(2.5)-1px)] font-medium text-base outline-none transition-[color,background-color,box-shadow] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-[orientation=vertical]:w-full data-[orientation=vertical]:justify-start data-active:text-foreground data-disabled:opacity-64 sm:h-8 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "[&_svg]:-mx-0.5 relative flex h-9 shrink-0 grow cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-[calc(--spacing(2.5)-1px)] font-medium text-base outline-none transition-[color,background-color,box-shadow] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-[orientation=vertical]:w-full data-[orientation=vertical]:justify-start data-selected:text-foreground data-disabled:opacity-64 sm:h-8 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       data-slot="tabs-tab"
@@ -74,11 +101,13 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
   );
 }
 
-function TabsPanel({ className, ...props }: TabsPrimitive.Panel.Props) {
+function TabsPanel({
+  className,
+  ...props
+}: WithClassName<React.ComponentProps<typeof TabsPanelPart>>) {
   return (
-    <TabsPrimitive.Panel
+    <TabsPanelPart
       className={cn("flex-1 outline-none", className)}
-      data-slot="tabs-content"
       {...props}
     />
   );
