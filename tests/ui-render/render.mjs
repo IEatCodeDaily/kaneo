@@ -652,7 +652,10 @@ async function workPageChecks(page, name, text, phone = false) {
         : null,
     };
   });
-  if (!read.titleSeen) fails.push("no page title (h1) was measured");
+  // the Tickets tab draws no WorkHeader: its title is the top bar's, as on main
+  const headless = ["work-project-tickets", "work-project-milestone"];
+  if (!read.titleSeen && !headless.includes(name))
+    fails.push("no page title (h1) was measured");
   if (read.stats) fails.push(`${read.stats} stat strip(s) drawn (W3 has none)`);
   if (read.bigTitle) fails.push("the page title is 24px; W3's title is 20px");
   // a list's rows must equal the counts above it, every head summed; on a phone
