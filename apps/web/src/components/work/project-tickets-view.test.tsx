@@ -5,7 +5,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 // the app's locale is initialised by importing it, as the app's entry does
 import "./work-test-strings";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,20 +19,17 @@ vi.mock("@tanstack/react-router", () => ({
     to,
     params,
     search,
-    className,
-    "aria-label": label,
     children,
+    ...rest
   }: {
     to: string;
     params?: Record<string, string>;
     search?: Record<string, string>;
-    className?: string;
-    "aria-label"?: string;
     children?: ReactNode;
-  }) => {
+  } & ComponentProps<"a">) => {
     const query = new URLSearchParams({ ...params, ...search }).toString();
     return (
-      <a className={className} aria-label={label} href={`${to}?${query}`}>
+      <a {...rest} href={`${to}?${query}`}>
         {children}
       </a>
     );
@@ -211,12 +208,12 @@ describe("TicketsTable", () => {
     expect(within(row).getByText("High")).toBeInTheDocument();
     expect(row).toHaveTextContent("Nov 20");
     expect(row).toHaveTextContent("6 days overdue");
-    // the arrow opens the ticket too
+    // S2 (spec W20): the Open arrow is dropped; the menu has Open
     expect(
-      within(row).getByRole("link", {
+      within(row).queryByRole("link", {
         name: "Open Sign the Windows installer binary",
       }),
-    ).toBeInTheDocument();
+    ).toBeNull();
   });
 
   it("a ticket that is done is not late, and one with no priority says nothing", () => {
@@ -266,6 +263,83 @@ describe("TicketsTable", () => {
     );
   });
 
+  // S2 (KFL-423): the milestone is a group row (spec W20, project.html:55-58):
+  // one tbody per milestone, a `th scope="rowgroup"` carrying its shape, name and
+  // figure, and its menu on the same row. Fails today because the milestone is a
+  // plain <tr> of <td>s under one tbody (project-tickets-view.tsx:223-264).
+  it("a milestone is a group row with its shape, name and figure, and its menu", () => {
+    const { container } = draw();
+    const groups = [
+      ...container.querySelectorAll('th[scope="rowgroup"]'),
+    ] as HTMLElement[];
+    const named = (name: string) =>
+      groups.find((th) => th.textContent?.includes(name)) as HTMLElement;
+    const first = named("Signed Windows binaries");
+    const second = named("Pilot install at 5 sites");
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    // a tbody per group: the two milestones, and the tickets with none
+    expect(container.querySelectorAll("tbody")).toHaveLength(3);
+    // its shape (a diamond for a milestone), its name, its figure
+    expect(first.querySelector('[data-slot="work-shape"]')).toHaveAttribute(
+      "data-shape",
+      "milestone",
+    );
+    expect(
+      within(first).getByRole("link", { name: /Signed Windows/ }),
+    ).toHaveAttribute("href", expect.stringContaining("milestone=a"));
+    expect(first).toHaveTextContent("1 of 3 tickets");
+    expect(second).toHaveTextContent("0 of 1 ticket");
+    // its menu sits on the same row
+    const row = first.closest("tr") as HTMLElement;
+    expect(
+      within(row).getByRole("button", {
+        name: "Actions for Signed Windows binaries",
+      }),
+    ).toBeInTheDocument();
+    // and its state and date stay in the group's line
+    expect(row).toHaveTextContent("In progress");
+    expect(row).toHaveTextContent("8 days overdue");
+  });
+
+  // S2 (KFL-423): a ticket's key is a keycap (spec W9, kit.css:41); fails today
+  // because the key is a plain `text-xs text-muted-foreground` span
+  // (project-tickets-view.tsx:177,291).
+  it("a ticket's key is a keycap", () => {
+    draw();
+    const row = within(table()).getAllByRole("row")[2] as HTMLElement;
+    const key = row.querySelector('[data-slot="kbd"]');
+    expect(key).toBeTruthy();
+    expect(key?.tagName).toBe("KBD");
+    expect(key).toHaveTextContent("PLT-142");
+    // the keycap is inside the ticket's link, so the link still names the ticket by its key
+    expect(key?.closest("a")).toBe(
+      within(row).getByRole("link", { name: /^PLT-142/ }),
+    );
+  });
+
+  // S2 (KFL-423): the ticket's menu names the ticket first (spec W20, project.html:61
+  // `.h`); fails today because the menu opens on "Open" with no label
+  // (project-tickets-view.tsx:373-396).
+  it("the ticket menu names the ticket before its actions", () => {
+    draw();
+    const row = within(table()).getAllByRole("row")[2] as HTMLElement;
+    fireEvent.click(
+      within(row).getByRole("button", {
+        name: "Actions for Sign the Windows installer binary",
+      }),
+    );
+    const name = screen.getByText(
+      "PLT-142 · Sign the Windows installer binary",
+    );
+    const open = screen.getByRole("menuitem", { name: "Open" });
+    expect(
+      name.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // and it is a label, not an action
+    expect(name.closest('[role="menuitem"]')).toBeNull();
+  });
+
   it("a milestone's own menu sits on its line", () => {
     const { on } = draw();
     fireEvent.click(
@@ -281,11 +355,8 @@ describe("TicketsTable", () => {
 
   it("who may only look gets the way in, and no way of writing", () => {
     draw({ can: { edit: false } });
-    expect(
-      screen.getByRole("link", {
-        name: "Open Sign the Windows installer binary",
-      }),
-    ).toBeInTheDocument();
+    // S2: the way in is the ticket's own link (the Open arrow is dropped, spec W20)
+    expect(screen.getByRole("link", { name: /^PLT-142/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 
