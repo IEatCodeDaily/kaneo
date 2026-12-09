@@ -11,6 +11,11 @@ import { describe, expect, it } from "vitest";
  * These tests read the REAL built artifact (dist/) and pin:
  *   1. i18next must not live inside the entry chunk.
  *   2. The entry chunk must not regress past its post-fix-1 size (1150 KB).
+ *   3. ALL eager JS (the entry plus every modulepreload the entry pulls)
+ *      stays under the KFL-411 budget. Since the vendor-ui-sdk split (#136)
+ *      the entry cap alone no longer bounds what a page downloads: SDK
+ *      modules used by lazy routes are hoisted into a chunk the entry
+ *      preloads eagerly, and only this total catches that.
  */
 
 const webRoot = resolve(__dirname, "../../../apps/web");
@@ -20,6 +25,19 @@ function entryChunkName(): string {
   const m = html.match(/src="\/assets\/(index-[^"]+\.js)"/);
   if (!m) throw new Error("entry chunk not found in dist/index.html");
   return m[1];
+}
+
+function eagerChunkPaths(): string[] {
+  const html = readFileSync(join(webRoot, "dist/index.html"), "utf8");
+  const scripts = [
+    ...html.matchAll(/<script[^>]+src="(\/assets\/[^"]+\.js)"/g),
+  ].map((m) => m[1]);
+  const preloads = [
+    ...html.matchAll(
+      /<link[^>]+rel="modulepreload"[^>]+href="(\/assets\/[^"]+\.js)"/g,
+    ),
+  ].map((m) => m[1]);
+  return [...new Set([...scripts, ...preloads])];
 }
 
 describe("entry chunk composition (KFL-86)", () => {
@@ -37,5 +55,16 @@ describe("entry chunk composition (KFL-86)", () => {
   it("entry chunk does not regress past fix-1 level (1150 KB + slack)", () => {
     const size = statSync(join(webRoot, "dist/assets", entryChunkName())).size;
     expect(size).toBeLessThan(1160 * 1024);
+  });
+
+  // Measured on the vendor-ui-sdk split: 1,734,287 B eager on main after
+  // #136. 1750 KiB leaves ~56 KB of headroom; a wave that grows the eager
+  // budget past it must be a deliberate cap decision, not an accident.
+  it("total eager JS (entry + modulepreloads) stays under the KFL-411 budget", () => {
+    const total = eagerChunkPaths().reduce(
+      (n, p) => n + statSync(join(webRoot, "dist", p)).size,
+      0,
+    );
+    expect(total).toBeLessThan(1750 * 1024);
   });
 });
