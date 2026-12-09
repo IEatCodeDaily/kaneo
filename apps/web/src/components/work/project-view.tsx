@@ -315,7 +315,7 @@ export function ProjectPage({
       </CardPanel>
     </Card>
   ) : (
-    <div className="grid max-xl:rounded-2xl max-xl:border max-xl:border-(--line) grid-cols-1 gap-0 divide-y divide-(--line) xl:grid-cols-3 xl:gap-4 xl:divide-y-0 max-xl:divide-y-0">
+    <div className="grid max-xl:rounded-lg max-xl:border max-xl:border-(--line) grid-cols-1 gap-0 divide-y divide-(--line) xl:grid-cols-3 xl:gap-4 xl:divide-y-0 max-xl:divide-y-0">
       <Card
         role="region"
         className="max-xl:rounded-none max-xl:border-0 max-xl:shadow-none"

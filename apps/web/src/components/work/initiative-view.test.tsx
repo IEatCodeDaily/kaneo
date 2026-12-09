@@ -368,7 +368,7 @@ describe("InitiativeView: the header", () => {
         resources={resources}
         organizationSlug="acme"
         now={NOW}
-        can={{ edit: true, manage: true, removeProject: () => true }}
+        can={{ edit: true, removeProject: () => true }}
         on={on()}
       />,
     );
@@ -435,7 +435,6 @@ describe("InitiativeView: the header", () => {
     expect(screen.queryByText("Link resource")).toBeNull();
     expect(screen.queryByText("Publish update")).toBeNull();
     expect(document.querySelector('[data-slot="work-stats"]')).toBeNull();
-    expect(props.on.archive).not.toHaveBeenCalled();
   });
 
   // S2 (KFL-423): the initiative's ways of writing are the top bar's (spec W2,
@@ -448,7 +447,7 @@ describe("InitiativeView: the header", () => {
     const view = render(
       <InitiativeBarActions
         row={detail()}
-        can={{ edit: true, manage: true, removeProject: () => true }}
+        can={{ edit: true, manage: true }}
         on={handlers}
       />,
     );
@@ -473,7 +472,7 @@ describe("InitiativeView: the header", () => {
     render(
       <InitiativeBarActions
         row={detail({ archivedAt: "2026-11-20T00:00:00.000Z" })}
-        can={{ edit: true, manage: true, removeProject: () => true }}
+        can={{ edit: true, manage: true }}
         on={archived}
       />,
     );
@@ -488,7 +487,7 @@ describe("InitiativeView: the header", () => {
 
   it("hides every way of writing from a viewer who may only look", () => {
     renderView({
-      can: { edit: false, manage: false, removeProject: () => false },
+      can: { edit: false, removeProject: () => false },
     });
     for (const word of [
       "Edit initiative",
@@ -502,7 +501,7 @@ describe("InitiativeView: the header", () => {
     const { container } = render(
       <InitiativeBarActions
         row={detail()}
-        can={{ edit: false, manage: false, removeProject: () => false }}
+        can={{ edit: false, manage: false }}
         on={on()}
       />,
     );
@@ -699,7 +698,7 @@ describe("InitiativeView: the overview", () => {
 
   it("a viewer who may only look sees the Resources panel without Link resource", () => {
     renderView({
-      can: { edit: false, manage: false, removeProject: () => false },
+      can: { edit: false, removeProject: () => false },
     });
     const panel = within(screen.getByRole("region", { name: "Resources" }));
     expect(
