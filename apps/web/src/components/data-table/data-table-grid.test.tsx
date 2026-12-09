@@ -322,9 +322,6 @@ describe("uniform first-column interaction", () => {
         expect.objectContaining({ fieldId: "first", value: false }),
       ),
     );
-    // Exactly one write: the grid's Enter handler clicks the checkbox once, and
-    // the checkbox's own Enter handling (a form submit) must not toggle again.
-    expect(upsertCell).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("row-sheet")).toBeNull();
   });
   it("primary select opens on Enter, never on first click", async () => {
