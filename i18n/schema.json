@@ -13634,6 +13634,9 @@
         "noProjects": {
           "type": "string"
         },
+        "noPlannedProjects": {
+          "type": "string"
+        },
         "noResources": {
           "type": "string"
         },
@@ -14075,6 +14078,7 @@
         "none",
         "noInitiatives",
         "noProjects",
+        "noPlannedProjects",
         "noResources",
         "noUpdates",
         "noAttention",

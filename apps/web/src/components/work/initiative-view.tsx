@@ -601,9 +601,7 @@ function InitiativeOverview({
                   <p key={key} className="text-ui text-muted-foreground">
                     {label} <span className="text-xs">{projects.length}</span>
                     {" · "}
-                    {t("work:noPlannedProjects", {
-                      defaultValue: "No planned projects",
-                    })}
+                    {t("work:noPlannedProjects")}
                   </p>
                 ) : null;
               }
