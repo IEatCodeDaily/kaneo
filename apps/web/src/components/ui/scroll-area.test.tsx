@@ -132,6 +132,28 @@ describe("ScrollArea", () => {
     expect(viewport).not.toHaveAttribute("data-has-overflow-y");
   });
 
+  it("hands the root's overflow variables to the viewport only when it draws the fade", () => {
+    const fade = render(
+      <ScrollArea scrollFade>
+        <p>Fading</p>
+      </ScrollArea>,
+    );
+    const fadeViewport = fade.container.querySelector(
+      "[data-slot=scroll-area-viewport]",
+    );
+    // The SDK registers these variables non-inherited on the root, so the
+    // viewport that carries the mask has to take them back with `inherit`.
+    for (const edge of ["x-start", "x-end", "y-start", "y-end"]) {
+      expect(fadeViewport).toHaveClass(
+        `[--scroll-area-overflow-${edge}:inherit]`,
+      );
+    }
+    fade.unmount();
+
+    const plain = mount();
+    expect(plain.viewport.className).not.toContain("--scroll-area-overflow");
+  });
+
   it("keeps a caller's className on the root and merges the base size classes", () => {
     const { container } = mount("max-h-40");
     const root = container.querySelector("[data-testid=root]");
