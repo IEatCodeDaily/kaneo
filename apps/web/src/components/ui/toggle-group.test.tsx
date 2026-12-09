@@ -9,11 +9,13 @@ import { ToggleGroup } from "./toggle-group";
 afterEach(cleanup);
 
 function Themes({
+  initial = "light",
   onValueChange = () => {},
 }: {
+  initial?: string;
   onValueChange?: (value: string[]) => void;
 }) {
-  const [value, setValue] = React.useState<string[]>(["light"]);
+  const [value, setValue] = React.useState<string[]>([initial]);
   return (
     <ToggleGroup
       aria-label="Theme"
@@ -61,14 +63,16 @@ describe("ToggleGroup", () => {
     );
   });
 
-  it("has one tab stop: the pressed item, with the others out of the Tab order", async () => {
-    render(<Themes />);
+  it("has one tab stop: the pressed item, even when it is not the first item", async () => {
+    // Base UI gave the first item the tab stop; the SDK gives it to the pressed
+    // one (the roving-tabindex convention). Start on "dark" so the two differ.
+    render(<Themes initial="dark" />);
 
-    expect(screen.getByRole("button", { name: "Light" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute(
       "tabindex",
       "0",
     );
-    expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Light" })).toHaveAttribute(
       "tabindex",
       "-1",
     );
