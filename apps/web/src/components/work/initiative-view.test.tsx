@@ -419,7 +419,7 @@ describe("InitiativeView: the header", () => {
   // Fails today because "Restore initiative" is drawn in the header
   // (initiative-view.tsx:368-371) and the tiles stand.
   it("an archived initiative says so, drops its countdown, and the view itself writes nothing", () => {
-    const props = renderView({
+    renderView({
       row: detail({ archivedAt: "2026-11-20T00:00:00.000Z" }),
     });
     const header = document.querySelector('[data-slot="work-header"]');
