@@ -87,8 +87,8 @@ vi.mock("@/components/project/project-properties-form", () => ({
 import type { ProjectMilestone } from "@/fetchers/project/get-project-milestones";
 import type { ProjectTicket } from "@/fetchers/project/get-project-tickets";
 import {
-  type ProjectDetail,
   ProjectActions,
+  type ProjectDetail,
   ProjectPage,
   type ProjectUpdateItem,
   ProjectView,
@@ -259,9 +259,6 @@ function draw(over: Partial<React.ComponentProps<typeof ProjectPage>> = {}) {
   );
   return { ...utils, on };
 }
-
-const tile = (label: string) =>
-  screen.getByText(label).closest('[data-slot="stat"]') as HTMLElement;
 
 describe("ProjectPage", () => {
   it("the header says what the project is and how it stands", () => {
@@ -624,8 +621,6 @@ describe("ProjectPage", () => {
     expect(screen.queryByRole("table")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
     expect(on.addMilestone).toHaveBeenCalledTimes(1);
-    // and its figures hold nothing
-    expect(tile("Milestones complete")).toHaveTextContent("—");
   });
 
   it("Edit opens the project's form", () => {

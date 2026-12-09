@@ -31,11 +31,14 @@ const { read, failing } = vi.hoisted(() => {
 });
 vi.mock("@kaneo/libs", () => ({
   client: {
-    initiative: Object.assign({ $get: failing, $post: vi.fn() }, {
-      digest: { $get: failing },
-      resolve: { ":slug": { $get: failing } },
-      ":id": { $get: failing, $patch: vi.fn() },
-    }),
+    initiative: Object.assign(
+      { $get: failing, $post: vi.fn() },
+      {
+        digest: { $get: failing },
+        resolve: { ":slug": { $get: failing } },
+        ":id": { $get: failing, $patch: vi.fn() },
+      },
+    ),
   },
 }));
 vi.mock("@/lib/auth-client", () => ({
@@ -105,25 +108,28 @@ describe("a Work page that cannot be read", () => {
       "Initiative",
       () => <Initiative organizationSlug="acme" initiativeSlug="onboarding" />,
     ],
-  ])("%s: a failed read says so with Retry; an unresolved organization does not offer Retry", async (_name, page) => {
-    const view = draw(page());
-    // a failed read: the alert says so, and Retry asks again
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Work could not be loaded.");
-    const retry = screen.getByRole("button", { name: "Retry" });
-    const before = read.fetches;
-    retry.click();
-    await vi.waitFor(() => expect(read.fetches).toBeGreaterThan(before));
-    view.unmount();
+  ])(
+    "%s: a failed read says so with Retry; an unresolved organization does not offer Retry",
+    async (_name, page) => {
+      const view = draw(page());
+      // a failed read: the alert says so, and Retry asks again
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Work could not be loaded.");
+      const retry = screen.getByRole("button", { name: "Retry" });
+      const before = read.fetches;
+      retry.click();
+      await vi.waitFor(() => expect(read.fetches).toBeGreaterThan(before));
+      view.unmount();
 
-    // an organization that does not resolve: the same words, and nothing to retry
-    read.orgs = [];
-    draw(page());
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Work could not be loaded.",
-    );
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-  });
+      // an organization that does not resolve: the same words, and nothing to retry
+      read.orgs = [];
+      draw(page());
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Work could not be loaded.",
+      );
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    },
+  );
 
   it("a read that has not come back yet is a status, not an alert, and offers no Retry", () => {
     read.orgs = [];

@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 // the app's locale is initialised by importing it, as the app's entry does
 import "./work-test-strings";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,16 +19,15 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
     params,
-    className,
     children,
+    ...rest
   }: {
     to: string;
     params?: Record<string, string>;
-    className?: string;
     children?: ReactNode;
-  }) => (
+  } & ComponentProps<"a">) => (
     <a
-      className={className}
+      {...rest}
       href={`${to}?${Object.entries(params ?? {})
         .map(([key, value]) => `${key}=${value}`)
         .join("&")}`}
@@ -387,16 +386,16 @@ describe("InitiativeView: the header", () => {
     const verdict = document.querySelector('[data-slot="work-verdict"]');
     const sentence = line("6 of 12 tickets done · 0 of 6 milestones complete");
     // in reading order: title, objective, verdict, progress
-    const before = (first: Element | null, second: Element | null) =>
+    const precedes = (first: Element | null, second: Element | null) =>
       Boolean(
         first &&
           second &&
           first.compareDocumentPosition(second) &
             Node.DOCUMENT_POSITION_FOLLOWING,
       );
-    expect(before(title, objective)).toBe(true);
-    expect(before(objective, verdict)).toBe(true);
-    expect(before(verdict, sentence)).toBe(true);
+    expect(precedes(title, objective)).toBe(true);
+    expect(precedes(objective, verdict)).toBe(true);
+    expect(precedes(verdict, sentence)).toBe(true);
   });
 
   it("says one ticket and one milestone in the singular", () => {
@@ -480,7 +479,9 @@ describe("InitiativeView: the header", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Restore initiative" }));
     expect(archived.archive).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Edit initiative" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Edit initiative" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Publish update" })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
@@ -590,9 +591,7 @@ describe("InitiativeView: the overview", () => {
     expect(card.getByText("Pilot install at 5 sites")).toBeInTheDocument();
     expect(card.getByText("Pilot report")).toBeInTheDocument();
     // a project with no milestone has no Next up
-    expect(cardOf("Onboarding checklist").textContent).not.toContain(
-      "Next up",
-    );
+    expect(cardOf("Onboarding checklist").textContent).not.toContain("Next up");
   });
 
   // S2 (KFL-423): a milestone row inside a card carries the project page's menu
@@ -602,7 +601,9 @@ describe("InitiativeView: the overview", () => {
     renderView({ row: detail({ projects: four }) });
     const card = within(cardOf("Installer pilot"));
     fireEvent.click(
-      card.getByRole("button", { name: "Actions for Pilot install at 5 sites" }),
+      card.getByRole("button", {
+        name: "Actions for Pilot install at 5 sites",
+      }),
     );
     expect(
       screen.getByRole("menuitem", { name: "Edit milestone" }),
@@ -617,7 +618,9 @@ describe("InitiativeView: the overview", () => {
       expect.objectContaining({ id: "m2" }),
     );
     fireEvent.click(
-      card.getByRole("button", { name: "Actions for Pilot install at 5 sites" }),
+      card.getByRole("button", {
+        name: "Actions for Pilot install at 5 sites",
+      }),
     );
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete milestone" }));
     expect(milestoneOn.deleteMilestone).toHaveBeenCalledWith(
@@ -682,9 +685,9 @@ describe("InitiativeView: the overview", () => {
     renderView();
     expect(screen.queryByRole("complementary")).toBeNull();
     expect(
-      within(screen.getByRole("region", { name: "Success criteria" })).getByText(
-        "Median setup below one day",
-      ),
+      within(
+        screen.getByRole("region", { name: "Success criteria" }),
+      ).getByText("Median setup below one day"),
     ).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Latest update" })).toBeTruthy();
     const panel = within(screen.getByRole("region", { name: "Resources" }));
@@ -699,7 +702,9 @@ describe("InitiativeView: the overview", () => {
       can: { edit: false, manage: false, removeProject: () => false },
     });
     const panel = within(screen.getByRole("region", { name: "Resources" }));
-    expect(panel.getByRole("link", { name: /^Onboarding runbook/ })).toBeTruthy();
+    expect(
+      panel.getByRole("link", { name: /^Onboarding runbook/ }),
+    ).toBeTruthy();
     expect(panel.queryByRole("button", { name: "Link resource" })).toBeNull();
   });
 });

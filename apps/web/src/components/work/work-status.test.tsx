@@ -45,23 +45,30 @@ describe("every status is one dot and a word in its tone, and the icon still say
     ["on-track", "On track", "text-tone-green"],
     ["at-risk", "At risk", "text-tone-amber"],
     ["off-track", "Off track", "text-tone-red"],
-  ] as const)("health %s is one dot and a word, both in %s", (health, word, tone) => {
-    const { container } = render(<WorkHealth health={health} />);
-    expect(container.querySelectorAll('[data-slot="work-status-dot"]')).toHaveLength(1);
-    expect(screen.getByRole("img", { name: word })).toHaveClass(tone);
-    expect(screen.getByText(word)).toHaveClass(tone);
-    expect(container.querySelector("[data-icon]")).toBeNull();
-  });
+  ] as const)(
+    "health %s is one dot and a word, both in %s",
+    (health, word, tone) => {
+      const { container } = render(<WorkHealth health={health} />);
+      expect(
+        container.querySelectorAll('[data-slot="work-status-dot"]'),
+      ).toHaveLength(1);
+      expect(screen.getByRole("img", { name: word })).toHaveClass(tone);
+      expect(screen.getByText(word)).toHaveClass(tone);
+      expect(container.querySelector("[data-icon]")).toBeNull();
+    },
+  );
 
   it("a digest reason is one dot too, and the dot alone still says the word", () => {
     const { container } = render(<WorkReason reason="overdue" />);
-    expect(container.querySelectorAll('[data-slot="work-status-dot"]')).toHaveLength(1);
+    expect(
+      container.querySelectorAll('[data-slot="work-status-dot"]'),
+    ).toHaveLength(1);
     expect(container.querySelector("[data-icon]")).toBeNull();
     const alone = render(<WorkHealth health="at-risk" iconOnly />);
     expect(alone.container.textContent).toBe("");
-    expect(within(alone.container).getByRole("img", { name: "At risk" })).toHaveClass(
-      "text-tone-amber",
-    );
+    expect(
+      within(alone.container).getByRole("img", { name: "At risk" }),
+    ).toHaveClass("text-tone-amber");
   });
 });
 
@@ -109,14 +116,11 @@ describe("WorkHealth", () => {
     ["on-track", "On track", "text-tone-green"],
     ["at-risk", "At risk", "text-tone-amber"],
     ["off-track", "Off track", "text-tone-red"],
-  ] as const)(
-    "%s reads %s, word and dot in its tone",
-    (health, word, tone) => {
-      const { container } = render(<WorkHealth health={health} />);
-      expect(screen.getByText(word)).toHaveClass(tone);
-      expect(icon(container)).toHaveClass(tone);
-    },
-  );
+  ] as const)("%s reads %s, word and dot in its tone", (health, word, tone) => {
+    const { container } = render(<WorkHealth health={health} />);
+    expect(screen.getByText(word)).toHaveClass(tone);
+    expect(icon(container)).toHaveClass(tone);
+  });
 
   it("work without a report reads No update in grey", () => {
     const { container } = render(<WorkHealth health={null} />);

@@ -267,21 +267,25 @@ describe("InitiativesView", () => {
     // the first head counts the live ones only; the second is the archived count
     expect(heads[0].textContent).toBe("Initiatives1");
     expect(heads[1].textContent).toMatch(/^Archived\D*1\D*$/);
-    const live1 = screen.getByRole("link", { name: /Faster customer onboarding/ });
+    const live1 = screen.getByRole("link", {
+      name: /Faster customer onboarding/,
+    });
     const old = screen.getByRole("link", { name: /Data retention policy/ });
-    const after = (first: Element, second: Element) =>
+    const follows = (first: Element, second: Element) =>
       Boolean(
         first.compareDocumentPosition(second) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       );
-    expect(after(heads[0], live1)).toBe(true);
-    expect(after(live1, heads[1])).toBe(true);
-    expect(after(heads[1], old)).toBe(true);
+    expect(follows(heads[0], live1)).toBe(true);
+    expect(follows(live1, heads[1])).toBe(true);
+    expect(follows(heads[1], old)).toBe(true);
   });
 
   it("with archived off there is no Archived head", () => {
     const { container } = renderView();
-    expect(container.querySelectorAll('[data-slot="work-section"]')).toHaveLength(1);
+    expect(
+      container.querySelectorAll('[data-slot="work-section"]'),
+    ).toHaveLength(1);
     expect(screen.queryByText(/^Archived/)).toBeNull();
   });
 

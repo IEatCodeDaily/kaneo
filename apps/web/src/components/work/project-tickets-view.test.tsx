@@ -5,7 +5,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 // the app's locale is initialised by importing it, as the app's entry does
 import "./work-test-strings";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,20 +19,17 @@ vi.mock("@tanstack/react-router", () => ({
     to,
     params,
     search,
-    className,
-    "aria-label": label,
     children,
+    ...rest
   }: {
     to: string;
     params?: Record<string, string>;
     search?: Record<string, string>;
-    className?: string;
-    "aria-label"?: string;
     children?: ReactNode;
-  }) => {
+  } & ComponentProps<"a">) => {
     const query = new URLSearchParams({ ...params, ...search }).toString();
     return (
-      <a className={className} aria-label={label} href={`${to}?${query}`}>
+      <a {...rest} href={`${to}?${query}`}>
         {children}
       </a>
     );
@@ -332,7 +329,9 @@ describe("TicketsTable", () => {
         name: "Actions for Sign the Windows installer binary",
       }),
     );
-    const name = screen.getByText("PLT-142 · Sign the Windows installer binary");
+    const name = screen.getByText(
+      "PLT-142 · Sign the Windows installer binary",
+    );
     const open = screen.getByRole("menuitem", { name: "Open" });
     expect(
       name.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -357,9 +356,7 @@ describe("TicketsTable", () => {
   it("who may only look gets the way in, and no way of writing", () => {
     draw({ can: { edit: false } });
     // S2: the way in is the ticket's own link (the Open arrow is dropped, spec W20)
-    expect(
-      screen.getByRole("link", { name: /^PLT-142/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^PLT-142/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   });
 

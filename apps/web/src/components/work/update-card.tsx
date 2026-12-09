@@ -75,7 +75,7 @@ export function UpdateCard({
           {formatRelativeTime(row.createdAt, undefined, now ?? new Date())}
         </time>
       </p>
-      <p className="mt-1 line-clamp-2 break-words text-ui leading-snug">
+      <p className="mt-1 whitespace-pre-wrap break-words text-ui leading-snug">
         {row.content}
       </p>
     </li>

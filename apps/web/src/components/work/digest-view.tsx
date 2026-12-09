@@ -22,7 +22,6 @@ import { WorkDate } from "./work-date";
 import { WorkHeader, WorkSection } from "./work-page";
 import { detailRoute, projectRoute } from "./work-routes";
 import { reasonTone, type Tone } from "./work-state";
-import { WorkStat, WorkStats } from "./work-stats";
 import { WorkReason } from "./work-status";
 
 /**
@@ -70,7 +69,7 @@ export function bySeverity(rows: DigestRow[]) {
   return [...rows].sort((a, b) => SEVERITY[rowTone(a)] - SEVERITY[rowTone(b)]);
 }
 
-/** Every figure the tiles above the digest show, each a sum over the rows drawn. */
+/** Every figure the digest can read off its rows, each a sum over the rows drawn. */
 export function digestFigures(rows: DigestRow[]) {
   const withReason = (reason: string) =>
     rows.filter((row) => row.reasons.includes(reason)).length;
@@ -104,7 +103,7 @@ export type DigestViewProps = {
   now?: Date;
 };
 
-/** The Digest: header, four tiles, the list of what needs attention, and the latest updates beside it. */
+/** The Digest: header, the list of what needs attention, and the latest updates beside it. */
 export function DigestView({
   rows,
   updates,
@@ -114,73 +113,12 @@ export function DigestView({
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [showAll, setShowAll] = useState(false);
-  const figures = digestFigures(rows);
-  // one segment per row, in the colour this tile is about
-  const segments = (tone: (row: DigestRow) => Tone) => ({
-    kind: "segments" as const,
-    items: rows.map((row) => ({ tone: tone(row), title: row.name })),
-  });
-  const inRisk = (row: DigestRow) =>
-    row.reasons.some((reason) => RISK.includes(reason));
-  // the caption names each kind that is at risk, and adds up to the number above it
-  const riskCaption = [
-    figures.riskInitiatives
-      ? t(
-          figures.riskInitiatives === 1
-            ? "work:countInitiatives_one"
-            : "work:countInitiatives_other",
-          { count: figures.riskInitiatives },
-        )
-      : null,
-    figures.riskProjects
-      ? t(
-          figures.riskProjects === 1
-            ? "work:countProjects_one"
-            : "work:countProjects_other",
-          { count: figures.riskProjects },
-        )
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const shown = showAll ? updates : updates.slice(0, RAIL_VISIBLE);
   const ordered = bySeverity(rows);
 
   return (
     <>
       <WorkHeader title={t("work:digest")} description={t("work:weekly")} />
-      <WorkStats tight>
-        <WorkStat
-          label={t("work:attention")}
-          value={rows.length}
-          caption={t("work:captionAttention")}
-          line={segments(rowTone)}
-        />
-        <WorkStat
-          label={t("work:overdue")}
-          value={figures.overdue}
-          tone={figures.overdue > 0 ? "red" : undefined}
-          caption={t("work:captionOverdue")}
-          line={segments((row) =>
-            row.reasons.includes("overdue") ? "red" : "gray",
-          )}
-        />
-        <WorkStat
-          label={t("work:statAtRisk")}
-          value={figures.risk}
-          tone={figures.risk > 0 ? "amber" : undefined}
-          caption={riskCaption || undefined}
-          line={segments((row) => (inRisk(row) ? "amber" : "gray"))}
-        />
-        <WorkStat
-          label={t("work:due")}
-          value={figures.due}
-          caption={t("work:captionDue")}
-          line={segments((row) =>
-            row.reasons.includes("due") ? "amber" : "gray",
-          )}
-        />
-      </WorkStats>
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <section className="min-w-0 flex-1">
           <WorkSection title={t("work:attention")} count={rows.length} />

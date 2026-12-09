@@ -90,6 +90,8 @@ describe("WorkVerdict", () => {
     const { container } = render(
       <WorkVerdict status={<span>Planned</span>} date={null} owner={null} />,
     );
-    expect(container.querySelector('[data-slot="work-verdict-group"]')).toBeNull();
+    expect(
+      container.querySelector('[data-slot="work-verdict-group"]'),
+    ).toBeNull();
   });
 });

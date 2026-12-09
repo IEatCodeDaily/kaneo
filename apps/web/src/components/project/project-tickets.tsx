@@ -66,7 +66,8 @@ type ProjectTicketsProps = {
   project: Pick<
     ProjectDetail,
     "id" | "slug" | "name" | "status" | "archivedAt"
-  >;
+  > &
+    Partial<Pick<ProjectDetail, "color">>;
   tickets?: ProjectTicket[];
   milestones?: ProjectMilestone[];
   /** The one milestone the list is narrowed to, when it is. */
@@ -81,6 +82,8 @@ type ProjectTicketsProps = {
   on?: TicketActions & { milestone: MilestoneActions };
   /** Opens the way to add a ticket; absent for who may not. */
   onAdd?: () => void;
+  /** Opens the way to add a milestone; absent for who may not. */
+  onAddMilestone?: () => void;
 };
 
 type ProjectTicketPreferences = {
@@ -124,7 +127,7 @@ function BareSelect({
     <span className="relative">
       <select
         aria-label={label}
-        className="h-8 appearance-none rounded-md bg-transparent pr-6 pl-2 text-sm text-muted-foreground hover:text-foreground"
+        className="h-8 appearance-none rounded-md border border-input bg-card pr-6 pl-2 text-ui text-foreground hover:bg-accent"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -235,6 +238,7 @@ export function ProjectTickets({
   can = { edit: false },
   on,
   onAdd,
+  onAddMilestone,
 }: ProjectTicketsProps) {
   const { t } = useTranslation();
   const storageKey = `project-ticket-preferences:${project.id}`;
@@ -417,6 +421,12 @@ export function ProjectTickets({
         >
           {t("projects:tickets.filters.clear")}
         </Button>
+        {onAddMilestone && (
+          <Button size="sm" variant="outline" onClick={onAddMilestone}>
+            <PlusIcon />
+            {t("projects:milestones.add")}
+          </Button>
+        )}
         {onAdd && (
           <Button size="sm" onClick={onAdd}>
             <PlusIcon />
@@ -595,7 +605,8 @@ export function ProjectTicketsTab({
   project: Pick<
     ProjectDetail,
     "id" | "slug" | "name" | "status" | "archivedAt" | "viewerPrivilege"
-  >;
+  > &
+    Partial<Pick<ProjectDetail, "color">>;
   tickets: ProjectTicket[];
   organizationSlug: string;
   now?: Date;
@@ -634,6 +645,7 @@ export function ProjectTicketsTab({
           milestone: milestone.on,
         }}
         onAdd={edit ? () => setAdding(true) : undefined}
+        onAddMilestone={edit ? milestone.on.addMilestone : undefined}
       />
       {milestone.dialogs}
       {adding && (

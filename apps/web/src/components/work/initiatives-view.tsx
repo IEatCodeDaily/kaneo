@@ -17,8 +17,7 @@ import { Owner } from "./work-owner";
 import { WorkHeader, WorkSection } from "./work-page";
 import { Dash, WorkCount } from "./work-progress";
 import { detailRoute } from "./work-routes";
-import { healthTone, type Share, statusTone, wholePercent } from "./work-state";
-import { WorkStat, WorkStats } from "./work-stats";
+import { type Share, wholePercent } from "./work-state";
 import { WorkHealth, WorkStatus } from "./work-status";
 
 /**
@@ -56,16 +55,7 @@ const isActive = (row: InitiativeRow) =>
 const isSettled = (row: InitiativeRow) =>
   !!row.archivedAt || row.status === "completed" || row.status === "canceled";
 
-const STATES = [
-  "active",
-  "planned",
-  "completed",
-  "canceled",
-  "archived",
-] as const;
-type State = (typeof STATES)[number];
-
-/** Every figure the tiles above the list show, each a sum over the rows drawn. */
+/** Every figure the list can read off its rows, each a sum over the rows drawn. */
 export function listFigures(rows: InitiativeRow[]) {
   const count = (state: string) =>
     rows.filter((row) => !row.archivedAt && row.status === state).length;
@@ -97,14 +87,6 @@ export function listFigures(rows: InitiativeRow[]) {
 }
 export type ListFigures = ReturnType<typeof listFigures>;
 
-const STATE_CAPTIONS: Record<State, string> = {
-  active: "work:captionActive",
-  planned: "work:captionPlanned",
-  completed: "work:captionCompleted",
-  canceled: "work:captionCanceled",
-  archived: "work:captionArchived",
-};
-
 /** A count with its noun, for the phone: "1 of 1 milestone". The plural form is written out. */
 const LABELLED = {
   projects: ["work:ofProjects_one", "work:ofProjects_other"],
@@ -119,15 +101,13 @@ const NONE = {
   tickets: "work:noneTickets",
 } as const;
 
-const percentText = (progress: Share) =>
-  wholePercent(progress) === null ? "—" : `${wholePercent(progress)}%`;
-
 export type InitiativesViewProps = {
   rows: InitiativeRow[];
   organizationSlug: string;
   archived: boolean;
-  onToggleArchived: () => void;
-  canCreate: boolean;
+  /** The top bar owns the ways of writing; the view keeps the reading. */
+  onToggleArchived?: () => void;
+  canCreate?: boolean;
   onCreate?: () => void;
   canUpdate: boolean;
   onArchive?: (row: InitiativeRow) => void;
@@ -135,168 +115,137 @@ export type InitiativesViewProps = {
   now?: Date;
 };
 
-/** The Initiatives list: header, four tiles, then every initiative in one line. */
-export function InitiativesView({
-  rows,
-  organizationSlug,
+/**
+ * The list's ways of writing, for the page's top bar: the Include archived
+ * toggle (still a pressed button) and New initiative where it may be made.
+ */
+export function InitiativesBarActions({
   archived,
   onToggleArchived,
   canCreate,
   onCreate,
+}: {
+  archived: boolean;
+  onToggleArchived: () => void;
+  canCreate: boolean;
+  onCreate: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        aria-pressed={archived}
+        onClick={onToggleArchived}
+      >
+        {t("work:showArchived")}
+      </Button>
+      {canCreate && (
+        <Button size="sm" onClick={onCreate}>
+          <PlusIcon />
+          {t("work:new")}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** The Initiatives list: header, the count above each list, then every row. */
+export function InitiativesView({
+  rows,
+  organizationSlug,
+  archived,
   canUpdate,
   onArchive,
   now,
 }: InitiativesViewProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  const figures = listFigures(rows);
-  // the caption names every state that has a count, and adds up to the number above it
-  const caption = STATES.filter((state) => figures[state] > 0)
-    .map((state) => t(STATE_CAPTIONS[state], { count: figures[state] }))
-    .join(" · ");
-  const healthWord = (row: InitiativeRow) =>
-    row.latestUpdate?.health
-      ? t(`work:${row.latestUpdate.health}`)
-      : t("work:no-update");
+  const live = rows.filter((row) => !row.archivedAt);
+  const retired = archived ? rows.filter((row) => row.archivedAt) : [];
+  const archivedHead = (count: number) =>
+    t(count === 1 ? "work:archivedCount_one" : "work:archivedCount_other", {
+      count,
+    });
+
+  const list = (group: InitiativeRow[]) =>
+    isMobile ? (
+      <ul className="divide-y divide-border">
+        {group.map((row) => (
+          <InitiativeStackedRow
+            key={row.id}
+            row={row}
+            organizationSlug={organizationSlug}
+            canUpdate={canUpdate}
+            onArchive={onArchive}
+            now={now}
+          />
+        ))}
+      </ul>
+    ) : (
+      <table
+        className="w-full border-collapse tabular-nums"
+        aria-label={t("work:initiatives")}
+      >
+        <thead>
+          <tr className="h-7 text-xs text-muted-foreground">
+            {[
+              t("work:name"),
+              t("work:status"),
+              t("work:health"),
+              t("work:projects"),
+              t("projects:milestones.title"),
+              t("projects:tickets.title"),
+              t("work:owner"),
+              t("work:target"),
+            ].map((label) => (
+              <th
+                scope="col"
+                key={label}
+                className="whitespace-nowrap pr-3 text-left font-normal"
+              >
+                {label}
+              </th>
+            ))}
+            <th scope="col" className="w-7">
+              <span className="sr-only">{t("work:moreActions")}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {group.map((row) => (
+            <InitiativeTableRow
+              key={row.id}
+              row={row}
+              organizationSlug={organizationSlug}
+              canUpdate={canUpdate}
+              onArchive={onArchive}
+              now={now}
+            />
+          ))}
+        </tbody>
+      </table>
+    );
 
   return (
     <>
-      <WorkHeader
-        title={t("work:initiatives")}
-        description={t("work:intro")}
-        actions={
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              aria-pressed={archived}
-              onClick={onToggleArchived}
-            >
-              {t("work:showArchived")}
-            </Button>
-            {canCreate && (
-              <Button size="sm" onClick={onCreate}>
-                <PlusIcon />
-                {t("work:new")}
-              </Button>
-            )}
-          </>
-        }
-      />
+      <WorkHeader title={t("work:initiatives")} description={t("work:intro")} />
       {rows.length === 0 ? (
-        <WorkEmpty icon={<FlagIcon />}>{t("work:noInitiatives")}</WorkEmpty>
+        <WorkEmpty>{t("work:noInitiatives")}</WorkEmpty>
       ) : (
         <>
-          <WorkStats tight>
-            <WorkStat
-              label={t("work:initiatives")}
-              value={rows.length}
-              caption={caption}
-              line={{
-                kind: "segments",
-                items: rows.map((row) => ({
-                  tone: statusTone(row.status, !!row.archivedAt),
-                  title: row.name,
-                })),
-              }}
-            />
-            <WorkStat
-              label={t("work:statProjectsCompleted")}
-              value={percentText(figures.projects)}
-              caption={
-                figures.projects.eligible === 0
-                  ? undefined
-                  : t("work:of", {
-                      completed: figures.projects.completed,
-                      total: figures.projects.eligible,
-                    })
-              }
-              line={{ kind: "bar", percent: figures.projects.percent ?? 0 }}
-            />
-            <WorkStat
-              label={t("work:statTicketsDone")}
-              value={percentText(figures.tickets)}
-              caption={
-                figures.tickets.eligible === 0
-                  ? undefined
-                  : t("work:of", {
-                      completed: figures.tickets.completed,
-                      total: figures.tickets.eligible,
-                    })
-              }
-              line={{ kind: "bar", percent: figures.tickets.percent ?? 0 }}
-            />
-            <WorkStat
-              label={t("work:statAtRisk")}
-              value={figures.atRisk}
-              tone={figures.atRisk > 0 ? "amber" : undefined}
-              caption={t("work:captionOfActive", { count: figures.active })}
-              line={{
-                kind: "segments",
-                items: rows.filter(isActive).map((row) => ({
-                  tone: healthTone(row.latestUpdate?.health),
-                  title: `${row.name}: ${healthWord(row)}`,
-                })),
-              }}
-            />
-          </WorkStats>
-          <WorkSection title={t("work:initiatives")} count={rows.length} />
-          {isMobile ? (
-            <ul className="divide-y divide-border">
-              {rows.map((row) => (
-                <InitiativeStackedRow
-                  key={row.id}
-                  row={row}
-                  organizationSlug={organizationSlug}
-                  canUpdate={canUpdate}
-                  onArchive={onArchive}
-                  now={now}
-                />
-              ))}
-            </ul>
-          ) : (
-            <table
-              className="w-full border-collapse tabular-nums"
-              aria-label={t("work:initiatives")}
-            >
-              <thead>
-                <tr className="h-7 text-xs text-muted-foreground">
-                  {[
-                    t("work:name"),
-                    t("work:status"),
-                    t("work:health"),
-                    t("work:projects"),
-                    t("projects:milestones.title"),
-                    t("projects:tickets.title"),
-                    t("work:owner"),
-                    t("work:target"),
-                  ].map((label) => (
-                    <th
-                      scope="col"
-                      key={label}
-                      className="whitespace-nowrap pr-3 text-left font-normal"
-                    >
-                      {label}
-                    </th>
-                  ))}
-                  <th scope="col" className="w-7">
-                    <span className="sr-only">{t("work:moreActions")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((row) => (
-                  <InitiativeTableRow
-                    key={row.id}
-                    row={row}
-                    organizationSlug={organizationSlug}
-                    canUpdate={canUpdate}
-                    onArchive={onArchive}
-                    now={now}
-                  />
-                ))}
-              </tbody>
-            </table>
+          {live.length > 0 && (
+            <>
+              <WorkSection title={t("work:initiatives")} count={live.length} />
+              {list(live)}
+            </>
+          )}
+          {retired.length > 0 && (
+            <>
+              <WorkSection title={archivedHead(retired.length)} />
+              {list(retired)}
+            </>
           )}
         </>
       )}

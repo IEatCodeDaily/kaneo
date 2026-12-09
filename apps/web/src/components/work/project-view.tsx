@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
-  CalendarDaysIcon,
   ChevronRightIcon,
   Link2Icon,
   MoreHorizontalIcon,
@@ -10,7 +9,13 @@ import {
   SignalIcon,
   UsersIcon,
 } from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+import {
+  type FormEvent,
+  Fragment,
+  type ReactNode,
+  useId,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { HeaderPathItem } from "@/components/common/header-path";
 import ArchiveProjectDialog from "@/components/project/archive-project-dialog";
@@ -18,8 +23,10 @@ import ProjectContextualResources from "@/components/project/project-contextual-
 import ProjectPropertiesForm, {
   type ProjectPropertiesFormProject,
 } from "@/components/project/project-properties-form";
+import ProjectResourceLinkDialog from "@/components/project/project-resource-link-dialog";
 import type { ProjectRowData } from "@/components/project/project-row";
 import { Button } from "@/components/ui/button";
+import { Card, CardPanel } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +49,7 @@ import useArchiveProject from "@/hooks/mutations/project/use-archive-project";
 import useCreateProjectUpdate from "@/hooks/mutations/project/use-create-project-update";
 import useGetLatestProjectUpdate from "@/hooks/queries/project/use-get-latest-project-update";
 import useGetProjectMilestones from "@/hooks/queries/project/use-get-project-milestones";
+import useGetProjectResources from "@/hooks/queries/project/use-get-project-resources";
 import useGetProjectUpdates from "@/hooks/queries/project/use-get-project-updates";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
@@ -50,17 +59,17 @@ import { useMilestoneActions } from "./use-milestone-actions";
 import { WorkDate } from "./work-date";
 import { Choice, WriteError } from "./work-form";
 import { Owner, OwnerAvatar } from "./work-owner";
-import { WorkHeader, WorkProperty, WorkSection } from "./work-page";
-import { Dash, WorkProgress } from "./work-progress";
+import {
+  WorkHeader,
+  WorkProperty,
+  WorkSection,
+  WorkVerdict,
+} from "./work-page";
+import { WorkProgress } from "./work-progress";
 import { detailRoute, listRoute, projectRoute } from "./work-routes";
 import { milestoneState } from "./work-state";
-import { WorkStat, WorkStats } from "./work-stats";
 import { WorkHealth, WorkStatus } from "./work-status";
-import {
-  groupTicketsByMilestone,
-  projectFigures,
-  ticketStage,
-} from "./work-tickets";
+import { groupTicketsByMilestone, ticketStage } from "./work-tickets";
 
 /** What the server says about one project, including where it sits. */
 export type ProjectDetail = ProjectRowData & {
@@ -126,6 +135,18 @@ export const ticketLink = (
 });
 
 /**
+ * A ticket's key as the approved set draws it (W9): mono, muted, six
+ * characters wide at least, inside its link so the link is named by it.
+ */
+export function TicketKey({ children }: { children: string }) {
+  return (
+    <Kbd className="h-auto min-w-[6ch] rounded-none bg-transparent px-0 font-mono font-normal">
+      {children}
+    </Kbd>
+  );
+}
+
+/**
  * The page's path in the header: the Work list, then the initiative the project
  * is part of, then the project.
  */
@@ -189,7 +210,20 @@ type On = {
   reopenMilestone: (milestone: ProjectMilestone) => void;
   deleteMilestone: (milestone: ProjectMilestone) => void;
   publish: () => void;
+  /** Opens the way to link a resource; absent where there is none to open. */
+  addResource?: () => void;
 };
+
+/**
+ * What can be done to a project from the top bar (the page's own callbacks,
+ * narrowed to the ones the bar starts).
+ */
+type ProjectBarOn = Pick<
+  On,
+  "edit" | "archive" | "addMilestone" | "publish" | "addResource"
+>;
+
+const FACT_TITLE = "text-sm font-semibold";
 
 /** The page, given everything it shows: no fetching, so it can be read as it stands. */
 export function ProjectPage({
@@ -199,6 +233,7 @@ export function ProjectPage({
   latest,
   updates,
   resources,
+  actions,
   organizationSlug,
   now = new Date(),
   can,
@@ -211,6 +246,11 @@ export function ProjectPage({
   updates: ProjectUpdateItem[];
   /** The project's linked resources, with their own ways in and out. */
   resources: ReactNode;
+  /**
+   * What can be done here. Left out, the page draws the project's actions
+   * under its title; `null` where the frame's top bar draws them instead.
+   */
+  actions?: ReactNode;
   organizationSlug: string;
   now?: Date;
   can: Can;
@@ -218,24 +258,85 @@ export function ProjectPage({
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
+  const criteriaId = useId();
+  const updateId = useId();
   const [openId, setOpenId] = useState<string | null>(null);
   const live = !project.archivedAt;
   const finished =
     !live || project.status === "completed" || project.status === "canceled";
-  const figures = projectFigures({
-    progress: project.progress,
-    tickets,
-    milestones,
-    now,
-  });
   const held = new Map(
     groupTicketsByMilestone(tickets, milestones).map((group) => [
       group.milestone?.id ?? "",
       group.tickets,
     ]),
   );
-  const percent = (value: number | null) =>
-    value === null ? "—" : `${Math.round(value)}%`;
+  // the newest update is the one the page quotes; the list below holds them all
+  const newest = updates[0];
+  const criteria = (
+    <p className="text-sm break-words">
+      {project.successCriteria ?? t("work:none")}
+    </p>
+  );
+  const noUpdate = (
+    <p className="text-sm text-muted-foreground">{t("work:noUpdates")}</p>
+  );
+  // the facts (W18): three panels from 1280; on a phone one card, the newest
+  // update open above a fold over the other two
+  const facts = isMobile ? (
+    <Card>
+      <CardPanel inset="none" className="divide-y divide-(--line)">
+        <section aria-labelledby={updateId} className="flex flex-col gap-2 p-4">
+          <h2 id={updateId} className={FACT_TITLE}>
+            {t("work:latestUpdate")}
+          </h2>
+          {newest ? <LatestUpdate update={newest} now={now} /> : noUpdate}
+        </section>
+        <details className="group divide-y divide-(--line)">
+          <summary className="mx-3 my-2 inline-flex min-h-11 items-center gap-1 rounded-md border border-(--line) py-1 pr-3 pl-2 text-ui font-medium hover:bg-accent">
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="size-4 text-muted-foreground group-open:rotate-90"
+            />
+            {t("work:success")} · {t("work:resources")}
+          </summary>
+          <section
+            aria-labelledby={criteriaId}
+            className="flex flex-col gap-2 p-4"
+          >
+            <h2 id={criteriaId} className={FACT_TITLE}>
+              {t("work:success")}
+            </h2>
+            {criteria}
+          </section>
+          <section aria-label={t("work:resources")} className="p-4">
+            {resources}
+          </section>
+        </details>
+      </CardPanel>
+    </Card>
+  ) : (
+    <div className="grid gap-4 xl:grid-cols-3">
+      <Card role="region" aria-labelledby={criteriaId}>
+        <CardPanel className="flex flex-col gap-2">
+          <h2 id={criteriaId} className={FACT_TITLE}>
+            {t("work:success")}
+          </h2>
+          {criteria}
+        </CardPanel>
+      </Card>
+      <Card role="region" aria-labelledby={updateId}>
+        <CardPanel className="flex flex-col gap-2">
+          <h2 id={updateId} className={FACT_TITLE}>
+            {t("work:latestUpdate")}
+          </h2>
+          {newest ? <LatestUpdate update={newest} now={now} /> : noUpdate}
+        </CardPanel>
+      </Card>
+      <Card role="region" aria-label={t("work:resources")}>
+        <CardPanel>{resources}</CardPanel>
+      </Card>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -243,29 +344,55 @@ export function ProjectPage({
         title={project.name}
         properties={
           <>
-            <WorkStatus
-              kind="project"
-              status={project.status}
-              archived={!live}
-            />
-            {finished ? (
-              <Dash />
-            ) : (
-              <WorkHealth health={latest?.health ?? null} />
+            {project.summary && (
+              <p className="basis-full text-sm font-medium">
+                {project.summary}
+              </p>
             )}
-            <Owner name={project.leadUserName} />
+            <WorkVerdict
+              className="mt-1 basis-full"
+              status={
+                <WorkStatus
+                  kind="project"
+                  status={project.status}
+                  archived={!live}
+                />
+              }
+              date={
+                <>
+                  {project.startDate && (
+                    <>
+                      <span title={project.startDate}>
+                        {formatDateShort(project.startDate)}
+                      </span>
+                      {" – "}
+                    </>
+                  )}
+                  <WorkDate
+                    date={project.targetDate}
+                    done={finished}
+                    now={now}
+                  />
+                </>
+              }
+              owner={<Owner name={project.leadUserName} />}
+              // finished work is history: no reported health beside its date
+              health={
+                finished ? undefined : (
+                  <WorkHealth health={latest?.health ?? null} />
+                )
+              }
+            />
+            {project.description && (
+              <p className="mt-1 basis-full text-sm text-muted-foreground">
+                {project.description}
+              </p>
+            )}
             {project.leadTeamName && (
               <WorkProperty icon={<UsersIcon aria-hidden="true" />}>
                 {project.leadTeamName}
               </WorkProperty>
             )}
-            <WorkProperty icon={<CalendarDaysIcon aria-hidden="true" />}>
-              {project.startDate && (
-                <span>{formatDateShort(project.startDate)}</span>
-              )}
-              {project.startDate && " – "}
-              <WorkDate date={project.targetDate} done={finished} now={now} />
-            </WorkProperty>
             {project.priority && (
               <WorkProperty icon={<SignalIcon aria-hidden="true" />}>
                 {t(`work:${project.priority}`)}
@@ -289,282 +416,244 @@ export function ProjectPage({
           </>
         }
         actions={
-          live &&
-          can.edit && (
-            <>
-              <Button size="sm" variant="outline" onClick={on.edit}>
-                <PencilIcon />
-                {t("projects:actions.edit")}
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      size="icon-sm"
-                      variant="outline"
-                      aria-label={t("work:moreActions")}
-                    >
-                      <MoreHorizontalIcon />
-                    </Button>
-                  }
-                />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={on.archive}>
-                      {t("projects:actions.archive")}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
+          actions === undefined ? (
+            <ProjectActions project={project} can={can} on={on} />
+          ) : (
+            actions
           )
         }
       />
 
-      <WorkStats>
-        <WorkStat
-          label={t("work:statTicketsDone")}
-          value={percent(figures.done.percent)}
-          caption={
-            figures.done.eligible > 0
-              ? t("work:of", {
-                  completed: figures.done.completed,
-                  total: figures.done.eligible,
-                })
-              : undefined
-          }
-          line={{ kind: "bar", percent: figures.done.percent ?? 0 }}
-        />
-        <WorkStat
-          label={t("work:statMilestonesComplete")}
-          value={percent(figures.milestones.percent)}
-          caption={
-            figures.milestones.total > 0
-              ? t("work:of", {
-                  completed: figures.milestones.completed,
-                  total: figures.milestones.total,
-                })
-              : undefined
-          }
-          line={{ kind: "bar", percent: figures.milestones.percent ?? 0 }}
-        />
-        <WorkStat
-          label={t("work:statTicketsInProgress")}
-          value={figures.inProgress.count}
-          caption={
-            figures.inProgress.total > 0
-              ? plural(
-                  t,
-                  "work:ofTicketsTotal_one",
-                  "work:ofTicketsTotal_other",
-                  figures.inProgress.total,
-                )
-              : undefined
-          }
-          line={{ kind: "segments", items: figures.inProgress.segments }}
-        />
-        <WorkStat
-          label={t("work:statMilestonesOverdue")}
-          value={figures.overdue.count}
-          tone={figures.overdue.count > 0 ? "red" : undefined}
-          caption={
-            figures.overdue.total > 0
-              ? plural(
-                  t,
-                  "work:ofMilestonesTotal_one",
-                  "work:ofMilestonesTotal_other",
-                  figures.overdue.total,
-                )
-              : undefined
-          }
-          line={{ kind: "segments", items: figures.overdue.segments }}
-        />
-      </WorkStats>
+      {facts}
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <section className="min-w-0 flex-1">
-          <WorkSection
-            title={t("projects:milestones.title")}
-            count={milestones.length}
-          >
-            {live && can.edit && (
-              <Button size="sm" onClick={on.addMilestone}>
-                <PlusIcon />
-                {t("projects:milestones.add")}
-              </Button>
-            )}
-          </WorkSection>
-          {milestones.length === 0 ? (
-            <p className="py-2 text-sm text-muted-foreground">
-              {t("projects:milestones.emptyTitle")}
-            </p>
-          ) : isMobile ? (
-            <ul
-              className="divide-y divide-border"
-              aria-label={t("projects:milestones.title")}
-            >
-              {milestones.map((milestone) => (
-                <Fragment key={milestone.id}>
-                  <StackedMilestone
-                    milestone={milestone}
-                    project={project}
-                    held={held.get(milestone.id) ?? []}
-                    open={openId === milestone.id}
-                    onToggle={setOpenId}
-                    now={now}
-                    organizationSlug={organizationSlug}
-                    live={live}
-                    finished={finished}
-                    can={can}
-                    on={on}
-                  />
-                  {openId === milestone.id &&
-                    (held.get(milestone.id) ?? []).map((ticket) => (
-                      <StackedTicket
-                        key={ticket.id}
-                        ticket={ticket}
-                        organizationSlug={organizationSlug}
-                        now={now}
-                        finished={finished}
-                      />
-                    ))}
-                </Fragment>
-              ))}
-            </ul>
-          ) : (
-            <table
-              className="w-full border-collapse tabular-nums"
-              aria-label={t("projects:milestones.title")}
-            >
-              <thead>
-                <tr className="h-7 text-xs text-muted-foreground">
-                  <th scope="col" className="w-9" />
-                  <th
-                    scope="col"
-                    className="whitespace-nowrap pr-3 text-left font-normal"
-                  >
-                    {t("work:name")}
-                  </th>
-                  <th
-                    scope="col"
-                    className="whitespace-nowrap pr-3 text-left font-normal"
-                  >
-                    {t("work:status")}
-                  </th>
-                  <th
-                    scope="col"
-                    className="whitespace-nowrap pr-3 text-left font-normal"
-                  >
-                    {t("work:target")}
-                  </th>
-                  <th
-                    scope="col"
-                    className="whitespace-nowrap pr-3 text-left font-normal"
-                  >
-                    {t("work:tickets")}
-                  </th>
-                  <th scope="col" className="w-7" />
-                </tr>
-              </thead>
-              <tbody>
-                {milestones.map((milestone) => (
-                  <Fragment key={milestone.id}>
-                    <MilestoneRow
-                      milestone={milestone}
-                      project={project}
-                      held={held.get(milestone.id) ?? []}
-                      open={openId === milestone.id}
-                      onToggle={setOpenId}
-                      now={now}
-                      organizationSlug={organizationSlug}
-                      live={live}
-                      finished={finished}
-                      can={can}
-                      on={on}
-                    />
-                    {openId === milestone.id &&
-                      (held.get(milestone.id) ?? []).map((ticket) => (
-                        <TicketRow
-                          key={ticket.id}
-                          ticket={ticket}
-                          organizationSlug={organizationSlug}
-                          now={now}
-                          finished={finished}
-                        />
-                      ))}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          <WorkSection
-            title={t("work:projectUpdates")}
-            count={updates.length}
-            className="mt-6"
-          >
-            {live && can.edit && (
-              <Button size="sm" onClick={on.publish}>
-                <PlusIcon />
-                {t("work:publish")}
-              </Button>
-            )}
-          </WorkSection>
-          {updates.length === 0 ? (
-            <p className="py-2 text-sm text-muted-foreground">
-              {t("work:noUpdates")}
-            </p>
-          ) : (
-            <ul
-              className="divide-y divide-border"
-              aria-label={t("work:projectUpdates")}
-            >
-              {updates.map((update) => (
-                <UpdateItem key={update.id} update={update} now={now} />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <aside
-          className="w-full shrink-0 lg:w-64"
-          aria-label={t("work:properties")}
+      <WorkSection
+        title={t("projects:milestones.title")}
+        count={milestones.length}
+      >
+        {live && can.edit && milestones.length === 0 && (
+          <Button size="sm" onClick={on.addMilestone}>
+            <PlusIcon />
+            {t("projects:milestones.add")}
+          </Button>
+        )}
+      </WorkSection>
+      {milestones.length === 0 ? (
+        <p className="py-2 text-sm text-muted-foreground">
+          {t("projects:milestones.emptyTitle")}
+        </p>
+      ) : isMobile ? (
+        <ul
+          className="divide-y divide-border"
+          aria-label={t("projects:milestones.title")}
         >
-          <WorkSection title={t("work:properties")} />
-          <dl className="space-y-3 text-sm">
-            <div>
-              <dt className="text-muted-foreground">{t("work:lastUpdate")}</dt>
-              <dd>
-                {latest ? (
-                  <time dateTime={new Date(latest.createdAt).toISOString()}>
-                    {formatRelativeTime(latest.createdAt, undefined, now)}
-                  </time>
-                ) : (
-                  <Dash />
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">{t("work:success")}</dt>
-              <dd className="leading-snug">
-                {project.successCriteria ?? t("work:none")}
-              </dd>
-            </div>
-          </dl>
-          {live && can.edit && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="mt-4"
-              onClick={on.archive}
-            >
-              {t("projects:actions.archive")}
-            </Button>
-          )}
-          <div className="mt-6">{resources}</div>
-        </aside>
-      </div>
+          {milestones.map((milestone) => (
+            <Fragment key={milestone.id}>
+              <StackedMilestone
+                milestone={milestone}
+                project={project}
+                held={held.get(milestone.id) ?? []}
+                open={openId === milestone.id}
+                onToggle={setOpenId}
+                now={now}
+                organizationSlug={organizationSlug}
+                live={live}
+                finished={finished}
+                can={can}
+                on={on}
+              />
+              {openId === milestone.id &&
+                (held.get(milestone.id) ?? []).map((ticket) => (
+                  <StackedTicket
+                    key={ticket.id}
+                    ticket={ticket}
+                    organizationSlug={organizationSlug}
+                    now={now}
+                    finished={finished}
+                  />
+                ))}
+            </Fragment>
+          ))}
+        </ul>
+      ) : (
+        <table
+          className="w-full border-collapse tabular-nums"
+          aria-label={t("projects:milestones.title")}
+        >
+          <thead>
+            <tr className="h-7 text-xs text-muted-foreground">
+              <th scope="col" className="w-9" />
+              <th
+                scope="col"
+                className="whitespace-nowrap pr-3 text-left font-normal"
+              >
+                {t("work:name")}
+              </th>
+              <th
+                scope="col"
+                className="whitespace-nowrap pr-3 text-left font-normal"
+              >
+                {t("work:status")}
+              </th>
+              <th
+                scope="col"
+                className="whitespace-nowrap pr-3 text-left font-normal"
+              >
+                {t("work:target")}
+              </th>
+              <th
+                scope="col"
+                className="whitespace-nowrap pr-3 text-left font-normal"
+              >
+                {t("work:tickets")}
+              </th>
+              <th scope="col" className="w-7" />
+            </tr>
+          </thead>
+          <tbody>
+            {milestones.map((milestone) => (
+              <Fragment key={milestone.id}>
+                <MilestoneRow
+                  milestone={milestone}
+                  project={project}
+                  held={held.get(milestone.id) ?? []}
+                  open={openId === milestone.id}
+                  onToggle={setOpenId}
+                  now={now}
+                  organizationSlug={organizationSlug}
+                  live={live}
+                  finished={finished}
+                  can={can}
+                  on={on}
+                />
+                {openId === milestone.id &&
+                  (held.get(milestone.id) ?? []).map((ticket) => (
+                    <TicketRow
+                      key={ticket.id}
+                      ticket={ticket}
+                      organizationSlug={organizationSlug}
+                      now={now}
+                      finished={finished}
+                    />
+                  ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <WorkSection title={t("work:projectUpdates")} count={updates.length} />
+      {updates.length === 0 ? (
+        <p className="py-2 text-sm text-muted-foreground">
+          {t("work:noUpdates")}
+        </p>
+      ) : (
+        <ul
+          className="divide-y divide-border"
+          aria-label={t("work:projectUpdates")}
+        >
+          {updates.map((update) => (
+            <UpdateItem key={update.id} update={update} now={now} />
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+/**
+ * The top bar's actions for a project (W17): Publish update and a More menu
+ * of Edit, Add milestone and Archive. Edit and Link resource stand beside them
+ * on a desk and sit inside the menu on a phone. Nothing for who may only
+ * look, and nothing once the project is archived.
+ */
+export function ProjectActions({
+  project,
+  can,
+  on,
+}: {
+  project: Pick<ProjectDetail, "archivedAt">;
+  can: Can;
+  on: ProjectBarOn;
+}) {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  if (!can.edit || project.archivedAt) return null;
+  return (
+    <>
+      {!isMobile && (
+        <Button size="sm" variant="outline" onClick={on.edit}>
+          <PencilIcon />
+          {t("projects:actions.edit")}
+        </Button>
+      )}
+      {!isMobile && on.addResource && (
+        <Button size="sm" variant="outline" onClick={on.addResource}>
+          {t("work:addResource")}
+        </Button>
+      )}
+      <Button size="sm" onClick={on.publish}>
+        {t("work:publish")}
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label={t("work:moreActions")}
+            >
+              <MoreHorizontalIcon />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end">
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={on.edit}>
+              {t("projects:actions.edit")}
+            </DropdownMenuItem>
+            {isMobile && on.addResource && (
+              <DropdownMenuItem onClick={on.addResource}>
+                {t("work:addResource")}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={on.addMilestone}>
+              {t("projects:milestones.add")}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={on.archive}>
+              {t("projects:actions.archive")}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
+
+/**
+ * The newest update, as the approved set quotes it: what was written, then
+ * who wrote it and when.
+ */
+function LatestUpdate({
+  update,
+  now,
+}: {
+  update: ProjectUpdateItem;
+  now: Date;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className="text-sm break-words">{update.content}</p>
+      <p className="text-xs text-muted-foreground">
+        <span className="text-foreground">
+          {update.authorName ?? t("work:unknown")}
+        </span>
+        {" · "}
+        <time dateTime={new Date(update.createdAt).toISOString()}>
+          {formatRelativeTime(update.createdAt, undefined, now)}
+        </time>
+      </p>
+    </>
   );
 }
 
@@ -755,9 +844,7 @@ function TicketRow({
           {...ticketLink(ticket, organizationSlug)}
           className="flex min-w-0 items-center gap-2 hover:underline"
         >
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {ticket.key}
-          </span>
+          <TicketKey>{ticket.key}</TicketKey>
           <span className="truncate">{ticket.title}</span>
         </Link>
       </td>
@@ -894,9 +981,7 @@ function StackedTicket({
         {...ticketLink(ticket, organizationSlug)}
         className="flex min-h-11 min-w-0 items-center gap-2 hover:underline"
       >
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {ticket.key}
-        </span>
+        <TicketKey>{ticket.key}</TicketKey>
         <span className="truncate">{ticket.title}</span>
       </Link>
       <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -936,7 +1021,6 @@ function UpdateItem({ update, now }: { update: ProjectUpdateItem; now: Date }) {
   );
 }
 
-/** The whole page as the route shows it: it fetches, decides who may write, and owns the dialogs. */
 /**
  * Whether this viewer may change the project: the organization's permission,
  * and the privilege the project itself gave them. One answer for every control
@@ -953,12 +1037,17 @@ export function useProjectEdit(
   );
 }
 
+/**
+ * The whole page as the route shows it: it fetches, decides who may write,
+ * and owns the dialogs.
+ */
 export function ProjectView({
   project,
   tickets,
   organizationId,
   organizationSlug,
   now,
+  renderActions,
 }: {
   project: ProjectDetail;
   /** The project's tickets, fetched by the route, which also counts them for its tab. */
@@ -966,6 +1055,11 @@ export function ProjectView({
   organizationId: string;
   organizationSlug: string;
   now?: Date;
+  /**
+   * Draws the top bar's actions where the frame keeps them; without it the
+   * page draws them under its title.
+   */
+  renderActions?: (actions: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
   // the same two checks the server makes: the organization's permission and the project's own privilege
@@ -982,16 +1076,21 @@ export function ProjectView({
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [linking, setLinking] = useState(false);
 
   const on: On = {
     edit: () => setEditing(true),
     archive: () => setArchiving(true),
     publish: () => setPublishing(true),
+    addResource: () => setLinking(true),
     ...milestone.on,
   };
 
   return (
     <>
+      {renderActions?.(
+        <ProjectActions project={project} can={{ edit }} on={on} />,
+      )}
       <ProjectPage
         project={project}
         tickets={tickets}
@@ -1002,6 +1101,7 @@ export function ProjectView({
         now={now}
         can={{ edit }}
         on={on}
+        actions={renderActions ? null : undefined}
         resources={
           <ProjectContextualResources
             projectId={project.id}
@@ -1015,6 +1115,13 @@ export function ProjectView({
         <PublishForm
           projectId={project.id}
           onClose={() => setPublishing(false)}
+        />
+      )}
+      {linking && (
+        <LinkResourceForm
+          projectId={project.id}
+          organizationId={organizationId}
+          onClose={() => setLinking(false)}
         />
       )}
       <ArchiveProjectDialog
@@ -1048,6 +1155,31 @@ export function ProjectView({
         </Dialog>
       )}
     </>
+  );
+}
+
+/**
+ * The way to link a resource from the top bar: the dialog the Resources
+ * panel opens, mounted when wanted so its read starts then.
+ */
+function LinkResourceForm({
+  projectId,
+  organizationId,
+  onClose,
+}: {
+  projectId: string;
+  organizationId: string;
+  onClose: () => void;
+}) {
+  const { data: links = [] } = useGetProjectResources({ projectId });
+  return (
+    <ProjectResourceLinkDialog
+      linked={links}
+      onClose={onClose}
+      open
+      organizationId={organizationId}
+      projectId={projectId}
+    />
   );
 }
 

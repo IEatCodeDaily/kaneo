@@ -63,12 +63,15 @@ describe("useUserWebSocket: the Work queries", () => {
     "PROJECT_UPDATED",
     "PROJECT_ARCHIVED",
     "PROJECT_UPDATE_CREATED",
-  ])("a %s push with an organizationId invalidates the Work queries", (type) => {
-    const { hook, push, keys } = mount();
-    push({ type, projectId: "p1", organizationId: "o1" });
-    expect(keys()).toContainEqual(["work", "o1"]);
-    hook.unmount();
-  });
+  ])(
+    "a %s push with an organizationId invalidates the Work queries",
+    (type) => {
+      const { hook, push, keys } = mount();
+      push({ type, projectId: "p1", organizationId: "o1" });
+      expect(keys()).toContainEqual(["work", "o1"]);
+      hook.unmount();
+    },
+  );
 
   it("a project push with an organizationId invalidates the Work queries", () => {
     const { hook, push, keys } = mount();
