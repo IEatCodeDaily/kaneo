@@ -571,7 +571,7 @@ function InitiativeOverview({
                   organizationSlug={organizationSlug}
                   live={live}
                   now={now}
-                  editable={editable}
+                  editable={editable && can.removeProject(project)}
                 />
               ))}
             </div>
@@ -724,6 +724,8 @@ function ProjectCard({
   const next = hasNextUp(project, live) ? open[0] : undefined;
   const others = next ? open.slice(1) : open;
   const writable = live && can.edit;
+  // milestone writes need the project's own edit privilege, not the initiative's
+  const mayEditProject = writable && can.removeProject(project);
   return (
     <Card render={<article />}>
       <CardPanel className="grid gap-x-8 gap-y-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -817,7 +819,7 @@ function ProjectCard({
                   organizationSlug={organizationSlug}
                   live={live}
                   now={now}
-                  on={writable ? milestoneActions.on : undefined}
+                  on={mayEditProject ? milestoneActions.on : undefined}
                 />
               ))
             )}

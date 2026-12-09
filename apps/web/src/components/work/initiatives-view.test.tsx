@@ -42,7 +42,6 @@ import {
   type InitiativeRow,
   InitiativesBarActions,
   InitiativesView,
-  listFigures,
 } from "./initiatives-view";
 
 afterEach(() => {
@@ -121,41 +120,12 @@ function renderView(over: Partial<Parameters<typeof InitiativesView>[0]> = {}) {
       rows={rows}
       organizationSlug="acme"
       archived={false}
-      onToggleArchived={() => {}}
-      canCreate={false}
       canUpdate={false}
       now={now}
       {...over}
     />,
   );
 }
-
-describe("listFigures", () => {
-  it("counts the states, sums what the rows hold, and counts only active initiatives at risk", () => {
-    const figures = listFigures(rows);
-    expect(figures).toMatchObject({
-      active: 2,
-      planned: 1,
-      completed: 1,
-      canceled: 0,
-      archived: 0,
-      projects: { completed: 9, eligible: 15 },
-      tickets: { completed: 26, eligible: 46 },
-      atRisk: 1,
-    });
-    expect(figures.projects.percent).toBe(60);
-    expect(figures.tickets.percent).toBeCloseTo(56.5, 1);
-  });
-
-  it("calls an archived row archived, whatever its status", () => {
-    const figures = listFigures([
-      row({ archivedAt: "2026-11-01T00:00:00.000Z", status: "active" }),
-    ]);
-    expect(figures.archived).toBe(1);
-    expect(figures.active).toBe(0);
-    expect(figures.atRisk).toBe(0);
-  });
-});
 
 describe("InitiativesView", () => {
   // S2 (KFL-423, replaces the pin's tile tests, lines 154 and 183): no band of
@@ -300,7 +270,7 @@ describe("InitiativesView", () => {
   // header's `actions` under the title (initiatives-view.tsx:164-185) and
   // InitiativesBarActions does not exist.
   it("the Include archived toggle and New initiative are in the top bar, not under the title", () => {
-    const { container } = renderView({ canCreate: true });
+    const { container } = renderView();
     const header = container.querySelector('[data-slot="work-header"]');
     expect(header).toBeTruthy();
     expect(within(container).queryByText("Include archived")).toBeNull();

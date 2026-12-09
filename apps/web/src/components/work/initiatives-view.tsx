@@ -48,44 +48,9 @@ const share = (completed: number, total: number): Share => ({
   percent: total === 0 ? null : (completed / total) * 100,
 });
 
-const isActive = (row: InitiativeRow) =>
-  !row.archivedAt && row.status === "active";
-
 /** Archived and finished rows carry no health and no countdowns. */
 const isSettled = (row: InitiativeRow) =>
   !!row.archivedAt || row.status === "completed" || row.status === "canceled";
-
-/** Every figure the list can read off its rows, each a sum over the rows drawn. */
-export function listFigures(rows: InitiativeRow[]) {
-  const count = (state: string) =>
-    rows.filter((row) => !row.archivedAt && row.status === state).length;
-  const sum = (pick: (row: InitiativeRow) => [number, number]): Share => {
-    const parts = rows.map(pick);
-    return share(
-      parts.reduce((total, [done]) => total + done, 0),
-      parts.reduce((total, [, all]) => total + all, 0),
-    );
-  };
-  return {
-    active: count("active"),
-    planned: count("planned"),
-    completed: count("completed"),
-    canceled: count("canceled"),
-    archived: rows.filter((row) => row.archivedAt !== null).length,
-    projects: sum((row) => [row.rollup.completed, row.rollup.total]),
-    tickets: sum((row) => [
-      row.rollup.tickets.completed,
-      row.rollup.tickets.eligible,
-    ]),
-    atRisk: rows.filter(
-      (row) =>
-        isActive(row) &&
-        (row.latestUpdate?.health === "at-risk" ||
-          row.latestUpdate?.health === "off-track"),
-    ).length,
-  };
-}
-export type ListFigures = ReturnType<typeof listFigures>;
 
 /** A count with its noun, for the phone: "1 of 1 milestone". The plural form is written out. */
 const LABELLED = {
@@ -106,9 +71,6 @@ export type InitiativesViewProps = {
   organizationSlug: string;
   archived: boolean;
   /** The top bar owns the ways of writing; the view keeps the reading. */
-  onToggleArchived?: () => void;
-  canCreate?: boolean;
-  onCreate?: () => void;
   canUpdate: boolean;
   onArchive?: (row: InitiativeRow) => void;
   /** The moment "today" is measured from; tests pass a fixed one. */
