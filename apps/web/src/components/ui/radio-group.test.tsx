@@ -13,7 +13,7 @@ function Plans({
   onValueChange,
   disabledMiddle = false,
 }: {
-  onValueChange?: (value: string) => void;
+  onValueChange?: (value: string | null) => void;
   disabledMiddle?: boolean;
 }) {
   return (
