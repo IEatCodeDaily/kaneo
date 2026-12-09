@@ -75,6 +75,11 @@ const BacklogTaskRowContent = memo(function BacklogTaskRowContent({
 
   const handleClick = (e: React.MouseEvent) => {
     if (!boardId || !task) return;
+    // The SDK checkbox is one button that preventDefaults its own click and
+    // toggles through onCheckedChange; on Base UI the row handler ran on the
+    // hidden input's second bubbling click instead. Never route checkbox
+    // clicks through the row.
+    if ((e.target as HTMLElement).closest("[data-slot=checkbox]")) return;
     if (e.defaultPrevented) return;
 
     if (isSelectMode) {
@@ -151,6 +156,7 @@ const BacklogTaskRowContent = memo(function BacklogTaskRowContent({
               <Checkbox
                 aria-label={`Select ${task.title}`}
                 checked={isTaskSelected}
+                onCheckedChange={() => toggleSelection(task.id)}
               />
             )}
             {showPriority && (

@@ -153,6 +153,9 @@ export default defineConfig({
           if (id.includes("i18next")) return "vendor-i18n"; // core + react-i18next
           if (id.includes("zod")) return "vendor-zod";
           if (id.includes("immer")) return "vendor-immer";
+          // The UI SDK wrappers (waves 1-3) pulled ~11 KB of SDK core into the
+          // entry; it changes only on a deliberate SDK bump, like the above.
+          if (id.includes("@ui-sdk")) return "vendor-ui-sdk";
 
           return undefined;
         },
