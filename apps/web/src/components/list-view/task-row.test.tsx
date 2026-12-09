@@ -74,11 +74,9 @@ describe("list task checkbox", () => {
 
     expect(onPointerDown).toHaveBeenCalledOnce();
 
-    const hiddenInput = checkbox.parentElement?.querySelector(
-      'input[type="checkbox"]',
-    );
-    expect(hiddenInput).not.toBeNull();
-    fireEvent.click(hiddenInput as HTMLInputElement);
+    // The click on the checkbox itself is what selects the row (Base UI routed
+    // it through a hidden input, the SDK toggles on the control).
+    fireEvent.click(checkbox);
     expect(toggleSelection).toHaveBeenCalledOnce();
   });
 });
