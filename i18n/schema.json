@@ -14018,22 +14018,13 @@
         "nextUp": {
           "type": "string"
         },
-        "nextUpNamed": {
-          "type": "string"
-        },
         "latestUpdate": {
-          "type": "string"
-        },
-        "noEligibleProjects": {
           "type": "string"
         },
         "archivedCount_one": {
           "type": "string"
         },
         "archivedCount_other": {
-          "type": "string"
-        },
-        "sortBy": {
           "type": "string"
         },
         "progressSentence_one": {
@@ -14206,12 +14197,9 @@
         "earlierUpdates_one",
         "earlierUpdates_other",
         "nextUp",
-        "nextUpNamed",
         "latestUpdate",
-        "noEligibleProjects",
         "archivedCount_one",
         "archivedCount_other",
-        "sortBy",
         "progressSentence_one",
         "progressSentence_other"
       ],

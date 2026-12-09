@@ -161,12 +161,9 @@
 	"earlierUpdates_one": "Earlier update · {{count}}",
 	"earlierUpdates_other": "Earlier updates · {{count}}",
 	"nextUp": "Next up",
-	"nextUpNamed": "Next up: {{name}}",
 	"latestUpdate": "Latest update",
-	"noEligibleProjects": "None to include: every project already belongs to one.",
 	"archivedCount_one": "Archived · {{count}} initiative",
 	"archivedCount_other": "Archived · {{count}} initiatives",
-	"sortBy": "Sort",
 	"progressSentence_one": "{{completed}} of {{total}} ticket done · {{milestonesCompleted}} of {{milestonesTotal}} milestone complete",
 	"progressSentence_other": "{{completed}} of {{total}} tickets done · {{milestonesCompleted}} of {{milestonesTotal}} milestones complete"
 }
