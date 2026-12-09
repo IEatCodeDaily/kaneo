@@ -626,7 +626,9 @@ async function workPageChecks(page, name, text, phone = false) {
         tables.reduce(
           (sum, table) => sum + table.querySelectorAll("tbody tr").length,
           0,
-        ) + document.querySelectorAll('[data-slot="work-section"] ~ ul > li').length,
+        ) +
+        document.querySelectorAll('[data-slot="work-section"] ~ ul > li')
+          .length,
       overflow:
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
