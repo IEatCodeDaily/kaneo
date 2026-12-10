@@ -19,8 +19,13 @@ import * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
-function ContextMenu(props: React.ComponentProps<typeof MenuRoot>) {
-  return <MenuRoot data-slot="context-menu" {...props} />;
+function ContextMenu({
+  modal = true,
+  ...props
+}: React.ComponentProps<typeof MenuRoot>) {
+  // Same incumbent default as ui/menu: Base UI menus were fully modal, the
+  // SDK's default is only `modal="pointer"` and leaves the page hoverable.
+  return <MenuRoot data-slot="context-menu" modal={modal} {...props} />;
 }
 
 function ContextMenuTrigger({
