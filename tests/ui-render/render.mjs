@@ -551,6 +551,7 @@ let pages = {
   "work-initiative-timeline": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
   "work-initiative-updates": `/dashboard/organization/${slug}/initiatives/${work.onboarding.slug}`,
   "work-initiative-archived": `/dashboard/organization/${slug}/initiatives/${work.retention.slug}`,
+  "projects-overview": `/dashboard/organization/${slug}/projects`,
   "work-project": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
   // the same page with its first milestone opened, so its nested tickets are drawn
   "work-project-open": `/dashboard/organization/${slug}/projects/${work.pilot.slug}`,
