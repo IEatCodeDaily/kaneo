@@ -4209,13 +4209,20 @@ const OVERLAY_STATES = [
         throw new Error("Many-to-one is not the default");
       // The detailed sentence survives as exactly ONE line inside the
       // selector (radios carry only icon + short label). SDK tooltips render
-      // in place and stay mounted (hidden) while closed, so count the visible
-      // sentences only; an open tooltip is a portal-less popup in the group.
+      // in place, inside this group, and stay mounted while closed (Base UI
+      // portalled and unmounted them), so count visible sentences that are
+      // not a tooltip's own copy.
       const sentences = await p
         .getByRole("radiogroup")
         .getByText(/^Each /)
-        .filter({ visible: true })
-        .count();
+        .evaluateAll(
+          (els) =>
+            els.filter(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                !el.closest('[data-slot="tooltip-popup"]'),
+            ).length,
+        );
       if (sentences !== 1)
         throw new Error(
           `Expected 1 visible relation sentence, got ${sentences}`,
