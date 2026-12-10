@@ -133,7 +133,7 @@ function SelectPopup({
       alignItemWithTrigger={alignItemWithTrigger}
       alignOffset={alignOffset}
       anchor={anchor}
-      className="origin-(--transform-origin) text-foreground transition-[scale,opacity,transform] duration-150 ease-out [--popup-anchor-width:var(--anchor-width)] [--popup-available-height:var(--available-height)] data-starting-style:scale-98 data-ending-style:scale-98 data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1"
+      className="origin-(--transform-origin) overflow-visible text-foreground transition-[scale,opacity,transform] duration-150 ease-out [--popup-anchor-width:var(--anchor-width)] [--popup-available-height:var(--available-height)] data-starting-style:scale-98 data-ending-style:scale-98 data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1"
       data-slot="select-popup"
       render={renderWithSlot("select-popup", render)}
       side={side}

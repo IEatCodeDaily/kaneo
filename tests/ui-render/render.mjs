@@ -3111,6 +3111,15 @@ const TABLE_STATES = [
       await p.waitForTimeout(300);
       await p.getByRole("combobox").first().click();
       await p.waitForTimeout(300);
+      // The select popup renders in place in the top layer, where the UA
+      // [popover] rule is overflow:auto and would clip the list's shadow.
+      const popupOverflow = await p.evaluate(
+        () =>
+          getComputedStyle(document.querySelector('[data-slot="select-popup"]'))
+            .overflowY,
+      );
+      if (popupOverflow !== "visible")
+        throw new Error(`select popup overflow ${popupOverflow}, want visible`);
       await p.getByRole("option", { name: "Stage" }).click();
       await p.waitForTimeout(300);
       await p.keyboard.press("Escape");

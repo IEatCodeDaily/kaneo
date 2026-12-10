@@ -244,6 +244,7 @@ describe("wave-4 anchored popup parity", () => {
           </SelectItem>
           <SelectItem value="opaque-id-2">
             <span>
+              <svg aria-hidden="true" data-testid="batch-icon" />
               <span>Batch</span>
             </span>
           </SelectItem>
@@ -261,5 +262,87 @@ describe("wave-4 anchored popup parity", () => {
     });
     expect(option.textContent).toBe("Batch");
     expect(option.textContent).not.toContain("opaque-id-2");
+    // the row's own nodes (icon) are drawn, not just its text
+    expect(option.querySelector('[data-testid="batch-icon"]')).not.toBeNull();
+  });
+
+  // closeOnClick is the incumbent's prop; the SDK calls it closeOnSelect.
+  it("closeOnClick={false} keeps the menu open after a pick and the default closes it", async () => {
+    const picked = vi.fn();
+    render(
+      <Menu>
+        <MenuTrigger>Actions</MenuTrigger>
+        <MenuPopup>
+          <MenuItem closeOnClick={false} onClick={() => picked("keep")}>
+            Keep open
+          </MenuItem>
+          <MenuItem onClick={() => picked("close")}>Close it</MenuItem>
+        </MenuPopup>
+      </Menu>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    fireEvent.click(trigger);
+    fireEvent.click(
+      await screen.findByRole("menuitem", { hidden: true, name: "Keep open" }),
+    );
+    expect(picked).toHaveBeenCalledWith("keep");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(
+      screen.getByRole("menuitem", { hidden: true, name: "Close it" }),
+    );
+    expect(picked).toHaveBeenCalledWith("close");
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute("aria-expanded", "false"),
+    );
+  });
+
+  // CSS (reduced-motion rules in index.css) and the render harness select
+  // popups by these slot names; the SDK reserves data-slot for its own parts.
+  it("menu popup keeps the menu-popup slot on the element that holds the items", async () => {
+    render(
+      <Menu defaultOpen>
+        <MenuTrigger>Actions</MenuTrigger>
+        <MenuPopup>
+          <MenuItem>Rename</MenuItem>
+        </MenuPopup>
+      </Menu>,
+    );
+    const popup = (
+      await screen.findByRole("menuitem", { hidden: true, name: "Rename" })
+    ).closest('[data-slot="menu-popup"]');
+    expect(popup).not.toBeNull();
+  });
+
+  it("popover popup keeps the popover-popup slot on the element that holds the body", async () => {
+    render(
+      <Popover defaultOpen>
+        <PopoverTrigger>Open</PopoverTrigger>
+        <PopoverContent>Body text</PopoverContent>
+      </Popover>,
+    );
+    const popup = (await screen.findByText("Body text")).closest(
+      '[data-slot="popover-popup"]',
+    );
+    expect(popup).not.toBeNull();
+  });
+
+  it("select popup keeps the select-popup slot on the element that holds the list", async () => {
+    render(
+      <Select defaultValue="todo">
+        <SelectTrigger aria-label="Status">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="todo">To do</SelectItem>
+        </SelectContent>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Status" }));
+    const popup = (
+      await screen.findByRole("listbox", { hidden: true })
+    ).closest('[data-slot="select-popup"]');
+    expect(popup).not.toBeNull();
   });
 });
