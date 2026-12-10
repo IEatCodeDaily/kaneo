@@ -60,11 +60,15 @@ describe("entry chunk composition (KFL-86)", () => {
   // Measured on the vendor-ui-sdk split: 1,734,287 B eager on main after
   // #136. 1750 KiB leaves ~56 KB of headroom; a wave that grows the eager
   // budget past it must be a deliberate cap decision, not an accident.
+  // W4 (popups on the SDK) is that decision: 1,802,134 B eager (gzip 564,735;
+  // main 1,734,287 / 542,779). The entry shrank 1,104,581 -> 964,524 B as Base
+  // UI popups left it, vendor-ui-sdk grew 164,200 -> 372,104 B. Cap 1750 ->
+  // 1800 KiB (~41 KB headroom).
   it("total eager JS (entry + modulepreloads) stays under the KFL-411 budget", () => {
     const total = eagerChunkPaths().reduce(
       (n, p) => n + statSync(join(webRoot, "dist", p)).size,
       0,
     );
-    expect(total).toBeLessThan(1750 * 1024);
+    expect(total).toBeLessThan(1800 * 1024);
   });
 });
