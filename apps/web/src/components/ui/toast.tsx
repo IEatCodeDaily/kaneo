@@ -130,7 +130,9 @@ const REGION_CLASS = cn(
 // and scale (0.1/step) numbers. Swipes keep translating via --toast-swipe-x/y;
 // a non-swipe exit fades in place.
 const TOAST_CLASS = cn(
-  "absolute inset-x-0 bottom-0 z-[calc(10-var(--toast-index))] h-(--toast-height) select-none overflow-hidden",
+  // The incumbent scaled around the bottom edge; centre scaling eats ~3px of
+  // every 12px peek per stack step.
+  "origin-bottom absolute inset-x-0 bottom-0 z-[calc(10-var(--toast-index))] h-(--toast-height) select-none overflow-hidden",
   "rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5",
   "before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
   "[transition:translate_.4s_cubic-bezier(.22,1,.36,1),scale_.4s_cubic-bezier(.22,1,.36,1),opacity_.4s,height_.15s]",
