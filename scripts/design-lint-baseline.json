@@ -20,7 +20,6 @@
 		"apps/web/src/components/ui/toolbar.tsx": 1
 	},
 	"off-scale text size": {
-		"apps/web/src/components/ui/autocomplete.tsx": 2,
 		"apps/web/src/components/ui/badge.tsx": 1,
 		"apps/web/src/components/ui/button.tsx": 2,
 		"apps/web/src/components/ui/calendar.tsx": 3,
@@ -159,10 +158,9 @@
 		"apps/web/src/components/ticket/ticket-page.tsx": 3,
 		"apps/web/src/components/ui/alert-dialog.tsx": 1,
 		"apps/web/src/components/ui/alert.tsx": 3,
-		"apps/web/src/components/ui/autocomplete.tsx": 5,
 		"apps/web/src/components/ui/breadcrumb.tsx": 1,
 		"apps/web/src/components/ui/button.tsx": 1,
-		"apps/web/src/components/ui/combobox.tsx": 6,
+		"apps/web/src/components/ui/combobox.tsx": 4,
 		"apps/web/src/components/ui/command.tsx": 4,
 		"apps/web/src/components/ui/context-menu.tsx": 3,
 		"apps/web/src/components/ui/dialog.tsx": 1,
