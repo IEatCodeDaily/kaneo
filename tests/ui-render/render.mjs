@@ -4659,21 +4659,30 @@ const fireW6Toasts = (page) =>
     });
   });
 const shotW6Toasts = async (page, shot, fails, errors) => {
-  const region = page.locator('[data-slot="toast-viewport"]');
+  // The SDK region carries data-slot="toast-region"; the incumbent spread
+  // data-position over a viewport slot. Either answers "is the stack there".
+  const region = page.locator(
+    '[data-slot="toast-region"], [data-slot="toast-viewport"]',
+  );
   await region.waitFor();
   await region.hover();
   await page.waitForFunction(
     () =>
       document
-        .querySelector('[data-slot="toast-viewport"]')
+        .querySelector(
+          '[data-slot="toast-region"], [data-slot="toast-viewport"]',
+        )
         ?.hasAttribute("data-expanded") &&
-      document.querySelectorAll('[data-slot="toast-viewport"] [data-slot="toast-title"]')
-        .length === 3,
+      document.querySelectorAll(
+        '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]',
+      ).length === 3,
   );
   if (
-    !(await region.locator('[data-slot="toast-action"]', {
-      hasText: "Retry",
-    }).isVisible())
+    !(await region
+      .locator('[data-slot="toast-action"]', {
+        hasText: "Retry",
+      })
+      .isVisible())
   )
     fails.push("front toast action not visible");
   await page.screenshot({ path: join(OUT, shot) });
@@ -4693,12 +4702,14 @@ for (const [scheme, theme, tag, viewport] of [
     colorScheme: scheme,
     reducedMotion: "reduce",
   });
-  await ctx.addInitScript((theme) =>
-    localStorage.setItem(
-      "user-preferences",
-      JSON.stringify({ state: { theme }, version: 0 }),
-    ),
-  theme);
+  await ctx.addInitScript(
+    (theme) =>
+      localStorage.setItem(
+        "user-preferences",
+        JSON.stringify({ state: { theme }, version: 0 }),
+      ),
+    theme,
+  );
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
