@@ -132,11 +132,10 @@ export function renderOverlayPopup<State>(
 			...(props.style as React.CSSProperties | undefined),
 			"--kaneo-dialog-stack": String(layer.stack),
 		} as React.CSSProperties;
-		return (
-			base as (
-				props: typeof props,
-				state: State,
-			) => React.ReactElement
-		)(next as typeof props, state);
+		const call = base as (
+			p: Record<string, unknown>,
+			s: State,
+		) => React.ReactElement;
+		return call(next, state);
 	};
 }
