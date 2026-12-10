@@ -90,3 +90,34 @@ export function renderElement<State>(
 
   return renderSdkElement(tag, outerProps, preparedRender, state);
 }
+
+
+// SDK popup primitives reserve data-slot for their own part names. Wave-4
+// wrappers keep the incumbent slot names by rendering through this seam.
+export function renderWithSlot<State>(
+  slot: string,
+  render?: RenderProp<State>,
+): RenderProp<State> {
+  return (props, state) =>
+    renderElement("div", { ...props, "data-slot": slot }, render, state);
+}
+
+// Same seam for parts whose host element is not the popup div.
+export function renderWithSlotAs<State>(
+  tag: string,
+  slot: string,
+  render?: RenderProp<State>,
+): RenderProp<State> {
+  return (props, state) =>
+    renderElement(tag, { ...props, "data-slot": slot }, render, state);
+}
+
+
+// A composed outer part may lend its slot to the primitive it renders (for
+// example Button render={<DialogClose />}). Keep that incoming slot when one
+// is present; otherwise use the primitive's incumbent slot.
+export function partSlot(props: Record<string, unknown>, fallback: string) {
+  return typeof props["data-slot"] === "string"
+    ? (props["data-slot"] as string)
+    : fallback;
+}
