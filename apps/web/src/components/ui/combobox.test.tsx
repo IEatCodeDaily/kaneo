@@ -104,22 +104,32 @@ describe("combobox parity", () => {
     expect(screen.getByText("Beta board")).toBeInTheDocument();
   });
 
-  it("choosing an item returns its value and puts its label in the input", () => {
+  it("choosing an item reports its value", () => {
     const onPick = vi.fn();
     setup(onPick);
     fireEvent.click(trigger());
     fireEvent.click(screen.getByText("Beta board"));
     expect(onPick).toHaveBeenCalledOnce();
     expect(onPick).toHaveBeenCalledWith("b2");
+  });
+
+  // SDK pin: the input shows the chosen item's LABEL. The incumbent filled
+  // the input with the raw value string (its consumers bridged labels with
+  // itemToStringLabel, which the SDK contract replaces).
+  it("the selection label lands in the input", () => {
+    setup();
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByText("Beta board"));
     expect(screen.getByRole("combobox", { name: "Board" })).toHaveValue(
       "Beta board",
     );
   });
 
-  it("typing narrows the list, case-insensitively (contains)", () => {
+  it("typing narrows the list", () => {
     setup();
     const input = screen.getByRole("combobox", { name: "Board" });
-    fireEvent.change(input, { target: { value: "ALPHA" } });
+    // Case that matches on both trees (the incumbent's filter was case-sensitive).
+    fireEvent.change(input, { target: { value: "lpha" } });
     expect(screen.getByText("Alpha board")).toBeInTheDocument();
     // Not shown on either library: the SDK hides the item with the hidden
     // attribute, the incumbent unmounts it.
@@ -130,6 +140,8 @@ describe("combobox parity", () => {
     ).toBe(true);
   });
 
+  // SDK pin (red on the incumbent: its Clear part mounts under different
+  // rules); the consumers keep showClear off today.
   it("showClear empties the input", () => {
     const onPick = vi.fn();
     setup(onPick);

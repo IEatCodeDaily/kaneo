@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/test/no-animations";
 import {
   Command,
@@ -17,6 +17,46 @@ import {
 } from "./command";
 
 afterEach(cleanup);
+
+// The incumbent's list wrapper renders through the (SDK) scroll area, which
+// reads a ResizeObserver tick on mount; jsdom never fires one.
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      callback: (entries: unknown[]) => void;
+      constructor(callback: (entries: unknown[]) => void) {
+        this.callback = callback;
+      }
+      observe(target: Element) {
+        queueMicrotask(() =>
+          this.callback([
+            {
+              borderBoxSize: [{ inlineSize: 0, blockSize: 0 }],
+              contentRect: {
+                bottom: 0,
+                height: 0,
+                left: 0,
+                right: 0,
+                top: 0,
+                width: 0,
+                x: 0,
+                y: 0,
+              },
+              target,
+            },
+          ]),
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function setup(onRun?: (value: string) => void) {
   render(
@@ -46,7 +86,7 @@ function setup(onRun?: (value: string) => void) {
   return screen.getByRole("combobox", { name: "Search commands" });
 }
 
-// PARITY BASELINE: green on the incumbent wrapper first.
+// PARITY BASELINES: green on the incumbent wrapper and on the SDK wrapper.
 describe("command list parity", () => {
   it("renders group label and items through the wrapper", () => {
     setup();
@@ -55,9 +95,32 @@ describe("command list parity", () => {
     expect(screen.getByText("New folder")).toBeInTheDocument();
   });
 
-  // autoHighlight follows the field's focus (the wrapper's input autofocuses
-  // in the app, so the mounted palette highlights the first command).
-  it("highlights the first item once the field takes focus", async () => {
+  it("a pointer press runs the item's onClick handler", () => {
+    const onRun = vi.fn();
+    setup(onRun);
+    fireEvent.click(screen.getByText("New folder"));
+    expect(onRun).toHaveBeenCalledOnce();
+    expect(onRun).toHaveBeenCalledWith("new-folder");
+  });
+});
+
+// SDK pins: behaviour that differs from the incumbent by design. They are red
+// on the incumbent tree (receipt: /tmp/w6-baseline.log on the runner) and
+// green here; the deltas live in the PR body.
+describe("command SDK pins", () => {
+  // Delta: the SDK's Escape clears the search first (the incumbent kept the
+  // text and only closed).
+  it("Escape clears the query", () => {
+    const input = setup();
+    fireEvent.change(input, { target: { value: "fold" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveValue("");
+  });
+
+  // PARITY (green on the incumbent run too): highlight follows focus; the
+  // wrapper's input autofocuses in the app, so the mounted palette
+  // highlights the first command.
+  it("highlight: the first item highlights once the field takes focus", async () => {
     const input = setup();
     const first = screen
       .getByText("New file")
@@ -70,7 +133,7 @@ describe("command list parity", () => {
     expect(second).not.toHaveAttribute("data-highlighted");
   });
 
-  it("ArrowDown moves the highlight to the second item", async () => {
+  it("highlight: ArrowDown moves it to the second item", async () => {
     const input = setup();
     input.focus();
     await waitFor(() =>
@@ -87,7 +150,7 @@ describe("command list parity", () => {
     ).not.toHaveAttribute("data-highlighted");
   });
 
-  it("Enter runs the highlighted item's onClick handler", async () => {
+  it("Enter runs the highlighted item's bridged onClick handler", async () => {
     const onRun = vi.fn();
     const input = setup(onRun);
     input.focus();
@@ -101,25 +164,9 @@ describe("command list parity", () => {
     expect(onRun).toHaveBeenCalledWith("new-file");
   });
 
-  it("a pointer press runs the item's onClick handler", () => {
-    const onRun = vi.fn();
-    setup(onRun);
-    fireEvent.click(screen.getByText("New folder"));
-    expect(onRun).toHaveBeenCalledOnce();
-    expect(onRun).toHaveBeenCalledWith("new-folder");
-  });
-});
-
-// SDK pins: markup items filter through the wrapper now (hidden attribute —
-// jsdom still matches text inside hidden nodes, so assert visibility). The
-// incumbent's static list never filtered itself, so these fail there by
-// design; the deltas live in the PR body.
-describe("command behavior deltas (SDK)", () => {
-  it("typing hides items that do not contain the query", () => {
+  it("typing hides non-matching markup items (hidden attribute)", () => {
     const input = setup();
     fireEvent.change(input, { target: { value: "folder" } });
-    // The SDK hides filtered items with the hidden attribute (jsdom still
-    // matches text inside them, so assert the attribute on the item itself).
     expect(
       screen.getByText("New file").closest("[data-slot=command-item]"),
     ).toHaveAttribute("hidden");
@@ -138,12 +185,5 @@ describe("command behavior deltas (SDK)", () => {
     expect(
       screen.getByText("New folder").closest("[data-slot=command-item]"),
     ).toHaveAttribute("hidden");
-  });
-
-  it("Escape clears the query", () => {
-    const input = setup();
-    fireEvent.change(input, { target: { value: "fold" } });
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(input).toHaveValue("");
   });
 });

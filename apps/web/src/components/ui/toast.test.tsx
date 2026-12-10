@@ -38,7 +38,17 @@ function add(fn: () => string) {
 // PARITY BASELINE: green on the incumbent Base UI wrapper first, then on the
 // SDK wrapper — the lib/toast.ts contract must not move.
 describe("lib/toast adapter parity", () => {
-  it("renders title and data-type for every variant", () => {
+  it("renders every variant's title through the adapter", () => {
+    render(<Harness />);
+    for (const variant of ["success", "error", "info", "warning"] as const) {
+      add(() => toast[variant](`t-${variant}`));
+      expect(screen.getByText(`t-${variant}`)).toBeInTheDocument();
+    }
+  });
+
+  // SDK pin: each toast carries its type on the element (the incumbent kept
+  // it on Base UI's toast root, which renders a div, not the SDK's li).
+  it("each toast carries its type as data-type", () => {
     render(<Harness />);
     for (const variant of ["success", "error", "info", "warning"] as const) {
       add(() => toast[variant](`t-${variant}`));
@@ -84,6 +94,8 @@ describe("lib/toast adapter parity", () => {
     await waitFor(() => expect(screen.queryByText("keep")).toBeNull());
   });
 
+  // SDK pin: the region element itself carries the position (the incumbent
+  // spread data-position across viewport and toasts instead).
   it("the region renders at bottom-right for the default position", () => {
     render(<Harness />);
     const region = document.querySelector('[data-slot="toast-region"]');
@@ -107,9 +119,9 @@ describe("lib/toast adapter parity", () => {
   });
 });
 
-// SDK pin: the loading toast stays until dismissed (was: timed out like the
-// rest). Fails on the incumbent's default timeout; listed in the PR deltas.
-describe("toast behavior deltas (SDK)", () => {
+// PARITY BASELINE (discovered on the incumbent run): the loading toast stays
+// until dismissed on BOTH trees, so this is parity, not a delta.
+describe("toast loading parity", () => {
   it("a loading toast stays until dismissed", async () => {
     vi.useFakeTimers();
     try {
