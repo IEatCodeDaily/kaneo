@@ -79,7 +79,7 @@ function AlertDialogPopup({
 	"className" | "children"
 > & {
 	children?: React.ReactNode;
-} {
+}) {
 	const layer = useOverlayPopupLayer();
 	const popupSlot = partSlot(
 		props as Record<string, unknown>,
