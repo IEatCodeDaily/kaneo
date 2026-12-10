@@ -16,14 +16,6 @@ import {
 } from "@/components/ui/context-menu";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 
-// jsdom has no CSS.supports; the SDK's scroll lock calls it when a modal opens.
-if (typeof CSS === "undefined" || typeof CSS.supports !== "function") {
-  Object.defineProperty(globalThis, "CSS", {
-    configurable: true,
-    value: { supports: () => false },
-  });
-}
-
 afterEach(() => cleanup());
 
 // Base UI menus were fully modal: the page went inert while one was open. The
