@@ -112,7 +112,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 key={value}
                 variant="ghost"
                 size="icon-sm"
-                className={`size-11 sm:size-11 md:size-8 ${SIDEBAR_ACTIVE_PILL}`}
+                className={`size-11 sm:size-11 md:size-7 ${SIDEBAR_ACTIVE_PILL}`}
                 aria-label={label}
                 title={label}
                 aria-pressed={mode === value}
@@ -125,7 +125,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <Button
             variant="ghost"
             size="icon-sm"
-            className={`mt-auto size-11 ring-sidebar-ring sm:size-11 md:size-8 ${SIDEBAR_ACTIVE_PILL}`}
+            className={`mt-auto size-11 ring-sidebar-ring sm:size-11 md:size-7 ${SIDEBAR_ACTIVE_PILL}`}
             aria-label={t("navigation:sidebar.settings")}
             title={t("navigation:sidebar.settings")}
             data-active={settingsActive}
