@@ -14206,6 +14206,9 @@
             "colTarget": {
               "type": "string"
             },
+            "noMatch": {
+              "type": "string"
+            },
             "noInitiative": {
               "type": "string"
             },
@@ -14243,7 +14246,8 @@
             "doneOn",
             "overdueDays",
             "inDays"
-          ]
+          ,
+              "noMatch"]
         },
         "health": {
           "type": "object",

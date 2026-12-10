@@ -11,7 +11,7 @@ import "@/lib/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsOverview } from "./projects-overview";
 
-const permission = vi.hoisted(() => ({ canCreate: true }));
+const permission = vi.hoisted(() => ({ canCreate: true, canUpdate: true }));
 const state = vi.hoisted(() => ({ loading: false, empty: false }));
 
 vi.mock("@/components/common/organization-layout", () => ({
@@ -38,6 +38,7 @@ vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
 vi.mock("@/hooks/use-organization-permission", () => ({
   useOrganizationPermission: () => ({
     canCreateProjects: () => permission.canCreate,
+    canUpdateProjects: () => permission.canUpdate,
   }),
 }));
 
@@ -208,6 +209,10 @@ const useGetProjectsMock = vi.fn(
     isLoading: state.loading,
   }),
 );
+const unarchive = vi.hoisted(() => ({ mutate: vi.fn() }));
+vi.mock("@/hooks/mutations/project/use-unarchive-project", () => ({
+  default: () => unarchive,
+}));
 vi.mock("@/hooks/queries/project/use-get-projects", () => ({
   default: (args: { includeArchived?: boolean }) => useGetProjectsMock(args),
 }));
@@ -223,6 +228,7 @@ afterEach(() => {
   state.loading = false;
   state.empty = false;
   permission.canCreate = true;
+  permission.canUpdate = true;
   cleanup();
 });
 
@@ -339,13 +345,32 @@ describe("ProjectsOverview — the Ledger", () => {
     expect(rowOf("Email sequencing").getAllByText("—")).toHaveLength(1);
   });
 
-  it("shows the lead as an 18px initials disc, and a dash for no lead", () => {
+  it("shows the lead as a 24px initials disc, and a dash for no lead", () => {
     render(<ProjectsOverview />);
 
     const disc = rowOf("Pilot at 5 sites").getByText("RW");
-    expect(disc.closest('[data-slot="avatar"]')).toHaveClass("size-4");
+    expect(disc.closest('[data-slot="avatar"]')).toHaveClass("size-6");
     expect(rowOf("Onboarding checklist").getByText("AL")).toBeInTheDocument();
     expect(rowOf("Loose idea").queryByText(/^[A-Z]{2}$/)).toBeNull();
+  });
+
+  it("an archived row offers Restore to a project-updater, and clicking it unarchives", () => {
+    render(<ProjectsOverview />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include archived" }));
+
+    const restore = rowOf("Archived Project").getByRole("button", {
+      name: "Unarchive",
+    });
+    restore.click();
+    expect(unarchive.mutate).toHaveBeenCalledWith({ id: expect.any(String) });
+
+    permission.canUpdate = false;
+    cleanup();
+    render(<ProjectsOverview />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include archived" }));
+    expect(
+      rowOf("Archived Project").queryByRole("button", { name: "Unarchive" }),
+    ).toBeNull();
   });
 
   it("dates the target: overdue red bold, under 14 days amber bold, otherwise plain, done neutral", () => {

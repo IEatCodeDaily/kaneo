@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FolderKanban, Plus } from "lucide-react";
+import { ArchiveRestore, FolderKanban, Plus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
@@ -34,6 +34,7 @@ import {
   wholePercent,
 } from "@/components/work/work-state";
 import { toneText } from "@/components/work/work-status";
+import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
@@ -74,8 +75,10 @@ export function ProjectsOverview() {
   const [filter, setFilter] = useState<Filter>("all");
   const { data: organization } = useActiveOrganization();
   const organizationId = organization?.id ?? "";
-  const { canCreateProjects } = useOrganizationPermission();
+  const { canCreateProjects, canUpdateProjects } = useOrganizationPermission();
   const canCreate = canCreateProjects();
+  const canUnarchive = canUpdateProjects();
+  const { mutate: unarchive } = useUnarchiveProject();
 
   const { data: projects, isLoading } = useGetProjects({
     organizationId,
@@ -184,8 +187,10 @@ export function ProjectsOverview() {
   const rows = (list: LedgerProject[]) =>
     list.map((project) => (
       <LedgerRow
+        canUnarchive={canUnarchive}
         key={project.id}
         now={now}
+        onUnarchive={() => unarchive({ id: project.id })}
         organizationSlug={organizationSlug}
         project={project}
       />
@@ -278,6 +283,16 @@ export function ProjectsOverview() {
                 {rows(archived)}
               </GroupRows>
             )}
+            {groups.length === 0 && archived.length === 0 && (
+              <TableRow>
+                <TableCell
+                  className="px-3 py-6 text-center text-sm text-muted-foreground"
+                  colSpan={6}
+                >
+                  {t("projects:ledger.noMatch")}
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </ProjectHeader>
@@ -313,10 +328,14 @@ function GroupRows({
 }
 
 function LedgerRow({
+  canUnarchive,
+  onUnarchive,
   project,
   organizationSlug,
   now,
 }: {
+  canUnarchive: boolean;
+  onUnarchive: () => void;
   project: LedgerProject;
   organizationSlug: string;
   now: Date;
@@ -329,6 +348,17 @@ function LedgerRow({
   return (
     <TableRow className="h-11 hover:bg-row-hover">
       <TableCell className="px-3 py-2">
+        {project.archivedAt && canUnarchive && (
+          <Button
+            aria-label={t("projects:actions.unarchive")}
+            className="mr-2"
+            onClick={onUnarchive}
+            size="icon"
+            variant="ghost"
+          >
+            <ArchiveRestore className="size-4" />
+          </Button>
+        )}
         <StatusDot
           className={toneText(statusTone(project, now))}
           label={
@@ -365,7 +395,7 @@ function LedgerRow({
           </>
         )}
       </TableCell>
-      <TableCell className="px-3 py-2">
+      <TableCell className="w-48 min-w-0 px-3 py-2">
         {milestone ? (
           <span className="flex items-center gap-1.5 whitespace-nowrap">
             <span className="truncate">{milestone.name}</span>
@@ -384,8 +414,8 @@ function LedgerRow({
       </TableCell>
       <TableCell className="px-3 py-2">
         {lead ? (
-          // the 16px initials disc: the full name is on hover
-          <Avatar className="size-4" title={lead}>
+          // the 24px initials disc: the full name is on hover
+          <Avatar className="size-6" title={lead}>
             <AvatarFallback className="bg-(--avatar-bg) text-xs font-semibold leading-none text-secondary-foreground">
               {getInitials(lead)}
             </AvatarFallback>

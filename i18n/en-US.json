@@ -3390,6 +3390,7 @@
 			"colDone": "Done",
 			"colMilestone": "Next milestone",
 			"colTarget": "Target",
+			"noMatch": "No projects match this filter.",
 			"noInitiative": "No initiative",
 			"archivedGroup": "Archived · {{total}}",
 			"atRisk": "At risk",
