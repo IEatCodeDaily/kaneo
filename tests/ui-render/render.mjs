@@ -4199,11 +4199,13 @@ const OVERLAY_STATES = [
       )
         throw new Error("Many-to-one is not the default");
       // The detailed sentence survives as exactly ONE line inside the
-      // selector (radios carry only icon + short label). Tooltip portals
-      // render outside the group, so an open tooltip cannot inflate this.
+      // selector (radios carry only icon + short label). SDK tooltips render
+      // in place and stay mounted (hidden) while closed, so count the visible
+      // sentences only; an open tooltip is a portal-less popup in the group.
       const sentences = await p
         .getByRole("radiogroup")
         .getByText(/^Each /)
+        .filter({ visible: true })
         .count();
       if (sentences !== 1)
         throw new Error(
@@ -4397,8 +4399,9 @@ if (pages.table) {
       // let the tooltip exit before the shot.
       await page.mouse.move(2, 2);
       await page
-        .locator('[data-slot="tooltip-popup"]')
-        .waitFor({ state: "detached", timeout: 2000 })
+        .locator('[data-slot="tooltip-popup"]:visible')
+        .first()
+        .waitFor({ state: "hidden", timeout: 2000 })
         .catch(() => {});
     }
     if (name.startsWith("table-link-settings-hover")) {
@@ -4417,8 +4420,9 @@ if (pages.table) {
       // ~600ms settle: exit-animating tooltips leave the DOM, popover
       // transitions finish before the shot.
       await page.waitForTimeout(600);
+      // closed SDK tooltips stay mounted but hidden: count the open ones
       const openTooltips = await page
-        .locator('[data-slot="tooltip-popup"]')
+        .locator('[data-slot="tooltip-popup"]:visible')
         .count();
       if (openTooltips !== 1)
         fails.push(`expected 1 tooltip open, got ${openTooltips}`);
@@ -4689,6 +4693,7 @@ if (pages.table) {
           .click();
         await page
           .getByText("Expected delivery date", { exact: true })
+          .filter({ visible: true })
           .waitFor();
         await page.screenshot({ path: join(OUT, `${name}-created.png`) });
       } catch (error) {
