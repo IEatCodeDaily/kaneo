@@ -4660,12 +4660,19 @@ const fireW6Toasts = (page) =>
   });
 const shotW6Toasts = async (page, shot, fails, errors) => {
   // The SDK region carries data-slot="toast-region"; the incumbent spread
-  // data-position over a viewport slot. Either answers "is the stack there".
+  // data-position over a viewport slot. Anchor on the toast titles, not the
+  // region: the incumbent's viewport is a 0-height box (absolute children),
+  // so a visibility wait on the region never resolves there.
   const region = page.locator(
     '[data-slot="toast-region"], [data-slot="toast-viewport"]',
   );
-  await region.waitFor();
-  await region.hover();
+  const title = page
+    .locator(
+      '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]',
+    )
+    .last();
+  await title.waitFor();
+  await title.hover();
   // The expanded marker is the SDK's; the incumbent expresses expansion in
   // its own attributes, so this wait is best-effort and the shot proceeds
   // once the trio is in the DOM either way.
