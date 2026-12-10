@@ -1,21 +1,20 @@
 "use client";
 
 import {
-  Autocomplete as AutocompletePrimitive,
   AutocompleteClear as AutocompleteClearPrimitive,
-  AutocompleteContent as AutocompleteContentPrimitive,
-  type AutocompleteOptions,
   AutocompleteEmpty as AutocompleteEmptyPrimitive,
-  AutocompleteGroup as AutocompleteGroupPrimitive,
   AutocompleteGroupLabel as AutocompleteGroupLabelPrimitive,
+  AutocompleteGroup as AutocompleteGroupPrimitive,
   AutocompleteInput as AutocompleteInputPrimitive,
   AutocompleteItem as AutocompleteItemPrimitive,
   AutocompleteList as AutocompleteListPrimitive,
+  type AutocompleteOptions,
+  Autocomplete as AutocompletePrimitive,
   AutocompleteSeparator as AutocompleteSeparatorPrimitive,
   AutocompleteTrigger as AutocompleteTriggerPrimitive,
 } from "@ui-sdk/react/autocomplete";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
-import * as React from "react";
+import type * as React from "react";
 
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";

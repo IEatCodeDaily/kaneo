@@ -1,24 +1,24 @@
 "use client";
 
 import {
-  Combobox as ComboboxPrimitive,
   ComboboxClear as ComboboxClearPrimitive,
-  type ComboboxProps,
   ComboboxContent as ComboboxContentPrimitive,
   ComboboxEmpty as ComboboxEmptyPrimitive,
-  ComboboxGroup as ComboboxGroupPrimitive,
   ComboboxGroupLabel as ComboboxGroupLabelPrimitive,
+  ComboboxGroup as ComboboxGroupPrimitive,
   ComboboxInput as ComboboxInputPrimitive,
-  ComboboxItem as ComboboxItemPrimitive,
   ComboboxItemIndicator,
+  ComboboxItem as ComboboxItemPrimitive,
   ComboboxList as ComboboxListPrimitive,
+  Combobox as ComboboxPrimitive,
+  type ComboboxProps,
   ComboboxSeparator as ComboboxSeparatorPrimitive,
   ComboboxStatus as ComboboxStatusPrimitive,
   ComboboxTrigger as ComboboxTriggerPrimitive,
   ComboboxValue as ComboboxValuePrimitive,
 } from "@ui-sdk/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
-import * as React from "react";
+import type * as React from "react";
 
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -307,7 +307,9 @@ function ComboboxStatus({
   );
 }
 
-function ComboboxValue({ ...props }: React.ComponentProps<typeof ComboboxValuePrimitive>) {
+function ComboboxValue({
+  ...props
+}: React.ComponentProps<typeof ComboboxValuePrimitive>) {
   return <ComboboxValuePrimitive data-slot="combobox-value" {...props} />;
 }
 

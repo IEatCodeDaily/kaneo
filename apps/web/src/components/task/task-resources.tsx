@@ -916,8 +916,8 @@ export default function TaskResources({
             <label htmlFor="create-synced-issue-repository">Repository</label>
             <Combobox
               autoHighlight
-              onValueChange={(repo) => setCreateRepoId(repo?.id ?? "")}
-              value={repos.find((repo) => repo.id === createRepoId) ?? null}
+              onValueChange={(repoId) => setCreateRepoId(repoId ?? "")}
+              value={createRepoId || null}
             >
               <ComboboxInput
                 aria-label="Repository for the new issue"
@@ -928,7 +928,11 @@ export default function TaskResources({
                 <ComboboxEmpty>No repositories found.</ComboboxEmpty>
                 <ComboboxList>
                   {repos.map((repo) => (
-                    <ComboboxItem key={repo.id} value={repo}>
+                    <ComboboxItem
+                      key={repo.id}
+                      label={`${repo.owner}/${repo.name}`}
+                      value={repo.id}
+                    >
                       {repo.owner}/{repo.name}
                     </ComboboxItem>
                   ))}
@@ -1051,12 +1055,8 @@ export default function TaskResources({
                 wrapper its children become separate grid items and the panel
                 wraps into the rail column below the nav (the reported break). */}
             <div className="flex min-h-0 min-w-0 flex-col">
-              <Command>
-                <CommandInput
-                  placeholder="Search issues and pull requests..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                />
+              <Command onQueryChange={setSearchQuery} query={searchQuery}>
+                <CommandInput placeholder="Search issues and pull requests..." />
                 <CommandPanel className="flex-1 overflow-y-auto">
                   <CommandEmpty>
                     <div className="text-center py-6">

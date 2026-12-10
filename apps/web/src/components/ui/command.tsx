@@ -2,13 +2,13 @@
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
 import {
-  Command as CommandPrimitive,
   CommandEmpty as CommandEmptyPrimitive,
-  CommandGroup as CommandGroupPrimitive,
   CommandGroupLabel as CommandGroupLabelPrimitive,
+  CommandGroup as CommandGroupPrimitive,
   CommandInput as CommandInputPrimitive,
   CommandItem as CommandItemPrimitive,
   CommandList as CommandListPrimitive,
+  Command as CommandPrimitive,
   CommandSeparator as CommandSeparatorPrimitive,
 } from "@ui-sdk/react/command";
 import { SearchIcon } from "lucide-react";
@@ -100,8 +100,17 @@ function CommandDialogPopup({
 
 const CommandDialogPortal = CommandDialogPrimitive.Portal;
 
-function Command(props: React.ComponentProps<typeof CommandPrimitive>) {
-  return <CommandPrimitive {...props} />;
+function Command({
+  filter = "contains",
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive>) {
+  /*
+   * The incumbent (Base UI list mode) filtered with its contains collator; the
+   * SDK default is fuzzy, which reorders the highlight on non-contiguous
+   * queries. Keep contains unless a consumer opts out (the palette passes
+   * filter={false} — the old mode="none").
+   */
+  return <CommandPrimitive filter={filter} {...props} />;
 }
 
 function CommandInput({
@@ -202,13 +211,22 @@ function CommandGroupLabel({
 
 function CommandItem({
   className,
+  onClick,
+  onSelect,
   ...props
 }: React.ComponentProps<typeof CommandItemPrimitive>) {
+  /*
+   * The incumbent ran items through Base UI's press flow, so a consumer's
+   * onClick fired for both pointer and Enter. The SDK's replacement is the
+   * select flow; map the old prop onto it so both fire the handler exactly
+   * once (onClick is no longer attached as a DOM listener).
+   */
   return (
     <CommandItemPrimitive
       className={cn("py-1.5", className)}
       data-slot="command-item"
       {...props}
+      onSelect={onClick ?? onSelect}
     />
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import {
+  createToaster,
   Toast,
   ToastAction,
-  ToastRegion,
   type ToastData,
   ToastDescription,
+  ToastRegion,
   ToastTitle,
-  createToaster,
 } from "@ui-sdk/react/toast";
 import {
   CircleAlertIcon,
@@ -16,7 +16,7 @@ import {
   LoaderCircleIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import * as React from "react";
+import type * as React from "react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";

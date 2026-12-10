@@ -554,11 +554,9 @@ export default function TaskRelations({
               ))}
             </nav>
             <div className="flex min-h-0 min-w-0 flex-col">
-              <Command>
+              <Command onQueryChange={setSearchQuery} query={searchQuery}>
                 <CommandInput
                   placeholder={t("tasks:relations.searchPlaceholder")}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
                 />
                 <CommandPanel className="flex-1 overflow-y-auto">
                   <CommandEmpty>

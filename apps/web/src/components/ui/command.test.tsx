@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "@/test/no-animations";
 import {
   Command,
   CommandGroup,
@@ -63,7 +64,9 @@ describe("command list parity", () => {
 
   it("highlights the first item on mount (autoHighlight)", () => {
     setup();
-    const first = screen.getByText("New file").closest("[data-slot=command-item]");
+    const first = screen
+      .getByText("New file")
+      .closest("[data-slot=command-item]");
     expect(first).toHaveAttribute("data-highlighted");
     const second = screen
       .getByText("New folder")

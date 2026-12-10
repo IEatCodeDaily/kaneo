@@ -479,11 +479,8 @@ export default function RepoTaskLinks({
                     <span>Board</span>
                     <Combobox
                       autoHighlight
-                      onValueChange={(board) => setBoardId(board?.id ?? "")}
-                      value={
-                        (boards ?? []).find((board) => board.id === boardId) ??
-                        null
-                      }
+                      onValueChange={(id) => setBoardId(id ?? "")}
+                      value={boardId || null}
                     >
                       <ComboboxInput
                         aria-label="Board for synced ticket"
@@ -495,7 +492,11 @@ export default function RepoTaskLinks({
                         <ComboboxList>
                           {(boards ?? []).map(
                             (board: { id: string; name: string }) => (
-                              <ComboboxItem key={board.id} value={board}>
+                              <ComboboxItem
+                                key={board.id}
+                                label={board.name}
+                                value={board.id}
+                              >
                                 {board.name}
                               </ComboboxItem>
                             ),

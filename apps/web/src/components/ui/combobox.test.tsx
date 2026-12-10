@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "@/test/no-animations";
 import {
   Combobox,
   ComboboxEmpty,
@@ -11,11 +12,12 @@ import {
 
 afterEach(cleanup);
 
-// Object items exactly like the two consumers use: {value, label} is the
-// mapping the W6 plan requires; the object itself comes back on selection.
+// The consumer contract after the wave: {value, label} records go in, the
+// plain string value comes back on selection (repo-task-links and
+// task-resources both keep string ids in their state).
 const boards = [
-  { id: "b1", name: "Alpha board" },
-  { id: "b2", name: "Beta board" },
+  { value: "b1", label: "Alpha board" },
+  { value: "b2", label: "Beta board" },
 ];
 
 function trigger() {
@@ -24,20 +26,20 @@ function trigger() {
   ) as HTMLButtonElement;
 }
 
-function setup(onPick?: (board: { id: string; name: string } | null) => void) {
+function setup(onPick?: (value: string | null) => void) {
   render(
-    <Combobox
-      autoHighlight
-      onValueChange={(board) => onPick?.(board)}
-      value={null}
-    >
-      <ComboboxInput aria-label="Board" />
+    <Combobox onValueChange={(value) => onPick?.(value)} value={null}>
+      <ComboboxInput aria-label="Board" showClear />
       <ComboboxPopup>
         <ComboboxEmpty>No boards found.</ComboboxEmpty>
         <ComboboxList>
           {boards.map((board) => (
-            <ComboboxItem key={board.id} value={board}>
-              {board.name}
+            <ComboboxItem
+              key={board.value}
+              label={board.label}
+              value={board.value}
+            >
+              {board.label}
             </ComboboxItem>
           ))}
         </ComboboxList>
@@ -55,15 +57,13 @@ describe("combobox parity", () => {
     expect(screen.getByText("Beta board")).toBeInTheDocument();
   });
 
-  it("choosing an item returns the object and puts its label in the input", () => {
+  it("choosing an item returns its value and puts its label in the input", () => {
     const onPick = vi.fn();
     setup(onPick);
     fireEvent.click(trigger());
     fireEvent.click(screen.getByText("Beta board"));
     expect(onPick).toHaveBeenCalledOnce();
-    expect(onPick).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "b2", name: "Beta board" }),
-    );
+    expect(onPick).toHaveBeenCalledWith("b2");
     expect(screen.getByRole("textbox", { name: "Board" })).toHaveValue(
       "Beta board",
     );
@@ -92,14 +92,14 @@ describe("combobox parity", () => {
   });
 });
 
-// SDK pin: the contains filter must not degrade to fuzzy. A non-contiguous
-// query matches nothing (the SDK's own default would match it).
+// SDK pin: the contains filter must not degrade to fuzzy. "Abd" sits inside
+// "Alpha board" letter-wise (A..b..d) but is not a substring, so a fuzzy
+// default would keep the item and the wrapper's contains default hides it.
 describe("combobox behavior delta (SDK)", () => {
   it("a non-contiguous query matches nothing", () => {
     setup();
     const input = screen.getByRole("textbox", { name: "Board" });
-    fireEvent.change(input, { target: { value: "Ard" } });
-    // "Ard" is fuzzy-inside "Alpha board" (A..r.d) but not a substring.
+    fireEvent.change(input, { target: { value: "Abd" } });
     expect(screen.queryByText("Alpha board")).toBeNull();
     expect(screen.queryByText("Beta board")).toBeNull();
   });
