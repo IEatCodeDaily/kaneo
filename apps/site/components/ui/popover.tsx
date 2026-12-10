@@ -45,12 +45,10 @@ function PopoverPopup({
   sideOffset = 4,
   alignOffset = 0,
   tooltipStyle = false,
-  inset = "menu",
   anchor,
   render,
   ...props
 }: React.ComponentProps<typeof PopoverContentPart> & {
-  inset?: "menu" | "panel";
   tooltipStyle?: boolean;
 }) {
   return (
@@ -72,10 +70,9 @@ function PopoverPopup({
     >
       <div
         className={cn(
-          "relative size-full max-h-(--popup-available-height) overflow-clip not-data-transitioning:overflow-y-auto p-(--viewport-inline-padding) [--viewport-inline-padding:--spacing(1)] has-data-[slot=calendar]:p-2 data-[inset=panel]:[--viewport-inline-padding:--spacing(2)]",
-          tooltipStyle && "py-0.5 [--viewport-inline-padding:--spacing(1)]",
+          "relative size-full max-h-(--popup-available-height) overflow-clip not-data-transitioning:overflow-y-auto px-(--viewport-inline-padding) py-4 [--viewport-inline-padding:--spacing(4)] has-data-[slot=calendar]:p-2",
+          tooltipStyle && "py-1 [--viewport-inline-padding:--spacing(2)]",
         )}
-        data-inset={inset}
         data-slot="popover-viewport"
       >
         {children as React.ReactNode}
