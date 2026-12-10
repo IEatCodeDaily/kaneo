@@ -9,8 +9,8 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import * as React from "react";
-import { pointerPress } from "@/test/press";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pointerPress } from "@/test/press";
 import {
 	AlertDialog,
 	AlertDialogClose,
