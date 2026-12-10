@@ -153,6 +153,11 @@ function Toasts({ position = "bottom-right" }: { position?: ToastPosition }) {
   return (
     <ToastRegion
       align={align}
+      aria-live="polite"
+      // Base UI's modal inert walker exempts [aria-live] elements from
+      // aria-hidden (markOthers) — without it the region is hidden from AT
+      // while a Base UI dialog is open, exactly like the incumbent viewport,
+      // which hard-codes aria-live="polite".
       className={REGION_CLASS}
       data-slot="toast-region"
       side={side}
