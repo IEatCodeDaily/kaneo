@@ -35,7 +35,7 @@ describe("sidebar menu density", () => {
     );
 
     expect(screen.getByRole("button", { name: "Profile" })).toHaveClass(
-      "h-12",
+      "h-10",
       "text-sm",
     );
   });
