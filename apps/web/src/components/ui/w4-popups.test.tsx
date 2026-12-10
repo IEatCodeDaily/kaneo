@@ -226,4 +226,40 @@ describe("wave-4 anchored popup parity", () => {
       ),
     );
   });
+
+  // Rich rows (icon + name spans) are what the table toolbar and field dialogs
+  // render; the SDK item text alone prints the opaque value for them.
+  it("draws non-string item content and labels the closed trigger from its text", async () => {
+    render(
+      <Select defaultValue="opaque-id-1">
+        <SelectTrigger aria-label="Field">
+          <SelectValue placeholder="Field" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="opaque-id-1">
+            <span>
+              <svg aria-hidden="true" />
+              <span>Stage</span>
+            </span>
+          </SelectItem>
+          <SelectItem value="opaque-id-2">
+            <span>
+              <span>Batch</span>
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Field" });
+    expect(trigger.textContent).toContain("Stage");
+    expect(trigger.textContent).not.toContain("opaque-id-1");
+    fireEvent.click(trigger);
+    const option = await screen.findByRole("option", {
+      hidden: true,
+      name: "Batch",
+    });
+    expect(option.textContent).toBe("Batch");
+    expect(option.textContent).not.toContain("opaque-id-2");
+  });
 });

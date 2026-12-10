@@ -2504,9 +2504,13 @@ async function filterGroupsState(page) {
     throw new Error(
       `Filter controls overflow viewport: ${JSON.stringify(overflow)}`,
     );
-  await builder.locator(".overflow-y-auto").evaluate((el) => {
-    el.scrollTop = 0;
-  });
+  // Select popups render in place now (closed lists stay mounted inside the
+  // builder), so exclude their listboxes from the builder's own scroller.
+  await builder
+    .locator('.overflow-y-auto:not([role="listbox"])')
+    .evaluate((el) => {
+      el.scrollTop = 0;
+    });
   page.off("request", onRequest);
 }
 

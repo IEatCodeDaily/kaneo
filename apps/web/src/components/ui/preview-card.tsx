@@ -33,7 +33,7 @@ function PreviewCardTrigger({
   closeDelay?: number;
 }) {
   const resolvedRender =
-    asChild && React.isValidElement(children)
+    asChild && React.isValidElement<Record<string, unknown>>(children)
       ? React.cloneElement(children, { "data-slot": "preview-card-trigger" })
       : render;
 

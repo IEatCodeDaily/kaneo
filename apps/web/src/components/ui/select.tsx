@@ -19,7 +19,7 @@ import {
   ChevronsUpDownIcon,
   ChevronUpIcon,
 } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
@@ -157,11 +157,25 @@ function SelectPopup({
   );
 }
 
+// The SDK item text only draws string children (anything else falls back to the
+// item's label, then its value, so a row with an icon shows its opaque id) and
+// the closed trigger reads the item's label. Rich rows therefore render their
+// nodes through a function child, and a label is derived from their text.
+function textOf(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return `${node}`;
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node))
+    return textOf(node.props.children);
+  return "";
+}
+
 function SelectItem({
   className,
   children,
+  label,
   ...props
 }: React.ComponentProps<typeof SelectItemPart>) {
+  const plain = typeof children === "string";
   return (
     <SelectItemPart
       className={cn(
@@ -169,13 +183,14 @@ function SelectItem({
         className,
       )}
       data-slot="select-item"
+      label={label ?? (plain ? undefined : textOf(children as React.ReactNode))}
       {...props}
     >
       <SelectItemIndicator className="col-start-1">
         <CheckIcon className="size-4" />
       </SelectItemIndicator>
       <SelectItemTextPart className="col-start-2 min-w-0">
-        {children as React.ReactNode}
+        {plain ? children : () => children as React.ReactNode}
       </SelectItemTextPart>
     </SelectItemPart>
   );
