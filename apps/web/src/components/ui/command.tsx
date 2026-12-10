@@ -226,7 +226,13 @@ function CommandItem({
       className={cn("py-1.5", className)}
       data-slot="command-item"
       {...props}
-      onSelect={onClick ?? onSelect}
+      onSelect={
+        onClick
+          ? (event) => {
+              onClick(event as unknown as React.MouseEvent<HTMLDivElement>);
+            }
+          : onSelect
+      }
     />
   );
 }

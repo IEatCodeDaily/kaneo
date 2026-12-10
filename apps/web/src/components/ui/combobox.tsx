@@ -38,7 +38,7 @@ import { i18n } from "@/lib/i18n";
 function Combobox<Value, Multiple extends boolean | undefined = false>(
   props: ComboboxProps<Value, Multiple>,
 ) {
-  return <ComboboxPrimitive {...props} />;
+  return <ComboboxPrimitive<Value, Multiple> {...props} />;
 }
 
 function ComboboxInput({
@@ -181,6 +181,8 @@ function ComboboxItem({
       data-slot="combobox-item"
       {...props}
     >
+      {/* The SDK part also accepts a render-function child; the app's
+          i18next children augmentation rejects it, so widen here. */}
       <ComboboxItemIndicator className="col-start-1">
         <svg
           aria-hidden="true"
@@ -197,7 +199,7 @@ function ComboboxItem({
           <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
         </svg>
       </ComboboxItemIndicator>
-      <div className="col-start-2">{children}</div>
+      <div className="col-start-2">{children as React.ReactNode}</div>
     </ComboboxItemPrimitive>
   );
 }
