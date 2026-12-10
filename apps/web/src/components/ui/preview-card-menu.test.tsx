@@ -61,4 +61,41 @@ describe("preview card beside an open menu", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.queryByText("Preview body")).toBeNull();
   });
+
+  // Pins the `open &&` half of the guard: only OPENS are refused. If the guard
+  // ever drops `open &&`, it would also cancel the preview's CLOSE while a
+  // menu is open and the preview would stick beside the menu.
+  it("lets an already-open preview close while a menu is open", async () => {
+    const onOpenChange = vi.fn();
+    render(tree(onOpenChange));
+    await settle();
+    fireEvent.pointerEnter(screen.getByText("Card"));
+    await waitFor(() => expect(onOpenChange.mock.calls[0]?.[0]).toBe(true));
+    await screen.findByText("Preview body");
+    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    await screen.findByRole("menuitem", { hidden: true, name: "Rename" });
+    await settle();
+    fireEvent.pointerLeave(screen.getByText("Card"));
+    await waitFor(() =>
+      expect(onOpenChange.mock.calls.some((c) => c[0] === false)).toBe(true),
+    );
+    await waitFor(() => expect(screen.queryByText("Preview body")).toBeNull());
+  });
+
+  // Pins the `[data-open]` half: a menu that is mounted but NOT open must not
+  // block opens. If the selector ever loosens to `[role="menu"]`, a
+  // closed-but-kept-mounted menu would block hover previews page-wide.
+  it("opens while a closed menu is merely mounted", async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <div role="menu" data-testid="closed-menu-decoy" />
+        {tree(onOpenChange)}
+      </>,
+    );
+    await settle();
+    fireEvent.pointerEnter(screen.getByText("Card"));
+    await waitFor(() => expect(onOpenChange.mock.calls[0]?.[0]).toBe(true));
+    await screen.findByText("Preview body");
+  });
 });

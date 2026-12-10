@@ -29,6 +29,12 @@ function PreviewCard({
         // that is both the context-menu trigger and the preview trigger stays
         // hoverable: the menu opens under the pointer, the pointer re-enters
         // the card, and the preview opens ~150ms later.
+        // The selector is page-global ON PURPOSE and assumes modal menus
+        // (Menu/ContextMenu default modal=true, no caller overrides it): under
+        // a modal menu the only hoverable trigger on the page is the menu's
+        // own. A non-modal menu would widen this to page-wide suppression.
+        // `open &&` matters: only OPENS are refused; an already-open preview
+        // still closes on pointer leave while the menu is open.
         if (open && document.querySelector('[role="menu"][data-open]')) {
           details.cancel();
           return;
