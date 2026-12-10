@@ -3382,6 +3382,22 @@
 			"latestUpdate": "Latest update",
 			"freshness": "Updated {{relative}}"
 		},
+		"ledger": {
+			"count": "{{total}} · {{completed}} completed",
+			"filterLabel": "Filter by status",
+			"filterAll": "All",
+			"colProject": "Project",
+			"colDone": "Done",
+			"colMilestone": "Next milestone",
+			"colTarget": "Target",
+			"noInitiative": "No initiative",
+			"archivedGroup": "Archived · {{total}}",
+			"atRisk": "At risk",
+			"milestoneProgress": "· {{completed}}/{{eligible}} tickets",
+			"doneOn": "done {{date}}",
+			"overdueDays": "overdue {{days}}d",
+			"inDays": "in {{days}}d"
+		},
 		"health": {
 			"onTrack": "On track",
 			"atRisk": "At risk",
