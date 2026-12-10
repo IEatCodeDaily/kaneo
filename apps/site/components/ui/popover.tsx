@@ -7,7 +7,6 @@ import {
 } from "@ui-sdk/react/popover";
 import * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 const Popover = PopoverRoot;
@@ -54,7 +53,6 @@ function PopoverPopup({
   inset?: "menu" | "panel";
   tooltipStyle?: boolean;
 }) {
-  const isMobile = useIsMobile();
   return (
     <PopoverContentPart
       align={align}
@@ -65,8 +63,6 @@ function PopoverPopup({
         tooltipStyle &&
           "w-fit text-balance rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
         className,
-        isMobile &&
-          "fixed! inset-x-0! bottom-0! top-auto! max-h-[70dvh] w-full! max-w-none! rounded-b-none rounded-t-lg border-x-0 border-b-0",
       )}
       data-slot="popover-popup"
       render={renderWithSlot("popover-popup", render)}
