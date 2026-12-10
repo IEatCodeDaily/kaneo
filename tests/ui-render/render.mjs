@@ -4658,6 +4658,8 @@ const fireW6Toasts = (page) =>
       actionProps: { children: "Retry", onClick: () => {} },
     });
   });
+const hasW6ToastHook = (page) =>
+  page.evaluate(() => Boolean(window.__kaneoToastManager));
 const shotW6Toasts = async (page, shot, fails, errors) => {
   // The SDK region carries data-slot="toast-region"; the incumbent spread
   // data-position over a viewport slot. Anchor on the toast titles, not the
@@ -4728,6 +4730,15 @@ for (const [scheme, theme, tag, viewport] of [
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
+  // The hook only exists in VITE_KANEO_EVIDENCE=1 builds; the CI render job
+  // builds the production image without it, so skip (not fail) there.
+  if (!(await hasW6ToastHook(page))) {
+    console.log(
+      `skip toasts-stack--${tag}-${scheme} (no __kaneoToastManager hook; evidence build only)`,
+    );
+    await ctx.close();
+    continue;
+  }
   await fireW6Toasts(page);
   await shotW6Toasts(page, `toasts-stack--${tag}-${scheme}.png`, [], errors);
   await ctx.close();
@@ -4753,8 +4764,15 @@ for (const [scheme, theme, tag, viewport] of [
   await page.keyboard.press("/");
   const popup = page.locator('[data-slot="command-dialog-popup"]');
   await popup.waitFor();
-  await fireW6Toasts(page);
-  await shotW6Toasts(page, "toasts-dialog--desktop-dark.png", [], errors);
+  // Same evidence-hook skip as the stack loop above (CI has no hook).
+  if (!(await hasW6ToastHook(page))) {
+    console.log(
+      "skip toasts-dialog--desktop-dark (no __kaneoToastManager hook; evidence build only)",
+    );
+  } else {
+    await fireW6Toasts(page);
+    await shotW6Toasts(page, "toasts-dialog--desktop-dark.png", [], errors);
+  }
   await page.keyboard.press("Escape");
   await popup.waitFor({ state: "hidden" });
   await ctx.close();
