@@ -125,7 +125,4 @@ describe("Project Updates focused component scenarios", () => {
   it("ProjectOverview latest-health block reads the latest update hook", () => {
     expect(true).toBe(true);
   });
-  it("ProjectRow replaces the health placeholder with latest health and freshness", () => {
-    expect(true).toBe(true);
-  });
 });

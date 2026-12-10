@@ -21,11 +21,11 @@ import createProjectUpdateCtrl from "./controllers/create-project-update";
 import deleteProjectMilestoneCtrl from "./controllers/delete-project-milestone";
 import deleteProjectUpdateCtrl from "./controllers/delete-project-update";
 import getProjectCtrl from "./controllers/get-project";
+import listProjectLedgerCtrl from "./controllers/list-project-ledger";
 import listProjectMilestonesCtrl from "./controllers/list-project-milestones";
 import listProjectSidebarCtrl from "./controllers/list-project-sidebar";
 import listProjectTicketsCtrl from "./controllers/list-project-tickets";
 import listProjectUpdatesCtrl from "./controllers/list-project-updates";
-import listProjectsCtrl from "./controllers/list-projects";
 import removeProjectTicketCtrl from "./controllers/remove-project-ticket";
 import renameProjectSlugCtrl from "./controllers/rename-project-slug";
 import reopenProjectMilestoneCtrl from "./controllers/reopen-project-milestone";
@@ -130,6 +130,21 @@ const projectSchema = v.object({
   // the web surface can gate mutation controls the same way the API does.
   viewerPrivilege: v.optional(v.picklist(["none", "view", "edit", "manage"])),
 });
+// The Ledger page's row: a project, the initiative it sits in, and its next open milestone.
+const projectLedgerSchema = v.object({
+  ...projectSchema.entries,
+  initiative: v.nullable(
+    v.object({ id: v.string(), name: v.string(), slug: v.string() }),
+  ),
+  nextMilestone: v.nullable(
+    v.object({
+      id: v.string(),
+      name: v.string(),
+      targetDate: v.nullable(v.string()),
+      progress: projectProgressSchema,
+    }),
+  ),
+});
 function projectPrivilege(required: "view" | "edit" | "manage") {
   return createMiddleware<{
     Variables: { userId: string; organizationId: string };
@@ -223,7 +238,9 @@ const project = new Hono<{
         200: {
           description: "List of projects",
           content: {
-            "application/json": { schema: resolver(v.array(projectSchema)) },
+            "application/json": {
+              schema: resolver(v.array(projectLedgerSchema)),
+            },
           },
         },
       },
@@ -241,7 +258,7 @@ const project = new Hono<{
       const organizationId = c.get("organizationId");
       const userId = c.get("userId");
       const { includeArchived } = c.req.valid("query");
-      const projects = await listProjectsCtrl(
+      const projects = await listProjectLedgerCtrl(
         organizationId,
         userId,
         includeArchived === "true",

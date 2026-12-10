@@ -14181,6 +14181,74 @@
             "freshness"
           ]
         },
+        "ledger": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "string"
+            },
+            "filterLabel": {
+              "type": "string"
+            },
+            "filterAll": {
+              "type": "string"
+            },
+            "colProject": {
+              "type": "string"
+            },
+            "colDone": {
+              "type": "string"
+            },
+            "colMilestone": {
+              "type": "string"
+            },
+            "colTarget": {
+              "type": "string"
+            },
+            "noMatch": {
+              "type": "string"
+            },
+            "noInitiative": {
+              "type": "string"
+            },
+            "archivedGroup": {
+              "type": "string"
+            },
+            "atRisk": {
+              "type": "string"
+            },
+            "milestoneProgress": {
+              "type": "string"
+            },
+            "doneOn": {
+              "type": "string"
+            },
+            "overdueDays": {
+              "type": "string"
+            },
+            "inDays": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "count",
+            "filterLabel",
+            "filterAll",
+            "colProject",
+            "colDone",
+            "colMilestone",
+            "colTarget",
+            "noInitiative",
+            "archivedGroup",
+            "atRisk",
+            "milestoneProgress",
+            "doneOn",
+            "overdueDays",
+            "inDays"
+          ,
+              "noMatch"]
+        },
         "health": {
           "type": "object",
           "additionalProperties": false,
@@ -15168,6 +15236,7 @@
       },
       "required": [
         "overview",
+        "ledger",
         "health",
         "updates",
         "tabs",
