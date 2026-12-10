@@ -195,7 +195,7 @@ function CommandGroup({
 }: React.ComponentProps<typeof CommandGroupPrimitive>) {
   return (
     <CommandGroupPrimitive
-      className={className}
+      className={cn("[[role=group]+&]:mt-1.5", className)}
       data-slot="command-group"
       {...props}
     />
@@ -208,7 +208,10 @@ function CommandGroupLabel({
 }: React.ComponentProps<typeof CommandGroupLabelPrimitive>) {
   return (
     <CommandGroupLabelPrimitive
-      className={className}
+      className={cn(
+        "px-2 py-1.5 font-medium text-muted-foreground text-xs",
+        className,
+      )}
       data-slot="command-group-label"
       {...props}
     />
@@ -230,9 +233,10 @@ function CommandItem({
   return (
     <CommandItemPrimitive
       className={cn(
-        // The Base UI item carried the row layout (flex, centered, min-h);
-        // the SDK item part is a plain div, so the wrapper owns it now.
-        "flex min-h-8 items-center py-1.5 sm:min-h-7",
+        // The incumbent row chrome lived on the deleted AutocompleteItem;
+        // the SDK item part is unstyled, so the wrapper owns it all (the SDK
+        // marks disabled items with aria-disabled, not data-disabled).
+        "flex min-h-8 cursor-default select-none items-center rounded-sm px-2 py-1.5 text-base outline-none aria-disabled:pointer-events-none aria-disabled:opacity-64 data-highlighted:bg-accent data-highlighted:text-accent-foreground sm:min-h-7 sm:text-sm",
         className,
       )}
       data-slot="command-item"
@@ -254,7 +258,7 @@ function CommandSeparator({
 }: React.ComponentProps<typeof CommandSeparatorPrimitive>) {
   return (
     <CommandSeparatorPrimitive
-      className={cn("my-2", className)}
+      className={cn("mx-2 my-2 h-px bg-border last:hidden", className)}
       data-slot="command-separator"
       {...props}
     />
