@@ -229,7 +229,12 @@ function CommandItem({
    */
   return (
     <CommandItemPrimitive
-      className={cn("py-1.5", className)}
+      className={cn(
+        // The Base UI item carried the row layout (flex, centered, min-h);
+        // the SDK item part is a plain div, so the wrapper owns it now.
+        "flex min-h-8 items-center py-1.5 sm:min-h-7",
+        className,
+      )}
       data-slot="command-item"
       {...props}
       onSelect={
