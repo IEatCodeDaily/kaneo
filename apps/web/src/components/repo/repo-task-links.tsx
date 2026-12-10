@@ -12,7 +12,6 @@ import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
-  ComboboxCollection,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
@@ -480,11 +479,6 @@ export default function RepoTaskLinks({
                     <span>Board</span>
                     <Combobox
                       autoHighlight
-                      itemToStringLabel={(board: {
-                        id: string;
-                        name: string;
-                      }) => board.name}
-                      items={boards ?? []}
                       onValueChange={(board) => setBoardId(board?.id ?? "")}
                       value={
                         (boards ?? []).find((board) => board.id === boardId) ??
@@ -499,13 +493,13 @@ export default function RepoTaskLinks({
                       <ComboboxPopup>
                         <ComboboxEmpty>No boards found.</ComboboxEmpty>
                         <ComboboxList>
-                          <ComboboxCollection>
-                            {(board: { id: string; name: string }) => (
+                          {(boards ?? []).map(
+                            (board: { id: string; name: string }) => (
                               <ComboboxItem key={board.id} value={board}>
                                 {board.name}
                               </ComboboxItem>
-                            )}
-                          </ComboboxCollection>
+                            ),
+                          )}
                         </ComboboxList>
                       </ComboboxPopup>
                     </Combobox>

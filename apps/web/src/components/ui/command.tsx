@@ -1,35 +1,23 @@
 "use client";
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
+import {
+  CommandEmpty as CommandEmptyPrimitive,
+  CommandGroupLabel as CommandGroupLabelPrimitive,
+  CommandGroup as CommandGroupPrimitive,
+  CommandInput as CommandInputPrimitive,
+  CommandItem as CommandItemPrimitive,
+  CommandList as CommandListPrimitive,
+  Command as CommandPrimitive,
+  CommandSeparator as CommandSeparatorPrimitive,
+} from "@ui-sdk/react/command";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
-import {
-  Autocomplete,
-  AutocompleteCollection,
-  AutocompleteEmpty,
-  AutocompleteGroup,
-  AutocompleteGroupLabel,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-  AutocompleteSeparator,
-} from "@/components/ui/autocomplete";
 import { cn } from "@/lib/cn";
 
 const CommandDialog = CommandDialogPrimitive.Root;
 
 const CommandDialogPortal = CommandDialogPrimitive.Portal;
-
-const CommandCreateHandle = CommandDialogPrimitive.createHandle;
-
-function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props) {
-  return (
-    <CommandDialogPrimitive.Trigger
-      data-slot="command-dialog-trigger"
-      {...props}
-    />
-  );
-}
 
 function CommandDialogBackdrop({
   className,
@@ -102,17 +90,21 @@ function CommandDialogPopup({
   );
 }
 
+// The SDK root renders a div where the Base UI root rendered nothing;
+// `contents` keeps the popup's flex layout working unchanged. The filter
+// defaults to "contains", the incumbent Base UI default (the SDK's own
+// default is fuzzy). Items render as markup (CommandItem children); groups
+// and separators hide themselves while filtering leaves them empty.
 function Command({
-  autoHighlight = "always",
-  keepHighlight = true,
+  autoHighlight = true,
+  filter = "contains",
   ...props
-}: React.ComponentProps<typeof Autocomplete>) {
+}: React.ComponentProps<typeof CommandPrimitive>) {
   return (
-    <Autocomplete
+    <CommandPrimitive
       autoHighlight={autoHighlight}
-      inline
-      keepHighlight={keepHighlight}
-      open
+      className="contents"
+      filter={filter}
       {...props}
     />
   );
@@ -122,20 +114,27 @@ function CommandInput({
   className,
   placeholder = undefined,
   ...props
-}: React.ComponentProps<typeof AutocompleteInput>) {
+}: React.ComponentProps<typeof CommandInputPrimitive>) {
   return (
     <div className="px-2.5 py-1.5">
-      <AutocompleteInput
-        autoFocus
-        className={cn(
-          "border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0",
-          className,
-        )}
-        placeholder={placeholder}
-        size="lg"
-        startAddon={<SearchIcon />}
-        {...props}
-      />
+      <div className="relative">
+        <div
+          aria-hidden="true"
+          className="[&_svg]:-mx-0.5 pointer-events-none absolute inset-y-0 start-px z-10 flex items-center ps-[calc(--spacing(3)-1px)] opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4"
+          data-slot="command-start-addon"
+        >
+          <SearchIcon />
+        </div>
+        <CommandInputPrimitive
+          autoFocus
+          className={cn(
+            "h-9.5 w-full min-w-0 ps-[calc(--spacing(8.5)-1px)] pe-[calc(--spacing(3)-1px)] leading-9.5 rounded-[inherit] outline-none placeholder:text-muted-foreground/72 sm:h-8.5 sm:ps-[calc(--spacing(8)-1px)] sm:leading-8.5 border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0",
+            className,
+          )}
+          placeholder={placeholder}
+          {...props}
+        />
+      </div>
     </div>
   );
 }
@@ -143,9 +142,9 @@ function CommandInput({
 function CommandList({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteList>) {
+}: React.ComponentProps<typeof CommandListPrimitive>) {
   return (
-    <AutocompleteList
+    <CommandListPrimitive
       className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
       data-slot="command-list"
       {...props}
@@ -156,9 +155,9 @@ function CommandList({
 function CommandEmpty({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteEmpty>) {
+}: React.ComponentProps<typeof CommandEmptyPrimitive>) {
   return (
-    <AutocompleteEmpty
+    <CommandEmptyPrimitive
       className={cn("not-empty:py-6", className)}
       data-slot="command-empty"
       {...props}
@@ -183,9 +182,9 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
 function CommandGroup({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteGroup>) {
+}: React.ComponentProps<typeof CommandGroupPrimitive>) {
   return (
-    <AutocompleteGroup
+    <CommandGroupPrimitive
       className={className}
       data-slot="command-group"
       {...props}
@@ -196,9 +195,9 @@ function CommandGroup({
 function CommandGroupLabel({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteGroupLabel>) {
+}: React.ComponentProps<typeof CommandGroupLabelPrimitive>) {
   return (
-    <AutocompleteGroupLabel
+    <CommandGroupLabelPrimitive
       className={className}
       data-slot="command-group-label"
       {...props}
@@ -206,20 +205,21 @@ function CommandGroupLabel({
   );
 }
 
-function CommandCollection({
-  ...props
-}: React.ComponentProps<typeof AutocompleteCollection>) {
-  return <AutocompleteCollection data-slot="command-collection" {...props} />;
-}
-
+// The SDK runs a command through `onSelect`; the wrapper keeps the DOM-ish
+// `onClick` name the consumers already use so Enter and the item shortcut
+// trigger the same handler a pointer press does.
 function CommandItem({
   className,
+  onClick,
   ...props
-}: React.ComponentProps<typeof AutocompleteItem>) {
+}: React.ComponentProps<typeof CommandItemPrimitive> & {
+  onClick?: React.MouseEventHandler<HTMLDivElement>;
+}) {
   return (
-    <AutocompleteItem
+    <CommandItemPrimitive
       className={cn("py-1.5", className)}
       data-slot="command-item"
+      onSelect={onClick}
       {...props}
     />
   );
@@ -228,9 +228,9 @@ function CommandItem({
 function CommandSeparator({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteSeparator>) {
+}: React.ComponentProps<typeof CommandSeparatorPrimitive>) {
   return (
-    <AutocompleteSeparator
+    <CommandSeparatorPrimitive
       className={cn("my-2", className)}
       data-slot="command-separator"
       {...props}
@@ -263,11 +263,8 @@ function CommandFooter(props: Omit<React.ComponentProps<"div">, "className">) {
 
 export {
   Command,
-  CommandCollection,
-  CommandCreateHandle,
   CommandDialog,
   CommandDialogPopup,
-  CommandDialogTrigger,
   CommandEmpty,
   CommandFooter,
   CommandGroup,

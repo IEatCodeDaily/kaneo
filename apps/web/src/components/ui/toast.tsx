@@ -1,12 +1,12 @@
 "use client";
 
 import {
+  createToaster,
   Toast,
   ToastAction,
   ToastDescription,
   ToastRegion,
   ToastTitle,
-  createToaster,
 } from "@ui-sdk/react/toast";
 import {
   CircleAlertIcon,

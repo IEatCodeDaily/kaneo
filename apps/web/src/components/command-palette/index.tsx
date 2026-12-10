@@ -13,7 +13,6 @@ import CreateTaskModal from "@/components/shared/modals/create-task-modal";
 import { Button } from "@/components/ui/button";
 import {
   Command,
-  CommandCollection,
   CommandDialog,
   CommandDialogPopup,
   CommandEmpty,
@@ -313,12 +312,7 @@ function CommandPalette() {
     <>
       <CommandDialog open={open} onOpenChange={setOpen}>
         <CommandDialogPopup instant>
-          <Command
-            items={groupedItems}
-            mode="none"
-            onValueChange={setQuery}
-            value={query}
-          >
+          <Command filter={false} onQueryChange={setQuery} query={query}>
             <CommandInput
               placeholder={t("navigation:search.inputPlaceholder")}
             />
@@ -354,12 +348,12 @@ function CommandPalette() {
                 )}
               </CommandEmpty>
               <CommandList>
-                {(group: PaletteGroup, groupIndex: number) => (
+                {groupedItems.map((group: PaletteGroup, groupIndex: number) => (
                   <Fragment key={group.value}>
-                    <CommandGroup items={group.items}>
+                    <CommandGroup>
                       <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                      <CommandCollection>
-                        {(item: PaletteActionItem | SearchResultItem) => {
+                      {group.items.map(
+                        (item: PaletteActionItem | SearchResultItem) => {
                           if (group.kind === "search") {
                             const result = item as SearchResultItem;
                             return (
@@ -395,14 +389,14 @@ function CommandPalette() {
                               )}
                             </CommandItem>
                           );
-                        }}
-                      </CommandCollection>
+                        },
+                      )}
                     </CommandGroup>
                     {groupIndex < groupedItems.length - 1 && (
                       <CommandSeparator />
                     )}
                   </Fragment>
-                )}
+                ))}
               </CommandList>
             </CommandPanel>
             <CommandFooter>

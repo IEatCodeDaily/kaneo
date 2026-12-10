@@ -1,15 +1,15 @@
 "use client";
 
 import {
-  Combobox as ComboboxPrimitive,
-  type ComboboxProps,
   ComboboxClear,
   ComboboxContent,
   ComboboxEmpty as ComboboxEmptyPrimitive,
   ComboboxInput as ComboboxInputPrimitive,
-  ComboboxItem as ComboboxItemPrimitive,
   ComboboxItemIndicator,
+  ComboboxItem as ComboboxItemPrimitive,
   ComboboxList as ComboboxListPrimitive,
+  Combobox as ComboboxPrimitive,
+  type ComboboxProps,
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";

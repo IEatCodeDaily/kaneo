@@ -29,7 +29,6 @@ import {
 } from "@/components/ui/collapsible";
 import {
   Command,
-  CommandCollection,
   CommandDialog,
   CommandDialogPopup,
   CommandEmpty,
@@ -617,11 +616,13 @@ export default function TaskSubtasks({
               ))}
             </nav>
             <div className="flex min-h-0 min-w-0 flex-col">
-              <Command items={linkCandidates}>
+              <Command
+                filter={false}
+                onQueryChange={setLinkQuery}
+                query={linkQuery}
+              >
                 <CommandInput
                   placeholder={t("tasks:subtasks.searchPlaceholder")}
-                  value={linkQuery}
-                  onChange={(e) => setLinkQuery(e.target.value)}
                 />
                 <CommandPanel className="flex-1 overflow-y-auto">
                   <CommandEmpty>
@@ -633,44 +634,47 @@ export default function TaskSubtasks({
                     </div>
                   </CommandEmpty>
                   <CommandList>
-                    {(
-                      group: (typeof linkCandidates)[number],
-                      groupIndex: number,
-                    ) => (
-                      <Fragment key={group.value}>
-                        <CommandGroup items={group.items}>
-                          <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                          <CommandCollection>
-                            {(item: (typeof group.items)[number]) => (
-                              <CommandItem
-                                key={item.id}
-                                value={`${item.boardSlug}-${item.number} ${item.title} ${item.boardName}`}
-                                onClick={() =>
-                                  handleLinkExistingSubtask(item.id)
-                                }
-                                className="flex items-center gap-3 py-2"
-                              >
-                                <span
-                                  className="shrink-0"
-                                  data-testid={`subtask-status-icon-${item.id}`}
-                                  title={item.status}
+                    {linkCandidates.map(
+                      (
+                        group: (typeof linkCandidates)[number],
+                        groupIndex: number,
+                      ) => (
+                        <Fragment key={group.value}>
+                          <CommandGroup>
+                            <CommandGroupLabel>{group.label}</CommandGroupLabel>
+                            {group.items.map(
+                              (item: (typeof group.items)[number]) => (
+                                <CommandItem
+                                  key={item.id}
+                                  value={`${item.boardSlug}-${item.number} ${item.title} ${item.boardName}`}
+                                  label={`${item.boardSlug}-${item.number} ${item.title} ${item.boardName}`}
+                                  onClick={() =>
+                                    handleLinkExistingSubtask(item.id)
+                                  }
+                                  className="flex items-center gap-3 py-2"
                                 >
-                                  {getColumnIcon(item.status, false, null)}
-                                </span>
-                                <span className="text-xs text-muted-foreground shrink-0 font-mono">
-                                  {item.boardSlug}-{item.number}
-                                </span>
-                                <span className="text-sm truncate flex-1">
-                                  {item.title}
-                                </span>
-                              </CommandItem>
+                                  <span
+                                    className="shrink-0"
+                                    data-testid={`subtask-status-icon-${item.id}`}
+                                    title={item.status}
+                                  >
+                                    {getColumnIcon(item.status, false, null)}
+                                  </span>
+                                  <span className="text-xs text-muted-foreground shrink-0 font-mono">
+                                    {item.boardSlug}-{item.number}
+                                  </span>
+                                  <span className="text-sm truncate flex-1">
+                                    {item.title}
+                                  </span>
+                                </CommandItem>
+                              ),
                             )}
-                          </CommandCollection>
-                        </CommandGroup>
-                        {groupIndex < linkCandidates.length - 1 && (
-                          <CommandSeparator />
-                        )}
-                      </Fragment>
+                          </CommandGroup>
+                          {groupIndex < linkCandidates.length - 1 && (
+                            <CommandSeparator />
+                          )}
+                        </Fragment>
+                      ),
                     )}
                   </CommandList>
                 </CommandPanel>
