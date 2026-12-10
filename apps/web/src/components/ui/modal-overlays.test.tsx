@@ -427,4 +427,33 @@ describe("W5 modal overlay parity baselines", () => {
 		);
 		expect(trigger).toHaveFocus();
 	});
+
+	it("keeps a dialog opened from inside a form out of that form", async () => {
+		// The popup must not become a nested <form>: a form inside a form is
+		// invalid HTML and its submit button would submit the outer form. The
+		// incumbent portals to body; the wrapper pins the SDK container to body.
+		function FormOpenedDialog() {
+			return (
+				<form aria-label="Outer form">
+					<Dialog open>
+						<DialogContent>
+							<DialogHeader>
+								<DialogTitle>From a form</DialogTitle>
+							</DialogHeader>
+							<form aria-label="Inner form">
+								<input aria-label="Inner field" />
+							</form>
+						</DialogContent>
+					</Dialog>
+				</form>
+			);
+		}
+
+		render(<FormOpenedDialog />);
+
+		const dialog = await screen.findByRole("dialog", { name: "From a form" });
+		const outer = screen.getByRole("form", { name: "Outer form" });
+		expect(outer.contains(dialog)).toBe(false);
+		expect(dialog.ownerDocument.body.contains(dialog)).toBe(true);
+	});
 });

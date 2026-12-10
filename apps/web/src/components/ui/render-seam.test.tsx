@@ -227,4 +227,27 @@ describe("W1 render seam parity", () => {
       expect(screen.queryByText("Seam fixture")).not.toBeInTheDocument(),
     );
   });
+
+  it("keeps a consumer slot on a rendered close part", () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Slot fixture</DialogTitle>
+          </DialogHeader>
+          <DialogClose
+            data-slot="custom-close"
+            render={<Button variant="outline" />}
+          >
+            Cancel
+          </DialogClose>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveAttribute(
+      "data-slot",
+      "custom-close",
+    );
+  });
 });
