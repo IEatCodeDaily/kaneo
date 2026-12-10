@@ -86,7 +86,7 @@ describe("listProjectLedger", () => {
       },
     });
     // only what the Ledger reads of a milestone leaves the server
-    expect(Object.keys(rows[0].nextMilestone ?? {}).sort()).toEqual([
+    expect(Object.keys(rows[0]?.nextMilestone ?? {}).sort()).toEqual([
       "id",
       "name",
       "progress",

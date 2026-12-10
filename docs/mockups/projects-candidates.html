@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Projects — three candidates (true-to-data, light)</title>
+<style>
+  :root {
+    --bg:#f8f9fb; --side:#eef0f4; --card:#fff; --border:#e0e3e8;
+    --ink:#181b20; --mut:#555e6b; --faint:#8a94a1;
+    --blue:#3b6ef0; --green:#2e9e5b; --amber:#c28f2c; --red:#d45252; --gray:#9aa3ad;
+  }
+  * { box-sizing:border-box; margin:0; }
+  body { font:13px/1.45 -apple-system,"Segoe UI",Inter,sans-serif; color:var(--ink); background:var(--bg); padding:24px; }
+  h1 { font-size:15px; margin-bottom:2px; }
+  .sub { color:var(--mut); font-size:12px; margin-bottom:18px; }
+  section { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:22px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; letter-spacing:.02em; color:var(--mut); background:var(--side); border-radius:4px; padding:2px 8px; margin-bottom:10px; }
+  .head { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; }
+  .head h2 { font-size:13px; font-weight:600; }
+  .count { color:var(--faint); font-size:12px; }
+  .chips { margin-left:auto; display:flex; gap:6px; }
+  .chip { font-size:11px; color:var(--mut); border:1px solid var(--border); border-radius:999px; padding:2px 10px; }
+  .chip.on { color:#fff; background:var(--ink); border-color:var(--ink); }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:8px; vertical-align:1px; }
+  .started .dot { background:var(--blue);} .planned .dot { background:var(--gray);} .completed .dot { background:var(--green);} .risk .dot { background:var(--red);}
+  .pct { font-variant-numeric:tabular-nums; font-weight:600; }
+  .bar { height:4px; border-radius:2px; background:var(--side); overflow:hidden; }
+  .bar i { display:block; height:100%; }
+  .started .bar i { background:var(--blue);} .completed .bar i { background:var(--green);} .risk .bar i { background:var(--red);} .planned .bar i { background:var(--gray);}
+  .meta { color:var(--faint); font-size:11px; }
+  .lead { width:18px; height:18px; border-radius:50%; background:var(--side); color:var(--mut); font-size:9px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; }
+  .due { font-variant-numeric:tabular-nums; }
+  .late { color:var(--red); font-weight:600; }
+  .soon { color:var(--amber); font-weight:600; }
+
+  /* A — Ledger */
+  .ledger { width:100%; border-collapse:collapse; }
+  .ledger th { text-align:left; font-size:11px; font-weight:600; color:var(--faint); border-bottom:1px solid var(--border); padding:6px 10px; }
+  .ledger td { border-bottom:1px solid var(--side); padding:7px 10px; }
+  .ledger tr.group td { background:var(--bg); font-size:11px; font-weight:600; color:var(--mut); padding:5px 10px; }
+  .ledger .name { font-weight:600; }
+  .ledger .summ { color:var(--mut); font-size:12px; }
+  .w-pct { width:70px; } .w-ms { width:200px; } .w-lead { width:40px; } .w-due { width:110px; }
+
+  /* B — Status columns */
+  .cols { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .col h3 { font-size:11px; font-weight:600; color:var(--mut); text-transform:uppercase; letter-spacing:.03em; margin-bottom:8px; }
+  .card { border:1px solid var(--border); border-left:3px solid var(--gray); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+  .card.started { border-left-color:var(--blue);} .card.completed { border-left-color:var(--green);} .card.risk { border-left-color:var(--red);}
+  .card .nm { font-weight:600; margin-bottom:2px; }
+  .card .row { display:flex; align-items:center; gap:8px; margin-top:6px; }
+
+  /* C — Today */
+  .today { display:grid; grid-template-columns:5fr 7fr; gap:16px; }
+  .now { border-right:1px solid var(--side); padding-right:16px; }
+  .now h3, .rest h3 { font-size:11px; font-weight:600; color:var(--mut); text-transform:uppercase; letter-spacing:.03em; margin-bottom:8px; }
+  .nowrow { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--side); }
+  .why { color:var(--faint); font-size:11px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tile { border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
+  .tile .row { display:flex; align-items:center; gap:8px; margin-top:4px; }
+</style>
+</head>
+<body>
+<h1>Projects — three candidates</h1>
+<div class="sub">Real harness data: Onboarding &amp; self-service (4 projects), Self-serve reporting (1). Same palette as the shipped classic theme. Pick one (or mix) — you approve before it's built.</div>
+
+<section>
+  <span class="tag">A · LEDGER — one dense table, Linear-style</span>
+  <div class="head"><h2>Projects</h2><span class="count">5 · 1 completed</span>
+    <div class="chips"><span class="chip on">All</span><span class="chip">Started</span><span class="chip">Planned</span><span class="chip">Completed</span></div>
+  </div>
+  <table class="ledger">
+    <tr><th></th><th>Project</th><th class="w-pct">Done</th><th class="w-ms">Next milestone</th><th class="w-lead">Lead</th><th class="w-due">Target</th></tr>
+    <tr class="group"><td colspan="6">ONBOARDING &amp; SELF-SERVICE · 4</td></tr>
+    <tr class="risk"><td></td><td><span class="name"><span class="dot"></span>Pilot at 5 sites</span><div class="summ">Signed build, five installs, pilot report</div></td>
+      <td class="w-pct"><span class="pct">33%</span><div class="bar"><i style="width:33%"></i></div></td>
+      <td class="w-ms">Pilot install at 5 sites <span class="meta">· 3/5 sites</span></td>
+      <td class="w-lead"><span class="lead">RW</span></td>
+      <td class="w-due due late">overdue 2d</td></tr>
+    <tr class="started"><td></td><td><span class="name"><span class="dot"></span>Setup wizard</span><div class="summ">Rewrite in staging</div></td>
+      <td class="w-pct"><span class="pct">45%</span><div class="bar"><i style="width:45%"></i></div></td>
+      <td class="w-ms">Wizard step 3 — sites</td>
+      <td class="w-lead"><span class="lead">RW</span></td>
+      <td class="w-due due">Mar 12</td></tr>
+    <tr class="started"><td></td><td><span class="name"><span class="dot"></span>Onboarding checklist</span><div class="summ">The first-day list</div></td>
+      <td class="w-pct"><span class="pct">80%</span><div class="bar"><i style="width:80%"></i></div></td>
+      <td class="w-ms">Day-one signoff</td>
+      <td class="w-lead"><span class="lead">AR</span></td>
+      <td class="w-due due soon">in 9d</td></tr>
+    <tr class="completed"><td></td><td><span class="name"><span class="dot"></span>Email sequencing</span><div class="summ">Day-one and day-three mail</div></td>
+      <td class="w-pct"><span class="pct">100%</span><div class="bar"><i style="width:100%"></i></div></td>
+      <td class="w-meta">—</td>
+      <td class="w-lead"><span class="lead">RW</span></td>
+      <td class="w-due meta">done Dec 1</td></tr>
+    <tr class="group"><td colspan="6">SELF-SERVE REPORTING · 1</td></tr>
+    <tr class="started"><td></td><td><span class="name"><span class="dot"></span>Scheduling rebuild</span><div class="summ">Installer-owned calendars</div></td>
+      <td class="w-pct"><span class="pct">15%</span><div class="bar"><i style="width:15%"></i></div></td>
+      <td class="w-ms">Calendar schema</td>
+      <td class="w-lead"><span class="lead">AR</span></td>
+      <td class="w-due due">Mar 15</td></tr>
+  </table>
+</section>
+
+<section>
+  <span class="tag">B · STATUS BOARD — three columns, color-coded edges</span>
+  <div class="cols">
+    <div class="col"><h3>Started (3)</h3>
+      <div class="card started"><div class="nm">Pilot at 5 sites</div><div class="meta">Signed build · 5 installs · report</div>
+        <div class="row"><span class="pct">33%</span><div class="bar" style="flex:1"><i style="width:33%"></i></div><span class="lead">RW</span><span class="due late">2d late</span></div></div>
+      <div class="card started"><div class="nm">Setup wizard</div><div class="meta">Rewrite in staging</div>
+        <div class="row"><span class="pct">45%</span><div class="bar" style="flex:1"><i style="width:45%"></i></div><span class="lead">RW</span><span class="due">Mar 12</span></div></div>
+      <div class="card started"><div class="nm">Scheduling rebuild</div><div class="meta">Installer-owned calendars</div>
+        <div class="row"><span class="pct">15%</span><div class="bar" style="flex:1"><i style="width:15%"></i></div><span class="lead">AR</span><span class="due">Mar 15</span></div></div>
+    </div>
+    <div class="col"><h3>Planned (0)</h3><div class="meta" style="padding:8px 0">Nothing queued — new project goes here.</div></div>
+    <div class="col"><h3>Completed (1)</h3>
+      <div class="card completed"><div class="nm">Email sequencing</div><div class="meta">Day-one and day-three mail</div>
+        <div class="row"><span class="pct">100%</span><span class="meta">done Dec 1</span></div></div>
+      <div class="card started"><div class="nm">Onboarding checklist</div><div class="meta">The first-day list</div>
+        <div class="row"><span class="pct">80%</span><div class="bar" style="flex:1"><i style="width:80%"></i></div><span class="lead">AR</span><span class="due soon">9d</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="tag">C · TODAY — what moves now, everything else compact</span>
+  <div class="today">
+    <div class="now"><h3>Needs attention</h3>
+      <div class="nowrow risk"><span class="dot"></span><div style="flex:1"><b>Pilot at 5 sites</b><div class="why">milestone overdue 2d · 3/5 sites installed</div></div><span class="pct">33%</span></div>
+      <div class="nowrow started"><span class="dot"></span><div style="flex:1"><b>Onboarding checklist</b><div class="why">signoff due in 9d · 80% done</div></div><span class="pct">80%</span></div>
+      <div class="nowrow started"><span class="dot"></span><div style="flex:1"><b>Setup wizard</b><div class="why">step 3 blocked on staging seed</div></div><span class="pct">45%</span></div>
+    </div>
+    <div class="rest"><h3>All projects</h3>
+      <div class="grid">
+        <div class="tile started"><span class="name"><span class="dot"></span>Setup wizard</span><div class="row"><span class="pct">45%</span><div class="bar" style="flex:1"><i style="width:45%"></i></div><span class="lead">RW</span></div></div>
+        <div class="tile started"><span class="name"><span class="dot"></span>Onboarding checklist</span><div class="row"><span class="pct">80%</span><div class="bar" style="flex:1"><i style="width:80%"></i></div><span class="lead">AR</span></div></div>
+        <div class="tile started"><span class="name"><span class="dot"></span>Scheduling rebuild</span><div class="row"><span class="pct">15%</span><div class="bar" style="flex:1"><i style="width:15%"></i></div><span class="lead">AR</span></div></div>
+        <div class="tile completed"><span class="name"><span class="dot"></span>Email sequencing</span><div class="row"><span class="pct">100%</span><span class="meta">done Dec 1</span></div></div>
+        <div class="tile risk"><span class="name"><span class="dot"></span>Pilot at 5 sites</span><div class="row"><span class="pct">33%</span><div class="bar" style="flex:1"><i style="width:33%"></i></div><span class="lead">RW</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+</body>
+</html>
