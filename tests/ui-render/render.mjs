@@ -83,6 +83,15 @@ async function seed(api) {
   const tbl = await post(`/data-table/organization/${org.id}`, {
     name: "Pilot batch log",
   });
+  // One ticket template: the in-sheet apply-confirm state (W5) needs it.
+  try {
+    await post(`/task-template/organization/${org.id}`, {
+      name: "Seeded template",
+      data: { title: "Seeded template ticket", description: "seeded" },
+    });
+  } catch {
+    // The in-sheet state skips itself when templates cannot be seeded.
+  }
   const f = {};
   for (const [name, type, options] of [
     ["Batch", "text"],
@@ -4940,6 +4949,184 @@ if (pages["org-general"]) {
       console.log(`FAIL default-avatars-${scheme}.png ${fails.join("; ")}`);
     }
     await ctx.close();
+  }
+}
+
+// W5 (UI SDK wave 5): modal overlays on real flows. Each state logs the open
+// popup's geometry so the before/after pairs are judged on numbers (desktop
+// centering, the phone dock) and not only on pixels.
+{
+  const overlayMetrics = (page) =>
+    page.evaluate(() => {
+      const popup = document.querySelector('[data-slot$="-popup"]');
+      const r = popup?.getBoundingClientRect();
+      return {
+        slot: popup?.getAttribute("data-slot") ?? null,
+        rect: r
+          ? {
+              x: Math.round(r.x),
+              y: Math.round(r.y),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+            }
+          : null,
+        viewport: { w: innerWidth, h: innerHeight },
+        center_dx: r ? Math.round(r.x + r.width / 2 - innerWidth / 2) : null,
+        bottom_gap: r ? Math.round(innerHeight - r.bottom) : null,
+        backdrop: !!document.querySelector('[data-slot$="-backdrop"]'),
+        scroll_lock: {
+          html: document.documentElement.style.overflow || null,
+          body: document.body.style.overflow || null,
+        },
+      };
+    });
+
+  const w5State = async ({
+    name,
+    viewport,
+    scheme = "dark",
+    touch = false,
+    prefs = {},
+    path,
+    act,
+    metrics = overlayMetrics,
+  }) => {
+    const ctx = await browser.newContext({
+      viewport,
+      storageState: state,
+      reducedMotion: "reduce",
+      colorScheme: scheme,
+      ...(touch ? { hasTouch: true } : {}),
+    });
+    await ctx.addInitScript((p) => {
+      const k = "user-preferences";
+      const cur = JSON.parse(
+        localStorage.getItem(k) ?? '{"state":{},"version":0}',
+      );
+      cur.state = { ...cur.state, ...p };
+      localStorage.setItem(k, JSON.stringify(cur));
+    }, { theme: scheme, ...prefs });
+    const page = await ctx.newPage();
+    const fails = [];
+    page.on("pageerror", (e) => fails.push(String(e)));
+    await page.goto(BASE + path, { waitUntil: "networkidle" });
+    await page.waitForTimeout(1200);
+    let m = {};
+    try {
+      await act(page);
+      await page.waitForTimeout(400);
+      m = await metrics(page);
+    } catch (e) {
+      fails.push(
+        `interaction failed: ${String(e).split("\n").slice(0, 3).join(" | ")}`,
+      );
+      await page.screenshot({ path: join(OUT, `${name}--failure.png`) });
+    }
+    const shot = `${name}.png`;
+    await page.screenshot({ path: join(OUT, shot) });
+    checks[shot] = { fails, ...m };
+    console.log(
+      `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+    );
+    await ctx.close();
+  };
+
+  // Form dialog, open on the work ticket page (desktop dark + light).
+  if (pages["work-project-tickets"]) {
+    const openAddTicket = async (page) => {
+      await page.getByRole("button", { name: "Add ticket" }).click();
+      await page.getByRole("dialog").waitFor({ timeout: 5000 });
+    };
+    await w5State({
+      name: "w5-add-ticket--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages["work-project-tickets"],
+      act: openAddTicket,
+    });
+    await w5State({
+      name: "w5-add-ticket--desktop-light",
+      viewport: { width: 1440, height: 900 },
+      scheme: "light",
+      path: pages["work-project-tickets"],
+      act: openAddTicket,
+    });
+  }
+
+  // Confirmation alert-dialog on a settings page (agents exist in the seed).
+  if (pages["org-agents"]) {
+    await w5State({
+      name: "w5-agent-revoke--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages["org-agents"],
+      act: async (page) => {
+        await page
+          .getByRole("button", { name: "Revoke agent" })
+          .first()
+          .click();
+        await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+      },
+    });
+  }
+
+  // Command palette with a query typed, then the shortcuts help dialog
+  // stacked on top of the open palette (imperative overlay over overlay).
+  if (pages.table) {
+    const openPalette = async (page) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.waitForTimeout(600);
+    };
+    await w5State({
+      name: "w5-palette-query--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages.table,
+      act: async (page) => {
+        await openPalette(page);
+        await page.keyboard.type("new", { delay: 40 });
+        await page.waitForTimeout(400);
+      },
+    });
+    await w5State({
+      name: "w5-help-over-palette--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages.table,
+      act: async (page) => {
+        await openPalette(page);
+        await page.keyboard.press("?");
+        await page.waitForTimeout(600);
+      },
+    });
+  }
+
+  // Apply-template confirm opens inside the open ticket sheet on the board.
+  if (pages.board) {
+    await w5State({
+      name: "w5-template-confirm-in-sheet--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages.board,
+      act: async (page) => {
+        await page.getByText("Filter housing leak on line 2").first().click();
+        await page.locator('[data-slot="sheet-popup"]').waitFor({
+          timeout: 5000,
+        });
+        await page.getByRole("button", { name: "Templates" }).click();
+        await page.getByRole("menuitem", { name: "Seeded template" }).click();
+        await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+      },
+    });
+  }
+
+  // Phone dock: the same form dialog docks to the bottom on a phone.
+  if (pages["work-project-tickets"]) {
+    await w5State({
+      name: "w5-add-ticket--phone-dark",
+      viewport: { width: 390, height: 844 },
+      touch: true,
+      path: pages["work-project-tickets"],
+      act: async (page) => {
+        await page.getByRole("button", { name: "Add ticket" }).click();
+        await page.getByRole("dialog").waitFor({ timeout: 5000 });
+      },
+    });
   }
 }
 
