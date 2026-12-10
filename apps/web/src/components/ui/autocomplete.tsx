@@ -67,7 +67,7 @@ function AutocompleteInput({
               ? "ps-[calc(--spacing(7.5)-1px)] sm:ps-[calc(--spacing(7)-1px)]"
               : "ps-[calc(--spacing(8.5)-1px)] sm:ps-[calc(--spacing(8)-1px)]"),
           (showTrigger || showClear) &&
-            (sizeValue === "sm" ? "pe-6.5 sm:pe-6" : "pe-7 sm:pe-6.5"),
+            (sizeValue === "sm" ? "pe-6.5" : "pe-7"),
           className,
         )}
         data-slot="autocomplete-input"

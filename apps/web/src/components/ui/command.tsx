@@ -131,7 +131,7 @@ function CommandInput({
         <CommandInputPrimitive
           autoFocus
           className={cn(
-            "h-9.5 w-full min-w-0 rounded-md bg-transparent ps-[calc(--spacing(8.5)-1px)] pe-2 text-ui leading-9.5 outline-none placeholder:text-muted-foreground/72 sm:h-8.5 sm:ps-[calc(--spacing(8)-1px)] sm:leading-8.5",
+            "h-9.5 w-full min-w-0 rounded-md bg-transparent ps-[calc(--spacing(8.5)-1px)] pe-2 text-ui leading-9.5 outline-none placeholder:text-muted-foreground sm:h-8.5 sm:ps-[calc(--spacing(8)-1px)] sm:leading-8.5",
             className,
           )}
           data-slot="command-input"
