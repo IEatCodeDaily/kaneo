@@ -184,6 +184,7 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
         // could not constrain the panel — palette content overflowed dialogs.
         className,
       )}
+      data-slot="command-panel"
       {...props}
     />
   );
