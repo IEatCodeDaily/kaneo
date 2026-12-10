@@ -55,12 +55,11 @@ describe("HeaderPath", () => {
       ...nav().querySelectorAll('[data-slot="breadcrumb-separator"]'),
     ];
     expect(separators).toHaveLength(2);
-    // KFL-422: the first separator (after Work) shows on the phone too; the open item's always did
-    expect(separators[0]).not.toHaveClass("hidden");
+    expect(separators[0]).toHaveClass("hidden");
     expect(separators[1]).not.toHaveClass("hidden");
   });
 
-  it("on a phone shows the first crumb, one ellipsis, then the open item when there are three or more names", () => {
+  it("on a phone shows one ellipsis in place of the path above the open item when there are three or more names", () => {
     render(
       <HeaderPath
         path={[
@@ -70,8 +69,7 @@ describe("HeaderPath", () => {
         ]}
       />,
     );
-    // KFL-422: the first crumb (Work) shows on the phone; the middle ones hide behind the ellipsis
-    expect(item("Context")).not.toHaveClass("hidden");
+    expect(item("Context")).toHaveClass("hidden", "sm:inline-flex");
     expect(item("Installer pilot")).toHaveClass("hidden", "sm:inline-flex");
     const ellipsis = nav().querySelector('[data-slot="breadcrumb-ellipsis"]');
     expect(ellipsis).not.toBeNull();
@@ -80,7 +78,7 @@ describe("HeaderPath", () => {
     expect(item("Signed Windows binaries")).not.toHaveClass("hidden");
   });
 
-  it("on a phone shows the first crumb, its separator and the open item when the path has two names, with no ellipsis", () => {
+  it("on a phone shows the open item alone when the path has two names, with no ellipsis", () => {
     render(
       <HeaderPath
         path={[
@@ -89,12 +87,12 @@ describe("HeaderPath", () => {
         ]}
       />,
     );
-    expect(item("Context")).not.toHaveClass("hidden"); // KFL-422: "Work › Initiatives" on the phone
+    expect(item("Context")).toHaveClass("hidden", "sm:inline-flex");
     expect(nav().querySelector('[data-slot="breadcrumb-ellipsis"]')).toBeNull();
     expect(item("Faster customer onboarding")).not.toHaveClass("hidden");
     expect(
       nav().querySelector('[data-slot="breadcrumb-separator"]'),
-    ).not.toHaveClass("hidden");
+    ).toHaveClass("hidden");
   });
 
   it("shows a one-name path as the open page alone", () => {
@@ -115,27 +113,5 @@ describe("HeaderPath", () => {
   it("renders nothing for an empty path", () => {
     const { container } = render(<HeaderPath path={[]} />);
     expect(container).toBeEmptyDOMElement();
-  });
-
-  // S1 (KFL-422): the crumbs sit in the 13px chrome face (spec S11,
-  // candidates/W3/kit.css:107) on the bar, the links and the open page; fails
-  // today because all three are `text-xs` (header-path.tsx:43, 64, 77). The
-  // first crumb's word is the caller's (`work:context`), pinned in
-  // work/project-view.test.tsx.
-  it("sets the crumbs in the 13px chrome face", () => {
-    render(
-      <HeaderPath
-        path={[
-          { label: "Work", link: up("Work", "/initiatives") },
-          { label: "Installer pilot" },
-        ]}
-      />,
-    );
-    const link = within(nav()).getByText("Work");
-    const open = within(nav()).getByText("Installer pilot");
-    for (const el of [nav(), link, open]) {
-      expect(el.className).toContain("text-ui");
-      expect(el.className).not.toContain("text-xs");
-    }
   });
 });

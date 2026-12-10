@@ -70,7 +70,7 @@ describe("MyTasksCountBadge", () => {
     expect(screen.getByTestId("my-tasks-flagged-badge").textContent).toBe("2");
   });
 
-  it("gives the flagged badge a warning outline, not a fill", () => {
+  it("gives the flagged badge a solid amber fill, distinct from assigned", () => {
     withTasks([{ id: "a" }]);
     withFlags([{ taskId: "f-1", resolvedAt: null }]);
 
@@ -78,21 +78,20 @@ describe("MyTasksCountBadge", () => {
 
     const flagged = screen.getByTestId("my-tasks-flagged-badge");
     const assigned = screen.getByTestId("my-tasks-count-badge");
-    // KFL-422: both counts are outlined 18px pills (no fill — a fill is the
-    // current item's alone); the flag is told by its outline in the warning
-    // tone, still readable on the dark sidebar AND on the active nav pill.
-    expect(flagged.classList.contains("border-warning")).toBe(true);
-    expect(flagged.classList.contains("bg-warning")).toBe(false);
+    // Solid warning fill with a fixed dark label: the flagged pill must stay
+    // readable on the dark sidebar AND on the white active nav pill (the old
+    // transparent outline vanished the moment My Tickets was selected).
+    expect(flagged.classList.contains("bg-warning")).toBe(true);
     expect(flagged.classList.contains("bg-transparent")).toBe(false);
-    expect(assigned.classList.contains("border-(--line)")).toBe(true);
+    expect(flagged.classList.contains("text-[#1c1508]")).toBe(true);
+    expect(assigned.classList.contains("bg-secondary")).toBe(true);
     for (const badge of [flagged, assigned]) {
-      expect(badge.classList.contains("bg-secondary")).toBe(false);
-      expect(badge.classList.contains("h-4.5")).toBe(true);
+      expect(badge.classList.contains("h-4")).toBe(true);
       expect(badge.classList.contains("min-w-6")).toBe(true);
       expect(badge.classList.contains("rounded-full")).toBe(true);
     }
     expect(flagged.parentElement?.classList.contains("gap-1")).toBe(true);
-    // The two pills must not share an outline.
+    // The two bubbles must not share a background.
     expect(flagged.className).not.toBe(assigned.className);
   });
 
@@ -175,15 +174,13 @@ describe("MyTasksCountBadge", () => {
     render(<MyTasksCountBadge organizationId="org-1" />);
 
     const badge = screen.getByTestId("my-tasks-count-badge");
-    // KFL-422: the outlined count pill (ui/badge.tsx size="count" variant="count")
     for (const token of [
       "rounded-full",
-      "border-(--line)",
-      "text-muted-foreground",
+      "bg-secondary",
+      "text-secondary-foreground",
     ]) {
       expect(badge.classList.contains(token)).toBe(true);
     }
-    expect(badge.className).not.toMatch(/(?:^|\s)bg-(?!transparent)/);
     // NavMain owns right alignment; this group only owns the inter-badge gap.
     expect(badge.parentElement?.classList.contains("shrink-0")).toBe(true);
   });

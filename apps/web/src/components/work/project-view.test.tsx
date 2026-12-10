@@ -631,16 +631,6 @@ describe("ProjectPage", () => {
 });
 
 describe("the project's path", () => {
-  // S1 (KFL-422): the path starts at "Work", the word the owner reads for the
-  // Work list (candidates/W3/home.html:99, spec D6), through the real lazy
-  // strings; fails today because work:context is "Context"
-  // (i18n/lazy/en-US-work.json:48), read at project-view.tsx:142.
-  it("starts at Work, a link up to the list", () => {
-    const { result } = renderHook(() => useProjectPath(project(), "acme"));
-    expect(result.current[0]?.label).toBe("Work");
-    expect(result.current[0]?.link).toBeTruthy();
-  });
-
   it("leads up through its initiative when there is one", () => {
     draw({ project: project({ initiative: null }) });
     expect(screen.queryByText("In initiative")).toBeNull();

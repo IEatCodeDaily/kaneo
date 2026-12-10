@@ -33,9 +33,8 @@ function LayoutHeader({ children, className }: HeaderProps) {
   return (
     <header
       className={cn(
-        // design v3 §1.4: 44px, never shrinks with the sidebar state. KFL-422: a 24px
-        // gutter, the crumbs in the 13px chrome face (header-path.tsx)
-        "flex h-11 shrink-0 items-center gap-2 border-b border-border px-6",
+        // design v3 §1.4: 44px, never shrinks with the sidebar state.
+        "flex h-11 shrink-0 items-center gap-2 border-b border-border px-3",
         className,
       )}
     >
@@ -58,7 +57,7 @@ function LayoutToolbar({ children, className }: ToolbarProps) {
   return (
     <div
       className={cn(
-        "@container/toolbar flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border px-6",
+        "@container/toolbar flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border px-3",
         className,
       )}
       data-slot="layout-toolbar"
@@ -104,9 +103,8 @@ function Layout({ children, className, hideMobileUserFab }: LayoutProps) {
       >
         <AppSidebar />
         <SidebarInset
-          // KFL-422: the field plane, floating on the navigation plane with no border
           className={cn(
-            "flex min-w-0 flex-1 flex-col bg-(--s-field) md:m-2 md:h-[calc(100svh-1rem)] md:overflow-auto md:rounded-lg",
+            "flex min-w-0 flex-1 flex-col bg-background md:m-2 md:h-[calc(100svh-1rem)] md:overflow-auto md:rounded-lg md:border md:border-border",
             className,
           )}
         >

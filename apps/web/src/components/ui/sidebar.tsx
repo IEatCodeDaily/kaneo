@@ -441,19 +441,17 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg p-2 text-left outline-hidden ring-sidebar-ring transition-[width,height,padding,color,background-color,border-color] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 group-data-[collapsible=icon]:[&>*:not(svg)]:hidden md:[&>span:first-of-type]:!text-ui",
+  "peer/menu-button flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg p-2 text-left outline-hidden ring-sidebar-ring transition-[width,height,padding,color,background-color,border-color] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 group-data-[collapsible=icon]:[&>*:not(svg)]:hidden",
   {
     defaultVariants: {
       size: "default",
       variant: "default",
     },
     variants: {
-      // KFL-422: 32px rows in the 13px chrome face from md (the phone keeps 44px);
-      // the height is --nav-row's value until S3 hands the row to that variable
       size: {
-        default: "h-11 text-sm md:h-8 md:!text-ui",
+        default: "h-11 text-sm md:h-7 md:!text-xs",
         lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
-        sm: "h-11 text-sm md:h-8 md:!text-ui",
+        sm: "h-11 text-sm md:h-7 md:!text-xs",
       },
       variant: {
         default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
