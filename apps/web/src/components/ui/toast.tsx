@@ -58,11 +58,12 @@ const toastManager = {
   },
 };
 
-// Evidence hook for tests/ui-render (dev builds only): the render harness
-// fires the adapter's states (a stacked trio with an action, a toast above an
-// open dialog) through lib/toast's shape because no product surface produces
-// them. Tree-shaken out of production builds.
-if (import.meta.env.DEV) {
+// Evidence hook for tests/ui-render: the render harness fires the adapter's
+// states (a stacked trio with an action, a toast above an open dialog)
+// through lib/toast's shape because no product surface produces an action
+// toast. Present only in evidence builds (VITE_KANEO_EVIDENCE=1 bun run
+// build); normal builds tree-shake it, so production never exposes it.
+if (import.meta.env.VITE_KANEO_EVIDENCE === "1") {
   (
     window as { __kaneoToastManager?: typeof toastManager }
   ).__kaneoToastManager = toastManager;
