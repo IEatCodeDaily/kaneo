@@ -1,6 +1,10 @@
 "use client";
 
-import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
+import {
+  Dialog as CommandDialogPrimitive,
+  DialogBackdrop as CommandDialogPrimitiveBackdrop,
+  DialogContent as CommandDialogPrimitiveContent,
+} from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
 import {
@@ -14,50 +18,39 @@ import {
   AutocompleteList,
   AutocompleteSeparator,
 } from "@/components/ui/autocomplete";
+import {
+  OverlayLayerScope,
+  overlayContainer,
+  renderOverlayPopup,
+  useOverlayPopupLayer,
+} from "@/components/ui/overlay-layer";
+import {
+  partSlot,
+  renderWithSlot,
+} from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
-const CommandDialog = CommandDialogPrimitive.Root;
-
-const CommandDialogPortal = CommandDialogPrimitive.Portal;
-
-const CommandCreateHandle = CommandDialogPrimitive.createHandle;
-
-function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props) {
+function CommandDialog({
+  container,
+  ...props
+}: React.ComponentProps<typeof CommandDialogPrimitive>) {
   return (
-    <CommandDialogPrimitive.Trigger
-      data-slot="command-dialog-trigger"
-      {...props}
-    />
+    <CommandDialogPrimitive container={overlayContainer(container)} {...props} />
   );
 }
 
 function CommandDialogBackdrop({
   className,
+  render,
   ...props
-}: CommandDialogPrimitive.Backdrop.Props) {
+}: React.ComponentProps<typeof CommandDialogPrimitiveBackdrop>) {
   return (
-    <CommandDialogPrimitive.Backdrop
+    <CommandDialogPrimitiveBackdrop
       className={cn(
         "fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0",
         className,
       )}
-      data-slot="command-dialog-backdrop"
-      {...props}
-    />
-  );
-}
-
-function CommandDialogViewport({
-  className,
-  ...props
-}: CommandDialogPrimitive.Viewport.Props) {
-  return (
-    <CommandDialogPrimitive.Viewport
-      className={cn(
-        "fixed inset-0 z-50 flex flex-col items-center px-4 py-[max(--spacing(4),4vh)] sm:py-[10vh]",
-        className,
-      )}
-      data-slot="command-dialog-viewport"
+      render={renderWithSlot("command-dialog-backdrop", render)}
       {...props}
     />
   );
@@ -71,34 +64,43 @@ function CommandDialogPopup({
   children,
   instant = false,
   size = "md",
+  render,
   ...props
-}: Omit<CommandDialogPrimitive.Popup.Props, "className"> & {
+}: Omit<React.ComponentProps<typeof CommandDialogPrimitiveContent>, "className"> & {
   instant?: boolean;
   size?: keyof typeof commandDialogSizes;
 }) {
+  const layer = useOverlayPopupLayer();
+  const popupSlot = partSlot(
+    props as Record<string, unknown>,
+    "command-dialog-popup",
+  );
+  if (!layer.ready) {
+    return null;
+  }
   return (
-    <CommandDialogPortal>
+    <>
       <CommandDialogBackdrop
         className={cn(
           instant &&
             "transition-none data-starting-style:opacity-100 data-ending-style:opacity-100",
         )}
       />
-      <CommandDialogViewport>
-        <CommandDialogPrimitive.Popup
-          data-slot="command-dialog-popup"
-          {...props}
-          className={cn(
-            "-translate-y-[calc(1.25rem*var(--nested-dialogs))] relative row-start-2 flex max-h-105 min-h-0 w-full min-w-0 scale-[calc(1-0.1*var(--nested-dialogs))] flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-0.1*var(--nested-dialogs))] shadow-lg/5 outline-none transition-[scale,opacity,translate] duration-200 ease-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-2xl)-1px)] before:bg-muted/72 before:shadow-[0_1px_--theme(--color-black/4%)] data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 **:data-[slot=scroll-area-viewport]:data-has-overflow-y:pe-1 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            commandDialogSizes[size],
-            instant &&
-              "transition-none data-starting-style:scale-100 data-starting-style:opacity-100 data-ending-style:scale-100 data-ending-style:opacity-100",
-          )}
-        >
+      <CommandDialogPrimitiveContent
+        render={renderOverlayPopup(popupSlot, render, layer)}
+        {...props}
+        className={cn(
+          "fixed inset-x-0 bottom-auto top-[max(--spacing(4),4vh)] z-50 mx-auto flex max-h-105 min-h-0 w-[calc(100dvw-2rem)] min-w-0 scale-[calc(1-0.1*var(--kaneo-dialog-stack))] flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-0.1*var(--kaneo-dialog-stack))] shadow-lg/5 outline-none transition-[scale,opacity,translate] duration-200 ease-out will-change-transform [translate:0px_calc(-1.25rem_*_var(--kaneo-dialog-stack)_+_var(--dialog-slide-y,0px))] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-2xl)-1px)] before:bg-muted/72 before:shadow-[0_1px_--theme(--color-black/4%)] data-nested:data-ending-style:[--dialog-slide-y:2rem] data-nested:data-starting-style:[--dialog-slide-y:2rem] data-nested-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 **:data-[slot=scroll-area-viewport]:data-has-overflow-y:pe-1 sm:top-[10vh] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+          commandDialogSizes[size],
+          instant &&
+            "transition-none data-starting-style:scale-100 data-starting-style:opacity-100 data-ending-style:scale-100 data-ending-style:opacity-100",
+        )}
+      >
+        <OverlayLayerScope node={layer.node} parent={layer.parent}>
           {children}
-        </CommandDialogPrimitive.Popup>
-      </CommandDialogViewport>
-    </CommandDialogPortal>
+        </OverlayLayerScope>
+      </CommandDialogPrimitiveContent>
+    </>
   );
 }
 
@@ -264,10 +266,8 @@ function CommandFooter(props: Omit<React.ComponentProps<"div">, "className">) {
 export {
   Command,
   CommandCollection,
-  CommandCreateHandle,
   CommandDialog,
   CommandDialogPopup,
-  CommandDialogTrigger,
   CommandEmpty,
   CommandFooter,
   CommandGroup,
