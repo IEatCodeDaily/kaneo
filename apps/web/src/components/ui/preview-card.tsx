@@ -54,6 +54,7 @@ function PreviewCardPopup({
   align = "center",
   side = "top",
   sideOffset = 4,
+  collisionPadding = 5,
   anchor,
   render,
   ...props
@@ -69,6 +70,7 @@ function PreviewCardPopup({
       data-slot="preview-card-content"
       render={renderWithSlot("preview-card-content", render)}
       side={side}
+      collisionPadding={collisionPadding}
       sideOffset={sideOffset}
       {...props}
     >

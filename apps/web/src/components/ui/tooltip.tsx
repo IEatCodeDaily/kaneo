@@ -35,18 +35,47 @@ function TooltipProvider({
   );
 }
 
+const TooltipOpenContext = React.createContext<boolean | undefined>(
+  undefined,
+);
+
 function Tooltip({
   closeDelay,
   delay,
+  onOpenChange,
+  open: openProp,
+  defaultOpen,
   ...props
 }: React.ComponentProps<typeof TooltipRoot>) {
   const provider = React.useContext(TooltipDelayContext);
+  // Base UI's trigger carried `data-popup-open` while open; consumer CSS was
+  // renamed to `data-open` in this wave but the SDK trigger emits no state
+  // attribute, so the wrapper owns the state and mirrors it (see F2/F3 of the
+  // wave-4 review: table-header fill went dead without it).
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(
+    defaultOpen ?? false,
+  );
+  const open = openProp ?? uncontrolledOpen;
+  type OnOpenChange = NonNullable<
+    React.ComponentProps<typeof TooltipRoot>["onOpenChange"]
+  >;
+  const handleOpenChange: OnOpenChange = (next, details) => {
+    if (openProp === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next, details);
+  };
+  const managedProps: React.ComponentProps<typeof TooltipRoot> =
+    openProp === undefined
+      ? { open: uncontrolledOpen, onOpenChange: handleOpenChange, defaultOpen }
+      : { open: openProp, onOpenChange };
   return (
-    <TooltipRoot
-      closeDelay={closeDelay ?? provider.closeDelay}
-      delay={delay ?? provider.delay}
-      {...props}
-    />
+    <TooltipOpenContext.Provider value={open}>
+      <TooltipRoot
+        closeDelay={closeDelay ?? provider.closeDelay}
+        delay={delay ?? provider.delay}
+        {...managedProps}
+        {...props}
+      />
+    </TooltipOpenContext.Provider>
   );
 }
 
@@ -59,8 +88,10 @@ function TooltipTrigger({
   const resolvedRender =
     asChild && React.isValidElement(children) ? children : render;
 
+  const open = React.useContext(TooltipOpenContext);
   return (
     <TooltipTriggerPart
+      data-open={open ? "" : undefined}
       data-slot="tooltip-trigger"
       render={resolvedRender}
       {...props}

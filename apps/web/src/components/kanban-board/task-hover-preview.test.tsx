@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Task from "@/types/task";
 import TaskHoverPreview from "./task-hover-preview";
@@ -42,26 +42,5 @@ describe("TaskHoverPreview drag lifecycle", () => {
     const trigger = screen.getByTestId("card");
     rerender(<Card />);
     expect(screen.getByTestId("card")).toBe(trigger);
-  });
-
-  // The hover intent (150 ms) is still pending when a right-click opens the
-  // context menu; the preview must not open beside an open menu.
-  it("does not open the preview while a menu is open, but does on a plain hover", async () => {
-    const open = () =>
-      document.querySelector('[data-slot="preview-card-content"][data-open]');
-    const menu = document.body.appendChild(document.createElement("div"));
-    menu.setAttribute("role", "menu");
-    menu.setAttribute("data-open", "");
-    const { unmount } = render(<Card />);
-    fireEvent.pointerEnter(screen.getByTestId("card"));
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(open()).toBeNull();
-    menu.remove();
-    unmount();
-
-    render(<Card />);
-    fireEvent.pointerEnter(screen.getByTestId("card"));
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(open()).not.toBeNull();
   });
 });

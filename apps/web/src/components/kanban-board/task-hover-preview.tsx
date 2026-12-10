@@ -67,12 +67,7 @@ function TaskHoverPreview({
   return (
     <HoverCard
       open={open}
-      // A right-click opens the card's context menu while the hover intent is
-      // still pending, which would open this preview beside it (the incumbent
-      // never did), so no preview opens while a menu is.
-      onOpenChange={(next) =>
-        setOpen(next && !document.querySelector('[role="menu"][data-open]'))
-      }
+      onOpenChange={setOpen}
       openDelay={TASK_PREVIEW_OPEN_DELAY}
       closeDelay={TASK_PREVIEW_CLOSE_DELAY}
     >

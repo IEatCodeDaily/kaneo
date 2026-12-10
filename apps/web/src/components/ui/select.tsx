@@ -120,6 +120,7 @@ function SelectPopup({
   className,
   side = "bottom",
   sideOffset = 4,
+  collisionPadding = 5,
   align = "start",
   alignOffset = 0,
   alignItemWithTrigger = true,
@@ -137,6 +138,7 @@ function SelectPopup({
       data-slot="select-popup"
       render={renderWithSlot("select-popup", render)}
       side={side}
+      collisionPadding={collisionPadding}
       sideOffset={sideOffset}
       {...props}
     >

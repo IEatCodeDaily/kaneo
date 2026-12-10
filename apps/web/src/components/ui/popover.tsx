@@ -44,6 +44,7 @@ function PopoverPopup({
   side = "bottom",
   align = "center",
   sideOffset = 4,
+  collisionPadding = 5,
   alignOffset = 0,
   tooltipStyle = false,
   inset = "menu",
@@ -71,6 +72,7 @@ function PopoverPopup({
       data-slot="popover-popup"
       render={renderWithSlot("popover-popup", render)}
       side={side}
+      collisionPadding={collisionPadding}
       sideOffset={sideOffset}
       {...props}
     >

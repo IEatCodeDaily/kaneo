@@ -21,7 +21,15 @@ import * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
-const Menu = MenuRoot;
+// Base UI defaulted menus to full modality (the page went inert while a menu
+// was open); the SDK defaults to `modal="pointer"` and leaves hover state on
+// the page. Restore the incumbent default; callers can still override.
+function Menu({
+  modal = true,
+  ...props
+}: React.ComponentProps<typeof MenuRoot>) {
+  return <MenuRoot modal={modal} {...props} />;
+}
 
 function MenuTrigger({
   asChild = false,
@@ -49,6 +57,7 @@ function MenuPopup({
   children,
   className,
   sideOffset = 4,
+  collisionPadding = 5,
   align = "center",
   alignOffset,
   side = "bottom",
@@ -69,6 +78,7 @@ function MenuPopup({
       data-slot="menu-popup"
       render={renderWithSlot(popupSlot, render)}
       side={side}
+      collisionPadding={collisionPadding}
       sideOffset={sideOffset}
       {...props}
     >
