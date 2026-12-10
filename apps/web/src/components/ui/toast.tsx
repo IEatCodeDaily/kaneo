@@ -1,12 +1,13 @@
 "use client";
 
 import {
-  createToaster,
   Toast,
   ToastAction,
-  ToastDescription,
   ToastRegion,
+  type ToastData,
+  ToastDescription,
   ToastTitle,
+  createToaster,
 } from "@ui-sdk/react/toast";
 import {
   CircleAlertIcon,
@@ -15,45 +16,44 @@ import {
   LoaderCircleIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
+
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 const toaster = createToaster<React.ReactNode>();
 
-/**
- * The lib/toast.ts adapter contract: every toast in the app (115 importers)
- * goes through lib/toast.ts, which calls `add({title, description, type,
- * actionProps})` and `close(id)`. This shape is load-bearing; the SDK's own
- * callable toaster stays behind it. Pressing the action dismisses the toast
- * (the SDK's `dismiss: true` default replaces the old manual close in
- * lib/toast.ts, whose redundant `close(id)` call stays a no-op).
+/*
+ * The SDK toaster is callable (`toaster(title, opts)`), but lib/toast.ts — the
+ * single adapter for 115 importing files — speaks the old manager shape. Keep
+ * that shape verbatim (`.add({...}) -> id`, `.close(id)`) over the SDK queue so
+ * lib/toast.ts is untouched by this migration. Pressing an action still closes
+ * the toast: the SDK's ToastAction dismisses after the handler by default.
  */
-interface ToastManagerEntry {
-  title?: React.ReactNode;
-  description?: React.ReactNode;
+type ManagerAddOptions = {
+  title: string;
+  description?: string;
   type?: "success" | "error" | "info" | "warning" | "loading";
-  actionProps?: {
-    children: React.ReactNode;
-    onClick?: () => void;
-  };
-}
+  actionProps?: { children: React.ReactNode; onClick?: () => void };
+};
 
 const toastManager = {
-  add({ title, description, type, actionProps }: ToastManagerEntry): string {
-    return toaster({
-      title,
-      description,
-      type: type ?? "default",
+  add(options: ManagerAddOptions): string {
+    const actionProps = options.actionProps;
+    return toaster(options.title, {
+      description: options.description,
+      type: options.type,
       action: actionProps
         ? {
             label: actionProps.children,
-            onAction: () => actionProps.onClick?.(),
+            onAction: () => {
+              actionProps.onClick?.();
+            },
           }
         : undefined,
     });
   },
-  close: (id: string) => {
+  close(id: string) {
     toaster.dismiss(id);
   },
 };
@@ -66,7 +66,7 @@ const TOAST_ICONS = {
   warning: TriangleAlertIcon,
 } as const;
 
-type ToastPosition =
+export type ToastPosition =
   | "top-left"
   | "top-center"
   | "top-right"
@@ -74,114 +74,117 @@ type ToastPosition =
   | "bottom-center"
   | "bottom-right";
 
-const POSITION_ALIGN = {
-  left: "start",
-  center: "center",
-  right: "end",
-} as const;
+const POSITION_MAP: Record<
+  ToastPosition,
+  { align: "center" | "end" | "start"; side: "bottom" | "top" }
+> = {
+  "bottom-center": { align: "center", side: "bottom" },
+  "bottom-left": { align: "start", side: "bottom" },
+  "bottom-right": { align: "end", side: "bottom" },
+  "top-center": { align: "center", side: "top" },
+  "top-left": { align: "start", side: "top" },
+  "top-right": { align: "end", side: "top" },
+};
 
 function ToastProvider({
   children,
   position = "bottom-right",
 }: {
-  children?: React.ReactNode;
+  children: React.ReactNode;
   position?: ToastPosition;
 }) {
-  const side = position.startsWith("top") ? "top" : "bottom";
-  const align = POSITION_ALIGN[position.split("-")[1]];
-
   return (
     <>
       {children}
-      <ToastRegion
-        align={align}
-        className={cn(
-          "pointer-events-none flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-gap:--spacing(3)] [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
-          // Collapsed: the height of the front toast; expanded: every toast plus the gaps between them.
-          "h-(--toast-front-height)",
-          "data-expanded:h-[calc(var(--toast-stack-height)+(var(--toast-count)-1)*var(--toast-gap))]",
-          // Inset from the viewport edge (the SDK only applies the safe-area inset).
-          "data-[side=top]:mt-(--toast-inset)",
-          "data-[side=bottom]:mb-(--toast-inset)",
-          "data-[align=start]:ms-(--toast-inset)",
-          "data-[align=end]:me-(--toast-inset)",
-          "data-[align=center]:mx-auto",
-        )}
-        data-slot="toast-viewport"
-        maxVisible={Number.POSITIVE_INFINITY}
-        side={side}
-        toaster={toaster}
-      >
-        {(toast) => {
-          const Icon = TOAST_ICONS[toast.type as keyof typeof TOAST_ICONS];
-
-          return (
-            <Toast
-              className={cn(
-                "pointer-events-auto absolute inset-x-0 bottom-0 z-[calc(9999-var(--toast-index))] h-(--toast-height) w-full select-none overflow-hidden rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-                // Stack layout (SDK stack variables; --y is the collapsed peek offset).
-                "in-data-[side=bottom]:[--y:calc(var(--toast-index)*var(--toast-gap)*-1)]",
-                "in-data-[side=top]:[--y:calc(var(--toast-index)*var(--toast-gap))]",
-                "[translate:var(--toast-swipe-x,0px)_calc(var(--y)+var(--toast-swipe-y,0px))]",
-                "[scale:calc(1-var(--toast-index)*.1)]",
-                "in-data-[side=top]:origin-top in-data-[side=bottom]:origin-bottom",
-                "[transition:translate_.5s_cubic-bezier(.22,1,.36,1),scale_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
-                // Collapsed: clip to the front height; behind toasts are invisible.
-                "not-data-front:not-data-expanded:h-(--toast-front-height)",
-                "not-data-front:not-data-expanded:pointer-events-none not-data-front:not-data-expanded:opacity-0",
-                // Expanded: spread by the height of the toasts in front plus gaps.
-                "data-expanded:[--y:calc((var(--toast-offset)+var(--toast-index)*var(--toast-gap))*-1)]",
-                "in-data-[side=top]:data-expanded:[--y:calc(var(--toast-offset)+var(--toast-index)*var(--toast-gap))]",
-                "data-expanded:[scale:1]",
-                // Gap fill so hovering across the stack never leaves the region.
-                "after:absolute after:left-0 after:h-[calc(var(--toast-gap)+1px)] after:w-full after:content-['']",
-                "in-data-[side=top]:after:top-full in-data-[side=bottom]:after:bottom-full",
-                // Entering: slide in from the region's edge.
-                "data-starting-style:[transition:none]",
-                "in-data-[side=bottom]:data-starting-style:[--y:calc(100%+var(--toast-inset))]",
-                "in-data-[side=top]:data-starting-style:[--y:calc(-100%-var(--toast-inset))]",
-                // Leaving: fade; a swiped toast keeps its swipe offset.
-                "data-ending-style:opacity-0 data-swiping:[transition:none]",
-              )}
-              data-position={position}
-            >
-              <div className="flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm">
-                <div className="flex gap-2">
-                  {Icon && (
-                    <div
-                      className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
-                      data-slot="toast-icon"
-                    >
-                      <Icon className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80" />
-                    </div>
-                  )}
-
-                  <div className="flex flex-col gap-0.5">
-                    <ToastTitle
-                      className="font-sans font-normal tracking-normal"
-                      data-slot="toast-title"
-                    />
-                    <ToastDescription
-                      className="text-muted-foreground"
-                      data-slot="toast-description"
-                    />
-                  </div>
-                </div>
-                {toast.action && (
-                  <ToastAction
-                    className={buttonVariants({ size: "xs" })}
-                    data-slot="toast-action"
-                  >
-                    {toast.action.label}
-                  </ToastAction>
-                )}
-              </div>
-            </Toast>
-          );
-        }}
-      </ToastRegion>
+      <Toasts position={position} />
     </>
   );
 }
 
-export { type ToastPosition, ToastProvider, toastManager };
+// The SDK injects the region's own positioning (fixed, z-index, flex column,
+// safe-area/keyboard insets) — these utilities only keep the incumbent inset
+// from the edge and the collapsed/expanded stack height on top of it.
+const REGION_CLASS = cn(
+  "[--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
+  "w-[calc(100%-var(--toast-inset)*2)] max-w-90",
+  "h-(--toast-front-height) data-expanded:h-[calc(var(--toast-stack-height)+(var(--toast-count)-1)*12px)]",
+  "data-[side=bottom]:bottom-(--toast-inset) data-[side=top]:top-(--toast-inset)",
+  "data-[align=start]:start-(--toast-inset) data-[align=end]:end-(--toast-inset)",
+  // Collapsed stack: a hover strip above the region over the peeked toasts,
+  // so hovering the 12px peek expands the stack like the old per-toast gap fill.
+  "not-data-expanded:after:absolute not-data-expanded:after:bottom-full not-data-expanded:after:h-[calc((var(--toast-count)-1)*12px)] not-data-expanded:after:inset-x-0",
+);
+
+// The SDK stack recipe (docs/toast "Styling") with the incumbent's peek (12px)
+// and scale (0.1/step) numbers. Swipes keep translating via --toast-swipe-x/y;
+// a non-swipe exit fades in place.
+const TOAST_CLASS = cn(
+  "absolute inset-x-0 bottom-0 z-[calc(10-var(--toast-index))] h-(--toast-height) select-none overflow-hidden",
+  "rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5",
+  "before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+  "[transition:translate_.4s_cubic-bezier(.22,1,.36,1),scale_.4s_cubic-bezier(.22,1,.36,1),opacity_.4s,height_.15s]",
+  "[translate:var(--toast-swipe-x,0px)_calc(var(--toast-index)*-12px_+_var(--toast-swipe-y,0px))]",
+  "[scale:calc(1-var(--toast-index)*0.1)]",
+  "not-data-front:not-data-expanded:h-(--toast-front-height)",
+  "data-expanded:[translate:var(--toast-swipe-x,0px)_calc(-1*(var(--toast-offset)_+_var(--toast-index)*12px)_-_var(--toast-swipe-y,0px))] data-expanded:scale-100",
+  "data-swiping:transition-none data-starting-style:transition-none",
+  "data-starting-style:data-front:[translate:0_calc(100%_+_var(--toast-inset,1rem))]",
+  "data-starting-style:not-data-front:opacity-0",
+  "data-ending-style:opacity-0",
+  "motion-reduce:[transition-property:opacity]",
+);
+
+function Toasts({ position = "bottom-right" }: { position?: ToastPosition }) {
+  const { side, align } = POSITION_MAP[position];
+
+  return (
+    <ToastRegion
+      align={align}
+      className={REGION_CLASS}
+      data-slot="toast-region"
+      side={side}
+      toaster={toaster}
+    >
+      {(toast: ToastData<React.ReactNode>) => {
+        const Icon =
+          toast.type && toast.type !== "default"
+            ? TOAST_ICONS[toast.type]
+            : null;
+
+        return (
+          <Toast className={TOAST_CLASS} data-slot="toast">
+            <div className="pointer-events-auto flex items-center justify-between gap-1.5 px-3.5 py-3 text-sm">
+              <div className="flex gap-2">
+                {Icon && (
+                  <div
+                    className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+                    data-slot="toast-icon"
+                  >
+                    <Icon className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=loading]:opacity-80 in-data-[type=success]:text-success in-data-[type=warning]:text-warning" />
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-0.5">
+                  <ToastTitle
+                    className="font-sans font-normal tracking-normal"
+                    data-slot="toast-title"
+                  />
+                  <ToastDescription
+                    className="text-muted-foreground"
+                    data-slot="toast-description"
+                  />
+                </div>
+              </div>
+              <ToastAction
+                className={buttonVariants({ size: "xs" })}
+                data-slot="toast-action"
+              />
+            </div>
+          </Toast>
+        );
+      }}
+    </ToastRegion>
+  );
+}
+
+export { ToastProvider, toastManager };

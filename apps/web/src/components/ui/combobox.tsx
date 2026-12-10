@@ -1,23 +1,39 @@
 "use client";
 
 import {
-  ComboboxClear,
-  ComboboxContent,
-  ComboboxEmpty as ComboboxEmptyPrimitive,
-  ComboboxInput as ComboboxInputPrimitive,
-  ComboboxItemIndicator,
-  ComboboxItem as ComboboxItemPrimitive,
-  ComboboxList as ComboboxListPrimitive,
   Combobox as ComboboxPrimitive,
+  ComboboxClear as ComboboxClearPrimitive,
   type ComboboxProps,
-  ComboboxTrigger,
+  ComboboxContent as ComboboxContentPrimitive,
+  ComboboxEmpty as ComboboxEmptyPrimitive,
+  ComboboxGroup as ComboboxGroupPrimitive,
+  ComboboxGroupLabel as ComboboxGroupLabelPrimitive,
+  ComboboxInput as ComboboxInputPrimitive,
+  ComboboxItem as ComboboxItemPrimitive,
+  ComboboxItemIndicator,
+  ComboboxList as ComboboxListPrimitive,
+  ComboboxSeparator as ComboboxSeparatorPrimitive,
+  ComboboxStatus as ComboboxStatusPrimitive,
+  ComboboxTrigger as ComboboxTriggerPrimitive,
+  ComboboxValue as ComboboxValuePrimitive,
 } from "@ui-sdk/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
+
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/cn";
 import { i18n } from "@/lib/i18n";
+
+/*
+ * Moved from Base UI to @ui-sdk/react/combobox. The SDK renders the popup in
+ * place in the top layer: Portal/Positioner/Popup collapse into one
+ * ComboboxContent part (exported here under the old ComboboxPopup name).
+ * Values are plain strings (the old object-item/itemToStringLabel path is
+ * gone); the two consumers map their records to {value, label}. The chips
+ * family, Row, Collection and useComboboxFilter had no consumers and are
+ * pruned with the Base UI-only machinery they needed.
+ */
 
 function Combobox<Value, Multiple extends boolean | undefined = false>(
   props: ComboboxProps<Value, Multiple>,
@@ -42,7 +58,10 @@ function ComboboxInput({
   const sizeValue = (size ?? "default") as "sm" | "default" | "lg" | number;
 
   return (
-    <div className="relative not-has-[>*.w-full]:w-fit w-full text-foreground has-disabled:opacity-64">
+    <div
+      className="relative not-has-[>*.w-full]:w-fit w-full text-foreground has-disabled:opacity-64"
+      data-size={typeof sizeValue === "string" ? sizeValue : undefined}
+    >
       {startAddon && (
         <div
           aria-hidden="true"
@@ -55,10 +74,11 @@ function ComboboxInput({
       <ComboboxInputPrimitive
         className={cn(
           startAddon &&
-            "data-[size=sm]:*:data-[slot=combobox-input]:ps-[calc(--spacing(7.5)-1px)] *:data-[slot=combobox-input]:ps-[calc(--spacing(8.5)-1px)] sm:data-[size=sm]:*:data-[slot=combobox-input]:ps-[calc(--spacing(7)-1px)] sm:*:data-[slot=combobox-input]:ps-[calc(--spacing(8)-1px)]",
-          sizeValue === "sm"
-            ? "has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pe-6.5"
-            : "has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pe-7",
+            (sizeValue === "sm"
+              ? "ps-[calc(--spacing(7.5)-1px)] sm:ps-[calc(--spacing(7)-1px)]"
+              : "ps-[calc(--spacing(8.5)-1px)] sm:ps-[calc(--spacing(8)-1px)]"),
+          (showTrigger || showClear) &&
+            (sizeValue === "sm" ? "pe-6.5 sm:pe-6" : "pe-7 sm:pe-6.5"),
           className,
         )}
         data-slot="combobox-input"
@@ -78,7 +98,9 @@ function ComboboxInput({
             sizeValue === "sm" ? "end-0" : "end-0.5",
           )}
         >
-          <ChevronsUpDownIcon data-slot="combobox-icon" />
+          <span data-slot="combobox-icon">
+            <ChevronsUpDownIcon />
+          </span>
         </ComboboxTrigger>
       )}
       {showClear && (
@@ -96,11 +118,26 @@ function ComboboxInput({
   );
 }
 
-// The SDK content part replaces the Portal/Positioner pair and renders in the
-// top layer; placement props sit on it directly. The UA `[popover]` chrome is
-// NOT reset for comboboxes, so border, padding and overflow stay explicit
-// here, and `--available-*`/`--anchor-width` are non-inherited: every var the
-// popup reads must be declared on the content part itself.
+function ComboboxTrigger({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof ComboboxTriggerPrimitive>) {
+  return (
+    <ComboboxTriggerPrimitive
+      className={className}
+      data-slot="combobox-trigger"
+      {...props}
+    >
+      {children}
+    </ComboboxTriggerPrimitive>
+  );
+}
+
+// Portal/Positioner/Popup collapsed into the SDK's single content part; the
+// popup renders in place in the top layer. Menu/select/combobox content keeps
+// the browser popover chrome, so it carries its own border/background and an
+// explicit overflow-visible (the UA [popover] rule clips the shadow).
 function ComboboxPopup({
   className,
   children,
@@ -110,14 +147,14 @@ function ComboboxPopup({
   align = "start",
   anchor,
   ...props
-}: React.ComponentProps<typeof ComboboxContent>) {
+}: React.ComponentProps<typeof ComboboxContentPrimitive>) {
   return (
-    <ComboboxContent
+    <ComboboxContentPrimitive
       align={align}
       alignOffset={alignOffset}
       anchor={anchor}
       className={cn(
-        "z-50 flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) select-none overflow-visible rounded-lg border bg-popover not-dark:bg-clip-padding p-0 text-foreground shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+        "relative flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-visible rounded-lg border bg-popover not-dark:bg-clip-padding text-foreground shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
         className,
       )}
       data-slot="combobox-popup"
@@ -126,15 +163,15 @@ function ComboboxPopup({
       {...props}
     >
       {children}
-    </ComboboxContent>
+    </ComboboxContentPrimitive>
   );
 }
 
-function ComboboxItem<Value = string>({
+function ComboboxItem({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof ComboboxItemPrimitive<Value>>) {
+}: React.ComponentProps<typeof ComboboxItemPrimitive>) {
   return (
     <ComboboxItemPrimitive
       className={cn(
@@ -162,6 +199,48 @@ function ComboboxItem<Value = string>({
       </ComboboxItemIndicator>
       <div className="col-start-2">{children}</div>
     </ComboboxItemPrimitive>
+  );
+}
+
+function ComboboxSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof ComboboxSeparatorPrimitive>) {
+  return (
+    <ComboboxSeparatorPrimitive
+      className={cn("mx-2 my-1 h-px bg-border last:hidden", className)}
+      data-slot="combobox-separator"
+      {...props}
+    />
+  );
+}
+
+function ComboboxGroup({
+  className,
+  ...props
+}: React.ComponentProps<typeof ComboboxGroupPrimitive>) {
+  return (
+    <ComboboxGroupPrimitive
+      className={cn("[[role=group]+&]:mt-1.5", className)}
+      data-slot="combobox-group"
+      {...props}
+    />
+  );
+}
+
+function ComboboxGroupLabel({
+  className,
+  ...props
+}: React.ComponentProps<typeof ComboboxGroupLabelPrimitive>) {
+  return (
+    <ComboboxGroupLabelPrimitive
+      className={cn(
+        "px-2 py-1.5 font-medium text-muted-foreground text-xs",
+        className,
+      )}
+      data-slot="combobox-group-label"
+      {...props}
+    />
   );
 }
 
@@ -199,11 +278,51 @@ function ComboboxList({
   );
 }
 
+function ComboboxClear({
+  className,
+  ...props
+}: React.ComponentProps<typeof ComboboxClearPrimitive>) {
+  return (
+    <ComboboxClearPrimitive
+      className={className}
+      data-slot="combobox-clear"
+      {...props}
+    />
+  );
+}
+
+function ComboboxStatus({
+  className,
+  ...props
+}: React.ComponentProps<typeof ComboboxStatusPrimitive>) {
+  return (
+    <ComboboxStatusPrimitive
+      className={cn(
+        "px-3 py-2 font-medium text-muted-foreground text-xs empty:m-0 empty:p-0",
+        className,
+      )}
+      data-slot="combobox-status"
+      {...props}
+    />
+  );
+}
+
+function ComboboxValue({ ...props }: React.ComponentProps<typeof ComboboxValuePrimitive>) {
+  return <ComboboxValuePrimitive data-slot="combobox-value" {...props} />;
+}
+
 export {
   Combobox,
+  ComboboxClear,
   ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxGroupLabel,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
   ComboboxPopup,
+  ComboboxSeparator,
+  ComboboxStatus,
+  ComboboxTrigger,
+  ComboboxValue,
 };
