@@ -4660,39 +4660,18 @@ const fireW6Toasts = (page) =>
   });
 const hasW6ToastHook = (page) =>
   page.evaluate(() => Boolean(window.__kaneoToastManager));
+const W6_REGION_SEL = '[data-slot="toast-region"], [data-slot="toast-viewport"]';
+const W6_TITLES_SEL =
+  '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]';
 const shotW6Toasts = async (page, shot, fails, errors) => {
   // The SDK region carries data-slot="toast-region"; the incumbent spread
   // data-position over a viewport slot. Anchor on the toast titles, not the
   // region: the incumbent's viewport is a 0-height box (absolute children),
   // so a visibility wait on the region never resolves there.
-  const region = page.locator(
-    '[data-slot="toast-region"], [data-slot="toast-viewport"]',
-  );
-  const title = page
-    .locator(
-      '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]',
-    )
-    .last();
+  const region = page.locator(W6_REGION_SEL);
+  const title = page.locator(W6_TITLES_SEL).last();
+  // Collapsed state: no pointer on the stack, so nothing expands the trio.
   await title.waitFor();
-  await title.hover();
-  // The expanded marker is the SDK's; the incumbent expresses expansion in
-  // its own attributes, so this wait is best-effort and the shot proceeds
-  // once the trio is in the DOM either way.
-  await page
-    .waitForFunction(
-      () =>
-        document
-          .querySelector(
-            '[data-slot="toast-region"], [data-slot="toast-viewport"]',
-          )
-          ?.hasAttribute("data-expanded") &&
-        document.querySelectorAll(
-          '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]',
-        ).length === 3,
-      { timeout: 3000 },
-    )
-    .catch(() => {});
-  await new Promise((r) => setTimeout(r, 400));
   if (
     !(await region
       .locator('[data-slot="toast-action"]', {
@@ -4701,6 +4680,30 @@ const shotW6Toasts = async (page, shot, fails, errors) => {
       .isVisible())
   )
     fails.push("front toast action not visible");
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails: [...fails, ...errors] };
+  console.log(
+    `${fails.length || errors.length ? "FAIL" : "ok  "} ${shot} ${fails.join("; ")}`,
+  );
+};
+// Expanded state: hover the front toast and REQUIRE the expansion marker —
+// both sides set data-expanded (SDK region; Base UI viewport), so a stack
+// that will not expand fails the shot instead of shipping a false collapsed
+// pair (the review's SF3: the expanded geometry was never evidenced).
+const shotW6ToastsExpanded = async (page, shot, fails, errors) => {
+  const region = page.locator(W6_REGION_SEL);
+  const title = page.locator(W6_TITLES_SEL).last();
+  await title.hover();
+  try {
+    await page.waitForFunction(
+      (sel) => document.querySelector(sel)?.hasAttribute("data-expanded"),
+      W6_REGION_SEL,
+      { timeout: 5000 },
+    );
+  } catch {
+    fails.push("stack did not expand on hover");
+  }
+  await new Promise((r) => setTimeout(r, 400));
   await page.screenshot({ path: join(OUT, shot) });
   checks[shot] = { fails: [...fails, ...errors] };
   console.log(
@@ -4741,9 +4744,15 @@ for (const [scheme, theme, tag, viewport] of [
   }
   await fireW6Toasts(page);
   await shotW6Toasts(page, `toasts-stack--${tag}-${scheme}.png`, [], errors);
+  await shotW6ToastsExpanded(
+    page,
+    `toasts-stack-expanded--${tag}-${scheme}.png`,
+    [],
+    errors,
+  );
   await ctx.close();
 }
-// Toast above a modal dialog: the command palette open, stack expanded over it.
+// Toast above a modal dialog: the command palette open, collapsed stack over it.
 {
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
