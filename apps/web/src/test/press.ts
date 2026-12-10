@@ -24,3 +24,13 @@ export function press(element: Element, key: string) {
 export function focused(element: Element) {
   return waitFor(() => expect(element).toHaveFocus());
 }
+
+
+// Drives a pointing device the way Chromium does: pointerdown, pointerup and
+// then click. jsdom's fireEvent.click is only the final event, which misses
+// implementations that intentionally wait for release before outside dismissal.
+export function pointerPress(element: Element) {
+  fireEvent.pointerDown(element, { bubbles: true, button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(element, { bubbles: true, button: 0, pointerType: "mouse" });
+  fireEvent.click(element, { bubbles: true, button: 0 });
+}

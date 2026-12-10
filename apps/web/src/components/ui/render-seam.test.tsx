@@ -1,3 +1,5 @@
+import "@/test/jsdom-elements";
+import "@/test/no-animations";
 import {
   cleanup,
   fireEvent,
