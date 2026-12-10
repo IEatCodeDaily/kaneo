@@ -8,12 +8,6 @@ const setRecentOpen = vi.fn((open: boolean) => {
   recentOpen = open;
 });
 const recentPageLimit = 5;
-// the counts the two badges read; the S1 pill test moves them between one and two digits
-const counts = vi.hoisted(() => ({
-  unread: 1,
-  tasks: [{ id: "1" }] as { id: string }[],
-  flags: [] as { taskId: string; resolvedAt: string | null }[],
-}));
 let mockRecentPages: {
   pathname: string;
   label: string;
@@ -62,15 +56,13 @@ vi.mock("@/components/providers/auth-provider/hooks/use-auth", () => ({
 }));
 vi.mock(
   "@/hooks/queries/notification/use-get-unread-notification-count",
-  () => ({
-    default: () => ({ data: { count: counts.unread } }),
-  }),
+  () => ({ default: () => ({ data: { count: 1 } }) }),
 );
 vi.mock("@/hooks/queries/task/use-get-my-tasks", () => ({
-  default: () => ({ data: counts.tasks }),
+  default: () => ({ data: [{ id: "1" }] }),
 }));
 vi.mock("@/hooks/queries/flag/use-get-my-flags", () => ({
-  default: () => ({ data: counts.flags }),
+  default: () => ({ data: [] }),
 }));
 vi.mock("@/components/ui/context-menu", () => ({
   ContextMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -170,9 +162,6 @@ afterEach(() => {
   setRecentOpen.mockClear();
   cleanup();
   navigate.mockClear();
-  counts.unread = 1;
-  counts.tasks = [{ id: "1" }];
-  counts.flags = [];
 });
 mockRecentPages = [
   {
@@ -210,9 +199,12 @@ describe("NavMain compact personal group", () => {
       screen.getByRole("button", { name: /Delivery/ }),
     ).toBeInTheDocument();
   });
-  it("uses separate count and chevron columns", () => {
+  it("uses compact rows and separate count and chevron columns", () => {
     render(<NavMain />);
-    // S1: the row's 32px height lives in the real primitive (ui/sidebar.tsx; pinned by sidebar-density.test.tsx); this file stubs it
+    expect(
+      screen.getByRole("button", { name: "navigation:sidebar.inbox" })
+        .className,
+    ).toContain("h-6");
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
       "data-slot",
       "nav-trailing",
@@ -270,44 +262,5 @@ describe("NavMain compact personal group", () => {
       screen.getByText("navigation:sidebar.recentEmpty"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Delivery/ })).toBeNull();
-  });
-});
-
-// S1 (KFL-422): the Inbox and My Tickets counts are outlined pills, 18px tall
-// and at least 24px wide for one digit or two (candidates/W3/kit.css:95,
-// home.html:80-81; docs/ui-design-language.md:53-54); fails today because
-// Badge size="count" is a filled 16px bubble (ui/badge.tsx:18-19, 26) and
-// variant="attention" a solid amber fill (ui/badge.tsx:27).
-describe("NavMain count pills (S1, KFL-422)", () => {
-  // an edge is a non-transparent border or an inset hairline, whichever the
-  // outline is drawn with; a fill is any bg-* but transparent
-  const outlined = (cls: string) =>
-    /(?:^|\s)border-(?!transparent)[\w(-]/.test(cls) ||
-    /shadow-\[inset/.test(cls);
-  const filled = (cls: string) => /(?:^|\s)bg-(?!transparent)[\w(-]/.test(cls);
-  const pill = (testId: string) => {
-    const cls = screen.getByTestId(testId).className;
-    expect(cls).toContain("h-4.5"); // 18px
-    expect(cls).toContain("min-w-6"); // 24px, one digit or two
-    expect(cls).toContain("rounded-full");
-    expect(outlined(cls)).toBe(true);
-    expect(filled(cls)).toBe(false);
-  };
-  it("Inbox and My Tickets counts are outlined pills", () => {
-    const view = render(<NavMain />);
-    // one digit each
-    pill("inbox-unread-badge");
-    pill("my-tasks-count-badge");
-    // two digits each, and a flag for the attention pill
-    counts.unread = 11;
-    counts.tasks = Array.from({ length: 12 }, (_, i) => ({ id: `t-${i}` }));
-    counts.flags = [
-      { taskId: "f-1", resolvedAt: null },
-      { taskId: "f-2", resolvedAt: null },
-    ];
-    view.rerender(<NavMain />);
-    pill("inbox-unread-badge");
-    pill("my-tasks-count-badge");
-    pill("my-tasks-flagged-badge");
   });
 });

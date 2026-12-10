@@ -6,14 +6,12 @@ import useGetMyTasks from "@/hooks/queries/task/use-get-my-tasks";
 /**
  * Count badges for the sidebar "My Tickets" entry (KFL-141).
  *
- * Two separate counts, not one combined number (KFL-422: both the outlined
- * 18px pills of ui/badge.tsx, no fill — a fill is the current item's alone):
- *   assigned -> neutral pill, same styling as the Inbox badge
- *   flagged  -> the same pill outlined in the warning tone, because a flag is
- *               someone asking for you
+ * Two separate counts, not one combined number:
+ *   assigned -> neutral badge, same styling as the Inbox badge
+ *   flagged  -> outlined badge, because a flag is someone asking for you
  *
- * "12 assigned and 2 flagged" renders as `12` in the neutral pill and `2` in the
- * warning-outlined one. They are independent counts: a ticket that is both
+ * "12 assigned and 2 flagged" renders as `12` in the neutral bubble and `2` in
+ * the outlined pill. They are independent counts: a ticket that is both
  * assigned to you and flagged for you appears in both, because it is one
  * ticket wearing two different hats.
  *

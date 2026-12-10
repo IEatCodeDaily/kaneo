@@ -20,7 +20,7 @@ describe("sidebar menu density", () => {
     );
 
     const button = screen.getByRole("button", { name: "Boards" });
-    expect(button).toHaveClass("h-11", "md:h-8", "text-sm", "md:!text-ui"); // S1 (KFL-422): 32px rows in the 13px chrome face
+    expect(button).toHaveClass("h-11", "md:h-7", "text-sm", "md:!text-xs");
     expect(button).toHaveClass(
       "focus-visible:ring-2",
       "group-data-[collapsible=icon]:size-8!",
@@ -35,7 +35,7 @@ describe("sidebar menu density", () => {
     );
 
     expect(screen.getByRole("button", { name: "Profile" })).toHaveClass(
-      "h-12",
+      "h-10",
       "text-sm",
     );
   });

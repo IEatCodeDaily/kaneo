@@ -16,12 +16,11 @@ function luminance(hex: string) {
 }
 
 // Design v3 (docs/plans/2026-11-12-design-v3-implementation.md) set the light values and made the sidebar the
-// darkest surface in both themes. Dark is theme B (the owner's choice on the Work redesign, 2026-11-28): a true
-// black sidebar. 2026-12-04: the content sits one small step above it so the two no longer merge, and every
-// preset carries its own tinted surfaces (sidebar < content < card), not just its own primary colour.
+// darkest surface in both themes. 2026-12-10: in dark the appbar and the sidebar share one colour (the owner,
+// after the W3 shell revert) — sidebar == background < card — and every preset keeps its own tinted surfaces.
 describe("Cold monochrome palette", () => {
-  it("dark: true-black sidebar, content one small step lighter, shared ink and hairlines (mono)", () => {
-    expect(value(dark, "sidebar")).toBe("#000000");
+  it("dark: one shared chrome colour for appbar and sidebar, shared ink and hairlines (mono)", () => {
+    expect(value(dark, "sidebar")).toBe("#080808");
     expect(value(dark, "background")).toBe("#080808");
     expect(value(dark, "card")).toBe("#101010");
     expect(value(dark, "border")).toBe("#222222");
@@ -56,7 +55,7 @@ describe("Cold monochrome palette", () => {
         ].map((token) => value(block, token) ?? "");
         expect(sidebar, `${preset} ${mode} sidebar`).toMatch(/^#[0-9a-f]{6}$/);
         if (mode === "dark") {
-          expect(luminance(sidebar), `${preset} dark sidebar`).toBeLessThan(
+          expect(luminance(sidebar), `${preset} dark sidebar`).toBe(
             luminance(background),
           );
           expect(luminance(background), `${preset} dark content`).toBeLessThan(

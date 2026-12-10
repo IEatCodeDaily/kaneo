@@ -242,8 +242,8 @@ input:-webkit-autofill:active {
   color-scheme: light;
 }
 
-/* Dark theme B, the owner's choice on the Work redesign: a true black sidebar with the content one small step lighter, #ededed text.
-   Every preset below has its own tinted surfaces (sidebar < content < card) as well as its own primary colour. */
+/* Dark theme: the appbar and the sidebar share one dark colour (#080808); #ededed text.
+   Every preset below has its own tinted surfaces (sidebar = content < card) as well as its own primary colour. */
 .dark[data-theme="mono"],
 .dark {
   --accent: #171717;
@@ -279,7 +279,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #000000;
+  --sidebar: #080808;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -309,56 +309,6 @@ input:-webkit-autofill:active {
   color-scheme: dark;
 }
 
-/*
- * W3 shell planes (KFL-422): the appbar, the navigation, the field and the panel as
- * steps of the preset's own tokens, so the palettes below keep their hexes and these
- * follow them (and a personal token override). The mock's black plane is `--sidebar`
- * here, not `--background`: the owner's pictures measured dark rail 47 and field 24,
- * light rail rgb(208,210,214). Dark mono also rebases the five tokens that ride on the
- * lighter panel, as the mock does; the named palettes override them.
- */
-:root {
-  --s-bar: color-mix(in srgb, var(--foreground) 14%, var(--sidebar));
-  --s-side: var(--sidebar);
-  --s-field: var(--muted);
-  --s-panel: var(--card);
-  --avatar-bg: color-mix(in srgb, var(--foreground) 28%, var(--s-panel));
-  --line: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --nav-on: var(--card);
-  --nav-on-line: var(--border);
-  --nav-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
-  --nav-seam: color-mix(in srgb, var(--foreground) 20%, transparent);
-  --r-sm: calc(var(--radius) / 4);
-  --nav-row: 32px;
-  /* identity marks (the project dot) mix their colour toward the foreground: >= 3:1 on the navigation in both themes */
-  --id-mix: 35%;
-}
-.dark[data-theme="mono"],
-.dark {
-  --s-bar: color-mix(in srgb, var(--foreground) 20%, var(--sidebar));
-  --s-side: color-mix(in srgb, var(--foreground) 6%, var(--sidebar));
-  --s-field: color-mix(in srgb, var(--foreground) 10%, var(--sidebar));
-  --s-panel: color-mix(in srgb, var(--foreground) 20%, var(--sidebar));
-  --nav-on: color-mix(in srgb, var(--foreground) 24%, var(--s-side));
-  --nav-on-line: transparent;
-  --id-mix: 45%;
-  --muted-foreground: color-mix(in srgb, var(--foreground) 20%, var(--ring));
-  --accent: color-mix(in srgb, var(--foreground) 8%, var(--s-panel));
-  --row-hover: color-mix(in srgb, var(--foreground) 5%, var(--s-panel));
-  --input: color-mix(in srgb, var(--foreground) 32%, var(--sidebar));
-  --faint-foreground: color-mix(
-    in srgb,
-    var(--background) 8%,
-    var(--sidebar-foreground)
-  );
-}
-
-/* KFL-422: inside the field, a page's own --background IS the field plane. Pages paint their
-   surface with bg-background (boards, inbox, my tasks); without this the board sat at rgb 8
-   under a rgb 24 header, darker than the navigation (the seeing review of the real renders). */
-[data-slot="sidebar-inset"] {
-  --background: var(--s-field);
-}
 
 /* Complete named palettes. Shared typography and semantic token meanings stay global. */
 [data-theme="indigo"] {
@@ -450,7 +400,7 @@ input:-webkit-autofill:active {
   --chart-3: var(--color-amber-500);
   --chart-4: var(--color-purple-500);
   --chart-5: var(--color-rose-500);
-  --sidebar: #04040a;
+  --sidebar: #0a0a12;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: #5e6ad2;
   --sidebar-primary-foreground: #ffffff;
@@ -560,7 +510,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #010409;
+  --sidebar: #0d1117;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -670,7 +620,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #0a0a0a;
+  --sidebar: #141414;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -780,7 +730,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #040807;
+  --sidebar: #09100e;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -890,7 +840,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #080406;
+  --sidebar: #0f0a0c;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -1000,7 +950,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #040704;
+  --sidebar: #090e09;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -1110,7 +1060,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #080504;
+  --sidebar: #100a07;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -2454,4 +2404,19 @@ input:-webkit-autofill:active {
   cursor: col-resize;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/*
+ * Kept after the W3 shell revert (KFL-422): the Work pages and the UI SDK
+ * sidebar reference these names; they map onto the classic tokens so both
+ * themes keep their pre-W3 values.
+ */
+:root {
+  --s-side: var(--sidebar);
+  --s-field: var(--background);
+  --s-panel: var(--card);
+  --avatar-bg: var(--secondary);
+  --line: var(--border);
+  --nav-seam: var(--sidebar-border);
+  --id-mix: 35%;
 }

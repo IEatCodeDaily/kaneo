@@ -24,7 +24,6 @@ import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { authClient } from "@/lib/auth-client";
 import { getAvatarTone } from "@/lib/avatar-tone";
 import { cn } from "@/lib/cn";
-import { getInitials } from "@/lib/get-initials";
 import { toast } from "@/lib/toast";
 import { useTeamViewStore } from "@/store/team-view";
 import type { Organization } from "@/types/organization";
@@ -37,40 +36,23 @@ type TeamOption = {
 function OrgAvatar({
   organization,
   className,
-  recipe = false,
 }: {
   organization?: Organization | null;
   className?: string;
-  /**
-   * KFL-422: the trigger's mark — the initials in the avatar recipe (28%
-   * foreground on the panel, 12px semibold) instead of the dark org badge.
-   */
-  recipe?: boolean;
 }) {
   return (
-    <Avatar
-      className={cn(
-        recipe ? "bg-(--avatar-bg) text-foreground" : "bg-sidebar-accent",
-        className,
-      )}
-    >
+    <Avatar className={cn("rounded-full bg-sidebar-accent", className)}>
       {/* An empty src renders a broken-image blob in dark mode; fall straight
           to the generated badge when no logo is set. */}
       {organization?.logo ? (
         <AvatarImage src={organization.logo} alt={organization?.name ?? ""} />
       ) : null}
       <AvatarFallback className="bg-transparent">
-        {recipe ? (
-          <span className="font-semibold leading-none">
-            {getInitials(organization?.name, "W")}
-          </span>
-        ) : (
-          <DefaultAvatar
-            id={organization?.id ?? "unknown"}
-            kind="org"
-            name={organization?.name}
-          />
-        )}
+        <DefaultAvatar
+          id={organization?.id ?? "unknown"}
+          kind="org"
+          name={organization?.name}
+        />
       </AvatarFallback>
     </Avatar>
   );
@@ -88,7 +70,7 @@ function TeamBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "absolute -bottom-1 -right-1 flex items-center justify-center overflow-hidden rounded-full bg-sidebar-primary text-sidebar-primary-foreground ring-2 ring-(--s-side)",
+        "absolute -bottom-0.5 -right-0.5 flex items-center justify-center overflow-hidden rounded-full bg-sidebar-primary text-sidebar-primary-foreground ring-2 ring-sidebar",
         className,
       )}
       data-testid="org-avatar-team-badge"
@@ -241,11 +223,7 @@ export function OrgTeamSelector({
         {!collapsed ? (
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <span className="relative shrink-0 self-start">
-              <OrgAvatar
-                organization={organization}
-                className="size-8"
-                recipe
-              />
+              <OrgAvatar organization={organization} className="size-8" />
               <TeamBadge className="size-4" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col items-start">
@@ -264,7 +242,7 @@ export function OrgTeamSelector({
           // SidebarMenuButton hides non-svg children on the rail
           // ([&>*:not(svg)]:hidden); `block!` keeps the org avatar visible there.
           <span className="relative block! size-7 shrink-0">
-            <OrgAvatar organization={organization} className="size-7" recipe />
+            <OrgAvatar organization={organization} className="size-7" />
             <TeamBadge className="size-3.5" />
           </span>
         )}

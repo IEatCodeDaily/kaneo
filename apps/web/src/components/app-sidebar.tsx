@@ -99,9 +99,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       rail={
         <nav
           aria-label="Appbar"
-          // KFL-422: the appbar is its own plane (--s-bar); the seam between the two
-          // rails is the left edge of the navigation, so the rail draws no border
-          className="flex h-full w-14 shrink-0 flex-col items-center gap-1 bg-(--s-bar) py-2"
+          className="flex h-full w-14 shrink-0 flex-col items-center gap-1 border-sidebar-border border-r bg-sidebar py-2"
         >
           {workEnabled &&
             (
@@ -114,7 +112,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 key={value}
                 variant="ghost"
                 size="icon-sm"
-                className={`size-11 sm:size-11 md:size-10 ${SIDEBAR_ACTIVE_PILL}`}
+                className={`size-11 sm:size-11 md:size-8 ${SIDEBAR_ACTIVE_PILL}`}
                 aria-label={label}
                 title={label}
                 aria-pressed={mode === value}
@@ -127,7 +125,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <Button
             variant="ghost"
             size="icon-sm"
-            className={`mt-auto size-11 ring-sidebar-ring sm:size-11 md:size-10 ${SIDEBAR_ACTIVE_PILL}`}
+            className={`mt-auto size-11 ring-sidebar-ring sm:size-11 md:size-8 ${SIDEBAR_ACTIVE_PILL}`}
             aria-label={t("navigation:sidebar.settings")}
             title={t("navigation:sidebar.settings")}
             data-active={settingsActive}
@@ -177,22 +175,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             it shares NavMain's intra-group spacing; the rail gap still
             separates this cluster from Boards/Repos/Tables below. */}
         {/* Pinned cluster: search + primary nav stay fixed while the
-            resource sections scroll under them. The navigation's plane
-            (--s-side) hides rows scrolling past beneath the sticky block. */}
-        <div className="sticky top-0 z-10 flex flex-col bg-(--s-side) pb-1">
+            resource sections scroll under them. bg-sidebar hides rows
+            scrolling past beneath the sticky block. */}
+        <div className="sticky top-0 z-10 flex flex-col bg-sidebar pb-1">
           <Search />
           <NavMain />
         </div>
         {workEnabled && mode === "work" ? <NavWork /> : <ResourceNavigation />}
       </SidebarContent>
       <SidebarFooter
-        className={cn("gap-0 px-2 pb-1", isCollapsed && "items-center px-0")}
+        className={cn("gap-0 px-1 pb-1", isCollapsed && "items-center px-0")}
       >
         <button
           type="button"
           aria-label="Members"
           className={cn(
-            "flex cursor-pointer items-center gap-2 rounded-lg text-ui outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2",
+            "flex cursor-pointer items-center gap-2 rounded-lg text-xs outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2",
             SIDEBAR_ACTIVE_PILL,
             isCollapsed
               ? "size-7 justify-center"
