@@ -5204,6 +5204,77 @@ if (pages.settings) {
   await ctx.close();
 }
 
+// Popup trigger open state (UI SDK wave 4). Base UI marked an open popup's
+// trigger `data-pressed`/`data-popup-open`; the SDK marks it `data-open`. An
+// open toolbar trigger must read as the pressed/hover tile (bg-accent), as it
+// did: the button recipes only listened for `data-pressed`, and the toolbar
+// button's own `data-open:bg-secondary` then outranked the shared recipe's
+// accent tile (rgb 63 before, 23 after on the dark theme). The pointer is
+// parked away so hover cannot fake it. Control: red with that class restored.
+if (pages.table) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: state,
+    reducedMotion: "reduce",
+    colorScheme: "dark",
+  });
+  await ctx.addInitScript(() => {
+    const k = "user-preferences";
+    const cur = JSON.parse(
+      localStorage.getItem(k) ?? '{"state":{},"version":0}',
+    );
+    cur.state = { ...cur.state, theme: "dark" };
+    localStorage.setItem(k, JSON.stringify(cur));
+  });
+  const page = await ctx.newPage();
+  const fails = [];
+  page.on("pageerror", (e) => fails.push(String(e)));
+  let m = {};
+  try {
+    await page.goto(BASE + pages.table, { waitUntil: "networkidle" });
+    await page.waitForTimeout(1000);
+    const trigger = page.getByRole("button", { name: /^Filter/ }).first();
+    // RGBA bytes, so `color(srgb ..)` and `rgb(..)` spellings of one colour compare equal.
+    const fill = () =>
+      trigger.evaluate((el) => {
+        const c = document.createElement("canvas").getContext("2d");
+        c.clearRect(0, 0, 1, 1);
+        c.fillStyle = getComputedStyle(el).backgroundColor;
+        c.fillRect(0, 0, 1, 1);
+        return Array.from(c.getImageData(0, 0, 1, 1).data).join(",");
+      });
+    await page.mouse.move(700, 700);
+    const rest = await fill();
+    await trigger.hover();
+    await page.waitForTimeout(300);
+    const hover = await fill();
+    await trigger.click();
+    await page.mouse.move(700, 700);
+    await page.waitForTimeout(500);
+    const open = await fill();
+    m = {
+      expanded: await trigger.getAttribute("aria-expanded"),
+      restFill: rest,
+      hoverFill: hover,
+      openFill: open,
+    };
+    if (m.expanded !== "true") fails.push("Filter trigger did not open");
+    if (hover === rest)
+      fails.push("hover does not fill the trigger (nothing to compare with)");
+    if (open !== hover)
+      fails.push(`open trigger fill ${open} is not the hover tile ${hover}`);
+  } catch (e) {
+    fails.push(`interaction failed: ${String(e).split("\n")[0]}`);
+  }
+  const shot = "popup-trigger-open--desktop-dark.png";
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails, ...m };
+  console.log(
+    `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+  );
+  await ctx.close();
+}
+
 await browser.close();
 writeFileSync(join(OUT, "checks.json"), JSON.stringify(checks, null, 1));
 const bad = Object.values(checks).reduce((n, c) => n + c.fails.length, 0);

@@ -32,8 +32,7 @@ export function ToolbarButton({
       data-applied={applied || undefined}
       className={cn(
         "h-7 gap-1.5 px-2 text-xs sm:h-7 pointer-coarse:text-xs",
-        variant === "ghost" &&
-          "border-border bg-background hover:bg-accent data-open:bg-secondary",
+        variant === "ghost" && "border-border bg-background hover:bg-accent",
         applied &&
           "bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft data-open:bg-primary-soft data-open:ring-1 data-open:ring-input",
         className,
