@@ -5142,6 +5142,68 @@ if (pages["org-general"]) {
   }
 }
 
+// Select scroll arrows (UI SDK wave 4). On a short viewport a long list
+// scrolls and its arrows show. The SDK arrow part is position:static (Base UI's
+// was absolute): the arrow's own height then pushes the popup past the viewport
+// top (-18px here) and its 200%-tall popover-coloured ::before paints over the
+// list. Recorded control: green on origin/main, red without `absolute` on the
+// arrow classes (popupTop -18), green with it.
+if (pages.settings) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 360 },
+    storageState: state,
+    reducedMotion: "reduce",
+    colorScheme: "dark",
+  });
+  await ctx.addInitScript(() => {
+    const k = "user-preferences";
+    const cur = JSON.parse(
+      localStorage.getItem(k) ?? '{"state":{},"version":0}',
+    );
+    cur.state = { ...cur.state, theme: "dark" };
+    localStorage.setItem(k, JSON.stringify(cur));
+  });
+  const page = await ctx.newPage();
+  const fails = [];
+  page.on("pageerror", (e) => fails.push(String(e)));
+  let m = {};
+  try {
+    await page.goto(`${BASE}/dashboard/settings/account/preferences`, {
+      waitUntil: "networkidle",
+    });
+    await page.waitForTimeout(1000);
+    await page.getByRole("combobox").first().click();
+    await page.waitForTimeout(500);
+    m = await page.evaluate(() => {
+      const list = document.querySelector('[role="listbox"]');
+      const down = document.querySelector(
+        '[data-slot="select-scroll-down-arrow"]',
+      );
+      const popup = list
+        .closest('[data-slot="select-popup"]')
+        .getBoundingClientRect();
+      return {
+        scrollable: list.scrollHeight > list.clientHeight + 1,
+        arrowShown: down.getClientRects().length > 0,
+        popupTop: Math.round(popup.top),
+      };
+    });
+    if (!m.scrollable) fails.push("long list did not scroll at 360px");
+    if (!m.arrowShown) fails.push("scroll-down arrow is not shown");
+    if (m.popupTop < 0)
+      fails.push(`select popup starts above the viewport (${m.popupTop}px)`);
+  } catch (e) {
+    fails.push(`interaction failed: ${String(e).split("\n")[0]}`);
+  }
+  const shot = "select-scroll-arrows--desktop-dark.png";
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails, ...m };
+  console.log(
+    `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+  );
+  await ctx.close();
+}
+
 await browser.close();
 writeFileSync(join(OUT, "checks.json"), JSON.stringify(checks, null, 1));
 const bad = Object.values(checks).reduce((n, c) => n + c.fails.length, 0);
