@@ -13,11 +13,31 @@ import { cn } from "@/lib/cn";
 function PreviewCard({
   closeDelay,
   openDelay,
+  onOpenChange,
   ...props
 }: Omit<React.ComponentProps<typeof HoverCardRoot>, "delay"> & {
   openDelay?: number;
 }) {
-  return <HoverCardRoot closeDelay={closeDelay} delay={openDelay} {...props} />;
+  return (
+    <HoverCardRoot
+      closeDelay={closeDelay}
+      delay={openDelay}
+      onOpenChange={(open, details) => {
+        // Base UI menus were modal with a backdrop over the page, trigger
+        // included, so no preview could open beside one. The SDK's modal menu
+        // inerts everything except its own trigger (keepTrigger), and a card
+        // that is both the context-menu trigger and the preview trigger stays
+        // hoverable: the menu opens under the pointer, the pointer re-enters
+        // the card, and the preview opens ~150ms later.
+        if (open && document.querySelector('[role="menu"][data-open]')) {
+          details.cancel();
+          return;
+        }
+        onOpenChange?.(open, details);
+      }}
+      {...props}
+    />
+  );
 }
 
 function PreviewCardTrigger({
