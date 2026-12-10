@@ -4,18 +4,13 @@ import {
   ComboboxClear as ComboboxClearPrimitive,
   ComboboxContent as ComboboxContentPrimitive,
   ComboboxEmpty as ComboboxEmptyPrimitive,
-  ComboboxGroupLabel as ComboboxGroupLabelPrimitive,
-  ComboboxGroup as ComboboxGroupPrimitive,
   ComboboxInput as ComboboxInputPrimitive,
   ComboboxItemIndicator,
   ComboboxItem as ComboboxItemPrimitive,
   ComboboxList as ComboboxListPrimitive,
   Combobox as ComboboxPrimitive,
   type ComboboxProps,
-  ComboboxSeparator as ComboboxSeparatorPrimitive,
-  ComboboxStatus as ComboboxStatusPrimitive,
   ComboboxTrigger as ComboboxTriggerPrimitive,
-  ComboboxValue as ComboboxValuePrimitive,
 } from "@ui-sdk/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import type * as React from "react";
@@ -204,48 +199,6 @@ function ComboboxItem({
   );
 }
 
-function ComboboxSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxSeparatorPrimitive>) {
-  return (
-    <ComboboxSeparatorPrimitive
-      className={cn("mx-2 my-1 h-px bg-border last:hidden", className)}
-      data-slot="combobox-separator"
-      {...props}
-    />
-  );
-}
-
-function ComboboxGroup({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxGroupPrimitive>) {
-  return (
-    <ComboboxGroupPrimitive
-      className={cn("[[role=group]+&]:mt-1.5", className)}
-      data-slot="combobox-group"
-      {...props}
-    />
-  );
-}
-
-function ComboboxGroupLabel({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxGroupLabelPrimitive>) {
-  return (
-    <ComboboxGroupLabelPrimitive
-      className={cn(
-        "px-2 py-1.5 font-medium text-muted-foreground text-xs",
-        className,
-      )}
-      data-slot="combobox-group-label"
-      {...props}
-    />
-  );
-}
-
 function ComboboxEmpty({
   className,
   ...props
@@ -293,40 +246,11 @@ function ComboboxClear({
   );
 }
 
-function ComboboxStatus({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxStatusPrimitive>) {
-  return (
-    <ComboboxStatusPrimitive
-      className={cn(
-        "px-3 py-2 font-medium text-muted-foreground text-xs empty:m-0 empty:p-0",
-        className,
-      )}
-      data-slot="combobox-status"
-      {...props}
-    />
-  );
-}
-
-function ComboboxValue({
-  ...props
-}: React.ComponentProps<typeof ComboboxValuePrimitive>) {
-  return <ComboboxValuePrimitive data-slot="combobox-value" {...props} />;
-}
-
 export {
   Combobox,
-  ComboboxClear,
   ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxGroupLabel,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
   ComboboxPopup,
-  ComboboxSeparator,
-  ComboboxStatus,
-  ComboboxTrigger,
-  ComboboxValue,
 };
