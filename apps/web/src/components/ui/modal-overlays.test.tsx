@@ -1,4 +1,3 @@
-import "@/test/jsdom-elements";
 import "@/test/no-animations";
 import {
 	act,
@@ -45,13 +44,6 @@ import {
 } from "./sheet";
 
 vi.mock("@/lib/i18n", () => ({ i18n: { t: (key: string) => key } }));
-
-// The modal implementations lock scroll through CSS containment APIs that
-// jsdom does not implement. Support every query: these tests assert focus,
-// dismissal and structure, not which CSS feature the scroll lock picked.
-if (typeof window !== "undefined" && typeof window.CSS?.supports !== "function") {
-	window.CSS = { ...window.CSS, supports: () => true } as typeof CSS;
-}
 
 afterEach(cleanup);
 
