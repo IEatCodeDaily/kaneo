@@ -1,48 +1,52 @@
 "use client";
 
 import {
-  MenuContent,
-  MenuItem as MenuItemPart,
-  Menu as MenuRoot,
-  MenuTrigger as MenuTriggerPart,
-} from "@ui-sdk/react/menu";
+  NavigationMenuContent as NavigationMenuContentPart,
+  NavigationMenuItem as NavigationMenuItemPart,
+  NavigationMenuLink as NavigationMenuLinkPart,
+  NavigationMenuList as NavigationMenuListPart,
+  NavigationMenu as NavigationMenuRoot,
+  NavigationMenuTrigger as NavigationMenuTriggerPart,
+} from "@ui-sdk/react/navigation-menu";
 import { ChevronDownIcon } from "lucide-react";
-import * as React from "react";
-
+import type * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/utils";
 
+// The incumbent (Radix) took `viewport`, `delayDuration` and `skipDelayDuration`.
+// A content part without a viewport part is its own popup in the SDK, it opens
+// on hover by default like Radix, and it switches between open triggers at once,
+// so only the open delay maps; the other two are swallowed.
 function NavigationMenu({
   className,
-  children,
+  delayDuration,
   viewport: _viewport,
-  delayDuration: _delayDuration,
   skipDelayDuration: _skipDelayDuration,
   ...props
-}: React.ComponentProps<"div"> & {
-  viewport?: boolean;
+}: React.ComponentProps<typeof NavigationMenuRoot> & {
   delayDuration?: number;
   skipDelayDuration?: number;
+  viewport?: boolean;
 }) {
   return (
-    <nav
+    <NavigationMenuRoot
       className={cn(
         "relative z-10 flex max-w-max flex-1 items-center justify-center",
         className,
       )}
       data-slot="navigation-menu"
-    >
-      <div {...props}>{children}</div>
-    </nav>
+      delay={delayDuration}
+      {...props}
+    />
   );
 }
 
 function NavigationMenuList({
   className,
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<typeof NavigationMenuListPart>) {
   return (
-    <div
+    <NavigationMenuListPart
       className={cn(
         "group flex flex-1 list-none items-center justify-center gap-1",
         className,
@@ -56,98 +60,75 @@ function NavigationMenuList({
 function NavigationMenuItem({
   className,
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<typeof NavigationMenuItemPart>) {
   return (
-    <MenuRoot>
-      <div
-        className={cn("relative", className)}
-        data-slot="navigation-menu-item"
-        {...props}
-      />
-    </MenuRoot>
+    <NavigationMenuItemPart
+      className={cn("relative", className)}
+      data-slot="navigation-menu-item"
+      {...props}
+    />
   );
 }
-
-const NavigationMenuPopupContext = React.createContext(false);
-
-const navigationMenuTriggerStyle = () =>
-  "group inline-flex h-10 w-max items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50";
 
 function NavigationMenuTrigger({
   className,
   children,
-  asChild,
-  render,
   ...props
-}: React.ComponentProps<typeof MenuTriggerPart> & { asChild?: boolean }) {
-  const resolvedRender =
-    asChild && React.isValidElement(children) ? children : render;
+}: React.ComponentProps<typeof NavigationMenuTriggerPart>) {
   return (
-    <MenuTriggerPart
-      className={cn(navigationMenuTriggerStyle(), "group", className)}
+    <NavigationMenuTriggerPart
+      className={cn(
+        "inline-flex h-8 items-center justify-center gap-1.5 rounded-none bg-transparent px-2 py-1.5 font-medium text-muted-foreground text-sm transition-colors duration-200 hover:text-foreground data-open:text-foreground [&[data-open]>svg]:rotate-180",
+        className,
+      )}
       data-slot="navigation-menu-trigger"
-      render={resolvedRender}
       {...props}
     >
-      {asChild ? undefined : (children as React.ReactNode)}
+      {children as React.ReactNode}
       <ChevronDownIcon
         aria-hidden="true"
-        className="relative top-px ml-1 size-3 transition duration-200 group-data-open:rotate-180"
+        className="relative top-[1px] size-3.5 transition-transform duration-200"
       />
-    </MenuTriggerPart>
+    </NavigationMenuTriggerPart>
   );
 }
 
+// The incumbent placed the content `top-full mt-2` under its trigger.
 function NavigationMenuContent({
   className,
-  sideOffset = 5,
-  align = "start",
-  children,
   render,
+  sideOffset = 8,
   ...props
-}: React.ComponentProps<typeof MenuContent>) {
+}: React.ComponentProps<typeof NavigationMenuContentPart>) {
   return (
-    <NavigationMenuPopupContext.Provider value={true}>
-      <MenuContent
-        align={align}
-        className={cn(
-          "z-50 rounded-md border bg-popover p-2 text-popover-foreground shadow-lg data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:scale-95 data-starting-style:scale-95",
-          className,
-        )}
-        data-slot="navigation-menu-content"
-        render={renderWithSlot("navigation-menu-content", render)}
-        side="bottom"
-        sideOffset={sideOffset}
-        {...props}
-      >
-        {children as React.ReactNode}
-      </MenuContent>
-    </NavigationMenuPopupContext.Provider>
+    <NavigationMenuContentPart
+      className={cn(
+        "overflow-visible data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0",
+        className,
+      )}
+      data-slot="navigation-menu-content"
+      render={renderWithSlot("navigation-menu-content", render)}
+      sideOffset={sideOffset}
+      {...props}
+    />
   );
 }
 
-const NavigationMenuLink = React.forwardRef<
-  HTMLAnchorElement,
-  React.ComponentProps<"a">
->(({ className, children, ...props }, ref) => {
-  const inPopup = React.useContext(NavigationMenuPopupContext);
-  const link = (
-    <a
+function NavigationMenuLink({
+  className,
+  ...props
+}: React.ComponentProps<typeof NavigationMenuLinkPart>) {
+  return (
+    <NavigationMenuLinkPart
       className={cn(
-        "block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
+        "block select-none rounded-none px-2 py-1.5 text-muted-foreground text-sm no-underline outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus:bg-accent/50 focus:text-foreground",
         className,
       )}
       data-slot="navigation-menu-link"
-      ref={ref}
       {...props}
-    >
-      {children}
-    </a>
+    />
   );
-
-  return inPopup ? <MenuItemPart render={link} /> : link;
-});
-NavigationMenuLink.displayName = "NavigationMenuLink";
+}
 
 export {
   NavigationMenu,
@@ -156,5 +137,4 @@ export {
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuTrigger,
-  navigationMenuTriggerStyle,
 };
