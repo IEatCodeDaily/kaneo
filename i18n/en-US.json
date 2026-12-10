@@ -1517,7 +1517,7 @@
 			"settingsWorkspaceTab": "Workspace",
 			"settingsOrganizationTab": "Organization",
 			"settingsTitle": "Settings",
-			"backToOrganization": "Back to Organization",
+			"backToOrganization": "Back to App",
 			"backToWorkspace": "Back to Workspace"
 		},
 		"keyboardShortcuts": {
