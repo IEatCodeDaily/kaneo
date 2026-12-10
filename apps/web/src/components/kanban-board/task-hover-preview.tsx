@@ -3,7 +3,6 @@ import {
   type ComponentProps,
   type ReactElement,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,16 +53,10 @@ function TaskHoverPreview({
   assigneeImage,
   children,
   isDragging = false,
-  onContextMenu,
-  onPointerLeave,
   ...triggerProps
 }: TaskHoverPreviewProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  // A right-click opens the card's context menu. The hover intent is still
-  // pending then and would open this preview beside the menu (the incumbent's
-  // preview never did), so opens are ignored until the pointer leaves.
-  const menuOpened = useRef(false);
 
   const labels = task.labels ?? [];
 
@@ -74,23 +67,16 @@ function TaskHoverPreview({
   return (
     <HoverCard
       open={open}
-      onOpenChange={(next) => setOpen(next && !menuOpened.current)}
+      // A right-click opens the card's context menu while the hover intent is
+      // still pending, which would open this preview beside it (the incumbent
+      // never did), so no preview opens while a menu is.
+      onOpenChange={(next) =>
+        setOpen(next && !document.querySelector('[role="menu"][data-open]'))
+      }
       openDelay={TASK_PREVIEW_OPEN_DELAY}
       closeDelay={TASK_PREVIEW_CLOSE_DELAY}
     >
-      <HoverCardTrigger
-        asChild
-        {...triggerProps}
-        onContextMenu={(event) => {
-          menuOpened.current = true;
-          setOpen(false);
-          onContextMenu?.(event);
-        }}
-        onPointerLeave={(event) => {
-          menuOpened.current = false;
-          onPointerLeave?.(event);
-        }}
-      >
+      <HoverCardTrigger asChild {...triggerProps}>
         {children}
       </HoverCardTrigger>
       <HoverCardContent

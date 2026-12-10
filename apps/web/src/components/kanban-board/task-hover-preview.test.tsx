@@ -45,16 +45,18 @@ describe("TaskHoverPreview drag lifecycle", () => {
   });
 
   // The hover intent (150 ms) is still pending when a right-click opens the
-  // context menu; the preview must not open beside it.
-  it("does not open the preview after a right-click, but does on a plain hover", async () => {
+  // context menu; the preview must not open beside an open menu.
+  it("does not open the preview while a menu is open, but does on a plain hover", async () => {
     const open = () =>
       document.querySelector('[data-slot="preview-card-content"][data-open]');
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("data-open", "");
     const { unmount } = render(<Card />);
-    const card = screen.getByTestId("card");
-    fireEvent.pointerEnter(card);
-    fireEvent.contextMenu(card);
+    fireEvent.pointerEnter(screen.getByTestId("card"));
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(open()).toBeNull();
+    menu.remove();
     unmount();
 
     render(<Card />);
