@@ -110,7 +110,13 @@ function Command({
    * queries. Keep contains unless a consumer opts out (the palette passes
    * filter={false} — the old mode="none").
    */
-  return <CommandPrimitive filter={filter} {...props} />;
+  /*
+   * `contents`: the SDK root renders a div where the Base UI root rendered
+   * nothing. As a plain block it breaks the popup's flex chain (the panel's
+   * flex-1) and the panel/footer sibling selectors (`not-has-[+[data-slot=
+   * command-footer]]`), which detached the footer from the card.
+   */
+  return <CommandPrimitive className="contents" filter={filter} {...props} />;
 }
 
 function CommandInput({
