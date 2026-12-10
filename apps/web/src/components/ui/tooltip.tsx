@@ -35,9 +35,7 @@ function TooltipProvider({
   );
 }
 
-const TooltipOpenContext = React.createContext<boolean | undefined>(
-  undefined,
-);
+const TooltipOpenContext = React.createContext<boolean | undefined>(undefined);
 
 function Tooltip({
   closeDelay,

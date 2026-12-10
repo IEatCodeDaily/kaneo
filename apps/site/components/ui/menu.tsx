@@ -17,7 +17,14 @@ import * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/utils";
 
-const Menu = MenuRoot;
+// Base UI defaulted menus to full modality; restore that incumbent default
+// (the SDK's is only `modal="pointer"`, which leaves the page hoverable).
+function Menu({
+  modal = true,
+  ...props
+}: React.ComponentProps<typeof MenuRoot>) {
+  return <MenuRoot modal={modal} {...props} />;
+}
 
 function MenuTrigger({
   asChild = false,
