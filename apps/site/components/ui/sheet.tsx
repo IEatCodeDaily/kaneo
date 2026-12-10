@@ -78,7 +78,8 @@ function SheetPopup({
 	closeProps,
 	render,
 	...props
-}: React.ComponentProps<typeof SheetPrimitiveContent> & {
+}: Omit<React.ComponentProps<typeof SheetPrimitiveContent>, "children"> & {
+	children?: React.ReactNode;
 	showCloseButton?: boolean;
 	side?: "right" | "left" | "top" | "bottom";
 	variant?: "default" | "inset";

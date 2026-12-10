@@ -145,7 +145,8 @@ function DialogPopup({
 	showCloseButton = true,
 	render,
 	...props
-}: Omit<React.ComponentProps<typeof DialogPrimitiveContent>, "className"> & {
+}: Omit<React.ComponentProps<typeof DialogPrimitiveContent>, "className" | "children"> & {
+	children?: React.ReactNode;
 	size?: keyof typeof dialogSizes;
 	inset?: OverlayInset;
 	/** `media`: chrome-less lightbox for an image or video. */

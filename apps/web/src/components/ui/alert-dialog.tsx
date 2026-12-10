@@ -74,7 +74,12 @@ function AlertDialogPopup({
 	children,
 	render,
 	...props
-}: Omit<React.ComponentProps<typeof AlertDialogPrimitiveContent>, "className">) {
+}: Omit<
+	React.ComponentProps<typeof AlertDialogPrimitiveContent>,
+	"className" | "children"
+> & {
+	children?: React.ReactNode;
+} {
 	const layer = useOverlayPopupLayer();
 	const popupSlot = partSlot(
 		props as Record<string, unknown>,

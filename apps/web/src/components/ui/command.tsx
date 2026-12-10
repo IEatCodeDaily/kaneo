@@ -66,7 +66,8 @@ function CommandDialogPopup({
   size = "md",
   render,
   ...props
-}: Omit<React.ComponentProps<typeof CommandDialogPrimitiveContent>, "className"> & {
+}: Omit<React.ComponentProps<typeof CommandDialogPrimitiveContent>, "className" | "children"> & {
+  children?: React.ReactNode;
   instant?: boolean;
   size?: keyof typeof commandDialogSizes;
 }) {
