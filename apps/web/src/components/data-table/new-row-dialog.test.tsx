@@ -95,6 +95,14 @@ it("renders every field in order with its shared editor, focusing the first", as
 
 it("blocks required and invalid values, then creates once with typed values including the focused draft", async () => {
   const { onCreate, onOpenChange } = mount();
+  // The dialog moves focus to its first field right after mount. The SDK
+  // popover closes when focus leaves it, so a picker opened before that move
+  // lands is dismissed again: wait for the dialog's own focus first.
+  await waitFor(() =>
+    expect(
+      screen.getByLabelText("text", { selector: "input, textarea" }),
+    ).toHaveFocus(),
+  );
   const submit = () => {
     const form = screen
       .getByRole("button", { name: "navigation:tables.createRow" })
