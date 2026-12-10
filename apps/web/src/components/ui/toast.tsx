@@ -58,6 +58,15 @@ const toastManager = {
   },
 };
 
+// Evidence hook for tests/ui-render (dev builds only): the render harness
+// fires the adapter's states (a stacked trio with an action, a toast above an
+// open dialog) through lib/toast's shape because no product surface produces
+// them. Tree-shaken out of production builds.
+if (import.meta.env.DEV) {
+  (window as { __kaneoToastManager?: typeof toastManager }).__kaneoToastManager =
+    toastManager;
+}
+
 const TOAST_ICONS = {
   error: CircleAlertIcon,
   info: InfoIcon,
