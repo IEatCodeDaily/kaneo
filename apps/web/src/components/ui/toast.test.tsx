@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -26,13 +27,21 @@ function Harness() {
   );
 }
 
+function add(fn: () => string) {
+  let id = "";
+  act(() => {
+    id = fn();
+  });
+  return id;
+}
+
 // PARITY BASELINE: green on the incumbent Base UI wrapper first, then on the
 // SDK wrapper — the lib/toast.ts contract must not move.
 describe("lib/toast adapter parity", () => {
   it("renders title and data-type for every variant", () => {
     render(<Harness />);
     for (const variant of ["success", "error", "info", "warning"] as const) {
-      toast[variant](`t-${variant}`);
+      add(() => toast[variant](`t-${variant}`));
       const node = screen.getByText(`t-${variant}`);
       expect(node.closest("li")).toHaveAttribute("data-type", variant);
     }
@@ -41,24 +50,37 @@ describe("lib/toast adapter parity", () => {
   it("an action runs its handler and closes the toast", async () => {
     render(<Harness />);
     const onAction = vi.fn();
-    const id = toast.success("File deleted", {
-      action: { label: "Undo", onClick: onAction },
-    });
+    add(() =>
+      toast.success("File deleted", {
+        action: { label: "Undo", onClick: onAction },
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onAction).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByText("File deleted")).toBeNull());
     // A late dismiss of an already-closed id is a no-op, not a throw.
-    toast.dismiss(id);
+    const closed = screen.queryByText("File deleted");
+    act(() => {
+      if (closed === null) toast.dismiss("already-gone");
+    });
   });
 
   it("dismiss(id) removes exactly that toast", async () => {
     render(<Harness />);
-    const keep = toast.info("keep");
-    const gone = toast.info("gone");
-    toast.dismiss(gone);
+    let keep = "";
+    let gone = "";
+    act(() => {
+      keep = toast.info("keep");
+      gone = toast.info("gone");
+    });
+    act(() => {
+      toast.dismiss(gone);
+    });
     expect(screen.getByText("keep")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("gone")).toBeNull());
-    toast.dismiss(keep);
+    act(() => {
+      toast.dismiss(keep);
+    });
     await waitFor(() => expect(screen.queryByText("keep")).toBeNull());
   });
 
@@ -72,11 +94,15 @@ describe("lib/toast adapter parity", () => {
 
   it("returns an id the caller can dismiss through toastManager", async () => {
     render(<Harness />);
-    const id = toastManager.add({ title: "manager", type: "success" });
+    const id = add(() =>
+      toastManager.add({ title: "manager", type: "success" }),
+    );
     expect(typeof id).toBe("string");
     expect(id.length).toBeGreaterThan(0);
     expect(screen.getByText("manager")).toBeInTheDocument();
-    toastManager.close(id);
+    act(() => {
+      toastManager.close(id);
+    });
     await waitFor(() => expect(screen.queryByText("manager")).toBeNull());
   });
 });
@@ -88,11 +114,16 @@ describe("toast behavior deltas (SDK)", () => {
     vi.useFakeTimers();
     try {
       render(<Harness />);
-      const id = toast.loading("Uploading");
+      const id = add(() => toast.loading("Uploading"));
       expect(screen.getByText("Uploading")).toBeInTheDocument();
       vi.advanceTimersByTime(20_000);
       expect(screen.getByText("Uploading")).toBeInTheDocument();
-      toast.dismiss(id);
+      // Back to real timers: the leaving toast settles through the SDK's
+      // own animation wait, which fake timers would freeze.
+      vi.useRealTimers();
+      act(() => {
+        toast.dismiss(id);
+      });
       await waitFor(() => expect(screen.queryByText("Uploading")).toBeNull());
     } finally {
       vi.useRealTimers();

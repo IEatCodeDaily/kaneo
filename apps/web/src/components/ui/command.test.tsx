@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/test/no-animations";
 import {
@@ -12,23 +18,9 @@ import {
 
 afterEach(cleanup);
 
-// The root `items` prop is the incumbent's data model; the SDK ignores it
-// while children render. Passing it keeps this suite green on BOTH trees, so
-// the tests below are parity baselines unless labelled otherwise.
-const items = [
-  {
-    type: "group",
-    label: "Actions",
-    items: [
-      { value: "new-file", label: "New file" },
-      { value: "new-folder", label: "New folder" },
-    ],
-  },
-];
-
 function setup(onRun?: (value: string) => void) {
   render(
-    <Command items={items as never}>
+    <Command>
       <CommandInput placeholder="Search" aria-label="Search commands" />
       <CommandList>
         <CommandGroup>
@@ -51,6 +43,7 @@ function setup(onRun?: (value: string) => void) {
       </CommandList>
     </Command>,
   );
+  return screen.getByRole("combobox", { name: "Search commands" });
 }
 
 // PARITY BASELINE: green on the incumbent wrapper first.
@@ -62,21 +55,29 @@ describe("command list parity", () => {
     expect(screen.getByText("New folder")).toBeInTheDocument();
   });
 
-  it("highlights the first item on mount (autoHighlight)", () => {
-    setup();
+  // autoHighlight follows the field's focus (the wrapper's input autofocuses
+  // in the app, so the mounted palette highlights the first command).
+  it("highlights the first item once the field takes focus", async () => {
+    const input = setup();
     const first = screen
       .getByText("New file")
       .closest("[data-slot=command-item]");
-    expect(first).toHaveAttribute("data-highlighted");
     const second = screen
       .getByText("New folder")
       .closest("[data-slot=command-item]");
+    input.focus();
+    await waitFor(() => expect(first).toHaveAttribute("data-highlighted"));
     expect(second).not.toHaveAttribute("data-highlighted");
   });
 
-  it("ArrowDown moves the highlight to the second item", () => {
-    setup();
-    const input = screen.getByRole("textbox", { name: "Search commands" });
+  it("ArrowDown moves the highlight to the second item", async () => {
+    const input = setup();
+    input.focus();
+    await waitFor(() =>
+      expect(
+        screen.getByText("New file").closest("[data-slot=command-item]"),
+      ).toHaveAttribute("data-highlighted"),
+    );
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(
       screen.getByText("New folder").closest("[data-slot=command-item]"),
@@ -86,10 +87,15 @@ describe("command list parity", () => {
     ).not.toHaveAttribute("data-highlighted");
   });
 
-  it("Enter runs the highlighted item's onClick handler", () => {
+  it("Enter runs the highlighted item's onClick handler", async () => {
     const onRun = vi.fn();
-    setup(onRun);
-    const input = screen.getByRole("textbox", { name: "Search commands" });
+    const input = setup(onRun);
+    input.focus();
+    await waitFor(() =>
+      expect(
+        screen.getByText("New file").closest("[data-slot=command-item]"),
+      ).toHaveAttribute("data-highlighted"),
+    );
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onRun).toHaveBeenCalledOnce();
     expect(onRun).toHaveBeenCalledWith("new-file");
@@ -104,30 +110,38 @@ describe("command list parity", () => {
   });
 });
 
-// SDK pins: markup items filter through the wrapper now. The incumbent's
-// static list never filtered itself, so these fail there by design; the
-// deltas live in the PR body.
+// SDK pins: markup items filter through the wrapper now (hidden attribute —
+// jsdom still matches text inside hidden nodes, so assert visibility). The
+// incumbent's static list never filtered itself, so these fail there by
+// design; the deltas live in the PR body.
 describe("command behavior deltas (SDK)", () => {
   it("typing hides items that do not contain the query", () => {
-    setup();
-    const input = screen.getByRole("textbox", { name: "Search commands" });
+    const input = setup();
     fireEvent.change(input, { target: { value: "folder" } });
-    expect(screen.queryByText("New file")).toBeNull();
-    expect(screen.getByText("New folder")).toBeInTheDocument();
+    // The SDK hides filtered items with the hidden attribute (jsdom still
+    // matches text inside them, so assert the attribute on the item itself).
+    expect(
+      screen.getByText("New file").closest("[data-slot=command-item]"),
+    ).toHaveAttribute("hidden");
+    expect(
+      screen.getByText("New folder").closest("[data-slot=command-item]"),
+    ).not.toHaveAttribute("hidden");
   });
 
   it("filtering stays contains-based: a non-contiguous query matches nothing", () => {
-    setup();
-    const input = screen.getByRole("textbox", { name: "Search commands" });
-    // "nwr" sits inside "New file" only letter-wise (fuzzy); contains keeps it out.
+    const input = setup();
+    // "nwr" sits inside "New folder" letter-wise (fuzzy); contains keeps both out.
     fireEvent.change(input, { target: { value: "nwr" } });
-    expect(screen.queryByText("New file")).toBeNull();
-    expect(screen.queryByText("New folder")).toBeNull();
+    expect(
+      screen.getByText("New file").closest("[data-slot=command-item]"),
+    ).toHaveAttribute("hidden");
+    expect(
+      screen.getByText("New folder").closest("[data-slot=command-item]"),
+    ).toHaveAttribute("hidden");
   });
 
   it("Escape clears the query", () => {
-    setup();
-    const input = screen.getByRole("textbox", { name: "Search commands" });
+    const input = setup();
     fireEvent.change(input, { target: { value: "fold" } });
     fireEvent.keyDown(input, { key: "Escape" });
     expect(input).toHaveValue("");
