@@ -26,6 +26,16 @@ if (typeof Element !== "undefined") {
   }
 }
 
+// The SDK's modal scroll lock (a modal Menu, after paint) calls CSS.supports;
+// jsdom lacks it, so any test that opens a menu and ends before the timer
+// fires dies with an unhandled throw in whichever file runs next.
+if (typeof CSS === "undefined" || typeof CSS.supports !== "function") {
+  Object.defineProperty(globalThis, "CSS", {
+    configurable: true,
+    value: { supports: () => false },
+  });
+}
+
 // jsdom hides `[popover]` content but does not implement the popover
 // methods. Visibility in this environment follows the primitives' open state
 // attributes instead, matching what a browser exposes while the popup is open.
