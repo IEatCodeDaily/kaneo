@@ -12,37 +12,14 @@ import {
 
 afterEach(cleanup);
 
-// jsdom has no ResizeObserver; the popup positioning reads it when it opens.
+// jsdom has no ResizeObserver; the SDK reads one on mount. It measures from
+// its own viewport binding, so a no-op observer is enough here (content
+// visibility is proven in the Chromium evidence runner, not in jsdom).
 beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      callback: (entries: unknown[]) => void;
-      constructor(callback: (entries: unknown[]) => void) {
-        this.callback = callback;
-      }
-      // The SDK positions/hides the popup on the observer tick and reads
-      // entries[0]; jsdom never fires one, so schedule a synthetic entry.
-      observe(target: Element) {
-        queueMicrotask(() =>
-          this.callback([
-            {
-              borderBoxSize: [{ inlineSize: 0, blockSize: 0 }],
-              contentRect: {
-                width: 0,
-                height: 0,
-                x: 0,
-                y: 0,
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-              },
-              target,
-            },
-          ]),
-        );
-      }
+      observe() {}
       unobserve() {}
       disconnect() {}
     },

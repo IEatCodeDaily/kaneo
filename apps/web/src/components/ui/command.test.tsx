@@ -19,35 +19,14 @@ import {
 afterEach(cleanup);
 
 // The incumbent's list wrapper renders through the (SDK) scroll area, which
-// reads a ResizeObserver tick on mount; jsdom never fires one.
+// reads a ResizeObserver on mount; jsdom has none, and firing one by hand
+// races the SDK's viewport binding (measure() reads it before it is set), so
+// a no-op observer is the safe stub here.
 beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      callback: (entries: unknown[]) => void;
-      constructor(callback: (entries: unknown[]) => void) {
-        this.callback = callback;
-      }
-      observe(target: Element) {
-        queueMicrotask(() =>
-          this.callback([
-            {
-              borderBoxSize: [{ inlineSize: 0, blockSize: 0 }],
-              contentRect: {
-                bottom: 0,
-                height: 0,
-                left: 0,
-                right: 0,
-                top: 0,
-                width: 0,
-                x: 0,
-                y: 0,
-              },
-              target,
-            },
-          ]),
-        );
-      }
+      observe() {}
       unobserve() {}
       disconnect() {}
     },
