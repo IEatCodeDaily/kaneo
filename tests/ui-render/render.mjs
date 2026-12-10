@@ -4635,6 +4635,106 @@ if (pages.board) {
   }
 }
 
+// W6 toast evidence: the adapter's stacked trio (front toast carries an
+// action), the stack above a modal dialog, light theme, and phone. Fired
+// through the dev-only __kaneoToastManager hook (components/ui/toast.tsx)
+// because no product surface produces an action toast. Hover expands the
+// stack and pauses the auto-dismiss timers, so the shots are stable.
+const fireW6Toasts = (page) =>
+  page.evaluate(() => {
+    window.__kaneoToastManager.add({
+      title: "Board updated",
+      type: "success",
+    });
+    window.__kaneoToastManager.add({
+      title: "Invitation sent",
+      description: "ada@example.com",
+      type: "info",
+    });
+    window.__kaneoToastManager.add({
+      title: "Sync failed",
+      description: "The roster sync hit a rate limit.",
+      type: "error",
+      actionProps: { children: "Retry", onClick: () => {} },
+    });
+  });
+const shotW6Toasts = async (page, shot, fails, errors) => {
+  const region = page.locator('[data-slot="toast-viewport"]');
+  await region.waitFor();
+  await region.hover();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-slot="toast-viewport"]')
+        ?.hasAttribute("data-expanded") &&
+      document.querySelectorAll('[data-slot="toast-viewport"] [data-slot="toast-title"]')
+        .length === 3,
+  );
+  if (
+    !(await region.locator('[data-slot="toast-action"]', {
+      hasText: "Retry",
+    }).isVisible())
+  )
+    fails.push("front toast action not visible");
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails: [...fails, ...errors] };
+  console.log(
+    `${fails.length || errors.length ? "FAIL" : "ok  "} ${shot} ${fails.join("; ")}`,
+  );
+};
+for (const [scheme, theme, tag, viewport] of [
+  ["dark", "dark", "desktop", { width: 1440, height: 900 }],
+  ["light", "light", "desktop", { width: 1440, height: 900 }],
+  ["dark", "dark", "phone", { width: 390, height: 844 }],
+]) {
+  const ctx = await browser.newContext({
+    viewport,
+    storageState: state,
+    colorScheme: scheme,
+    reducedMotion: "reduce",
+  });
+  await ctx.addInitScript((theme) =>
+    localStorage.setItem(
+      "user-preferences",
+      JSON.stringify({ state: { theme }, version: 0 }),
+    ),
+  theme);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
+  await fireW6Toasts(page);
+  await shotW6Toasts(page, `toasts-stack--${tag}-${scheme}.png`, [], errors);
+  await ctx.close();
+}
+// Toast above a modal dialog: the command palette open, stack expanded over it.
+{
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: state,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
+  await ctx.addInitScript(() =>
+    localStorage.setItem(
+      "user-preferences",
+      JSON.stringify({ state: { theme: "dark" }, version: 0 }),
+    ),
+  );
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
+  await page.keyboard.press("/");
+  const popup = page.locator('[data-slot="command-dialog-popup"]');
+  await popup.waitFor();
+  await fireW6Toasts(page);
+  await shotW6Toasts(page, "toasts-dialog--desktop-dark.png", [], errors);
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await ctx.close();
+}
+
 // Theme system acceptance: real account controls, persisted palettes and painted buttons.
 for (const [preset, mode, tag, appearance] of [
   ["mono", "dark", "desktop", true],
