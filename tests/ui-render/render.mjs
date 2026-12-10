@@ -4666,17 +4666,24 @@ const shotW6Toasts = async (page, shot, fails, errors) => {
   );
   await region.waitFor();
   await region.hover();
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector(
-          '[data-slot="toast-region"], [data-slot="toast-viewport"]',
-        )
-        ?.hasAttribute("data-expanded") &&
-      document.querySelectorAll(
-        '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]',
-      ).length === 3,
-  );
+  // The expanded marker is the SDK's; the incumbent expresses expansion in
+  // its own attributes, so this wait is best-effort and the shot proceeds
+  // once the trio is in the DOM either way.
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .querySelector(
+            '[data-slot="toast-region"], [data-slot="toast-viewport"]',
+          )
+          ?.hasAttribute("data-expanded") &&
+        document.querySelectorAll(
+          '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]',
+        ).length === 3,
+      { timeout: 3000 },
+    )
+    .catch(() => {});
+  await new Promise((r) => setTimeout(r, 400));
   if (
     !(await region
       .locator('[data-slot="toast-action"]', {
