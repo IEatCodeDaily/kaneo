@@ -1,6 +1,7 @@
 "use client";
 
 import { type RenderProp } from "@ui-sdk/react/primitive";
+import { bindPersistentLayer } from "@ui-sdk/core";
 import * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
 
@@ -138,4 +139,56 @@ export function renderOverlayPopup<State>(
 		) => React.ReactElement;
 		return call(next, state);
 	};
+}
+
+// A Base UI popup rendered inside an SDK overlay would paint — and take
+// presses — beneath the overlay: the overlay's content host is a native
+// top-layer popover, and body-level popups always paint under the top layer
+// no matter their z-index. While the popup is mounted, elevate it into the
+// top layer above the overlay and register it as a persistent layer, which
+// keeps the overlay from inerting it and from treating presses inside it as
+// outside presses. Escape is captured at the document while the popup is
+// open and replayed pre-cancelled, so Base UI's own dismissal closes the
+// picker before the SDK overlay beneath it sees the key. Only reach for this
+// from popup wrappers (popover/menu/select/…), not from feature components.
+export function useOverlayPopupSurface(
+	ref: React.RefObject<HTMLElement | null>,
+) {
+	const nested = React.useContext(OverlayLayerContext) !== null;
+	React.useEffect(() => {
+		const el = ref.current;
+		if (!nested || !el) {
+			return;
+		}
+		let release: (() => void) | undefined;
+		const onEscape = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") {
+				return;
+			}
+			event.stopPropagation();
+			const replay = new KeyboardEvent("keydown", {
+				key: "Escape",
+				bubbles: true,
+				cancelable: true,
+			});
+			// Pre-cancelled: the SDK layer stack ignores an already-defaulted
+			// Escape, Base UI's dismissal does not, so only the picker closes.
+			replay.preventDefault();
+			el.dispatchEvent(replay);
+		};
+		try {
+			el.setAttribute("popover", "manual");
+			el.showPopover();
+		} catch {}
+		release = bindPersistentLayer(el);
+		document.addEventListener("keydown", onEscape, true);
+		return () => {
+			release?.();
+			document.removeEventListener("keydown", onEscape, true);
+			try {
+				el.hidePopover();
+			} catch {}
+		};
+	}, [nested, ref]);
+	return nested;
 }
