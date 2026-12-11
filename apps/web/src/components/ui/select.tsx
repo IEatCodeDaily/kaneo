@@ -121,8 +121,7 @@ function SelectPopup({
   alignItemWithTrigger?: SelectPrimitive.Positioner.Props["alignItemWithTrigger"];
   anchor?: SelectPrimitive.Positioner.Props["anchor"];
 }) {
-  const popupRef = React.useRef<HTMLDivElement>(null);
-  useOverlayPopupSurface(popupRef);
+  const popupRef = useOverlayPopupSurface();
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner

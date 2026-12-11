@@ -63,8 +63,7 @@ function PopoverPopup({
   // positioner with inline styles, and !important utilities override those
   // (inline styles lose to !important rules).
   const isMobile = useIsMobile();
-  const popupRef = React.useRef<HTMLDivElement>(null);
-  useOverlayPopupSurface(popupRef);
+  const popupRef = useOverlayPopupSurface<HTMLDivElement>();
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner

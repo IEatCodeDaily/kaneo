@@ -74,8 +74,7 @@ function ContextMenuContent({
   alignOffset?: ContextMenuPrimitive.Positioner.Props["alignOffset"];
   anchor?: ContextMenuPrimitive.Positioner.Props["anchor"];
 }) {
-  const popupRef = React.useRef<HTMLDivElement>(null);
-  useOverlayPopupSurface(popupRef);
+  const popupRef = useOverlayPopupSurface();
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner

@@ -51,8 +51,7 @@ function MenuPopup({
   side?: MenuPrimitive.Positioner.Props["side"];
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
 }) {
-  const popupRef = React.useRef<HTMLDivElement>(null);
-  useOverlayPopupSurface(popupRef);
+  const popupRef = useOverlayPopupSurface();
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner

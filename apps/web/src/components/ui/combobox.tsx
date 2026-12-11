@@ -160,8 +160,7 @@ function ComboboxPopup({
 }) {
   const { chipsRef } = React.useContext(ComboboxContext);
   const anchor = anchorProp ?? chipsRef;
-  const popupRef = React.useRef<HTMLSpanElement>(null);
-  useOverlayPopupSurface(popupRef);
+  const popupRef = useOverlayPopupSurface<HTMLSpanElement>();
 
   return (
     <ComboboxPrimitive.Portal>
