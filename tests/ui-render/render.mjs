@@ -5157,16 +5157,20 @@ if (pages["org-general"]) {
     });
   }
 
-  // Phone dock: the same form dialog docks to the bottom on a phone.
-  if (pages["work-project-tickets"]) {
+  // Phone dock: a form dialog docks to the bottom on a phone (the settings
+  // reissue confirm; the Add ticket entry is desktop-only).
+  if (pages["org-agents"]) {
     await w5State({
-      name: "w5-add-ticket--phone-dark",
+      name: "w5-agent-reissue--phone-dark",
       viewport: { width: 390, height: 844 },
       touch: true,
-      path: pages["work-project-tickets"],
+      path: pages["org-agents"],
       act: async (page) => {
-        await page.getByRole("button", { name: "Add ticket" }).click();
-        await page.getByRole("dialog").waitFor({ timeout: 5000 });
+        await page
+          .getByRole("button", { name: "Reissue token" })
+          .first()
+          .click();
+        await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
       },
     });
   }
