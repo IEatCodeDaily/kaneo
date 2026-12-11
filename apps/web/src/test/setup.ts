@@ -37,7 +37,10 @@ if (typeof HTMLElement !== "undefined") {
 // The modal implementations lock scroll through CSS containment APIs that
 // jsdom does not implement (CSS.supports is called from a post-paint timer;
 // an unhandled throw there lands in whichever file runs next).
-if (typeof window !== "undefined" && typeof window.CSS?.supports !== "function") {
+if (
+  typeof window !== "undefined" &&
+  typeof window.CSS?.supports !== "function"
+) {
   window.CSS = { ...window.CSS, supports: () => true } as typeof CSS;
 }
 
