@@ -3,6 +3,7 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
+import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/cn";
@@ -159,6 +160,8 @@ function ComboboxPopup({
 }) {
   const { chipsRef } = React.useContext(ComboboxContext);
   const anchor = anchorProp ?? chipsRef;
+  const popupRef = React.useRef<HTMLSpanElement>(null);
+  useOverlayPopupSurface(popupRef);
 
   return (
     <ComboboxPrimitive.Portal>
@@ -172,6 +175,7 @@ function ComboboxPopup({
         sideOffset={sideOffset}
       >
         <span
+          ref={popupRef}
           className={cn(
             "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             className,
