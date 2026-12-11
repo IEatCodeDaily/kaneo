@@ -130,9 +130,10 @@ const REGION_CLASS = cn(
 // and scale (0.1/step) numbers. Swipes keep translating via --toast-swipe-x/y;
 // a non-swipe exit fades in place.
 const TOAST_CLASS = cn(
-  // The incumbent scaled around the bottom edge; centre scaling eats ~3px of
-  // every 12px peek per stack step.
-  "origin-bottom absolute inset-x-0 bottom-0 z-[calc(10-var(--toast-index))] h-(--toast-height) select-none overflow-hidden",
+  // The incumbent scaled around the top edge: top-origin keeps each stacked
+  // card's visible peek at the full 12px (bottom-origin ate ~3px/step of it —
+  // measured 5.2px peek pitch vs the incumbent's 12px; re-check N/SF1).
+  "origin-top absolute inset-x-0 bottom-0 z-[calc(10-var(--toast-index))] h-(--toast-height) select-none overflow-hidden",
   "rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5",
   "before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
   "[transition:translate_.4s_cubic-bezier(.22,1,.36,1),scale_.4s_cubic-bezier(.22,1,.36,1),opacity_.4s,height_.15s]",
@@ -153,11 +154,13 @@ function Toasts({ position = "bottom-right" }: { position?: ToastPosition }) {
   return (
     <ToastRegion
       align={align}
-      aria-live="polite"
+      aria-live="off"
       // Base UI's modal inert walker exempts [aria-live] elements from
-      // aria-hidden (markOthers) — without it the region is hidden from AT
-      // while a Base UI dialog is open, exactly like the incumbent viewport,
-      // which hard-codes aria-live="polite".
+      // aria-hidden (markOthers) — without an aria-live attribute the region
+      // is hidden from AT while a Base UI dialog is open. "off" (not
+      // "polite"): the SDK already announces via its own per-toast live
+      // regions, so a polite region double-announced every toast (re-check
+      // N1). The attribute value is irrelevant to the exemption.
       className={REGION_CLASS}
       data-slot="toast-region"
       side={side}

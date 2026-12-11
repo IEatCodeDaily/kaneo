@@ -4690,6 +4690,10 @@ const shotW6Toasts = async (page, shot, fails, errors) => {
   const title = page.locator(W6_TITLES_SEL).last();
   // Collapsed state: no pointer on the stack, so nothing expands the trio.
   await title.waitFor();
+  // The enter transition (translate/scale, .4s) must settle before the shot:
+  // a mid-slide-in incumbent vs a settled SDK stack is a false delta
+  // (re-check N2 — the toast pair geometry was meaningless without this).
+  await page.waitForTimeout(400);
   if (
     !(await region
       .locator('[data-slot="toast-action"]', {
