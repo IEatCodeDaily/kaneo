@@ -155,7 +155,10 @@ function BacklogBulkToolbar() {
         selectAll();
       }
 
-      if (e.key === "Escape") {
+      // Only claim Escape while a selection exists: an unconditional
+      // preventDefault starves the SDK overlay stack of Escape (it declines
+      // pre-defaulted events), leaving overlays stuck when focus is outside.
+      if (e.key === "Escape" && selectedCount > 0) {
         e.preventDefault();
         clearSelection();
       }
@@ -163,7 +166,7 @@ function BacklogBulkToolbar() {
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [selectAll, clearSelection]);
+  }, [selectAll, clearSelection, selectedCount]);
 
   const handleMoveToBoard = useCallback(
     async (status: string) => {
