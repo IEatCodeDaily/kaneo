@@ -164,6 +164,11 @@ export function useOverlayPopupSurface<T extends HTMLElement = HTMLDivElement>()
 				if (event.key !== "Escape") {
 					return;
 				}
+				// Skip our own replay below, or it would re-enter this handler
+				// until the stack gives out.
+				if ((event as { sdkSurfaceReplay?: boolean }).sdkSurfaceReplay) {
+					return;
+				}
 				event.stopPropagation();
 				const replay = new KeyboardEvent("keydown", {
 					key: "Escape",
@@ -173,6 +178,7 @@ export function useOverlayPopupSurface<T extends HTMLElement = HTMLDivElement>()
 				// Pre-cancelled: the SDK layer stack ignores an already-defaulted
 				// Escape, Base UI's dismissal does not, so only the picker closes.
 				replay.preventDefault();
+				(replay as { sdkSurfaceReplay?: boolean }).sdkSurfaceReplay = true;
 				el.dispatchEvent(replay);
 			};
 			try {
