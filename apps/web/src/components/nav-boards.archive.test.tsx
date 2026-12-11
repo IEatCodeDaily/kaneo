@@ -1,5 +1,11 @@
 import "@/test/no-animations";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardWithTasks } from "@/types/board";
 import { ArchiveBoardDialog } from "./nav-boards";

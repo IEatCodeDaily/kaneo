@@ -524,7 +524,8 @@ const api = await request.newContext();
 // Pin wall time just past the seed: relative-time text ("5 minutes ago")
 // then reads identically in every run and cannot pose as parity noise.
 const SEED_AT = Date.now();
-const freezeClock = (ctx) => ctx.clock.setFixedTime(new Date(SEED_AT + 120_000));
+const freezeClock = (ctx) =>
+  ctx.clock.setFixedTime(new Date(SEED_AT + 120_000));
 const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
@@ -5070,14 +5071,17 @@ if (pages["org-general"]) {
       ...(touch ? { hasTouch: true } : {}),
     });
     await freezeClock(ctx);
-    await ctx.addInitScript((p) => {
-      const k = "user-preferences";
-      const cur = JSON.parse(
-        localStorage.getItem(k) ?? '{"state":{},"version":0}',
-      );
-      cur.state = { ...cur.state, ...p };
-      localStorage.setItem(k, JSON.stringify(cur));
-    }, { theme: scheme, ...prefs });
+    await ctx.addInitScript(
+      (p) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, ...p };
+        localStorage.setItem(k, JSON.stringify(cur));
+      },
+      { theme: scheme, ...prefs },
+    );
     const page = await ctx.newPage();
     const fails = [];
     page.on("pageerror", (e) => fails.push(String(e)));

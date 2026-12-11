@@ -2,9 +2,8 @@
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import * as React from "react";
-
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/cn";
 
 const PopoverCreateHandle = PopoverPrimitive.createHandle;
