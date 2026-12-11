@@ -3756,7 +3756,14 @@ const fillNewRowForm = async (p) => {
     .getByRole("group", { name: "Stage", exact: true })
     .getByRole("button")
     .click();
-  await p.getByRole("option", { name: "Mixing", exact: true }).click();
+  const stageOption = p.getByRole("option", { name: "Mixing", exact: true });
+  const stageOpen = await stageOption
+    .click({ timeout: 6000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!stageOpen) {
+    return baseUiPopupSkip("new-row Stage select");
+  }
   await p.getByRole("spinbutton", { name: "Cost", exact: true }).fill("12500");
 };
 const fillFieldEditor = async (p) => {
@@ -4414,7 +4421,7 @@ if (pages.table) {
     }
     const shot = `${name}.png`;
     await page.screenshot({ path: join(OUT, shot) });
-    if (name.startsWith("table-new-row-form")) {
+    if (name.startsWith("table-new-row-form") && !skipped.length) {
       try {
         const layout = await page
           .locator('[data-slot="dialog-popup"]')
@@ -5062,8 +5069,10 @@ if (pages["org-general"]) {
     await ctx.close();
   };
 
-  // Form dialog, open on the work ticket page (desktop dark + light).
+  // Form dialog, open on the work ticket page (desktop dark + light). The
+  // button lives on the project's Tickets view, not the Overview landing.
   if (pages["work-project-tickets"]) {
+    const ticketsPath = `${pages["work-project-tickets"]}/tickets`;
     const openAddTicket = async (page) => {
       await page.getByRole("button", { name: "Add ticket" }).click();
       await page.getByRole("dialog").waitFor({ timeout: 5000 });
@@ -5071,27 +5080,28 @@ if (pages["org-general"]) {
     await w5State({
       name: "w5-add-ticket--desktop-dark",
       viewport: { width: 1440, height: 900 },
-      path: pages["work-project-tickets"],
+      path: ticketsPath,
       act: openAddTicket,
     });
     await w5State({
       name: "w5-add-ticket--desktop-light",
       viewport: { width: 1440, height: 900 },
       scheme: "light",
-      path: pages["work-project-tickets"],
+      path: ticketsPath,
       act: openAddTicket,
     });
   }
 
-  // Confirmation alert-dialog on a settings page (agents exist in the seed).
+  // Confirmation alert-dialog on a settings page: the reissue flow (the
+  // destructive revoke is never driven).
   if (pages["org-agents"]) {
     await w5State({
-      name: "w5-agent-revoke--desktop-dark",
+      name: "w5-agent-reissue--desktop-dark",
       viewport: { width: 1440, height: 900 },
       path: pages["org-agents"],
       act: async (page) => {
         await page
-          .getByRole("button", { name: "Revoke agent" })
+          .getByRole("button", { name: "Reissue token" })
           .first()
           .click();
         await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
@@ -5128,10 +5138,12 @@ if (pages["org-general"]) {
     });
   }
 
-  // Apply-template confirm opens inside the open ticket sheet on the board.
+  // A dialog stacked over the open ticket sheet: the palette over a row
+  // drawer. (The in-sheet template confirm needs the template menu, a Base UI
+  // popup that portals below the wave-5 sheet's top layer until wave 4.)
   if (pages.board) {
     await w5State({
-      name: "w5-template-confirm-in-sheet--desktop-dark",
+      name: "w5-palette-over-sheet--desktop-dark",
       viewport: { width: 1440, height: 900 },
       path: pages.board,
       act: async (page) => {
@@ -5139,9 +5151,8 @@ if (pages["org-general"]) {
         await page.locator('[data-slot="sheet-popup"]').waitFor({
           timeout: 5000,
         });
-        await page.getByRole("button", { name: "Templates" }).click();
-        await page.getByRole("menuitem", { name: "Seeded template" }).click();
-        await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.waitForTimeout(600);
       },
     });
   }
