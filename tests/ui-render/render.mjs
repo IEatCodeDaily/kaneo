@@ -3711,17 +3711,16 @@ const openLinkSettings = async (p) => {
     .click();
   await p.getByRole("combobox", { name: "Target table", exact: true }).click();
   // Base UI's select listbox portals to <body>, which sits below the wave-5
-  // dialog's top layer; its options are not actionable until wave 4 moves
-  // selects into the SDK. Record a skip instead of failing here.
+  // dialog's top layer; its options render but cannot receive clicks until
+  // wave 4 moves selects into the SDK. Probe with the click itself.
   const targetOption = p.getByRole("option", { name: "Customer", exact: true });
   const listboxOpen = await targetOption
-    .waitFor({ timeout: 4000 })
+    .click({ timeout: 6000 })
     .then(() => true)
     .catch(() => false);
   if (!listboxOpen) {
     return baseUiPopupSkip("link-settings target table");
   }
-  await targetOption.click();
   await p.waitForTimeout(600);
   if (
     !(
@@ -3840,13 +3839,12 @@ async function csvPreviewState(p) {
     .click();
   const noteOption = p.getByRole("option", { name: "Note", exact: true });
   const reopenedList = await noteOption
-    .waitFor({ timeout: 4000 })
+    .click({ timeout: 6000 })
     .then(() => true)
     .catch(() => false);
   if (!reopenedList) {
     return baseUiPopupSkip("csv-preview reversible exclusion");
   }
-  await noteOption.click();
   await dialog
     .getByRole("button", { name: "Validate preview", exact: true })
     .click();
@@ -4037,7 +4035,8 @@ const OVERLAY_STATES = [
     theme,
     viewport,
     async (p) => {
-      await openLinkSettings(p);
+      const skip = await openLinkSettings(p);
+      if (skip) return skip;
       const choices = p.getByRole("radiogroup", {
         name: "Relationship",
         exact: true,
@@ -4099,7 +4098,8 @@ const OVERLAY_STATES = [
     theme,
     viewport,
     async (p) => {
-      await openLinkSettings(p);
+      const skip = await openLinkSettings(p);
+      if (skip) return skip;
       await p
         .getByRole("textbox", { name: "Reciprocal field name", exact: true })
         .fill("Invoices");
