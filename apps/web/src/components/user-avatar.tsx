@@ -87,7 +87,7 @@ export function UserAvatar({
             type="button"
             aria-label="Open profile menu"
             className={cn(
-              "flex w-full min-w-0 cursor-pointer items-center rounded-lg text-left outline-hidden ring-sidebar-ring transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-popup-open:bg-sidebar-accent",
+              "flex w-full min-w-0 cursor-pointer items-center rounded-lg text-left outline-hidden ring-sidebar-ring transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 data-open:bg-sidebar-accent",
               collapsed
                 ? "size-7 justify-center"
                 : "min-h-11 w-full gap-1.5 px-1 sm:min-h-8",

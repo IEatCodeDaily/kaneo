@@ -2336,9 +2336,13 @@ async function filterGroupsState(page) {
     throw new Error(
       `Filter controls overflow viewport: ${JSON.stringify(overflow)}`,
     );
-  await builder.locator(".overflow-y-auto").evaluate((el) => {
-    el.scrollTop = 0;
-  });
+  // Select popups render in place now (closed lists stay mounted inside the
+  // builder), so exclude their listboxes from the builder's own scroller.
+  await builder
+    .locator('.overflow-y-auto:not([role="listbox"])')
+    .evaluate((el) => {
+      el.scrollTop = 0;
+    });
   page.off("request", onRequest);
 }
 
@@ -2939,6 +2943,15 @@ const TABLE_STATES = [
       await p.waitForTimeout(300);
       await p.getByRole("combobox").first().click();
       await p.waitForTimeout(300);
+      // The select popup renders in place in the top layer, where the UA
+      // [popover] rule is overflow:auto and would clip the list's shadow.
+      const popupOverflow = await p.evaluate(
+        () =>
+          getComputedStyle(document.querySelector('[data-slot="select-popup"]'))
+            .overflowY,
+      );
+      if (popupOverflow !== "visible")
+        throw new Error(`select popup overflow ${popupOverflow}, want visible`);
       await p.getByRole("option", { name: "Stage" }).click();
       await p.waitForTimeout(300);
       await p.keyboard.press("Escape");
@@ -4027,12 +4040,21 @@ const OVERLAY_STATES = [
       )
         throw new Error("Many-to-one is not the default");
       // The detailed sentence survives as exactly ONE line inside the
-      // selector (radios carry only icon + short label). Tooltip portals
-      // render outside the group, so an open tooltip cannot inflate this.
+      // selector (radios carry only icon + short label). SDK tooltips render
+      // in place, inside this group, and stay mounted while closed (Base UI
+      // portalled and unmounted them), so count visible sentences that are
+      // not a tooltip's own copy.
       const sentences = await p
         .getByRole("radiogroup")
         .getByText(/^Each /)
-        .count();
+        .evaluateAll(
+          (els) =>
+            els.filter(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                !el.closest('[data-slot="tooltip-popup"]'),
+            ).length,
+        );
       if (sentences !== 1)
         throw new Error(
           `Expected 1 visible relation sentence, got ${sentences}`,
@@ -4219,8 +4241,9 @@ if (pages.table) {
       // let the tooltip exit before the shot.
       await page.mouse.move(2, 2);
       await page
-        .locator('[data-slot="tooltip-popup"]')
-        .waitFor({ state: "detached", timeout: 2000 })
+        .locator('[data-slot="tooltip-popup"]:visible')
+        .first()
+        .waitFor({ state: "hidden", timeout: 2000 })
         .catch(() => {});
     }
     if (name.startsWith("table-link-settings-hover")) {
@@ -4239,8 +4262,9 @@ if (pages.table) {
       // ~600ms settle: exit-animating tooltips leave the DOM, popover
       // transitions finish before the shot.
       await page.waitForTimeout(600);
+      // closed SDK tooltips stay mounted but hidden: count the open ones
       const openTooltips = await page
-        .locator('[data-slot="tooltip-popup"]')
+        .locator('[data-slot="tooltip-popup"]:visible')
         .count();
       if (openTooltips !== 1)
         fails.push(`expected 1 tooltip open, got ${openTooltips}`);
@@ -4511,6 +4535,7 @@ if (pages.table) {
           .click();
         await page
           .getByText("Expected delivery date", { exact: true })
+          .filter({ visible: true })
           .waitFor();
         await page.screenshot({ path: join(OUT, `${name}-created.png`) });
       } catch (error) {
@@ -4941,6 +4966,139 @@ if (pages["org-general"]) {
     }
     await ctx.close();
   }
+}
+
+// Select scroll arrows (UI SDK wave 4). On a short viewport a long list
+// scrolls and its arrows show. The SDK arrow part is position:static (Base UI's
+// was absolute): the arrow's own height then pushes the popup past the viewport
+// top (-18px here) and its 200%-tall popover-coloured ::before paints over the
+// list. Recorded control: green on origin/main, red without `absolute` on the
+// arrow classes (popupTop -18), green with it.
+if (pages.settings) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 360 },
+    storageState: state,
+    reducedMotion: "reduce",
+    colorScheme: "dark",
+  });
+  await ctx.addInitScript(() => {
+    const k = "user-preferences";
+    const cur = JSON.parse(
+      localStorage.getItem(k) ?? '{"state":{},"version":0}',
+    );
+    cur.state = { ...cur.state, theme: "dark" };
+    localStorage.setItem(k, JSON.stringify(cur));
+  });
+  const page = await ctx.newPage();
+  const fails = [];
+  page.on("pageerror", (e) => fails.push(String(e)));
+  let m = {};
+  try {
+    await page.goto(`${BASE}/dashboard/settings/account/preferences`, {
+      waitUntil: "networkidle",
+    });
+    await page.waitForTimeout(1000);
+    await page.getByRole("combobox").first().click();
+    await page.waitForTimeout(500);
+    m = await page.evaluate(() => {
+      const list = document.querySelector('[role="listbox"]');
+      const down = document.querySelector(
+        '[data-slot="select-scroll-down-arrow"]',
+      );
+      const popup = list
+        .closest('[data-slot="select-popup"]')
+        .getBoundingClientRect();
+      return {
+        scrollable: list.scrollHeight > list.clientHeight + 1,
+        arrowShown: down.getClientRects().length > 0,
+        popupTop: Math.round(popup.top),
+      };
+    });
+    if (!m.scrollable) fails.push("long list did not scroll at 360px");
+    if (!m.arrowShown) fails.push("scroll-down arrow is not shown");
+    if (m.popupTop < 0)
+      fails.push(`select popup starts above the viewport (${m.popupTop}px)`);
+  } catch (e) {
+    fails.push(`interaction failed: ${String(e).split("\n")[0]}`);
+  }
+  const shot = "select-scroll-arrows--desktop-dark.png";
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails, ...m };
+  console.log(
+    `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+  );
+  await ctx.close();
+}
+
+// Popup trigger open state (UI SDK wave 4). Base UI marked an open popup's
+// trigger `data-pressed`/`data-popup-open`; the SDK marks it `data-open`. An
+// open toolbar trigger must read as the pressed/hover tile (bg-accent), as it
+// did: the button recipes only listened for `data-pressed`, and the toolbar
+// button's own `data-open:bg-secondary` then outranked the shared recipe's
+// accent tile (rgb 63 before, 23 after on the dark theme). The pointer is
+// parked away so hover cannot fake it. Control: red with that class restored.
+if (pages.table) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: state,
+    reducedMotion: "reduce",
+    colorScheme: "dark",
+  });
+  await ctx.addInitScript(() => {
+    const k = "user-preferences";
+    const cur = JSON.parse(
+      localStorage.getItem(k) ?? '{"state":{},"version":0}',
+    );
+    cur.state = { ...cur.state, theme: "dark" };
+    localStorage.setItem(k, JSON.stringify(cur));
+  });
+  const page = await ctx.newPage();
+  const fails = [];
+  page.on("pageerror", (e) => fails.push(String(e)));
+  let m = {};
+  try {
+    await page.goto(BASE + pages.table, { waitUntil: "networkidle" });
+    await page.waitForTimeout(1000);
+    const trigger = page.getByRole("button", { name: /^Filter/ }).first();
+    // RGBA bytes, so `color(srgb ..)` and `rgb(..)` spellings of one colour compare equal.
+    const fill = () =>
+      trigger.evaluate((el) => {
+        const c = document.createElement("canvas").getContext("2d");
+        c.clearRect(0, 0, 1, 1);
+        c.fillStyle = getComputedStyle(el).backgroundColor;
+        c.fillRect(0, 0, 1, 1);
+        return Array.from(c.getImageData(0, 0, 1, 1).data).join(",");
+      });
+    await page.mouse.move(700, 700);
+    const rest = await fill();
+    await trigger.hover();
+    await page.waitForTimeout(300);
+    const hover = await fill();
+    await trigger.click();
+    await page.mouse.move(700, 700);
+    await page.waitForTimeout(500);
+    const open = await fill();
+    m = {
+      expanded: await trigger.getAttribute("aria-expanded"),
+      restFill: rest,
+      hoverFill: hover,
+      openFill: open,
+    };
+    if (m.expanded !== "true") fails.push("Filter trigger did not open");
+    if (hover === rest)
+      fails.push("hover does not fill the trigger (nothing to compare with)");
+    if (open !== hover)
+      fails.push(`open trigger fill ${open} is not the hover tile ${hover}`);
+  } catch (e) {
+    fails.push(`interaction failed: ${String(e).split("\n")[0]}`);
+  }
+  const shot = "popup-trigger-open--desktop-dark.png";
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails, ...m };
+  console.log(
+    `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+  );
+  await ctx.close();
 }
 
 await browser.close();
