@@ -521,6 +521,10 @@ async function seedWork(api, post, org, user, board) {
 
 await healthy();
 const api = await request.newContext();
+// Pin wall time just past the seed: relative-time text ("5 minutes ago")
+// then reads identically in every run and cannot pose as parity noise.
+const SEED_AT = Date.now();
+const freezeClock = (ctx) => ctx.clock.setFixedTime(new Date(SEED_AT + 120_000));
 const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
@@ -891,6 +895,7 @@ for (const [theme, tag, viewport, scale] of [
       reducedMotion: "reduce",
       colorScheme: theme,
     });
+    await freezeClock(ctx);
     await ctx.addInitScript((t) => {
       const k = "user-preferences";
       const cur = JSON.parse(
@@ -3483,6 +3488,7 @@ if (pages.table) {
     reducedMotion: "reduce",
     colorScheme: "dark",
   });
+  await freezeClock(ctx);
   const page = await ctx.newPage();
   const fails = [];
   page.on("pageerror", (e) => fails.push(String(e)));
@@ -3500,6 +3506,18 @@ if (pages.table) {
     m.picker = await page.evaluate(() => {
       const popup = document.querySelector('[data-slot="popover-popup"]');
       const text = popup?.textContent ?? "";
+      const box = popup?.getBoundingClientRect();
+      // The picker must be the hit-tested surface at its own center: DOM
+      // assertions alone passed while the wave-5 sheet painted over the
+      // popup, so "open and populated" without a hit test proves nothing.
+      const onTop = (() => {
+        if (!popup || !box?.width || !box.height) return false;
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return !!hit && (hit === popup || popup.contains(hit));
+      })();
       return {
         sections: ["backlog", "active", "closed"].filter((id) =>
           popup?.querySelector(`[data-testid="status-section-${id}"]`),
@@ -3516,6 +3534,16 @@ if (pages.table) {
         archive: Boolean(
           popup?.querySelector('[data-testid="task-archive-action"]'),
         ),
+        box: box
+          ? {
+              x: Math.round(box.x),
+              y: Math.round(box.y),
+              w: Math.round(box.width),
+              h: Math.round(box.height),
+            }
+          : null,
+        top_layer: popup?.matches(":popover-open") ?? null,
+        on_top: onTop,
       };
     });
     await page.waitForTimeout(600); // let the popup's open transition settle
@@ -3539,6 +3567,10 @@ if (pages.table) {
     );
   if (!m.picker?.archive)
     fails.push("Archive action missing from its own section");
+  if (!m.picker?.on_top)
+    fails.push(
+      `status picker is not the hit-tested top surface (box ${JSON.stringify(m.picker?.box)}, top layer ${m.picker?.top_layer})`,
+    );
 
   try {
     await page.goto(BASE + boardPath.replace(/\/board$/, "/backlog"), {
@@ -4235,6 +4267,7 @@ if (pages.table) {
       colorScheme: theme,
       hasTouch: viewport.width < 600,
     });
+    await freezeClock(ctx);
     await ctx.addInitScript((t) => {
       const k = "user-preferences";
       const cur = JSON.parse(
@@ -5036,6 +5069,7 @@ if (pages["org-general"]) {
       colorScheme: scheme,
       ...(touch ? { hasTouch: true } : {}),
     });
+    await freezeClock(ctx);
     await ctx.addInitScript((p) => {
       const k = "user-preferences";
       const cur = JSON.parse(
