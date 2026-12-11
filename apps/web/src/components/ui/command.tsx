@@ -24,10 +24,7 @@ import {
   renderOverlayPopup,
   useOverlayPopupLayer,
 } from "@/components/ui/overlay-layer";
-import {
-  partSlot,
-  renderWithSlot,
-} from "@/components/ui/render-element";
+import { partSlot, renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
 function CommandDialog({
@@ -35,7 +32,10 @@ function CommandDialog({
   ...props
 }: React.ComponentProps<typeof CommandDialogPrimitive>) {
   return (
-    <CommandDialogPrimitive container={overlayContainer(container)} {...props} />
+    <CommandDialogPrimitive
+      container={overlayContainer(container)}
+      {...props}
+    />
   );
 }
 
@@ -66,7 +66,10 @@ function CommandDialogPopup({
   size = "md",
   render,
   ...props
-}: Omit<React.ComponentProps<typeof CommandDialogPrimitiveContent>, "className" | "children"> & {
+}: Omit<
+  React.ComponentProps<typeof CommandDialogPrimitiveContent>,
+  "className" | "children"
+> & {
   children?: React.ReactNode;
   instant?: boolean;
   size?: keyof typeof commandDialogSizes;
