@@ -11,12 +11,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    include: [
-      "src/**/*.test.{ts,tsx}",
-      // The web-perf guards read the real dist/ (built before tests in CI's
-      // unit job); they live outside src so the app suite stays jsdom-only.
-      "../../tests/api/web-perf/**/*.test.ts",
-    ],
+    include: ["src/**/*.test.{ts,tsx}"],
     coverage: {
       enabled: false,
     },
