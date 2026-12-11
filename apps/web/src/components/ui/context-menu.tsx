@@ -2,6 +2,7 @@ import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 import * as React from "react";
 
+import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
 import { cn } from "@/lib/cn";
 
 function ContextMenu(props: ContextMenuPrimitive.Root.Props) {
@@ -73,6 +74,8 @@ function ContextMenuContent({
   alignOffset?: ContextMenuPrimitive.Positioner.Props["alignOffset"];
   anchor?: ContextMenuPrimitive.Positioner.Props["anchor"];
 }) {
+  const popupRef = React.useRef<HTMLDivElement>(null);
+  useOverlayPopupSurface(popupRef);
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
@@ -85,6 +88,7 @@ function ContextMenuContent({
         sideOffset={sideOffset}
       >
         <ContextMenuPrimitive.Popup
+          ref={popupRef}
           className={cn(
             "relative flex not-[class*='w-']:min-w-32 origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 outline-none transition-[scale,opacity,transform] duration-150 ease-out before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-starting-style:scale-98 data-ending-style:scale-98 data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             className,
