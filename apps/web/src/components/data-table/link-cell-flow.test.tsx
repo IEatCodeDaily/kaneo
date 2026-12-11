@@ -1,3 +1,4 @@
+import "@/test/no-animations";
 import {
   QueryClient,
   QueryClientProvider,
