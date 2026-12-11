@@ -9,7 +9,9 @@ import {
   ChevronsUpDownIcon,
   ChevronUpIcon,
 } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
+
+import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
 
 import { cn } from "@/lib/cn";
 
@@ -119,6 +121,8 @@ function SelectPopup({
   alignItemWithTrigger?: SelectPrimitive.Positioner.Props["alignItemWithTrigger"];
   anchor?: SelectPrimitive.Positioner.Props["anchor"];
 }) {
+  const popupRef = React.useRef<HTMLDivElement>(null);
+  useOverlayPopupSurface(popupRef);
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -132,6 +136,7 @@ function SelectPopup({
         sideOffset={sideOffset}
       >
         <SelectPrimitive.Popup
+          ref={popupRef}
           className="origin-(--transform-origin) text-foreground transition-[scale,opacity,transform] duration-150 ease-out data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1"
           data-slot="select-popup"
           {...props}
