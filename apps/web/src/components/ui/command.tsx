@@ -16,7 +16,7 @@ import {
   DialogContent as CommandDialogPrimitiveContent,
 } from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 
 import {
   OverlayLayerScope,
@@ -36,13 +36,74 @@ import { cn } from "@/lib/cn";
  * run through `onSelect` (click AND Enter), not `onClick`.
  */
 
+/*
+ * The SDK command part steps back one Escape at a time (clear the search
+ * text, then pop a page) and preventDefaults the key while it has either —
+ * which starves the SDK dialog around the list: the dialog's document-level
+ * escape handler declines defaultPrevented keys, so a command dialog with
+ * text in its input never closed. The incumbent dialog chrome closed on the
+ * FIRST Escape whatever the query (the palette footer sells "Esc — Close"),
+ * and kaneo command dialogs have no pages, so the chrome owns that key:
+ * while this dialog is open, Escape inside the open command popup runs the
+ * controlled close. Scoped by the SDK's own open-state attribute — keys
+ * inside other surfaces (a picker portals to the body) never match — and
+ * preventDefault keeps the dialog's document-level handler from closing the
+ * same dialog twice. The document-level path keeps handling unprevented
+ * Escape (focus outside the popup). An uncontrolled consumer (no
+ * onOpenChange, or rendered closed) yields the key untouched. Known ceiling:
+ * two command dialogs open at once would both close on one Escape — kaneo
+ * never stacks them (the palette closes before it opens any surface).
+ */
 function CommandDialog({
   container,
+  onOpenChange,
+  open,
   ...props
 }: React.ComponentProps<typeof CommandDialogPrimitive>) {
+  const close = React.useCallback(
+    (event: KeyboardEvent) => {
+      if (onOpenChange) {
+        onOpenChange(false, {
+          reason: "escape-key",
+          event,
+          source: "keyboard",
+          cancel() {},
+          canceled: false,
+        });
+      }
+    },
+    [onOpenChange],
+  );
+  React.useEffect(() => {
+    if (!close || !open) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      const popups = document.querySelectorAll(
+        '[data-slot="command-dialog-popup"][data-open]',
+      );
+      const popup = popups[popups.length - 1];
+      if (
+        !(popup instanceof Element) ||
+        !(event.target instanceof Node) ||
+        !popup.contains(event.target)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      close(event);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [close, open]);
   return (
     <CommandDialogPrimitive
       container={overlayContainer(container)}
+      onOpenChange={onOpenChange}
+      open={open}
       {...props}
     />
   );
