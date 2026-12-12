@@ -1,0 +1,38 @@
+{
+  "escape-order-nested": {
+    "palette_after_open": true,
+    "palette_after_esc1": false,
+    "sheet_after_esc1": true,
+    "sheet_after_esc2": false
+  },
+  "escape-order-picker": {
+    "picker_closed_by_esc": true,
+    "sheet_survives": true
+  },
+  "dirty-draft": {
+    "opened": true,
+    "typed": true,
+    "closed_after_esc": true,
+    "reopened": true,
+    "draft_kept_after_reopen": true
+  },
+  "focus-return": {
+    "tag": "div",
+    "text": "KFL-1?Parity ticket one",
+    "on_body": false,
+    "returns_to_trigger_text": true
+  },
+  "scroll-restoration": {
+    "scroller": "div.min-h-0 flex-1 overflow-y-auto",
+    "before": 260,
+    "after": 0,
+    "preserved": false
+  },
+  "close-action-pending": {
+    "note": "no consumer passes action; wrappers forward it (dialog/sheet/alert-dialog spread props); SDK data-pending covered by jsdom suite"
+  },
+  "_meta": {
+    "label": "base-v3",
+    "pageerrors": []
+  }
+}
