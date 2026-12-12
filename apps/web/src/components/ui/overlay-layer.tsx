@@ -352,7 +352,7 @@ function ensureSharedWatcher(): void {
 }
 
 export function useOverlayPopupSurface<
-  T extends HTMLElement = HTMLDivElement,
+  T extends HTMLElement = HTMLElement,
 >() {
   const nested = React.useContext(OverlayLayerContext) !== null;
   return React.useCallback(
