@@ -1,44 +1,57 @@
 "use client";
 
+import {
+  NavigationMenuContent as NavigationMenuContentPart,
+  NavigationMenuItem as NavigationMenuItemPart,
+  NavigationMenuLink as NavigationMenuLinkPart,
+  NavigationMenuList as NavigationMenuListPart,
+  NavigationMenu as NavigationMenuRoot,
+  NavigationMenuTrigger as NavigationMenuTriggerPart,
+} from "@ui-sdk/react/navigation-menu";
 import { ChevronDownIcon } from "lucide-react";
-import { NavigationMenu as NavigationMenuPrimitive } from "radix-ui";
 import type * as React from "react";
+import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/utils";
 
+// The incumbent (Radix) took `viewport`, `delayDuration` and `skipDelayDuration`.
+// A content part without a viewport part is its own popup in the SDK, it opens
+// on hover by default like Radix, and it switches between open triggers at once,
+// so only the open delay maps; the other two are swallowed.
 function NavigationMenu({
   className,
-  children,
-  viewport = true,
+  delayDuration,
+  viewport: _viewport,
+  skipDelayDuration: _skipDelayDuration,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Root> & {
+}: React.ComponentProps<typeof NavigationMenuRoot> & {
+  delayDuration?: number;
+  skipDelayDuration?: number;
   viewport?: boolean;
 }) {
   return (
-    <NavigationMenuPrimitive.Root
-      data-slot="navigation-menu"
+    <NavigationMenuRoot
       className={cn(
         "relative z-10 flex max-w-max flex-1 items-center justify-center",
         className,
       )}
+      data-slot="navigation-menu"
+      delay={delayDuration}
       {...props}
-    >
-      {children}
-      {viewport ? <NavigationMenuViewport /> : null}
-    </NavigationMenuPrimitive.Root>
+    />
   );
 }
 
 function NavigationMenuList({
   className,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.List>) {
+}: React.ComponentProps<typeof NavigationMenuListPart>) {
   return (
-    <NavigationMenuPrimitive.List
-      data-slot="navigation-menu-list"
+    <NavigationMenuListPart
       className={cn(
         "group flex flex-1 list-none items-center justify-center gap-1",
         className,
       )}
+      data-slot="navigation-menu-list"
       {...props}
     />
   );
@@ -47,11 +60,11 @@ function NavigationMenuList({
 function NavigationMenuItem({
   className,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Item>) {
+}: React.ComponentProps<typeof NavigationMenuItemPart>) {
   return (
-    <NavigationMenuPrimitive.Item
-      data-slot="navigation-menu-item"
+    <NavigationMenuItemPart
       className={cn("relative", className)}
+      data-slot="navigation-menu-item"
       {...props}
     />
   );
@@ -61,36 +74,41 @@ function NavigationMenuTrigger({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Trigger>) {
+}: React.ComponentProps<typeof NavigationMenuTriggerPart>) {
   return (
-    <NavigationMenuPrimitive.Trigger
-      data-slot="navigation-menu-trigger"
+    <NavigationMenuTriggerPart
       className={cn(
-        "inline-flex h-8 items-center justify-center gap-1.5 rounded-none bg-transparent px-2 py-1.5 font-medium text-muted-foreground text-sm transition-colors duration-200 hover:text-foreground data-[state=open]:text-foreground [&[data-state=open]>svg]:rotate-180",
+        "inline-flex h-8 items-center justify-center gap-1.5 rounded-none bg-transparent px-2 py-1.5 font-medium text-muted-foreground text-sm transition-colors duration-200 hover:text-foreground data-open:text-foreground [&[data-open]>svg]:rotate-180",
         className,
       )}
+      data-slot="navigation-menu-trigger"
       {...props}
     >
-      {children}
+      {children as React.ReactNode}
       <ChevronDownIcon
-        className="relative top-[1px] size-3.5 transition-transform duration-200"
         aria-hidden="true"
+        className="relative top-[1px] size-3.5 transition-transform duration-200"
       />
-    </NavigationMenuPrimitive.Trigger>
+    </NavigationMenuTriggerPart>
   );
 }
 
+// The incumbent placed the content `top-full mt-2` under its trigger.
 function NavigationMenuContent({
   className,
+  render,
+  sideOffset = 8,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Content>) {
+}: React.ComponentProps<typeof NavigationMenuContentPart>) {
   return (
-    <NavigationMenuPrimitive.Content
-      data-slot="navigation-menu-content"
+    <NavigationMenuContentPart
       className={cn(
-        "left-0 top-full mt-2 data-[motion=from-end]:animate-in data-[motion=from-end]:fade-in-0 data-[motion=from-end]:slide-in-from-right-4 data-[motion=from-start]:animate-in data-[motion=from-start]:fade-in-0 data-[motion=from-start]:slide-in-from-left-4 data-[motion=to-end]:animate-out data-[motion=to-end]:fade-out-0 data-[motion=to-end]:slide-out-to-right-4 data-[motion=to-start]:animate-out data-[motion=to-start]:fade-out-0 data-[motion=to-start]:slide-out-to-left-4 md:absolute md:w-auto",
+        "overflow-visible data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0",
         className,
       )}
+      data-slot="navigation-menu-content"
+      render={renderWithSlot("navigation-menu-content", render)}
+      sideOffset={sideOffset}
       {...props}
     />
   );
@@ -99,34 +117,16 @@ function NavigationMenuContent({
 function NavigationMenuLink({
   className,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Link>) {
+}: React.ComponentProps<typeof NavigationMenuLinkPart>) {
   return (
-    <NavigationMenuPrimitive.Link
-      data-slot="navigation-menu-link"
+    <NavigationMenuLinkPart
       className={cn(
         "block select-none rounded-none px-2 py-1.5 text-muted-foreground text-sm no-underline outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus:bg-accent/50 focus:text-foreground",
         className,
       )}
+      data-slot="navigation-menu-link"
       {...props}
     />
-  );
-}
-
-function NavigationMenuViewport({
-  className,
-  ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Viewport>) {
-  return (
-    <div className={cn("absolute left-0 top-full flex justify-center")}>
-      <NavigationMenuPrimitive.Viewport
-        data-slot="navigation-menu-viewport"
-        className={cn(
-          "relative mt-2 h-[var(--radix-navigation-menu-viewport-height)] w-full origin-[top_center] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 md:w-[var(--radix-navigation-menu-viewport-width)]",
-          className,
-        )}
-        {...props}
-      />
-    </div>
   );
 }
 
@@ -137,5 +137,4 @@ export {
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuTrigger,
-  NavigationMenuViewport,
 };

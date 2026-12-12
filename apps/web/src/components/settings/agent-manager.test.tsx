@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentManager } from "./agent-manager";
 
@@ -152,9 +158,11 @@ describe("AgentManager", () => {
       screen.getByRole("button", { name: "common:actions.cancel" }),
     );
     expect(reissueMutate).not.toHaveBeenCalled();
-    expect(
-      screen.queryByText("team:agentManager.reissueConfirmTitle"),
-    ).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.queryByText("team:agentManager.reissueConfirmTitle"),
+      ).toBeNull(),
+    );
   });
 
   it("offers to issue a token for an agent whose token was removed", () => {

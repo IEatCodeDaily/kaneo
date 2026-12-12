@@ -57,17 +57,15 @@ describe("entry chunk composition (KFL-86)", () => {
     expect(size).toBeLessThan(1160 * 1024);
   });
 
-  // Measured on the vendor-ui-sdk split: 1,734,287 B eager on main after
-  // #136. 1750 KiB left ~56 KB of headroom; a wave that grows the eager
-  // budget past it must be a deliberate cap decision, not an accident.
-  //
-  // WAIVER 2026-12-10 (owner decision, relayed via chief-of-staff): PR #143
-  // (KFL-411 wave 6) raises total eager JS to 1,900,687 B — vendor-ui-sdk
-  // grows 164→355 KB (shared popup/list/position foundations + the
-  // command/combobox/toast modules). Accepted for this PR; revisit after W6
-  // merges — the next wave must re-justify or trim, not inherit this line.
-  // Cap set to 1950 KiB (~49 KB headroom over the measured head). Do not
-  // grow past it silently.
+  // Measured on the vendor-ui-sdk split: ~1.73 MB eager on main after #136.
+  // W4 (popups on the SDK) was a deliberate bump to 1800 KiB (1,803,380 B
+  // measured). W6 supersedes it: WAIVER 2026-12-10 (owner decision, relayed
+  // via chief-of-staff) — PR #143 (KFL-411 wave 6) raises total eager JS to
+  // 1,900,687 B — vendor-ui-sdk grows 164→355 KB (shared popup/list/position
+  // foundations + the command/combobox/toast modules). Accepted for this PR;
+  // revisit after W6 merges — the next wave must re-justify or trim, not
+  // inherit this line. Cap set to 1950 KiB (~49 KB headroom over the
+  // measured head). Do not grow past it silently.
   it("total eager JS (entry + modulepreloads) stays under the KFL-411 budget", () => {
     const total = eagerChunkPaths().reduce(
       (n, p) => n + statSync(join(webRoot, "dist", p)).size,

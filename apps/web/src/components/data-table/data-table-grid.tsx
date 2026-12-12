@@ -314,7 +314,7 @@ function FieldHeader({
                           aria-label={t("navigation:tables.fieldMenu", {
                             name: field.name,
                           })}
-                          className="group/head relative flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2 pr-3 text-left text-xs text-muted-foreground outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-secondary data-popup-open:text-foreground"
+                          className="group/head relative flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2 pr-3 text-left text-xs text-muted-foreground outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-open:bg-secondary data-open:text-foreground"
                         />
                       }
                     />
@@ -354,7 +354,7 @@ function FieldHeader({
                   )}
                   {/* Hover swaps meta, never data: the chevron overlays the unit/sort end, so
                       the name and digits never shift. */}
-                  <span className="absolute inset-y-0 right-0 hidden items-center bg-row-hover px-1.5 group-hover/head:flex group-data-popup-open/head:flex group-data-popup-open/head:bg-secondary">
+                  <span className="absolute inset-y-0 right-0 hidden items-center bg-row-hover px-1.5 group-hover/head:flex group-data-open/head:flex group-data-open/head:bg-secondary">
                     <ChevronDown className="size-3.5" />
                   </span>
                 </TooltipTrigger>
