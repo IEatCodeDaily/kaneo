@@ -5336,7 +5336,6 @@ if (pages["org-general"]) {
   }
 }
 
-
 // W5 (UI SDK wave 5): modal overlays on real flows. Each state logs the open
 // popup's geometry so the before/after pairs are judged on numbers (desktop
 // centering, the phone dock) and not only on pixels.
@@ -5658,7 +5657,6 @@ if (pages.table) {
     `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
   );
   await ctx.close();
-
 }
 
 await browser.close();

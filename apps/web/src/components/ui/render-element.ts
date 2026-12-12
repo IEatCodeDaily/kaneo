@@ -101,7 +101,6 @@ export function renderWithSlot<State>(
     renderElement("div", { ...props, "data-slot": slot }, render, state);
 }
 
-
 // Same seam for parts whose host element is not the popup div.
 export function renderWithSlotAs<State>(
   tag: string,
@@ -120,4 +119,3 @@ export function partSlot(props: Record<string, unknown>, fallback: string) {
     ? (props["data-slot"] as string)
     : fallback;
 }
-
