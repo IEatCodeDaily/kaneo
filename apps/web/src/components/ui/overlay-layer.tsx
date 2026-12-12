@@ -245,6 +245,14 @@ function suspend(entry: SurfaceEntry): void {
 }
 
 function restore(entry: SurfaceEntry): void {
+  // The shared watcher's observer path fires on every DOM mutation, the
+  // palette's open-cycle mutations included — and a synthesized press on the
+  // trigger dismisses the very surface that is opening above us (measured:
+  // the command palette died mid-open). Only restore when nothing foreign is
+  // connected; the toggle-close caller double-checks, harmlessly.
+  if (!entry.suspended || covering(entry)) {
+    return;
+  }
   console.log("[ovl] restore");
   const anchor = resolveAnchor(entry);
   if (!anchor) {
