@@ -36,6 +36,14 @@ if (typeof CSS === "undefined" || typeof CSS.supports !== "function") {
   });
 }
 
+// Same family: @ui-sdk/core's labelsOf calls CSS.escape from a post-open
+// timer (form.js) — jsdom lacks it, so the timer kills whichever file is
+// running when it lands (uncaught TypeError, exit 1, all tests green).
+if (typeof CSS !== "undefined" && typeof CSS.escape !== "function") {
+  (CSS as { escape: (value: string) => string }).escape = (value: string) =>
+    String(value).replace(/([^a-zA-Z0-9_\u00A0-\uFFFF-])/g, "\\$1");
+}
+
 // jsdom hides `[popover]` content but does not implement the popover
 // methods. Visibility in this environment follows the primitives' open state
 // attributes instead, matching what a browser exposes while the popup is open.
