@@ -99,15 +99,15 @@ export function renderElement<State>(
 export function renderWithSlot<State>(
   slot: string,
   render?: RenderProp<State>,
-  onHostElement?: (element: Element | null) => void,
+  onHostElement?: (element: HTMLElement | null) => void,
 ): RenderProp<State> {
   return (props, state) => {
     const outerProps: Props = { ...props, "data-slot": slot };
     if (onHostElement) {
       const sdkRef = outerProps.ref as
-        | ((node: Element | null) => void)
+        | ((node: HTMLElement | null) => void)
         | undefined;
-      outerProps.ref = (node: Element | null) => {
+      outerProps.ref = (node: HTMLElement | null) => {
         sdkRef?.(node);
         onHostElement(node);
       };

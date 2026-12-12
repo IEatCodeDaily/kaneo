@@ -167,7 +167,7 @@ function ComboboxPopup({
         )}
         data-slot="combobox-popup"
       >
-        {children}
+        {children as React.ReactNode}
       </div>
     </ComboboxContentPrimitive>
   );
