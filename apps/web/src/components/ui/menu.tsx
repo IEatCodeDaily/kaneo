@@ -18,6 +18,7 @@ import {
 import { ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 
+import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
@@ -66,23 +67,32 @@ function MenuPopup({
   popupSlot = "menu-popup",
   ...props
 }: React.ComponentProps<typeof MenuContentPart> & { popupSlot?: string }) {
+  // The SDK content part is itself the top-layer popover: the positioner
+  // slot rides its own element (the overlay wiring and the render harness
+  // anchor on it) and the incumbent popup slot stays on the visual box.
+  // popupRef reaches the element through renderWithSlot — the SDK drops a
+  // wrapper's JSX ref.
+  const popupRef = useOverlayPopupSurface();
   return (
     <MenuContentPart
       align={align}
       alignOffset={alignOffset}
       anchor={anchor}
-      className={cn(
-        "relative z-50 flex not-[class*='w-']:min-w-32 origin-(--transform-origin) overflow-visible rounded-lg border bg-popover not-dark:bg-clip-padding p-0 shadow-lg/5 outline-none transition-[scale,opacity,transform] duration-150 ease-out [--popup-available-height:var(--available-height)] data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] focus:outline-none dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-        className,
-      )}
-      data-slot="menu-popup"
-      render={renderWithSlot(popupSlot, render)}
+      className="relative z-50 flex origin-(--transform-origin) overflow-visible p-0 outline-none transition-[scale,opacity,transform] duration-150 ease-out [--popup-available-height:var(--available-height)] data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 focus:outline-none"
+      data-slot={`${popupSlot}-positioner`}
+      render={renderWithSlot(`${popupSlot}-positioner`, render, popupRef)}
       side={side}
       collisionPadding={collisionPadding}
       sideOffset={sideOffset}
       {...props}
     >
-      <div className="max-h-(--popup-available-height) w-full overflow-y-auto p-1">
+      <div
+        className={cn(
+          "not-[class*='w-']:min-w-32 relative max-h-(--popup-available-height) w-full overflow-y-auto rounded-lg border bg-popover not-dark:bg-clip-padding p-1 shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+          className,
+        )}
+        data-slot={popupSlot}
+      >
         {children as React.ReactNode}
       </div>
     </MenuContentPart>

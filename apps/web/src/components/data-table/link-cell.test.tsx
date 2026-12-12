@@ -1,3 +1,4 @@
+import "@/test/no-animations";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,

@@ -1,3 +1,5 @@
+import "@/test/no-animations";
+
 import {
   cleanup,
   fireEvent,
@@ -5,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentManager } from "./agent-manager";
 

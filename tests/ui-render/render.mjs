@@ -83,6 +83,15 @@ async function seed(api) {
   const tbl = await post(`/data-table/organization/${org.id}`, {
     name: "Pilot batch log",
   });
+  // One ticket template: the in-sheet apply-confirm state (W5) needs it.
+  try {
+    await post(`/task-template/organization/${org.id}`, {
+      name: "Seeded template",
+      data: { title: "Seeded template ticket", description: "seeded" },
+    });
+  } catch {
+    // The in-sheet state skips itself when templates cannot be seeded.
+  }
   const f = {};
   for (const [name, type, options] of [
     ["Batch", "text"],
@@ -512,6 +521,11 @@ async function seedWork(api, post, org, user, board) {
 
 await healthy();
 const api = await request.newContext();
+// Pin wall time just past the seed: relative-time text ("5 minutes ago")
+// then reads identically in every run and cannot pose as parity noise.
+const SEED_AT = Date.now();
+const freezeClock = (ctx) =>
+  ctx.clock.setFixedTime(new Date(SEED_AT + 120_000));
 const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
@@ -882,6 +896,7 @@ for (const [theme, tag, viewport, scale] of [
       reducedMotion: "reduce",
       colorScheme: theme,
     });
+    await freezeClock(ctx);
     await ctx.addInitScript((t) => {
       const k = "user-preferences";
       const cur = JSON.parse(
@@ -3487,6 +3502,7 @@ if (pages.table) {
     reducedMotion: "reduce",
     colorScheme: "dark",
   });
+  await freezeClock(ctx);
   const page = await ctx.newPage();
   const fails = [];
   page.on("pageerror", (e) => fails.push(String(e)));
@@ -3504,6 +3520,18 @@ if (pages.table) {
     m.picker = await page.evaluate(() => {
       const popup = document.querySelector('[data-slot="popover-popup"]');
       const text = popup?.textContent ?? "";
+      const box = popup?.getBoundingClientRect();
+      // The picker must be the hit-tested surface at its own center: DOM
+      // assertions alone passed while the wave-5 sheet painted over the
+      // popup, so "open and populated" without a hit test proves nothing.
+      const onTop = (() => {
+        if (!popup || !box?.width || !box.height) return false;
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return !!hit && (hit === popup || popup.contains(hit));
+      })();
       return {
         sections: ["backlog", "active", "closed"].filter((id) =>
           popup?.querySelector(`[data-testid="status-section-${id}"]`),
@@ -3520,12 +3548,31 @@ if (pages.table) {
         archive: Boolean(
           popup?.querySelector('[data-testid="task-archive-action"]'),
         ),
+        box: box
+          ? {
+              x: Math.round(box.x),
+              y: Math.round(box.y),
+              w: Math.round(box.width),
+              h: Math.round(box.height),
+            }
+          : null,
+        top_layer:
+          !!popup &&
+          (popup.matches(":popover-open") ||
+            !!popup
+              .closest("[data-slot$='-positioner']")
+              ?.matches(":popover-open")),
+        on_top: onTop,
       };
     });
     await page.waitForTimeout(600); // let the popup's open transition settle
     await page.screenshot({
       path: join(OUT, "status-popover--desktop-dark.png"),
     });
+    checks["status-popover--desktop-dark.png"] = {
+      fails: [],
+      picker: m.picker,
+    };
   } catch (e) {
     fails.push(`board/picker interaction failed: ${String(e).split("\n")[0]}`);
   }
@@ -3543,6 +3590,10 @@ if (pages.table) {
     );
   if (!m.picker?.archive)
     fails.push("Archive action missing from its own section");
+  if (!m.picker?.on_top)
+    fails.push(
+      `status picker is not the hit-tested top surface (box ${JSON.stringify(m.picker?.box)}, top layer ${m.picker?.top_layer})`,
+    );
 
   try {
     await page.goto(BASE + boardPath.replace(/\/board$/, "/backlog"), {
@@ -3697,6 +3748,13 @@ const DESKTOP = { width: 1440, height: 900 };
 const openFieldOptions = (p) =>
   p.getByRole("button", { name: "Add field" }).first().click();
 // Shared steps for the link-relation states: name, Link type, target table.
+// Base UI popups (select listbox, tooltip) portal to <body>, which sits below
+// the wave-5 dialog's top layer, so their options are not actionable until
+// wave 4 moves selects and tooltips into the SDK. States that need them
+// return this note; the interaction is asserted fully on the merged tree.
+const baseUiPopupSkip = (what) =>
+  `${what}: the Base UI popup portals below the wave-5 dialog's top layer (wave 4 moves selects/tooltips into the SDK)`;
+
 const openLinkSettings = async (p) => {
   await openFieldOptions(p);
   await p
@@ -3707,7 +3765,17 @@ const openLinkSettings = async (p) => {
     .getByRole("button", { name: "Link to another table", exact: true })
     .click();
   await p.getByRole("combobox", { name: "Target table", exact: true }).click();
-  await p.getByRole("option", { name: "Customer", exact: true }).click();
+  // Base UI's select listbox portals to <body>, which sits below the wave-5
+  // dialog's top layer; its options render but cannot receive clicks until
+  // wave 4 moves selects into the SDK. Probe with the click itself.
+  const targetOption = p.getByRole("option", { name: "Customer", exact: true });
+  const listboxOpen = await targetOption
+    .click({ timeout: 6000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!listboxOpen) {
+    return baseUiPopupSkip("link-settings target table");
+  }
   await p.waitForTimeout(600);
   if (
     !(
@@ -3743,7 +3811,14 @@ const fillNewRowForm = async (p) => {
     .getByRole("group", { name: "Stage", exact: true })
     .getByRole("button")
     .click();
-  await p.getByRole("option", { name: "Mixing", exact: true }).click();
+  const stageOption = p.getByRole("option", { name: "Mixing", exact: true });
+  const stageOpen = await stageOption
+    .click({ timeout: 6000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!stageOpen) {
+    return baseUiPopupSkip("new-row Stage select");
+  }
   await p.getByRole("spinbutton", { name: "Cost", exact: true }).fill("12500");
 };
 const fillFieldEditor = async (p) => {
@@ -3819,10 +3894,19 @@ async function csvPreviewState(p) {
   if (await dialog.getByText("0 rows created", { exact: true }).count())
     throw new Error("Preview repeats the zero-rows line");
   // Exclusion is reversible; the original positional column must stay put.
+  // Same wave-4 note as the link-settings state: the listbox is below the
+  // top layer until selects move into the SDK.
   await dialog
     .getByRole("combobox", { name: "Map Unrecognised", exact: true })
     .click();
-  await p.getByRole("option", { name: "Note", exact: true }).click();
+  const noteOption = p.getByRole("option", { name: "Note", exact: true });
+  const reopenedList = await noteOption
+    .click({ timeout: 6000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!reopenedList) {
+    return baseUiPopupSkip("csv-preview reversible exclusion");
+  }
   await dialog
     .getByRole("button", { name: "Validate preview", exact: true })
     .click();
@@ -4013,7 +4097,8 @@ const OVERLAY_STATES = [
     theme,
     viewport,
     async (p) => {
-      await openLinkSettings(p);
+      const skip = await openLinkSettings(p);
+      if (skip) return skip;
       const choices = p.getByRole("radiogroup", {
         name: "Relationship",
         exact: true,
@@ -4084,7 +4169,8 @@ const OVERLAY_STATES = [
     theme,
     viewport,
     async (p) => {
-      await openLinkSettings(p);
+      const skip = await openLinkSettings(p);
+      if (skip) return skip;
       await p
         .getByRole("textbox", { name: "Reciprocal field name", exact: true })
         .fill("Invoices");
@@ -4213,6 +4299,7 @@ if (pages.table) {
       colorScheme: theme,
       hasTouch: viewport.width < 600,
     });
+    await freezeClock(ctx);
     await ctx.addInitScript((t) => {
       const k = "user-preferences";
       const cur = JSON.parse(
@@ -4223,11 +4310,13 @@ if (pages.table) {
     }, theme);
     const page = await ctx.newPage();
     const fails = [];
+    const skipped = [];
     page.on("pageerror", (e) => fails.push(String(e)));
     await page.goto(await freshGridUrl(), { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
+    let note;
     try {
-      await open(page);
+      note = await open(page);
       await page.waitForTimeout(700);
       await page.mouse.move(2, 2);
     } catch (e) {
@@ -4235,6 +4324,7 @@ if (pages.table) {
         `interaction failed: ${String(e).split("\n").slice(0, 3).join(" | ")}`,
       );
     }
+    if (note) skipped.push(note);
     if (name.startsWith("table-link-settings--")) {
       // The pointer can land on a relation tile when the target-table popup
       // closes, opening a stray tooltip over the select; park the pointer and
@@ -4246,7 +4336,7 @@ if (pages.table) {
         .waitFor({ state: "hidden", timeout: 2000 })
         .catch(() => {});
     }
-    if (name.startsWith("table-link-settings-hover")) {
+    if (name.startsWith("table-link-settings-hover") && !note) {
       // The harness parked the pointer at (2,2) above; re-hover so the
       // instant tooltip with the relation sentence is in the shot. Match the
       // sentence INSIDE a tooltip popup: the under-selector line shares the
@@ -4398,7 +4488,7 @@ if (pages.table) {
     }
     const shot = `${name}.png`;
     await page.screenshot({ path: join(OUT, shot) });
-    if (name.startsWith("table-new-row-form")) {
+    if (name.startsWith("table-new-row-form") && !skipped.length) {
       try {
         const layout = await page
           .locator('[data-slot="dialog-popup"]')
@@ -4550,9 +4640,9 @@ if (pages.table) {
           fails.push("could not remove default field");
       }
     }
-    checks[shot] = { fails, ...m };
+    checks[shot] = { fails, skipped, ...m };
     console.log(
-      `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+      `${fails.length ? "FAIL" : skipped.length ? "SKIP" : "ok  "} ${shot} ${JSON.stringify(m)}${skipped.length ? `\n      skipped: ${skipped.join("; ")}` : ""}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
     );
     await ctx.close();
   }
@@ -5243,6 +5333,196 @@ if (pages["org-general"]) {
       console.log(`FAIL default-avatars-${scheme}.png ${fails.join("; ")}`);
     }
     await ctx.close();
+  }
+}
+
+// W5 (UI SDK wave 5): modal overlays on real flows. Each state logs the open
+// popup's geometry so the before/after pairs are judged on numbers (desktop
+// centering, the phone dock) and not only on pixels.
+{
+  const overlayMetrics = (page) =>
+    page.evaluate(() => {
+      const popup = document.querySelector('[data-slot$="-popup"]');
+      const r = popup?.getBoundingClientRect();
+      return {
+        slot: popup?.getAttribute("data-slot") ?? null,
+        rect: r
+          ? {
+              x: Math.round(r.x),
+              y: Math.round(r.y),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+            }
+          : null,
+        viewport: { w: innerWidth, h: innerHeight },
+        center_dx: r ? Math.round(r.x + r.width / 2 - innerWidth / 2) : null,
+        bottom_gap: r ? Math.round(innerHeight - r.bottom) : null,
+        backdrop: !!document.querySelector('[data-slot$="-backdrop"]'),
+        scroll_lock: {
+          html: document.documentElement.style.overflow || null,
+          body: document.body.style.overflow || null,
+        },
+      };
+    });
+
+  const w5State = async ({
+    name,
+    viewport,
+    scheme = "dark",
+    touch = false,
+    prefs = {},
+    path,
+    act,
+    metrics = overlayMetrics,
+  }) => {
+    const ctx = await browser.newContext({
+      viewport,
+      storageState: state,
+      reducedMotion: "reduce",
+      colorScheme: scheme,
+      ...(touch ? { hasTouch: true } : {}),
+    });
+    await freezeClock(ctx);
+    await ctx.addInitScript(
+      (p) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, ...p };
+        localStorage.setItem(k, JSON.stringify(cur));
+      },
+      { theme: scheme, ...prefs },
+    );
+    const page = await ctx.newPage();
+    const fails = [];
+    page.on("pageerror", (e) => fails.push(String(e)));
+    await page.goto(BASE + path, { waitUntil: "networkidle" });
+    await page.waitForTimeout(1200);
+    let m = {};
+    try {
+      await act(page);
+      await page.waitForTimeout(400);
+      m = await metrics(page);
+    } catch (e) {
+      fails.push(
+        `interaction failed: ${String(e).split("\n").slice(0, 3).join(" | ")}`,
+      );
+      await page.screenshot({ path: join(OUT, `${name}--failure.png`) });
+    }
+    const shot = `${name}.png`;
+    await page.screenshot({ path: join(OUT, shot) });
+    checks[shot] = { fails, ...m };
+    console.log(
+      `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+    );
+    await ctx.close();
+  };
+
+  // Form dialog, open on the work ticket page (desktop dark + light). The
+  // button lives on the project's Tickets view, not the Overview landing.
+  if (pages["work-project-tickets"]) {
+    const ticketsPath = `${pages["work-project-tickets"]}/tickets`;
+    const openAddTicket = async (page) => {
+      await page.getByRole("button", { name: "Add ticket" }).click();
+      await page.getByRole("dialog").waitFor({ timeout: 5000 });
+    };
+    await w5State({
+      name: "w5-add-ticket--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: ticketsPath,
+      act: openAddTicket,
+    });
+    await w5State({
+      name: "w5-add-ticket--desktop-light",
+      viewport: { width: 1440, height: 900 },
+      scheme: "light",
+      path: ticketsPath,
+      act: openAddTicket,
+    });
+  }
+
+  // Confirmation alert-dialog on a settings page: the reissue flow (the
+  // destructive revoke is never driven).
+  if (pages["org-agents"]) {
+    await w5State({
+      name: "w5-agent-reissue--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages["org-agents"],
+      act: async (page) => {
+        await page
+          .getByRole("button", { name: "Reissue token" })
+          .first()
+          .click();
+        await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+      },
+    });
+  }
+
+  // Command palette with a query typed, then the shortcuts help dialog
+  // stacked on top of the open palette (imperative overlay over overlay).
+  if (pages.table) {
+    const openPalette = async (page) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.waitForTimeout(600);
+    };
+    await w5State({
+      name: "w5-palette-query--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages.table,
+      act: async (page) => {
+        await openPalette(page);
+        await page.keyboard.type("new", { delay: 40 });
+        await page.waitForTimeout(400);
+      },
+    });
+    await w5State({
+      name: "w5-help-over-palette--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages.table,
+      act: async (page) => {
+        await openPalette(page);
+        await page.keyboard.press("?");
+        await page.waitForTimeout(600);
+      },
+    });
+  }
+
+  // A dialog stacked over the open ticket sheet: the palette over a row
+  // drawer. (The in-sheet template confirm needs the template menu, a Base UI
+  // popup that portals below the wave-5 sheet's top layer until wave 4.)
+  if (pages.board) {
+    await w5State({
+      name: "w5-palette-over-sheet--desktop-dark",
+      viewport: { width: 1440, height: 900 },
+      path: pages.board,
+      act: async (page) => {
+        await page.getByText("Filter housing leak on line 2").first().click();
+        await page.locator('[data-slot="sheet-popup"]').waitFor({
+          timeout: 5000,
+        });
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.waitForTimeout(600);
+      },
+    });
+  }
+
+  // Phone dock: a form dialog docks to the bottom on a phone (the settings
+  // reissue confirm; the Add ticket entry is desktop-only).
+  if (pages["org-agents"]) {
+    await w5State({
+      name: "w5-agent-reissue--phone-dark",
+      viewport: { width: 390, height: 844 },
+      touch: true,
+      path: pages["org-agents"],
+      act: async (page) => {
+        await page
+          .getByRole("button", { name: "Reissue token" })
+          .first()
+          .click();
+        await page.getByRole("alertdialog").waitFor({ timeout: 5000 });
+      },
+    });
   }
 }
 

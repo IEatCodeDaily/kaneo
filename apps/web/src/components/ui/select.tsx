@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
+import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
 import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
@@ -128,6 +129,9 @@ function SelectPopup({
   render,
   ...props
 }: React.ComponentProps<typeof SelectContentPart>) {
+  // The SDK content part is the top-layer popover: it wears the positioner
+  // slot; the popup slot stays on the visual box below.
+  const popupRef = useOverlayPopupSurface();
   return (
     <SelectContentPart
       align={align}
@@ -135,15 +139,18 @@ function SelectPopup({
       alignOffset={alignOffset}
       anchor={anchor}
       className="origin-(--transform-origin) overflow-visible text-foreground transition-[scale,opacity,transform] duration-150 ease-out [--popup-anchor-width:var(--anchor-width)] [--popup-available-height:var(--available-height)] data-starting-style:scale-98 data-ending-style:scale-98 data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=top]:data-starting-style:translate-y-1 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1"
-      data-slot="select-popup"
-      render={renderWithSlot("select-popup", render)}
+      data-slot="select-positioner"
+      render={renderWithSlot("select-positioner", render, popupRef)}
       side={side}
       collisionPadding={collisionPadding}
       sideOffset={sideOffset}
       {...props}
     >
       <SelectScrollUpArrow />
-      <div className="relative h-full min-w-(--popup-anchor-width) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]">
+      <div
+        className="relative h-full min-w-(--popup-anchor-width) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]"
+        data-slot="select-popup"
+      >
         <SelectList
           className={cn(
             "max-h-(--popup-available-height) overflow-y-auto p-1",

@@ -16,6 +16,9 @@ import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import type * as React from "react";
 
 import { Input } from "@/components/ui/input";
+import { useOverlayPopupSurface } from "@/components/ui/overlay-layer";
+import { renderWithSlot } from "@/components/ui/render-element";
+
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/cn";
 import { i18n } from "@/lib/i18n";
@@ -143,21 +146,29 @@ function ComboboxPopup({
   anchor,
   ...props
 }: React.ComponentProps<typeof ComboboxContentPrimitive>) {
+  // The SDK content part is the top-layer popover: it wears the positioner
+  // slot; the popup slot stays on the visual box inside it.
+  const popupRef = useOverlayPopupSurface();
   return (
     <ComboboxContentPrimitive
       align={align}
       alignOffset={alignOffset}
       anchor={anchor}
-      className={cn(
-        "relative flex max-h-[min(var(--available-height),23rem)] min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-visible rounded-lg border bg-popover not-dark:bg-clip-padding text-foreground shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-        className,
-      )}
-      data-slot="combobox-popup"
+      className="relative flex min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-visible"
+      render={renderWithSlot("combobox-positioner", undefined, popupRef)}
       side={side}
       sideOffset={sideOffset}
       {...props}
     >
-      {children}
+      <div
+        className={cn(
+          "flex max-h-[min(var(--available-height),23rem)] w-full min-w-0 flex-col overflow-visible rounded-lg border bg-popover not-dark:bg-clip-padding text-foreground shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+          className,
+        )}
+        data-slot="combobox-popup"
+      >
+        {children as React.ReactNode}
+      </div>
     </ComboboxContentPrimitive>
   );
 }

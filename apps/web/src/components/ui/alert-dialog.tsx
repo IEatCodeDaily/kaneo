@@ -1,49 +1,69 @@
 "use client";
 
-import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
-
+import {
+  AlertDialog as AlertDialogPrimitive,
+  AlertDialogBackdrop as AlertDialogPrimitiveBackdrop,
+  AlertDialogClose as AlertDialogPrimitiveClose,
+  AlertDialogContent as AlertDialogPrimitiveContent,
+  AlertDialogDescription as AlertDialogPrimitiveDescription,
+  AlertDialogTitle as AlertDialogPrimitiveTitle,
+  AlertDialogTrigger as AlertDialogPrimitiveTrigger,
+} from "@ui-sdk/react/alert-dialog";
+import type * as React from "react";
 import { overlayBody, overlayFooter } from "@/components/ui/overlay";
+import {
+  OverlayLayerScope,
+  overlayContainer,
+  renderOverlayPopup,
+  useOverlayPopupLayer,
+} from "@/components/ui/overlay-layer";
+import {
+  partSlot,
+  renderWithSlot,
+  renderWithSlotAs,
+} from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
 
-const AlertDialogCreateHandle = AlertDialogPrimitive.createHandle;
-
-const AlertDialog = AlertDialogPrimitive.Root;
-
-const AlertDialogPortal = AlertDialogPrimitive.Portal;
-
-function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
+function AlertDialog({
+  container,
+  ...props
+}: React.ComponentProps<typeof AlertDialogPrimitive>) {
   return (
-    <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
+    <AlertDialogPrimitive container={overlayContainer(container)} {...props} />
   );
 }
 
-function AlertDialogBackdrop({
-  className,
+function AlertDialogTrigger({
+  render,
   ...props
-}: AlertDialogPrimitive.Backdrop.Props) {
+}: React.ComponentProps<typeof AlertDialogPrimitiveTrigger>) {
   return (
-    <AlertDialogPrimitive.Backdrop
-      className={cn(
-        "fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-opacity duration-200 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0",
-        className,
+    <AlertDialogPrimitiveTrigger
+      render={renderWithSlotAs(
+        "button",
+        partSlot(props as Record<string, unknown>, "alert-dialog-trigger"),
+        render,
       )}
-      data-slot="alert-dialog-backdrop"
       {...props}
     />
   );
 }
 
-function AlertDialogViewport({
+function AlertDialogBackdrop({
   className,
+  render,
   ...props
-}: AlertDialogPrimitive.Viewport.Props) {
+}: React.ComponentProps<typeof AlertDialogPrimitiveBackdrop>) {
   return (
-    <AlertDialogPrimitive.Viewport
+    <AlertDialogPrimitiveBackdrop
       className={cn(
-        "fixed inset-0 z-50 grid grid-rows-[1fr_auto_3fr] justify-items-center p-4",
+        "fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-opacity duration-200 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0",
         className,
       )}
-      data-slot="alert-dialog-viewport"
+      render={renderWithSlot(
+        partSlot(props as Record<string, unknown>, "alert-dialog-backdrop"),
+        render,
+      )}
       {...props}
     />
   );
@@ -52,23 +72,37 @@ function AlertDialogViewport({
 // A confirmation is always the 400px popup: no `className`, no size.
 function AlertDialogPopup({
   children,
+  render,
   ...props
-}: Omit<AlertDialogPrimitive.Popup.Props, "className">) {
+}: Omit<
+  React.ComponentProps<typeof AlertDialogPrimitiveContent>,
+  "className" | "children"
+> & {
+  children?: React.ReactNode;
+}) {
+  const layer = useOverlayPopupLayer();
+  const popupSlot = partSlot(
+    props as Record<string, unknown>,
+    "alert-dialog-popup",
+  );
+  if (!layer.ready) {
+    return null;
+  }
   return (
-    <AlertDialogPortal>
+    <>
       <AlertDialogBackdrop />
-      <AlertDialogViewport className="max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12">
-        <AlertDialogPrimitive.Popup
-          data-slot="alert-dialog-popup"
-          {...props}
-          className="-translate-y-[calc(1.25rem*var(--nested-dialogs))] relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 max-w-100 scale-[calc(1-0.1*var(--nested-dialogs))] flex-col rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-0.1*var(--nested-dialogs))] shadow-lg/5 transition-[scale,opacity,translate] duration-200 ease-out will-change-transform data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:opacity-[calc(1-min(var(--nested-dialogs),1))] max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4"
-        >
-          <div className={overlayBody} data-slot="alert-dialog-body">
+      <AlertDialogPrimitiveContent
+        render={renderOverlayPopup(popupSlot, render, layer)}
+        {...props}
+        className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[calc(100dvw-2rem)] min-w-0 max-w-100 scale-[calc(1-0.1*var(--kaneo-dialog-stack))] flex-col rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-0.1*var(--kaneo-dialog-stack))] shadow-lg/5 outline-none transition-[scale,opacity,translate] duration-200 ease-out will-change-transform [translate:0px_calc((100%_-_100dvh)_/_4_+_8px_-_1.25rem_*_var(--kaneo-dialog-stack)_+_var(--dialog-slide-y,0px))] data-nested:data-ending-style:[--dialog-slide-y:2rem] data-nested:data-starting-style:[--dialog-slide-y:2rem] data-nested-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[calc(100dvh-3rem)] max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:opacity-[calc(1-min(var(--kaneo-dialog-stack),1))] max-sm:[translate:0px_calc(-1.25rem_*_var(--kaneo-dialog-stack)_+_var(--dialog-slide-y,0px))] max-sm:data-ending-style:[--dialog-slide-y:1rem] max-sm:data-starting-style:[--dialog-slide-y:1rem]"
+      >
+        <div className={overlayBody} data-slot="alert-dialog-body">
+          <OverlayLayerScope node={layer.node} parent={layer.parent}>
             {children}
-          </div>
-        </AlertDialogPrimitive.Popup>
-      </AlertDialogViewport>
-    </AlertDialogPortal>
+          </OverlayLayerScope>
+        </div>
+      </AlertDialogPrimitiveContent>
+    </>
   );
 }
 
@@ -95,12 +129,17 @@ function AlertDialogFooter(
 
 function AlertDialogTitle({
   className,
+  render,
   ...props
-}: AlertDialogPrimitive.Title.Props) {
+}: React.ComponentProps<typeof AlertDialogPrimitiveTitle>) {
   return (
-    <AlertDialogPrimitive.Title
+    <AlertDialogPrimitiveTitle
       className={cn("font-semibold text-sm leading-5", className)}
-      data-slot="alert-dialog-title"
+      render={renderWithSlotAs(
+        "h2",
+        partSlot(props as Record<string, unknown>, "alert-dialog-title"),
+        render,
+      )}
       {...props}
     />
   );
@@ -108,36 +147,46 @@ function AlertDialogTitle({
 
 function AlertDialogDescription({
   className,
+  render,
   ...props
-}: AlertDialogPrimitive.Description.Props) {
+}: React.ComponentProps<typeof AlertDialogPrimitiveDescription>) {
   return (
-    <AlertDialogPrimitive.Description
+    <AlertDialogPrimitiveDescription
       className={cn("text-muted-foreground text-ui", className)}
-      data-slot="alert-dialog-description"
+      render={renderWithSlotAs(
+        "p",
+        partSlot(props as Record<string, unknown>, "alert-dialog-description"),
+        render,
+      )}
       {...props}
     />
   );
 }
 
-function AlertDialogClose(props: AlertDialogPrimitive.Close.Props) {
+function AlertDialogClose({
+  render,
+  ...props
+}: React.ComponentProps<typeof AlertDialogPrimitiveClose>) {
   return (
-    <AlertDialogPrimitive.Close data-slot="alert-dialog-close" {...props} />
+    <AlertDialogPrimitiveClose
+      render={renderWithSlotAs(
+        "button",
+        partSlot(props as Record<string, unknown>, "alert-dialog-close"),
+        render,
+      )}
+      {...props}
+    />
   );
 }
 
 export {
   AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogBackdrop as AlertDialogOverlay,
   AlertDialogClose,
-  AlertDialogCreateHandle,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogPopup,
   AlertDialogPopup as AlertDialogContent,
-  AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
-  AlertDialogViewport,
 };

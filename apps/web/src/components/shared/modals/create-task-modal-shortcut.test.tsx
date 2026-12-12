@@ -1,3 +1,4 @@
+import "@/test/no-animations";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent } from "@testing-library/react";
