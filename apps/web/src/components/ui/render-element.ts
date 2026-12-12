@@ -93,12 +93,27 @@ export function renderElement<State>(
 
 // SDK popup primitives reserve data-slot for their own part names. Wave-4
 // wrappers keep the incumbent slot names by rendering through this seam.
+// onHostElement rides the SDK's own element ref: the SDK drops a wrapper's
+// JSX ref on the floor for its parts, but always hands the element ref to
+// the render prop it invokes.
 export function renderWithSlot<State>(
   slot: string,
   render?: RenderProp<State>,
+  onHostElement?: (element: Element | null) => void,
 ): RenderProp<State> {
-  return (props, state) =>
-    renderElement("div", { ...props, "data-slot": slot }, render, state);
+  return (props, state) => {
+    const outerProps: Props = { ...props, "data-slot": slot };
+    if (onHostElement) {
+      const sdkRef = outerProps.ref as
+        | ((node: Element | null) => void)
+        | undefined;
+      outerProps.ref = (node: Element | null) => {
+        sdkRef?.(node);
+        onHostElement(node);
+      };
+    }
+    return renderElement("div", outerProps, render, state);
+  };
 }
 
 // Same seam for parts whose host element is not the popup div.

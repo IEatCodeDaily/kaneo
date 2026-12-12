@@ -1,6 +1,5 @@
 "use client";
 
-import { bindPersistentLayer } from "@ui-sdk/core";
 import type { RenderProp } from "@ui-sdk/react/primitive";
 import * as React from "react";
 import { renderWithSlot } from "@/components/ui/render-element";
@@ -141,27 +140,217 @@ export function renderOverlayPopup<State>(
   };
 }
 
-// A Base UI popup rendered inside an SDK overlay would paint — and take
-// presses — beneath the overlay: the overlay's content host is a native
-// top-layer popover, and body-level popups always paint under the top layer
-// no matter their z-index. While the popup element is mounted, elevate it
-// into the top layer above the overlay and register it as a persistent
-// layer, which keeps the overlay from inerting it and from treating presses
-// inside it as outside presses.
+// A picker rendered inside an SDK overlay would take presses and Escape as
+// the overlay's own outside presses: the overlay's content host is a native
+// top-layer popover, and a picker the SDK portals to the body is not part of
+// it. While the picker's content element is open, the wrapper registers it
+// as a persistent SDK layer, which exempts it from the overlay's inert and
+// outside-press treatment (and the SDK raises it above later surfaces).
 //
 // The SDK re-raises persistent layers above every top-layer surface that
-// opens later, so a surface opened after this popup (the command palette,
-// another dialog or sheet) would otherwise paint — and take presses and
-// Escape — UNDER it. While such a surface is open, suspend the elevation
-// (drop the popup out of the top layer) and restore it when the last of
-// those surfaces closes. Escape is captured at the document only while this
-// popup is the newest open top-layer surface, and replayed pre-cancelled, so
-// Base UI's own dismissal closes the picker before the SDK overlay beneath
-// it sees the key; when a later surface is open the key is left alone and
-// the SDK layer stack closes that surface first (reverse-open order). Only
-// reach for this from popup wrappers (popover/menu/select/…), not from
-// feature components. The wrapper components render (closed) with the
-// overlay, so this must attach per popup element, not per component mount.
+// opens later, so a surface opened after this picker (the command palette,
+// a dialog, a sheet) would otherwise paint — and take presses and Escape —
+// ABOVE it. While such a surface is open, suspend the picker: click its
+// trigger, which closes it through the SDK's own state machine (a UA
+// hidePopover would desync the SDK — it syncs closed and tears the popup
+// down). When the last covering surface closes, the shared watcher clicks
+// the trigger again and the SDK reopens the picker fresh. Escape belongs to
+// the SDK's layer stack, which dismisses surfaces in reverse-open order;
+// the wrapper only parks focus in the popup on open so the stack takes the
+// key, and never arbitrates it. Only reach for this from popup wrappers
+// (popover/menu/select/…), not from feature components.
+
+type SurfaceEntry = {
+  // The content element of the CURRENT open cycle. While suspended the SDK
+  // may unmount it; the entry survives keyed by the anchor.
+  el: HTMLElement | null;
+  anchor: HTMLElement | null;
+  shownAt: number;
+  suspended: boolean;
+  foreign: Map<Element, number>;
+};
+
+const surfaces = new Set<SurfaceEntry>();
+let sharedRelease: (() => void) | null = null;
+
+function isPositioner(target: Element): boolean {
+  try {
+    return target.matches("[data-slot$='-positioner']");
+  } catch {
+    return false;
+  }
+}
+
+function isTransient(target: Element): boolean {
+  // Wave-6 moved toasts onto the SDK, and the SDK re-raises persistent
+  // layers (the toast region) above every popup that opens. A toast is
+  // transient and non-modal: it covers nothing and owns no Escape.
+  try {
+    return target.matches('[data-slot="toast-region"]');
+  } catch {
+    return true;
+  }
+}
+
+// The anchor resolves only once the SDK has assigned the pair's ids, which
+// can happen after the content element mounts — so callers resolve lazily
+// and cache on the entry.
+function resolveAnchor(entry: SurfaceEntry): HTMLElement | null {
+  if (entry.anchor?.isConnected) {
+    return entry.anchor;
+  }
+  const el = entry.el;
+  if (!el?.id) {
+    return null;
+  }
+  const anchor = document.querySelector(
+    `[aria-controls="${CSS.escape(el.id)}"]`,
+  );
+  if (anchor instanceof HTMLElement && anchor.isConnected) {
+    entry.anchor = anchor;
+    return anchor;
+  }
+  return null;
+}
+
+// The SDK trigger toggles on a pointer press; a bare click does not reach
+// its press handling and a trailing click would toggle a second time.
+function pressTrigger(anchor: HTMLElement): void {
+  const rect = anchor.getBoundingClientRect();
+  const base = {
+    bubbles: true,
+    cancelable: true,
+    clientX: Math.round(rect.left + rect.width / 2),
+    clientY: Math.round(rect.top + rect.height / 2),
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+    button: 0,
+  };
+  anchor.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1 }));
+  anchor.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0 }));
+}
+
+function suspend(entry: SurfaceEntry): void {
+  console.log("[ovl] suspend");
+  if (!entry.el) {
+    return;
+  }
+  entry.suspended = true;
+  // Drop the picker out of the top layer directly — synthesizing a press on
+  // the trigger would dismiss the very surface that is opening above us.
+  // The SDK observes the toggle and syncs its own state closed; the shared
+  // watcher brings the picker back with a press once the surface closes.
+  entry.el.hidePopover();
+}
+
+function restore(entry: SurfaceEntry): void {
+  console.log("[ovl] restore");
+  const anchor = resolveAnchor(entry);
+  if (!anchor) {
+    return;
+  }
+  entry.suspended = false;
+  pressTrigger(anchor);
+}
+
+function covering(entry: SurfaceEntry): boolean {
+  for (const opened of entry.foreign.keys()) {
+    if (opened.isConnected && !isPositioner(opened)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function prune(entry: SurfaceEntry): void {
+  for (const opened of entry.foreign.keys()) {
+    if (!opened.isConnected) {
+      entry.foreign.delete(opened);
+    }
+  }
+}
+
+function ensureSharedWatcher(): void {
+  sharedRelease ??= (() => {
+    const onToggle = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const state = (event as { newState?: string }).newState;
+      console.log("[ovl] toggle", state, target.getAttribute?.("data-slot"));
+      for (const entry of surfaces) {
+        if (target === entry.el || (entry.el && entry.el.contains(target))) {
+          if (state === "open" && !entry.suspended) {
+            entry.shownAt = event.timeStamp;
+          }
+          continue;
+        }
+        if (isTransient(target)) {
+          continue;
+        }
+        let popover = false;
+        try {
+          // A dialog's backdrop toggles open before its popup; suspending on
+          // the backdrop would dismiss the surface mid-open through the
+          // press it synthesizes. The popup's own toggle follows and drives
+          // the suspension.
+          popover =
+            !target.matches('[data-slot$="-backdrop"]') &&
+            target.matches("[popover]");
+        } catch {}
+        if (!popover) {
+          continue;
+        }
+        if (state === "open") {
+          entry.foreign.set(target, event.timeStamp);
+          if (
+            !entry.suspended &&
+            entry.el?.isConnected &&
+            !isPositioner(target) &&
+            (() => {
+              try {
+                return entry.el.matches(":popover-open");
+              } catch {
+                return false;
+              }
+            })()
+          ) {
+            suspend(entry);
+          }
+          continue;
+        }
+        entry.foreign.delete(target);
+        if (
+          entry.suspended &&
+          !entry.el?.isConnected &&
+          !covering(entry)
+        ) {
+          restore(entry);
+        }
+      }
+    };
+    document.addEventListener("toggle", onToggle, true);
+    // A closing surface can unmount instead of toggling closed (Chrome only
+    // toggles showPopover/hidePopover), so suspension release also rides
+    // DOM mutations.
+    const observer = new MutationObserver(() => {
+      for (const entry of surfaces) {
+        if (entry.suspended) {
+          prune(entry);
+          restore(entry);
+        }
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+    return () => {
+      document.removeEventListener("toggle", onToggle, true);
+      observer.disconnect();
+    };
+  })();
+}
+
 export function useOverlayPopupSurface<
   T extends HTMLElement = HTMLDivElement,
 >() {
@@ -171,202 +360,57 @@ export function useOverlayPopupSurface<
       if (!nested || !el) {
         return;
       }
-      const host =
-        (el.closest("[data-slot$='-positioner']") as HTMLElement | null) ?? el;
-      // jsdom has no top layer, and :popover-open as a selector can throw.
-      const elevated = () => {
-        try {
-          return host.matches(":popover-open");
-        } catch {
-          return false;
+      ensureSharedWatcher();
+      // Reuse the entry from a previous open cycle of this anchor (the SDK
+      // tears the popup down between cycles; the anchor survives). The
+      // anchor may not be resolvable yet on a first-ever mount — the entry
+      // is then per-cycle and the anchor resolves lazily at suspend time.
+      const anchor = el.id
+        ? document.querySelector(`[aria-controls="${CSS.escape(el.id)}"]`)
+        : null;
+      let entry: SurfaceEntry | undefined;
+      if (anchor instanceof HTMLElement) {
+        for (const candidate of surfaces) {
+          if (candidate.anchor === anchor) {
+            entry = candidate;
+            break;
+          }
+        }
+      }
+      if (!entry) {
+        entry = {
+          el: null,
+          anchor: anchor instanceof HTMLElement ? anchor : null,
+          shownAt: Number.NEGATIVE_INFINITY,
+          suspended: false,
+          foreign: new Map<Element, number>(),
+        };
+        surfaces.add(entry);
+      }
+      entry.el = el;
+      const deactivate = () => {
+        // An open picker that unmounts is simply gone; a suspended one is
+        // left to the shared watcher (the element is expected to be gone).
+        if (entry && entry.el === el) {
+          entry.el = null;
+        }
+        if (entry && !entry.suspended) {
+          surfaces.delete(entry);
         }
       };
-      const isPositioner = (target: Element) => {
-        try {
-          return target.matches("[data-slot$='-positioner']");
-        } catch {
-          return false;
+      const elevate = () => {
+        // The SDK's layer stack takes Escape only while focus sits inside
+        // the popup (its takesEscape); the incumbent popups kept focus on
+        // the trigger and were dismissed document-wide. Park focus in the
+        // popup so the SDK's own reverse-open Escape order governs the
+        // elevated picker.
+        if (!el.contains(document.activeElement)) {
+          el.focus({ preventScroll: true });
         }
       };
-      // Time this surface last entered the top layer on purpose (bind or
-      // restore), plus the foreign popovers currently open with their open
-      // times. A foreign popover newer than us outranks us; only full SDK
-      // surfaces (sheets, dialogs, the palette — anything that is not
-      // another picker positioner) also cover us while open, so those
-      // suspend the elevation until the last of them closes.
-      let shownAt = Number.NEGATIVE_INFINITY;
-      let suspended = false;
-      const foreign = new Map<Element, number>();
-      // Closing a surface by unmounting it fires no toggle event (Chrome
-      // only toggles showPopover/hidePopover), so dropped entries are
-      // pruned by disconnect before every decision.
-      const prune = () => {
-        for (const opened of foreign.keys()) {
-          if (!opened.isConnected) {
-            foreign.delete(opened);
-          }
-        }
-      };
-      const covering = () => {
-        for (const opened of foreign.keys()) {
-          if (opened.isConnected && !isPositioner(opened)) {
-            return true;
-          }
-        }
-        return false;
-      };
-      const restore = () => {
-        if (!suspended || covering()) {
-          return;
-        }
-        suspended = false;
-        try {
-          host.showPopover();
-        } catch {}
-      };
-      const observer = new MutationObserver(() => {
-        if (!suspended) {
-          return;
-        }
-        prune();
-        restore();
-      });
-      observer.observe(document, { childList: true, subtree: true });
-      const onToggle = (event: Event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) {
-          return;
-        }
-        if (target === host || host.contains(target)) {
-          const state = (event as { newState?: string }).newState;
-          if (state === "open" && !suspended) {
-            shownAt = event.timeStamp;
-          }
-          return;
-        }
-        try {
-          if (!target.matches("[popover]")) {
-            return;
-          }
-        } catch {
-          return;
-        }
-        if ((event as { newState?: string }).newState === "open") {
-          foreign.set(target, event.timeStamp);
-          if (!isPositioner(target) && !suspended && elevated()) {
-            suspended = true;
-            try {
-              host.hidePopover();
-            } catch {}
-          }
-          return;
-        }
-        foreign.delete(target);
-        restore();
-      };
-      const onEscape = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") {
-          return;
-        }
-        // Skip our own replay below, or it would re-enter this handler
-        // until the stack gives out.
-        if ((event as { sdkSurfaceReplay?: boolean }).sdkSurfaceReplay) {
-          return;
-        }
-        // A surface opened after us owns Escape while it is open.
-        prune();
-        if (!elevated()) {
-          if (!suspended) {
-            return;
-          }
-          // While suspended the covering surface must close alone, but Base
-          // UI's own document-level Escape dismissal ignores
-          // defaultPrevented, so any yielded key would close this popup
-          // alongside it. Stop the real key and dismiss the covering
-          // surface through the SDK's outside-press path instead: a
-          // synthetic press on this popup's anchor. The SDK (whose
-          // window-capture press listener predates the guard below) then
-          // dismisses exactly the surfaces above the anchor's layer, while
-          // the guard keeps the synthetic press away from Base UI and the
-          // app.
-          event.preventDefault();
-          event.stopPropagation();
-          const anchor = el.id
-            ? document.querySelector(`[aria-controls="${CSS.escape(el.id)}"]`)
-            : null;
-          if (!(anchor instanceof HTMLElement) || !anchor.isConnected) {
-            return;
-          }
-          const rect = anchor.getBoundingClientRect();
-          const guard = (press: Event) => {
-            press.stopImmediatePropagation();
-          };
-          window.addEventListener("pointerdown", guard, true);
-          window.addEventListener("pointerup", guard, true);
-          try {
-            for (const type of ["pointerdown", "pointerup"]) {
-              anchor.dispatchEvent(
-                new PointerEvent(type, {
-                  bubbles: true,
-                  cancelable: true,
-                  clientX: Math.round(rect.left + rect.width / 2),
-                  clientY: Math.round(rect.top + rect.height / 2),
-                  isPrimary: true,
-                  pointerId: 1,
-                  pointerType: "mouse",
-                  button: 0,
-                  buttons: type === "pointerdown" ? 1 : 0,
-                }),
-              );
-            }
-          } finally {
-            window.removeEventListener("pointerdown", guard, true);
-            window.removeEventListener("pointerup", guard, true);
-          }
-          return;
-        }
-        for (const openedAt of foreign.values()) {
-          if (openedAt > shownAt) {
-            return;
-          }
-        }
-        event.stopPropagation();
-        const replay = new KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-          cancelable: true,
-        });
-        // Pre-cancelled: the SDK layer stack ignores an already-defaulted
-        // Escape, Base UI's dismissal does not, so only the picker closes.
-        replay.preventDefault();
-        (replay as { sdkSurfaceReplay?: boolean }).sdkSurfaceReplay = true;
-        el.dispatchEvent(replay);
-      };
-      // Elevate the positioner, not the popup: it carries floating-ui's
-      // inline viewport coordinates, which stay valid when the element is
-      // hoisted into the top layer. Hoisting the popup itself re-anchors it
-      // at the viewport origin and destroys the placement.
-      try {
-        // Kill the UA popover stylesheet's margin:auto; the inline left/top
-        // and size from Base UI keep governing the box.
-        host.style.margin = "0";
-        host.setAttribute("popover", "manual");
-        host.showPopover();
-      } catch {}
-      // Watch toggles before the SDK's own persistent-layer watcher binds,
-      // so a surface opened later sees the elevation already suspended and
-      // skips its re-raise of this popup.
-      document.addEventListener("toggle", onToggle, true);
-      const release = bindPersistentLayer(host);
-      document.addEventListener("keydown", onEscape, true);
+      elevate();
       return () => {
-        release();
-        observer.disconnect();
-        document.removeEventListener("toggle", onToggle, true);
-        document.removeEventListener("keydown", onEscape, true);
-        try {
-          host.hidePopover();
-        } catch {}
+        deactivate();
       };
     },
     [nested],
