@@ -3543,7 +3543,12 @@ if (pages.table) {
               h: Math.round(box.height),
             }
           : null,
-        top_layer: popup?.matches(":popover-open") ?? null,
+        top_layer:
+          !!popup &&
+          (popup.matches(":popover-open") ||
+            !!popup
+              .closest("[data-slot$='-positioner']")
+              ?.matches(":popover-open")),
         on_top: onTop,
       };
     });
