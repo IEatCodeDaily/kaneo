@@ -169,9 +169,7 @@
 		"apps/web/src/components/ui/popover.tsx": 1,
 		"apps/web/src/components/ui/scroll-area.tsx": 2,
 
-		"apps/web/src/components/ui/select.tsx": 1,
 
-		"apps/web/src/components/ui/sheet.tsx": 2,
 
 		"apps/web/src/components/ui/sidebar.tsx": 3,
 		"apps/web/src/components/ui/table.tsx": 2,
