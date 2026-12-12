@@ -3551,6 +3551,7 @@ if (pages.table) {
     await page.screenshot({
       path: join(OUT, "status-popover--desktop-dark.png"),
     });
+    checks["status-popover--desktop-dark.png"] = { picker: m.picker };
   } catch (e) {
     fails.push(`board/picker interaction failed: ${String(e).split("\n")[0]}`);
   }

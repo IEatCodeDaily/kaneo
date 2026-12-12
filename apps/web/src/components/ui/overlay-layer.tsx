@@ -184,6 +184,14 @@ export function useOverlayPopupSurface<
         el.dispatchEvent(replay);
       };
       try {
+        // The UA popover stylesheet (position:fixed, inset:0, margin:auto,
+        // fit-content sizes) would tear the popup out of its Base UI
+        // positioner and stretch it across the viewport. Neutralize the
+        // layout bits so the popup keeps its in-positioner position and
+        // only the paint layer changes; Base UI's classes own the rest.
+        el.style.inset = "auto";
+        el.style.margin = "0";
+        el.style.overflow = "visible";
         el.setAttribute("popover", "manual");
         el.showPopover();
       } catch {}
