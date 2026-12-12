@@ -227,7 +227,9 @@ function pressTrigger(anchor: HTMLElement): void {
     pointerType: "mouse",
     button: 0,
   };
-  anchor.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1 }));
+  anchor.dispatchEvent(
+    new PointerEvent("pointerdown", { ...base, buttons: 1 }),
+  );
   anchor.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0 }));
 }
 
@@ -330,11 +332,7 @@ function ensureSharedWatcher(): void {
           continue;
         }
         entry.foreign.delete(target);
-        if (
-          entry.suspended &&
-          !entry.el?.isConnected &&
-          !covering(entry)
-        ) {
+        if (entry.suspended && !entry.el?.isConnected && !covering(entry)) {
           restore(entry);
         }
       }
@@ -359,9 +357,7 @@ function ensureSharedWatcher(): void {
   })();
 }
 
-export function useOverlayPopupSurface<
-  T extends HTMLElement = HTMLElement,
->() {
+export function useOverlayPopupSurface<T extends HTMLElement = HTMLElement>() {
   const nested = React.useContext(OverlayLayerContext) !== null;
   return React.useCallback(
     (el: T | null) => {
