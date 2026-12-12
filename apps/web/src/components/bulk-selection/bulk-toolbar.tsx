@@ -21,7 +21,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Command,
-  CommandCollection,
   CommandDialog,
   CommandDialogPopup,
   CommandEmpty,
@@ -530,17 +529,17 @@ function BulkToolbar() {
 
       <CommandDialog open={isActionsOpen} onOpenChange={setIsActionsOpen}>
         <CommandDialogPopup instant>
-          <Command items={groupedItems}>
+          <Command>
             <CommandInput placeholder={t("tasks:bulk.searchActions")} />
             <CommandPanel>
               <CommandEmpty>{t("tasks:bulk.noActionsFound")}</CommandEmpty>
               <CommandList>
-                {(group: BulkActionGroup, groupIndex: number) => (
-                  <Fragment key={group.value}>
-                    <CommandGroup items={group.items}>
-                      <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                      <CommandCollection>
-                        {(item: BulkActionItem) => (
+                {groupedItems.map(
+                  (group: BulkActionGroup, groupIndex: number) => (
+                    <Fragment key={group.value}>
+                      <CommandGroup>
+                        <CommandGroupLabel>{group.label}</CommandGroupLabel>
+                        {group.items.map((item: BulkActionItem) => (
                           <CommandItem
                             key={item.value}
                             value={item.value}
@@ -550,13 +549,13 @@ function BulkToolbar() {
                             <span className="shrink-0">{item.icon}</span>
                             <span className="flex-1 text-sm">{item.label}</span>
                           </CommandItem>
-                        )}
-                      </CommandCollection>
-                    </CommandGroup>
-                    {groupIndex < groupedItems.length - 1 && (
-                      <CommandSeparator />
-                    )}
-                  </Fragment>
+                        ))}
+                      </CommandGroup>
+                      {groupIndex < groupedItems.length - 1 && (
+                        <CommandSeparator />
+                      )}
+                    </Fragment>
+                  ),
                 )}
               </CommandList>
             </CommandPanel>

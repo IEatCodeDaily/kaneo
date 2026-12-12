@@ -4638,6 +4638,23 @@ if (pages.board) {
         );
       });
       if (overflow) fails.push("search content overflows palette");
+      // B2: the panel must sit inside the popup's flex chain — a wrapper div
+      // between them (the SDK root) paints the list past the popup border.
+      // data-slot="command-panel" is this round's SDK marker; on the
+      // incumbent tree there is no marker, so nothing is measured there.
+      const panelContained = await popup.evaluate((element) => {
+        const panelEl = element.querySelector('[data-slot="command-panel"]');
+        if (!panelEl) return true;
+        const pb = element.getBoundingClientRect();
+        const b = panelEl.getBoundingClientRect();
+        return (
+          b.bottom <= pb.bottom + 1 &&
+          b.top >= pb.top - 1 &&
+          b.right <= pb.right + 1
+        );
+      });
+      if (!panelContained)
+        fails.push("command panel escapes the palette popup");
       const shot = `search-${name}--${tag}-dark.png`;
       await page.screenshot({ path: join(OUT, shot) });
       checks[shot] = { fails: [...fails, ...errors] };
@@ -4658,6 +4675,267 @@ if (pages.board) {
     await page.keyboard.press("Escape");
     await ctx.close();
   }
+}
+
+// W6 toast evidence: the adapter's stacked trio (front toast carries an
+// action), the stack above a modal dialog, light theme, and phone. Fired
+// through the dev-only __kaneoToastManager hook (components/ui/toast.tsx)
+// because no product surface produces an action toast. Hover expands the
+// stack and pauses the auto-dismiss timers, so the shots are stable.
+const fireW6Toasts = (page) =>
+  page.evaluate(() => {
+    window.__kaneoToastManager.add({
+      title: "Board updated",
+      type: "success",
+    });
+    window.__kaneoToastManager.add({
+      title: "Invitation sent",
+      description: "ada@example.com",
+      type: "info",
+    });
+    window.__kaneoToastManager.add({
+      title: "Sync failed",
+      description: "The roster sync hit a rate limit.",
+      type: "error",
+      actionProps: { children: "Retry", onClick: () => {} },
+    });
+  });
+const hasW6ToastHook = (page) =>
+  page.evaluate(() => Boolean(window.__kaneoToastManager));
+const W6_REGION_SEL =
+  '[data-slot="toast-region"], [data-slot="toast-viewport"]';
+const W6_TITLES_SEL =
+  '[data-slot="toast-region"] [data-slot="toast-title"], [data-slot="toast-viewport"] [data-slot="toast-title"]';
+const shotW6Toasts = async (page, shot, fails, errors) => {
+  // The SDK region carries data-slot="toast-region"; the incumbent spread
+  // data-position over a viewport slot. Anchor on the toast titles, not the
+  // region: the incumbent's viewport is a 0-height box (absolute children),
+  // so a visibility wait on the region never resolves there.
+  const region = page.locator(W6_REGION_SEL);
+  const title = page.locator(W6_TITLES_SEL).last();
+  // Collapsed state: no pointer on the stack, so nothing expands the trio.
+  await title.waitFor();
+  // The enter transition (translate/scale, .4s) must settle before the shot:
+  // a mid-slide-in incumbent vs a settled SDK stack is a false delta
+  // (re-check N2 — the toast pair geometry was meaningless without this).
+  await page.waitForTimeout(400);
+  if (
+    !(await region
+      .locator('[data-slot="toast-action"]', {
+        hasText: "Retry",
+      })
+      .isVisible())
+  )
+    fails.push("front toast action not visible");
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails: [...fails, ...errors] };
+  console.log(
+    `${fails.length || errors.length ? "FAIL" : "ok  "} ${shot} ${fails.join("; ")}`,
+  );
+};
+// Expanded state: hover the front toast and REQUIRE the expansion marker —
+// both sides set data-expanded (SDK region; Base UI viewport), so a stack
+// that will not expand fails the shot instead of shipping a false collapsed
+// pair (the review's SF3: the expanded geometry was never evidenced).
+const shotW6ToastsExpanded = async (page, shot, fails, errors) => {
+  const region = page.locator(W6_REGION_SEL);
+  const title = page.locator(W6_TITLES_SEL).last();
+  // F6 (the region shortcut) expands the stack deterministically. Hovering
+  // the front toast raced the SDK's own toast re-renders: the hover retries
+  // hit detached elements and crashed the whole render (twice). Focus-in
+  // sets data-expanded the same way, without a pointer race. The incumbent
+  // viewport binds no F6, so focus it directly as the fallback.
+  await page.keyboard.press("F6");
+  try {
+    await page.waitForFunction(
+      (sel) => document.querySelector(sel)?.hasAttribute("data-expanded"),
+      W6_REGION_SEL,
+      { timeout: 2500 },
+    );
+  } catch {
+    await page.evaluate(() =>
+      document.querySelector('[data-slot="toast-viewport"]')?.focus(),
+    );
+    try {
+      await page.waitForFunction(
+        (sel) => document.querySelector(sel)?.hasAttribute("data-expanded"),
+        W6_REGION_SEL,
+        { timeout: 2500 },
+      );
+    } catch {
+      fails.push("stack did not expand on F6/focus");
+    }
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails: [...fails, ...errors] };
+  console.log(
+    `${fails.length || errors.length ? "FAIL" : "ok  "} ${shot} ${fails.join("; ")}`,
+  );
+};
+for (const [scheme, theme, tag, viewport] of [
+  ["dark", "dark", "desktop", { width: 1440, height: 900 }],
+  ["light", "light", "desktop", { width: 1440, height: 900 }],
+  ["dark", "dark", "phone", { width: 390, height: 844 }],
+]) {
+  const ctx = await browser.newContext({
+    viewport,
+    storageState: state,
+    colorScheme: scheme,
+    reducedMotion: "reduce",
+  });
+  await ctx.addInitScript(
+    (theme) =>
+      localStorage.setItem(
+        "user-preferences",
+        JSON.stringify({ state: { theme }, version: 0 }),
+      ),
+    theme,
+  );
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
+  // The hook only exists in VITE_KANEO_EVIDENCE=1 builds; the CI render job
+  // builds the production image without it, so skip (not fail) there.
+  if (!(await hasW6ToastHook(page))) {
+    console.log(
+      `skip toasts-stack--${tag}-${scheme} (no __kaneoToastManager hook; evidence build only)`,
+    );
+    await ctx.close();
+    continue;
+  }
+  await fireW6Toasts(page);
+  await shotW6Toasts(page, `toasts-stack--${tag}-${scheme}.png`, [], errors);
+  await shotW6ToastsExpanded(
+    page,
+    `toasts-stack-expanded--${tag}-${scheme}.png`,
+    [],
+    errors,
+  );
+  await ctx.close();
+}
+// Toast above a modal dialog: the command palette open, collapsed stack over it.
+{
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: state,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
+  await ctx.addInitScript(() =>
+    localStorage.setItem(
+      "user-preferences",
+      JSON.stringify({ state: { theme: "dark" }, version: 0 }),
+    ),
+  );
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
+  await page.keyboard.press("/");
+  const popup = page.locator('[data-slot="command-dialog-popup"]');
+  await popup.waitFor();
+  // Same evidence-hook skip as the stack loop above (CI has no hook).
+  if (!(await hasW6ToastHook(page))) {
+    console.log(
+      "skip toasts-dialog--desktop-dark (no __kaneoToastManager hook; evidence build only)",
+    );
+  } else {
+    await fireW6Toasts(page);
+    await shotW6Toasts(page, "toasts-dialog--desktop-dark.png", [], errors);
+  }
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await ctx.close();
+}
+
+// B2, the other three consumers: the fixed-height (h-105) link pickers share
+// the palette's Command root, and their panels need the popup's flex chain
+// to scroll (the review could only reason about these — measure them here).
+// The picker triggers are icon-only ghost buttons, so click each candidate
+// and keep the ones that open an h-105 popup; anything else (a popover) is
+// dismissed with Escape. Runs last: a stray click can only touch the seeded
+// ticket, and every run reseeds. data-slot="command-panel" is the SDK tree's
+// marker; the incumbent pickers carry no marker, so nothing is measured on
+// the before side.
+if (pages.ticket) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: state,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
+  await ctx.addInitScript(() =>
+    localStorage.setItem(
+      "user-preferences",
+      JSON.stringify({ state: { theme: "dark" }, version: 0 }),
+    ),
+  );
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(BASE + pages.ticket, { waitUntil: "networkidle" });
+  const fails = [];
+  const lg = page.locator('[data-slot="command-dialog-popup"].h-105').first();
+  const candidates = page.locator("button:has(svg.size-3\\.5)");
+  const count = await candidates.count();
+  let opened = 0;
+  for (let i = 0; i < count; i++) {
+    const btn = candidates.nth(i);
+    if (!(await btn.isVisible())) continue;
+    if (!(await btn.isEnabled())) continue;
+    try {
+      await btn.click({ timeout: 2000 });
+    } catch {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      continue;
+    }
+    try {
+      await lg.waitFor({ timeout: 1500 });
+    } catch {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      continue;
+    }
+    opened += 1;
+    const probe = await lg.evaluate((element) => {
+      const panelEl = element.querySelector('[data-slot="command-panel"]');
+      const pb = element.getBoundingClientRect();
+      if (!panelEl) return { panel: false, height: pb.height };
+      const b = panelEl.getBoundingClientRect();
+      return {
+        panel: true,
+        height: pb.height,
+        contained:
+          b.bottom <= pb.bottom + 1 &&
+          b.top >= pb.top - 1 &&
+          b.right <= pb.right + 1,
+      };
+    });
+    if (probe.panel && !probe.contained)
+      fails.push(`picker #${opened}: panel escapes the h-105 popup`);
+    if (probe.height > 105 * 4 + 1)
+      fails.push(
+        `picker #${opened}: popup taller than h-105 (${probe.height})`,
+      );
+    const shot = `picker-${opened}--desktop-dark.png`;
+    await page.screenshot({ path: join(OUT, shot) });
+    checks[shot] = { fails: [...fails, ...errors] };
+    console.log(
+      `${fails.length || errors.length ? "FAIL" : "ok  "} ${shot} ${fails.join("; ")}`,
+    );
+    await page.keyboard.press("Escape");
+    await lg.waitFor({ state: "hidden" });
+  }
+  if (opened < 3) fails.push(`expected the 3 h-105 pickers, opened ${opened}`);
+  const shot = "pickers-summary--desktop-dark.png";
+  checks[shot] = { fails: [...fails, ...errors] };
+  console.log(
+    `${fails.length || errors.length ? "FAIL" : "ok  "} ${shot} opened=${opened} ${fails.join("; ")}`,
+  );
+  await ctx.close();
 }
 
 // Theme system acceptance: real account controls, persisted palettes and painted buttons.

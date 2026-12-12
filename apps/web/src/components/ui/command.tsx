@@ -1,35 +1,31 @@
 "use client";
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
+import {
+  CommandEmpty as CommandEmptyPrimitive,
+  CommandGroupLabel as CommandGroupLabelPrimitive,
+  CommandGroup as CommandGroupPrimitive,
+  CommandInput as CommandInputPrimitive,
+  CommandItem as CommandItemPrimitive,
+  CommandList as CommandListPrimitive,
+  Command as CommandPrimitive,
+  CommandSeparator as CommandSeparatorPrimitive,
+} from "@ui-sdk/react/command";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
-import {
-  Autocomplete,
-  AutocompleteCollection,
-  AutocompleteEmpty,
-  AutocompleteGroup,
-  AutocompleteGroupLabel,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-  AutocompleteSeparator,
-} from "@/components/ui/autocomplete";
+
 import { cn } from "@/lib/cn";
 
+/*
+ * The CommandDialog* chrome below is the Base UI dialog and moves with wave 5
+ * (its scope: "the CommandDialog* chrome in command.tsx"). This wave moves the
+ * command CONTENT onto the SDK `command` primitive. Content contract: the root
+ * takes `query`/`onQueryChange` (the old `value`/`onValueChange` moved to
+ * `mode="none"` consumers), `filter={false}` replaces `mode="none"`, and items
+ * run through `onSelect` (click AND Enter), not `onClick`.
+ */
+
 const CommandDialog = CommandDialogPrimitive.Root;
-
-const CommandDialogPortal = CommandDialogPrimitive.Portal;
-
-const CommandCreateHandle = CommandDialogPrimitive.createHandle;
-
-function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props) {
-  return (
-    <CommandDialogPrimitive.Trigger
-      data-slot="command-dialog-trigger"
-      {...props}
-    />
-  );
-}
 
 function CommandDialogBackdrop({
   className,
@@ -102,40 +98,53 @@ function CommandDialogPopup({
   );
 }
 
+const CommandDialogPortal = CommandDialogPrimitive.Portal;
+
 function Command({
-  autoHighlight = "always",
-  keepHighlight = true,
+  filter = "contains",
   ...props
-}: React.ComponentProps<typeof Autocomplete>) {
-  return (
-    <Autocomplete
-      autoHighlight={autoHighlight}
-      inline
-      keepHighlight={keepHighlight}
-      open
-      {...props}
-    />
-  );
+}: React.ComponentProps<typeof CommandPrimitive>) {
+  /*
+   * The incumbent (Base UI list mode) filtered with its contains collator; the
+   * SDK default is fuzzy, which reorders the highlight on non-contiguous
+   * queries. Keep contains unless a consumer opts out (the palette passes
+   * filter={false} — the old mode="none").
+   */
+  /*
+   * `contents`: the SDK root renders a div where the Base UI root rendered
+   * nothing. As a plain block it breaks the popup's flex chain (the panel's
+   * flex-1) and the panel/footer sibling selectors (`not-has-[+[data-slot=
+   * command-footer]]`), which detached the footer from the card.
+   */
+  return <CommandPrimitive className="contents" filter={filter} {...props} />;
 }
 
 function CommandInput({
   className,
   placeholder = undefined,
   ...props
-}: React.ComponentProps<typeof AutocompleteInput>) {
+}: React.ComponentProps<typeof CommandInputPrimitive>) {
   return (
     <div className="px-2.5 py-1.5">
-      <AutocompleteInput
-        autoFocus
-        className={cn(
-          "border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0",
-          className,
-        )}
-        placeholder={placeholder}
-        size="lg"
-        startAddon={<SearchIcon />}
-        {...props}
-      />
+      <div className="relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 start-px z-10 flex items-center ps-[calc(--spacing(3)-1px)] opacity-80"
+          data-slot="command-start-addon"
+        >
+          <SearchIcon className="size-4.5 sm:size-4" />
+        </div>
+        <CommandInputPrimitive
+          autoFocus
+          className={cn(
+            "h-9.5 w-full min-w-0 rounded-md bg-transparent ps-[calc(--spacing(8.5)-1px)] pe-2 text-ui leading-9.5 outline-none placeholder:text-muted-foreground sm:h-8.5 sm:ps-[calc(--spacing(8)-1px)] sm:leading-8.5",
+            className,
+          )}
+          data-slot="command-input"
+          placeholder={placeholder}
+          {...props}
+        />
+      </div>
     </div>
   );
 }
@@ -143,9 +152,9 @@ function CommandInput({
 function CommandList({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteList>) {
+}: React.ComponentProps<typeof CommandListPrimitive>) {
   return (
-    <AutocompleteList
+    <CommandListPrimitive
       className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
       data-slot="command-list"
       {...props}
@@ -156,9 +165,9 @@ function CommandList({
 function CommandEmpty({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteEmpty>) {
+}: React.ComponentProps<typeof CommandEmptyPrimitive>) {
   return (
-    <AutocompleteEmpty
+    <CommandEmptyPrimitive
       className={cn("not-empty:py-6", className)}
       data-slot="command-empty"
       {...props}
@@ -175,6 +184,7 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
         // could not constrain the panel — palette content overflowed dialogs.
         className,
       )}
+      data-slot="command-panel"
       {...props}
     />
   );
@@ -183,10 +193,10 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
 function CommandGroup({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteGroup>) {
+}: React.ComponentProps<typeof CommandGroupPrimitive>) {
   return (
-    <AutocompleteGroup
-      className={className}
+    <CommandGroupPrimitive
+      className={cn("[[role=group]+&]:mt-1.5", className)}
       data-slot="command-group"
       {...props}
     />
@@ -196,31 +206,49 @@ function CommandGroup({
 function CommandGroupLabel({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteGroupLabel>) {
+}: React.ComponentProps<typeof CommandGroupLabelPrimitive>) {
   return (
-    <AutocompleteGroupLabel
-      className={className}
+    <CommandGroupLabelPrimitive
+      className={cn(
+        "px-2 py-1.5 font-medium text-muted-foreground text-xs",
+        className,
+      )}
       data-slot="command-group-label"
       {...props}
     />
   );
 }
 
-function CommandCollection({
-  ...props
-}: React.ComponentProps<typeof AutocompleteCollection>) {
-  return <AutocompleteCollection data-slot="command-collection" {...props} />;
-}
-
 function CommandItem({
   className,
+  onClick,
+  onSelect,
   ...props
-}: React.ComponentProps<typeof AutocompleteItem>) {
+}: React.ComponentProps<typeof CommandItemPrimitive>) {
+  /*
+   * The incumbent ran items through Base UI's press flow, so a consumer's
+   * onClick fired for both pointer and Enter. The SDK's replacement is the
+   * select flow; map the old prop onto it so both fire the handler exactly
+   * once (onClick is no longer attached as a DOM listener).
+   */
   return (
-    <AutocompleteItem
-      className={cn("py-1.5", className)}
+    <CommandItemPrimitive
+      className={cn(
+        // The incumbent row chrome lived on the deleted AutocompleteItem;
+        // the SDK item part is unstyled, so the wrapper owns it all (the SDK
+        // marks disabled items with aria-disabled, not data-disabled).
+        "flex min-h-8 cursor-default select-none items-center rounded-sm px-2 py-1.5 text-base outline-none aria-disabled:pointer-events-none aria-disabled:opacity-64 data-highlighted:bg-accent data-highlighted:text-accent-foreground sm:min-h-7 sm:text-sm",
+        className,
+      )}
       data-slot="command-item"
       {...props}
+      onSelect={
+        onClick
+          ? (event) => {
+              onClick(event as unknown as React.MouseEvent<HTMLDivElement>);
+            }
+          : onSelect
+      }
     />
   );
 }
@@ -228,10 +256,10 @@ function CommandItem({
 function CommandSeparator({
   className,
   ...props
-}: React.ComponentProps<typeof AutocompleteSeparator>) {
+}: React.ComponentProps<typeof CommandSeparatorPrimitive>) {
   return (
-    <AutocompleteSeparator
-      className={cn("my-2", className)}
+    <CommandSeparatorPrimitive
+      className={cn("mx-2 my-2 h-px bg-border last:hidden", className)}
       data-slot="command-separator"
       {...props}
     />
@@ -263,11 +291,8 @@ function CommandFooter(props: Omit<React.ComponentProps<"div">, "className">) {
 
 export {
   Command,
-  CommandCollection,
-  CommandCreateHandle,
   CommandDialog,
   CommandDialogPopup,
-  CommandDialogTrigger,
   CommandEmpty,
   CommandFooter,
   CommandGroup,
