@@ -153,7 +153,9 @@ describe("GanttMilestoneRow", () => {
     // The section knows what is actually rendered; milestone.taskCount can be
     // stale or include filtered-out rows.
     renderRow({ milestone: milestone({ taskCount: 99 }), taskCount: 3 });
-    expect(screen.getByText(/1\/3/)).toBeInTheDocument();
+    expect(screen.getByTestId("gantt-milestone-toggle-m1").textContent).toMatch(
+      /1\/3/,
+    );
   });
 
   it("still renders the diamond when the task rail is hidden", () => {

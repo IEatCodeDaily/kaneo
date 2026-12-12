@@ -34,7 +34,7 @@ export function Choice<T extends string>({
       <span className="text-sm">{label}</span>
       <Select
         value={value}
-        items={options}
+        items={[...options]}
         onValueChange={(next) => {
           if (next !== null) onChange(next);
         }}

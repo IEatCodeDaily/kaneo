@@ -122,7 +122,7 @@ function BoardIconPicker({
               {query}
             </Button>
           )}
-          <div className="max-h-[min(270px,calc(var(--available-height)-4rem))] overflow-y-scroll overscroll-contain pr-1 [scrollbar-gutter:stable]">
+          <div className="max-h-[min(270px,calc(var(--popup-available-height)-4rem))] overflow-y-scroll overscroll-contain pr-1 [scrollbar-gutter:stable]">
             {query ? (
               <div className="grid grid-cols-6 gap-1.5">
                 {EMOJI_SUGGESTIONS.filter(() => isEmojiIcon(query)).map(

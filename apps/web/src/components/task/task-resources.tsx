@@ -18,7 +18,6 @@ import { Fragment, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
-  ComboboxCollection,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
@@ -27,7 +26,6 @@ import {
 } from "@/components/ui/combobox";
 import {
   Command,
-  CommandCollection,
   CommandDialog,
   CommandDialogPopup,
   CommandEmpty,
@@ -918,10 +916,8 @@ export default function TaskResources({
             <label htmlFor="create-synced-issue-repository">Repository</label>
             <Combobox
               autoHighlight
-              itemToStringLabel={(repo) => `${repo.owner}/${repo.name}`}
-              items={repos}
-              onValueChange={(repo) => setCreateRepoId(repo?.id ?? "")}
-              value={repos.find((repo) => repo.id === createRepoId) ?? null}
+              onValueChange={(repoId) => setCreateRepoId(repoId ?? "")}
+              value={createRepoId || null}
             >
               <ComboboxInput
                 aria-label="Repository for the new issue"
@@ -931,13 +927,15 @@ export default function TaskResources({
               <ComboboxPopup>
                 <ComboboxEmpty>No repositories found.</ComboboxEmpty>
                 <ComboboxList>
-                  <ComboboxCollection>
-                    {(repo) => (
-                      <ComboboxItem key={repo.id} value={repo}>
-                        {repo.owner}/{repo.name}
-                      </ComboboxItem>
-                    )}
-                  </ComboboxCollection>
+                  {repos.map((repo) => (
+                    <ComboboxItem
+                      key={repo.id}
+                      label={`${repo.owner}/${repo.name}`}
+                      value={repo.id}
+                    >
+                      {repo.owner}/{repo.name}
+                    </ComboboxItem>
+                  ))}
                 </ComboboxList>
               </ComboboxPopup>
             </Combobox>
@@ -1057,12 +1055,8 @@ export default function TaskResources({
                 wrapper its children become separate grid items and the panel
                 wraps into the rail column below the nav (the reported break). */}
             <div className="flex min-h-0 min-w-0 flex-col">
-              <Command items={commandGroups}>
-                <CommandInput
-                  placeholder="Search issues and pull requests..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                />
+              <Command onQueryChange={setSearchQuery} query={searchQuery}>
+                <CommandInput placeholder="Search issues and pull requests..." />
                 <CommandPanel className="flex-1 overflow-y-auto">
                   <CommandEmpty>
                     <div className="text-center py-6">
@@ -1079,27 +1073,28 @@ export default function TaskResources({
                     </div>
                   </CommandEmpty>
                   <CommandList>
-                    {(group: ResourceGroup, groupIndex: number) => (
-                      <Fragment key={group.value}>
-                        <CommandGroup items={group.items}>
-                          <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                          <CommandCollection>
-                            {(item: ResourceItem) => (
+                    {commandGroups.map(
+                      (group: ResourceGroup, groupIndex: number) => (
+                        <Fragment key={group.value}>
+                          <CommandGroup>
+                            <CommandGroupLabel>{group.label}</CommandGroupLabel>
+                            {group.items.map((item: ResourceItem) => (
                               <CommandItem
                                 key={item.id}
                                 value={`#${item.number} ${item.title} ${item.repoLabel}`}
+                                label={`#${item.number} ${item.title} ${item.repoLabel}`}
                                 onClick={() => handleLink(item)}
                                 className="flex items-center gap-3 py-2"
                               >
                                 <ResourcePickerRow item={item} />
                               </CommandItem>
-                            )}
-                          </CommandCollection>
-                        </CommandGroup>
-                        {groupIndex < commandGroups.length - 1 && (
-                          <CommandSeparator />
-                        )}
-                      </Fragment>
+                            ))}
+                          </CommandGroup>
+                          {groupIndex < commandGroups.length - 1 && (
+                            <CommandSeparator />
+                          )}
+                        </Fragment>
+                      ),
                     )}
                   </CommandList>
                 </CommandPanel>

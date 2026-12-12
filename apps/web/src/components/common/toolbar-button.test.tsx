@@ -16,13 +16,13 @@ describe("resource toolbar controls", () => {
         badge={2}
         applied
         onClick={onClick}
-        data-popup-open=""
+        data-open=""
       />,
     );
     const button = screen.getByRole("button", { name: "Filter" });
     expect(button).toHaveAttribute("title", "Filter");
     expect(button).toHaveAttribute("data-applied", "true");
-    expect(button).toHaveAttribute("data-popup-open");
+    expect(button).toHaveAttribute("data-open");
     expect(button.querySelector("[data-toolbar-label]")).toHaveClass(
       "hidden",
       "@3xl/toolbar:inline",
@@ -31,7 +31,7 @@ describe("resource toolbar controls", () => {
       "h-7",
       "px-2",
       "text-xs",
-      "data-popup-open:bg-primary-soft",
+      "data-open:bg-primary-soft",
     );
     expect(screen.getByText("2")).toBeInTheDocument();
     fireEvent.click(button);

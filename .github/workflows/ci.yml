@@ -80,6 +80,10 @@ jobs:
         run: bun run --filter @kaneo/api test:coverage
       - name: Workspace package tests
         run: bun run --filter "./packages/*" --if-present test
+      - name: Web perf guards (entry-chunk budget)
+        # Reads the real apps/web/dist produced by the monorepo build above;
+        # dedicated config, not the app suite (web-checks has no dist).
+        run: cd apps/web && bunx vitest run --config ../../tests/api/web-perf/vitest.config.ts
 
   # PRs only: fail on newly added dependencies with known high/critical advisories.
   dependency-review:

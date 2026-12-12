@@ -504,16 +504,11 @@ function SidebarMenuButton({
     // icon is. The delay lives on the Provider, not the Root, so the rail
     // supplies its own zero-delay provider to show labels instantly.
     <TooltipProvider closeDelay={0} delay={0}>
-      <Tooltip>
+      <Tooltip disabled={state !== "collapsed" || isMobile}>
         <TooltipTrigger
           render={buttonElement as React.ReactElement<Record<string, unknown>>}
         />
-        <TooltipPopup
-          align="center"
-          hidden={state !== "collapsed" || isMobile}
-          side="right"
-          {...tooltip}
-        />
+        <TooltipPopup align="center" side="right" {...tooltip} />
       </Tooltip>
     </TooltipProvider>
   );

@@ -210,9 +210,7 @@ export function Navbar() {
                         <NavigationMenuContent className="data-[motion=from-end]:slide-in-from-right-16! data-[motion=from-start]:slide-in-from-left-16! data-[motion=to-end]:slide-out-to-right-16! data-[motion=to-start]:slide-out-to-left-16! z-50 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
                           <ul
                             className={cn(
-                              link.type === "description"
-                                ? "min-w-64"
-                                : "min-w-48",
+                              link.type === "description" ? "w-64" : "w-48",
                             )}
                           >
                             {link.items.map((item) => (

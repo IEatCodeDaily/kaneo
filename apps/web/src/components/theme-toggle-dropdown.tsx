@@ -73,7 +73,7 @@ export function ThemeToggleDropdown() {
         return (
           <Toggle
             aria-label={label}
-            className="size-6 rounded-md text-muted-foreground data-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5"
+            className="size-6 rounded-md text-muted-foreground data-pressed:text-foreground data-open:text-foreground [&_svg:not([class*='size-'])]:size-3.5"
             data-testid={`user-menu-theme-${option}`}
             key={option}
             size="sm"

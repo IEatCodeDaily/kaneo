@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/collapsible";
 import {
   Command,
-  CommandCollection,
   CommandDialog,
   CommandDialogPopup,
   CommandEmpty,
@@ -555,11 +554,9 @@ export default function TaskRelations({
               ))}
             </nav>
             <div className="flex min-h-0 min-w-0 flex-col">
-              <Command items={commandGroups}>
+              <Command onQueryChange={setSearchQuery} query={searchQuery}>
                 <CommandInput
                   placeholder={t("tasks:relations.searchPlaceholder")}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
                 />
                 <CommandPanel className="flex-1 overflow-y-auto">
                   <CommandEmpty>
@@ -571,15 +568,16 @@ export default function TaskRelations({
                     </div>
                   </CommandEmpty>
                   <CommandList>
-                    {(group: TaskGroup, groupIndex: number) => (
-                      <Fragment key={group.value}>
-                        <CommandGroup items={group.items}>
-                          <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                          <CommandCollection>
-                            {(item: TaskItem) => (
+                    {commandGroups.map(
+                      (group: TaskGroup, groupIndex: number) => (
+                        <Fragment key={group.value}>
+                          <CommandGroup>
+                            <CommandGroupLabel>{group.label}</CommandGroupLabel>
+                            {group.items.map((item: TaskItem) => (
                               <CommandItem
                                 key={item.id}
                                 value={`${item.boardSlug}-${item.number} ${item.title} ${item.boardName}`}
+                                label={`${item.boardSlug}-${item.number} ${item.title} ${item.boardName}`}
                                 onClick={() => handleLinkTask(item.id)}
                                 className="flex items-center gap-3 py-2"
                               >
@@ -595,13 +593,13 @@ export default function TaskRelations({
                                   {item.title}
                                 </span>
                               </CommandItem>
-                            )}
-                          </CommandCollection>
-                        </CommandGroup>
-                        {groupIndex < commandGroups.length - 1 && (
-                          <CommandSeparator />
-                        )}
-                      </Fragment>
+                            ))}
+                          </CommandGroup>
+                          {groupIndex < commandGroups.length - 1 && (
+                            <CommandSeparator />
+                          )}
+                        </Fragment>
+                      ),
                     )}
                   </CommandList>
                 </CommandPanel>

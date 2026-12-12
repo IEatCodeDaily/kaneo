@@ -1,42 +1,48 @@
 "use client";
 
-import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
+import {
+  HoverCardContent,
+  HoverCard as HoverCardRoot,
+  HoverCardTrigger as HoverCardTriggerPart,
+} from "@ui-sdk/react/hover-card";
 import * as React from "react";
 
+import { renderWithSlot } from "@/components/ui/render-element";
 import { cn } from "@/lib/cn";
-
-/**
- * #110: Base UI moved the hover-intent delays from `PreviewCard.Root` onto
- * `PreviewCard.Trigger` (`delay`/`closeDelay`, defaulting to 600ms/300ms).
- * This wrapper used to accept `openDelay`/`closeDelay` on the root and throw
- * them away, so every caller silently got the 600ms default and previews felt
- * sluggish. The delays are now carried down through context to the trigger.
- */
-const PreviewCardDelayContext = React.createContext<{
-  openDelay?: number;
-  closeDelay?: number;
-}>({});
 
 function PreviewCard({
   closeDelay,
   openDelay,
-  children,
+  onOpenChange,
   ...props
-}: PreviewCardPrimitive.Root.Props & {
+}: Omit<React.ComponentProps<typeof HoverCardRoot>, "delay"> & {
   openDelay?: number;
-  closeDelay?: number;
 }) {
-  const delays = React.useMemo(
-    () => ({ closeDelay, openDelay }),
-    [closeDelay, openDelay],
-  );
-
   return (
-    <PreviewCardDelayContext.Provider value={delays}>
-      <PreviewCardPrimitive.Root {...props}>
-        {children}
-      </PreviewCardPrimitive.Root>
-    </PreviewCardDelayContext.Provider>
+    <HoverCardRoot
+      closeDelay={closeDelay}
+      delay={openDelay}
+      onOpenChange={(open, details) => {
+        // Base UI menus were modal with a backdrop over the page, trigger
+        // included, so no preview could open beside one. The SDK's modal menu
+        // inerts everything except its own trigger (keepTrigger), and a card
+        // that is both the context-menu trigger and the preview trigger stays
+        // hoverable: the menu opens under the pointer, the pointer re-enters
+        // the card, and the preview opens ~150ms later.
+        // The selector is page-global ON PURPOSE and assumes modal menus
+        // (Menu/ContextMenu default modal=true, no caller overrides it): under
+        // a modal menu the only hoverable trigger on the page is the menu's
+        // own. A non-modal menu would widen this to page-wide suppression.
+        // `open &&` matters: only OPENS are refused; an already-open preview
+        // still closes on pointer leave while the menu is open.
+        if (open && document.querySelector('[role="menu"][data-open]')) {
+          details.cancel();
+          return;
+        }
+        onOpenChange?.(open, details);
+      }}
+      {...props}
+    />
   );
 }
 
@@ -44,24 +50,27 @@ function PreviewCardTrigger({
   asChild = false,
   children,
   render,
-  delay,
-  closeDelay,
+  delay: _delay,
+  closeDelay: _closeDelay,
   ...props
-}: PreviewCardPrimitive.Trigger.Props & { asChild?: boolean }) {
-  const delays = React.useContext(PreviewCardDelayContext);
+}: React.ComponentProps<typeof HoverCardTriggerPart> & {
+  asChild?: boolean;
+  delay?: number;
+  closeDelay?: number;
+}) {
   const resolvedRender =
-    asChild && React.isValidElement(children) ? children : render;
+    asChild && React.isValidElement<Record<string, unknown>>(children)
+      ? React.cloneElement(children, { "data-slot": "preview-card-trigger" })
+      : render;
 
   return (
-    <PreviewCardPrimitive.Trigger
-      closeDelay={closeDelay ?? delays.closeDelay}
+    <HoverCardTriggerPart
       data-slot="preview-card-trigger"
-      delay={delay ?? delays.openDelay}
       render={resolvedRender}
       {...props}
     >
       {asChild ? undefined : children}
-    </PreviewCardPrimitive.Trigger>
+    </HoverCardTriggerPart>
   );
 }
 
@@ -71,44 +80,33 @@ function PreviewCardPopup({
   align = "center",
   side = "top",
   sideOffset = 4,
+  collisionPadding = 5,
   anchor,
+  render,
   ...props
-}: PreviewCardPrimitive.Popup.Props & {
-  align?: PreviewCardPrimitive.Positioner.Props["align"];
-  side?: PreviewCardPrimitive.Positioner.Props["side"];
-  sideOffset?: PreviewCardPrimitive.Positioner.Props["sideOffset"];
-  anchor?: PreviewCardPrimitive.Positioner.Props["anchor"];
-}) {
+}: React.ComponentProps<typeof HoverCardContent>) {
   return (
-    <PreviewCardPrimitive.Portal>
-      <PreviewCardPrimitive.Positioner
-        align={align}
-        anchor={anchor}
-        className="z-50"
-        data-slot="preview-card-positioner"
-        side={side}
-        sideOffset={sideOffset}
-      >
-        <PreviewCardPrimitive.Popup
-          className={cn(
-            "relative flex w-64 origin-(--transform-origin) text-balance rounded-lg border bg-popover not-dark:bg-clip-padding p-4 text-popover-foreground text-sm shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            className,
-          )}
-          data-slot="preview-card-content"
-          {...props}
-        >
-          {children}
-        </PreviewCardPrimitive.Popup>
-      </PreviewCardPrimitive.Positioner>
-    </PreviewCardPrimitive.Portal>
+    <HoverCardContent
+      align={align}
+      anchor={anchor}
+      className={cn(
+        "relative z-50 flex w-64 origin-(--transform-origin) text-balance rounded-lg border bg-popover not-dark:bg-clip-padding p-4 text-popover-foreground text-sm shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+        className,
+      )}
+      data-slot="preview-card-content"
+      render={renderWithSlot("preview-card-content", render)}
+      side={side}
+      collisionPadding={collisionPadding}
+      sideOffset={sideOffset}
+      {...props}
+    >
+      {children}
+    </HoverCardContent>
   );
 }
 
 export {
-  PreviewCard,
   PreviewCard as HoverCard,
-  PreviewCardPopup,
   PreviewCardPopup as HoverCardContent,
-  PreviewCardTrigger,
   PreviewCardTrigger as HoverCardTrigger,
 };
