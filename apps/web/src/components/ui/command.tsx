@@ -1,11 +1,6 @@
 "use client";
 
 import {
-  Dialog as CommandDialogPrimitive,
-  DialogBackdrop as CommandDialogPrimitiveBackdrop,
-  DialogContent as CommandDialogPrimitiveContent,
-} from "@ui-sdk/react/dialog";
-import {
   CommandEmpty as CommandEmptyPrimitive,
   CommandGroupLabel as CommandGroupLabelPrimitive,
   CommandGroup as CommandGroupPrimitive,
@@ -15,6 +10,11 @@ import {
   Command as CommandPrimitive,
   CommandSeparator as CommandSeparatorPrimitive,
 } from "@ui-sdk/react/command";
+import {
+  Dialog as CommandDialogPrimitive,
+  DialogBackdrop as CommandDialogPrimitiveBackdrop,
+  DialogContent as CommandDialogPrimitiveContent,
+} from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
 
