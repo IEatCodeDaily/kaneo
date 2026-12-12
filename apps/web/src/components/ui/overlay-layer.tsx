@@ -183,25 +183,26 @@ export function useOverlayPopupSurface<
         (replay as { sdkSurfaceReplay?: boolean }).sdkSurfaceReplay = true;
         el.dispatchEvent(replay);
       };
+      // Elevate the positioner, not the popup: it carries floating-ui's
+      // inline viewport coordinates, which stay valid when the element is
+      // hoisted into the top layer. Hoisting the popup itself re-anchors it
+      // at the viewport origin and destroys the placement.
+      const host =
+        (el.closest("[data-slot$='-positioner']") as HTMLElement | null) ?? el;
       try {
-        // The UA popover stylesheet (position:fixed, inset:0, margin:auto,
-        // fit-content sizes) would tear the popup out of its Base UI
-        // positioner and stretch it across the viewport. Neutralize the
-        // layout bits so the popup keeps its in-positioner position and
-        // only the paint layer changes; Base UI's classes own the rest.
-        el.style.inset = "auto";
-        el.style.margin = "0";
-        el.style.overflow = "visible";
-        el.setAttribute("popover", "manual");
-        el.showPopover();
+        // Kill the UA popover stylesheet's margin:auto; the inline left/top
+        // and size from Base UI keep governing the box.
+        host.style.margin = "0";
+        host.setAttribute("popover", "manual");
+        host.showPopover();
       } catch {}
-      const release = bindPersistentLayer(el);
+      const release = bindPersistentLayer(host);
       document.addEventListener("keydown", onEscape, true);
       return () => {
         release();
         document.removeEventListener("keydown", onEscape, true);
         try {
-          el.hidePopover();
+          host.hidePopover();
         } catch {}
       };
     },
