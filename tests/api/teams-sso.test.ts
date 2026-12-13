@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
+import { Result } from "effect";
 import { generateKeyPair, SignJWT } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -25,10 +26,14 @@ const good = {
 
 describe("identityFromTeamsClaims", () => {
   it("returns oid + lower-cased email for a Teams token from our tenant", () => {
-    expect(identityFromTeamsClaims(good, config)).toEqual({
-      oid: OID,
-      email: "raisal.wardana@noovoleum.com",
-    });
+    const result = identityFromTeamsClaims(good, config);
+    expect(Result.isSuccess(result)).toBe(true);
+    if (Result.isSuccess(result)) {
+      expect(result.success).toEqual({
+        oid: OID,
+        email: "raisal.wardana@noovoleum.com",
+      });
+    }
   });
 
   it("rejects wrong tenant, non-Teams caller, missing scope/oid, foreign domain", () => {
@@ -40,9 +45,8 @@ describe("identityFromTeamsClaims", () => {
       { preferred_username: "x@gmail.com" },
       { preferred_username: "" },
     ]) {
-      expect(() =>
-        identityFromTeamsClaims({ ...good, ...bad }, config),
-      ).toThrow();
+      const result = identityFromTeamsClaims({ ...good, ...bad }, config);
+      expect(Result.isFailure(result)).toBe(true);
     }
   });
 });

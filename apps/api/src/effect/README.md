@@ -152,6 +152,12 @@ package — revisit if the repo upgrades vitest):
 - `databaseLayerMock(client)` — the db-swap Layer for the Database service.
 - Unit tests mock at the Database seam; the real-Postgres integration suite
   (`vitest.integration.config.ts`) stays the place for true SQL behavior.
+- Two test homes, both collected by `vitest.config.ts`: the root
+  `tests/api/…` suites that already exist (cross-cutting/boundary contracts)
+   stay where they are; new module suites live next to the code
+   (`apps/api/src/<module>/*.test.ts`). When both homes cover one unit, the
+   root suite pins the Promise boundary and the colocated suite pins the
+   Effect core — different exports, no duplication of the same assertion.
 - RED first: the test commit precedes the implementation commit and its
   failing output is the negative control (repo AGENTS §2).
 
