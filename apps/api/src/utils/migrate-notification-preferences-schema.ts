@@ -1,14 +1,18 @@
 import { sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database, MigrationError } from "../database/service";
 
 /**
  * Repairs notification preference tables for instances where migration state
  * drift left the schema partially applied.
  */
-export async function migrateNotificationPreferencesSchema() {
+export const migrateNotificationPreferencesSchemaEffect = Effect.fn("migrateNotificationPreferencesSchema")(function* (): Effect.Effect<void> {
+  const database = yield* Database;
+
   console.log("🔄 Checking notification preference schema...");
 
-  try {
+  yield* database
+    .query(async (db) => {
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "user_notification_preference" (
         "id" text PRIMARY KEY NOT NULL,
@@ -195,8 +199,15 @@ export async function migrateNotificationPreferencesSchema() {
     `);
 
     console.log("✅ Notification preference schema check complete!");
-  } catch (error) {
-    console.error("❌ Error during notification preference migration:", error);
-    throw error;
-  }
+    })
+    .pipe(
+      Effect.catchTag("DatabaseError", (error) =>
+        new MigrationError({ step: "notification-preferences-schema", cause: error.cause }),
+      ),
+    );
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function migrateNotificationPreferencesSchema() {
+  return Effect.runPromise(migrateNotificationPreferencesSchemaEffect);
 }
