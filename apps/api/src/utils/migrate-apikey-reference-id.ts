@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database, MigrationError } from "../database/service";
 
 /**
  * Ensures API key schema matches Better Auth expectations:
@@ -9,10 +10,13 @@ import db from "../database";
  *
  * Must run after Drizzle `migrate()` so the `apikey` table exists (see `runStartupTasks`).
  */
-export async function migrateApiKeyReferenceId() {
+export const migrateApiKeyReferenceIdEffect = Effect.fn("migrateApiKeyReferenceId")(function* (): Effect.Effect<void> {
+  const database = yield* Database;
+
   console.log("🔄 Checking apikey table reference_id migration...");
 
-  try {
+  yield* database
+    .query(async (db) => {
     const tableExists = await db.execute(sql`
       SELECT EXISTS (
         SELECT 1
@@ -124,8 +128,15 @@ export async function migrateApiKeyReferenceId() {
     }
 
     console.log("✅ API key reference_id migration completed successfully!");
-  } catch (error) {
-    console.error("❌ Error during apikey migration:", error);
-    throw error;
-  }
+    })
+    .pipe(
+      Effect.catchTag("DatabaseError", (error) =>
+        new MigrationError({ step: "apikey-reference-id", cause: error.cause }),
+      ),
+    );
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function migrateApiKeyReferenceId() {
+  return Effect.runPromise(migrateApiKeyReferenceIdEffect);
 }
