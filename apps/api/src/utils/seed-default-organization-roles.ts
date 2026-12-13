@@ -1,6 +1,8 @@
 import { DEFAULT_ROLE_NAMES, defaultRolePayloads } from "@kaneo/permissions";
+import { Effect } from "effect";
 import { and, inArray, sql } from "drizzle-orm";
-import db, { schema } from "../database";
+import { Database } from "../database/service";
+import { schema } from "../database/schema";
 
 /**
  * Backfill the editable default roles (viewer/member/admin) for every
@@ -14,39 +16,46 @@ import db, { schema } from "../database";
  * better-auth's dynamic-access-control resolution would treat them as
  * having an empty permission set on existing organizations.
  *
- * Idempotent: only inserts rows that aren't already present.
+ * Idempotent: only inserts rows that aren't already present. Failures
+ * surface as `DatabaseError` from the service seam.
  */
-export async function seedDefaultOrganizationRoles() {
-  try {
-    const tableExists = await db.execute(sql`
+export const seedDefaultOrganizationRolesEffect = Effect.fn(
+  "seedDefaultOrganizationRoles",
+)(function* (): Effect.Effect<void> {
+  const database = yield* Database;
+
+  const tableExists = yield* database.query((db) =>
+    db.execute(sql`
       SELECT EXISTS (
         SELECT 1
         FROM information_schema.tables
         WHERE table_name = 'organization_role'
       ) AS exists;
-    `);
+    `),
+  );
 
-    const exists =
-      tableExists.rows[0]?.exists === true ||
-      tableExists.rows[0]?.exists === "t";
-    if (!exists) {
-      console.log(
-        "🛈 organization_role table does not exist — skipping default-role seed.",
-      );
-      return;
-    }
+  const exists =
+    tableExists.rows[0]?.exists === true ||
+    tableExists.rows[0]?.exists === "t";
+  if (!exists) {
+    console.log(
+      "🛈 organization_role table does not exist — skipping default-role seed.",
+    );
+    return;
+  }
 
-    const organizations = await db
-      .select({ id: schema.organizationTable.id })
-      .from(schema.organizationTable);
+  const organizations = yield* database.query((db) =>
+    db.select({ id: schema.organizationTable.id }).from(schema.organizationTable),
+  );
 
-    if (organizations.length === 0) {
-      return;
-    }
+  if (organizations.length === 0) {
+    return;
+  }
 
-    const organizationIds = organizations.map((w) => w.id);
+  const organizationIds = organizations.map((w) => w.id);
 
-    const existingRows = await db
+  const existingRows = yield* database.query((db) =>
+    db
       .select({
         organizationId: schema.organizationRoleTable.organizationId,
         role: schema.organizationRoleTable.role,
@@ -60,45 +69,49 @@ export async function seedDefaultOrganizationRoles() {
             DEFAULT_ROLE_NAMES as unknown as string[],
           ),
         ),
-      );
+      ),
+  );
 
-    const present = new Set(
-      existingRows.map((r) => `${r.organizationId}:${r.role}`),
-    );
+  const present = new Set(
+    existingRows.map((r) => `${r.organizationId}:${r.role}`),
+  );
 
-    const now = new Date();
-    const rows: Array<typeof schema.organizationRoleTable.$inferInsert> = [];
-    for (const organizationId of organizationIds) {
-      for (const name of DEFAULT_ROLE_NAMES) {
-        if (present.has(`${organizationId}:${name}`)) continue;
-        rows.push({
-          organizationId,
-          role: name,
-          permission: JSON.stringify(defaultRolePayloads[name]),
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
+  const now = new Date();
+  const rows: Array<typeof schema.organizationRoleTable.$inferInsert> = [];
+  for (const organizationId of organizationIds) {
+    for (const name of DEFAULT_ROLE_NAMES) {
+      if (present.has(`${organizationId}:${name}`)) continue;
+      rows.push({
+        organizationId,
+        role: name,
+        permission: JSON.stringify(defaultRolePayloads[name]),
+        createdAt: now,
+        updatedAt: now,
+      });
     }
-
-    if (rows.length === 0) {
-      return;
-    }
-
-    // Postgres' bind protocol caps parameters at 65535 per query, so insert
-    // in chunks. 6 columns × 1000 rows = 6000 params per batch, leaving ample
-    // headroom even for instances with tens of thousands of organizations.
-    const BATCH_SIZE = 1000;
-    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-      await db
-        .insert(schema.organizationRoleTable)
-        .values(rows.slice(i, i + BATCH_SIZE));
-    }
-    console.log(
-      `✅ Seeded ${rows.length} default organization role row(s) across ${organizationIds.length} organization(s).`,
-    );
-  } catch (error) {
-    console.error("❌ Failed to seed default organization roles:", error);
-    throw error;
   }
+
+  if (rows.length === 0) {
+    return;
+  }
+
+  // Postgres' bind protocol caps parameters at 65535 per query, so insert
+  // in chunks. 6 columns × 1000 rows = 6000 params per batch, leaving ample
+  // headroom even for instances with tens of thousands of organizations.
+  const BATCH_SIZE = 1000;
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    yield* database.query((db) =>
+      db
+        .insert(schema.organizationRoleTable)
+        .values(rows.slice(i, i + BATCH_SIZE)),
+    );
+  }
+  console.log(
+    `✅ Seeded ${rows.length} default organization role row(s) across ${organizationIds.length} organization(s).`,
+  );
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function seedDefaultOrganizationRoles() {
+  return Effect.runPromise(seedDefaultOrganizationRolesEffect);
 }
