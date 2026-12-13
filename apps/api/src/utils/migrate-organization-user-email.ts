@@ -168,5 +168,5 @@ export const migrateOrganizationUserEmailEffect = Effect.fn(
 
 /** Promise boundary for unmigrated callers (same signature as before). */
 export async function migrateOrganizationUserEmail() {
-  return Effect.runPromise(migrateOrganizationUserEmailEffect);
+  return Effect.runPromise(migrateOrganizationUserEmailEffect());
 }

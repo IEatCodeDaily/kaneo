@@ -1,5 +1,6 @@
 import { Cause, Effect, Exit } from "effect";
 import { HTTPException } from "hono/http-exception";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 /**
  * Hono bridge for Effect programs (see ./README.md). Maps a typed failure to

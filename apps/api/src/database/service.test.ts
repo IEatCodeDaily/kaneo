@@ -19,9 +19,18 @@ describe("Database service", () => {
     const client = fakeDb({ select: [{ id: "u1" }] });
     const program = Effect.gen(function* () {
       const database = yield* Database;
-      return yield* database.query((db) =>
-        db.select().from({}).where({}).limit(1),
-      );
+      return yield* database.query((db) => {
+        const fake = db as unknown as {
+          select: () => {
+            from: (t: unknown) => {
+              where: (w: unknown) => {
+                limit: (n: number) => Promise<unknown[]>;
+              };
+            };
+          };
+        };
+        return fake.select().from({}).where({}).limit(1);
+      });
     });
     const rows = await Effect.runPromise(
       Effect.provide(program, databaseLayerMock(client)),
@@ -37,9 +46,12 @@ describe("Database service", () => {
     };
     const program = Effect.gen(function* () {
       const database = yield* Database;
-      return yield* database.query((db: { select: () => unknown }) =>
-        db.select(),
-      );
+      return yield* database.query((db) => {
+        const broken = db as unknown as {
+          select: () => never;
+        };
+        return broken.select();
+      });
     });
     const error = await expectEffectFailure(
       Effect.provide(program, databaseLayerMock(client)),

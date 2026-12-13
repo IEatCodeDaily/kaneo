@@ -42,9 +42,14 @@ describe("fakeDb", () => {
     const rows = await (
       db as {
         select: () => {
-          from: () => {
-            innerJoin: () => {
-              where: () => { limit: () => Promise<unknown[]> };
+          from: (t: unknown) => {
+            innerJoin: (
+              t: unknown,
+              on: unknown,
+            ) => {
+              where: (w: unknown) => {
+                limit: (n: number) => Promise<unknown[]>;
+              };
             };
           };
         };
@@ -61,7 +66,7 @@ describe("fakeDb", () => {
   it("orderBy resolves the canned rows", async () => {
     const db = fakeDb({ select: [{ id: "2" }] });
     const rows = await (
-      db as { select: () => { orderBy: () => Promise<unknown[]> } }
+      db as { select: () => { orderBy: (c: unknown) => Promise<unknown[]> } }
     )
       .select()
       .orderBy({});
@@ -81,14 +86,20 @@ describe("fakeDb", () => {
   it("execute resolves { rows }", async () => {
     const db = fakeDb({ rows: [{ exists: true }] });
     expect(
-      await (db as { execute: () => Promise<unknown> }).execute({}),
+      await (db as { execute: (q: unknown) => Promise<unknown> }).execute({}),
     ).toEqual({ rows: [{ exists: true }] });
   });
 
   it("insert().values() resolves", async () => {
     const db = fakeDb();
     await expect(
-      (db as { insert: () => { values: () => Promise<unknown> } })
+      (
+        db as {
+          insert: (t: unknown) => {
+            values: (rows: unknown) => Promise<unknown>;
+          };
+        }
+      )
         .insert({})
         .values([]),
     ).resolves.toEqual({});

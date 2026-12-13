@@ -114,5 +114,5 @@ export const seedDefaultOrganizationRolesEffect = Effect.fn(
 
 /** Promise boundary for unmigrated callers (same signature as before). */
 export async function seedDefaultOrganizationRoles() {
-  return Effect.runPromise(seedDefaultOrganizationRolesEffect);
+  return Effect.runPromise(seedDefaultOrganizationRolesEffect());
 }

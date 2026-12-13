@@ -84,15 +84,17 @@ describe("seedDefaultOrganizationRolesEffect()", () => {
     await Effect.runPromise(run(db));
     vi.useRealTimers();
     expect(inserts).toHaveLength(1);
-    const rows = inserts[0] as Array<Record<string, unknown>>;
+    expect(inserts[0]).toBeDefined();
+    const rows = (inserts[0] ?? []) as Array<Record<string, unknown>>;
     expect(rows.map((row) => row.organizationId)).toEqual([
       "org-1",
       "org-1",
       "org-1",
     ]);
     expect(rows.map((row) => row.role)).toEqual([...DEFAULT_ROLE_NAMES]);
-    expect(JSON.parse(String(rows[0].permission))).toEqual(
-      defaultRolePayloads[rows[0].role as keyof typeof defaultRolePayloads],
+    const first = rows[0] as Record<string, unknown>;
+    expect(JSON.parse(String(first.permission))).toEqual(
+      defaultRolePayloads[first.role as keyof typeof defaultRolePayloads],
     );
   });
 
@@ -105,7 +107,8 @@ describe("seedDefaultOrganizationRolesEffect()", () => {
       ],
     });
     await Effect.runPromise(run(db));
-    const rows = inserts[0] as Array<Record<string, unknown>>;
+    expect(inserts[0]).toBeDefined();
+    const rows = (inserts[0] ?? []) as Array<Record<string, unknown>>;
     expect(rows.map((row) => row.role)).not.toContain(DEFAULT_ROLE_NAMES[0]);
     expect(rows).toHaveLength(DEFAULT_ROLE_NAMES.length - 1);
   });

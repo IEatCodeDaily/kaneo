@@ -143,5 +143,5 @@ export const migrateSessionColumnEffect = Effect.fn("migrateSessionColumn")(
 
 /** Promise boundary for unmigrated callers (same signature as before). */
 export async function migrateSessionColumn() {
-  return Effect.runPromise(migrateSessionColumnEffect);
+  return Effect.runPromise(migrateSessionColumnEffect());
 }

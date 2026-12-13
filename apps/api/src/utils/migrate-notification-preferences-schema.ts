@@ -216,5 +216,5 @@ export const migrateNotificationPreferencesSchemaEffect = Effect.fn(
 
 /** Promise boundary for unmigrated callers (same signature as before). */
 export async function migrateNotificationPreferencesSchema() {
-  return Effect.runPromise(migrateNotificationPreferencesSchemaEffect);
+  return Effect.runPromise(migrateNotificationPreferencesSchemaEffect());
 }

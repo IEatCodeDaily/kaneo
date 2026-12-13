@@ -1,11 +1,14 @@
 import { Effect } from "effect";
+import type { Context } from "hono";
 import { describe, expect, it } from "vitest";
 import { databaseLayerMock } from "../database/service";
 import { fakeDb } from "../effect/test";
 import { isInstanceAdminEffect } from "./is-instance-admin";
 
-function context(values: Record<string, unknown>) {
-  return { get: (key: string) => values[key] };
+function context(values: Record<string, unknown>): Context {
+  return {
+    get: (key: string) => values[key],
+  } as unknown as Context;
 }
 
 describe("isInstanceAdminEffect", () => {

@@ -145,5 +145,5 @@ export const migrateApiKeyReferenceIdEffect = Effect.fn(
 
 /** Promise boundary for unmigrated callers (same signature as before). */
 export async function migrateApiKeyReferenceId() {
-  return Effect.runPromise(migrateApiKeyReferenceIdEffect);
+  return Effect.runPromise(migrateApiKeyReferenceIdEffect());
 }
