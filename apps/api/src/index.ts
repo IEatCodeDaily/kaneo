@@ -1104,13 +1104,14 @@ export async function runStartupTasks() {
   const currentDir = dirname(fileURLToPath(import.meta.url));
 
   await prepareDatabaseStartup({
-    waitForDatabase: async () => {
-      await waitForDatabase({
-        query: async () => {
-          await getDatabase().execute(sql`SELECT 1`);
-        },
-      });
-    },
+    waitForDatabase: () =>
+      Effect.runPromise(
+        waitForDatabase({
+          query: async () => {
+            await getDatabase().execute(sql`SELECT 1`);
+          },
+        }),
+      ),
     runStartupMigrations: async () => {
       await migrateOrganizationUserEmail();
       await migrateSessionColumn();
