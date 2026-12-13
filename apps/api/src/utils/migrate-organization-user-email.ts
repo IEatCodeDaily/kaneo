@@ -1,17 +1,21 @@
 import { sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database, MigrationError } from "../database/service";
 
 /**
  * Migration script to handle conversion from user_email to user_id in organization_member table.
  * This runs before Drizzle migrations to ensure no NULL user_id values exist and prevents
  * column collision errors during migration.
  */
-export async function migrateOrganizationUserEmail() {
+export const migrateOrganizationUserEmailEffect = Effect.fn("migrateOrganizationUserEmail")(function* (): Effect.Effect<void> {
+  const database = yield* Database;
+
   console.log(
     "🔄 Checking organization_member table for user_email to user_id migration...",
   );
 
-  try {
+  yield* database
+    .query(async (db) => {
     const tableExists = await db.execute(sql`
          SELECT EXISTS (
            SELECT 1
@@ -144,8 +148,15 @@ export async function migrateOrganizationUserEmail() {
     }
 
     console.log("✅ Organization member migration completed successfully!");
-  } catch (error) {
-    console.error("❌ Error during organization member migration:", error);
-    throw error;
-  }
+    })
+    .pipe(
+      Effect.catchTag("DatabaseError", (error) =>
+        new MigrationError({ step: "organization-user-email", cause: error.cause }),
+      ),
+    );
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function migrateOrganizationUserEmail() {
+  return Effect.runPromise(migrateOrganizationUserEmailEffect);
 }
