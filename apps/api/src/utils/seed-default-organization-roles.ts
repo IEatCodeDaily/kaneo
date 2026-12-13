@@ -21,7 +21,7 @@ import { Database } from "../database/service";
  */
 export const seedDefaultOrganizationRolesEffect = Effect.fn(
   "seedDefaultOrganizationRoles",
-)(function* (): Effect.Effect<void> {
+)(function* () {
   const database = yield* Database;
 
   const tableExists = yield* database.query((db) =>

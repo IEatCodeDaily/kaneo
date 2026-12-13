@@ -27,7 +27,7 @@ export const checkRegistrationAllowedEffect = Effect.fn(
   email?: string,
   invitationId?: string,
   options?: { allowInvitationByEmail?: boolean },
-): Effect.Effect<RegistrationCheckResult> {
+) {
   const isRegistrationDisabled = process.env.DISABLE_REGISTRATION === "true";
 
   if (!isRegistrationDisabled) {
@@ -77,7 +77,7 @@ export async function checkRegistrationAllowed(
 
 export const hasPendingInvitationForEmailEffect = Effect.fn(
   "hasPendingInvitationForEmail",
-)(function* (email: string): Effect.Effect<boolean> {
+)(function* (email: string) {
   const database = yield* Database;
   const [invitation] = yield* database.query((db) =>
     db
@@ -105,7 +105,7 @@ export async function hasPendingInvitationForEmail(
 const findValidInvitation = Effect.fnUntraced(function* (
   email?: string,
   invitationId?: string,
-): Effect.Effect<RegistrationCheckResult["invitation"] | null> {
+) {
   const now = new Date();
 
   const conditions = [
@@ -172,7 +172,7 @@ type InvitationDetailsResult = {
 };
 
 export const getInvitationDetailsEffect = Effect.fn("getInvitationDetails")(
-  function* (invitationId: string): Effect.Effect<InvitationDetailsResult> {
+  function* (invitationId: string) {
     const now = new Date();
 
     const database = yield* Database;

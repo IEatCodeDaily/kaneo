@@ -116,7 +116,7 @@ export const assertPublicDestinationEffect = Effect.fn(
   destinationUrl: string,
   label: string,
   deps: { lookup?: DestinationLookup } = {},
-): Effect.Effect<void, PublicDestinationError> {
+) {
   const doLookup = deps.lookup ?? defaultLookup;
   // An unparseable URL dies exactly like the raw `new URL` throw did.
   const url = yield* Effect.sync(() => new URL(destinationUrl));

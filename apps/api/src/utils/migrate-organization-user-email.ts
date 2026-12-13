@@ -9,7 +9,7 @@ import { Database, MigrationError } from "../database/service";
  */
 export const migrateOrganizationUserEmailEffect = Effect.fn(
   "migrateOrganizationUserEmail",
-)(function* (): Effect.Effect<void> {
+)(function* () {
   const database = yield* Database;
 
   console.log(

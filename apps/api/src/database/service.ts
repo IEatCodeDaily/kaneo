@@ -47,13 +47,10 @@ export const Database = Context.Reference<DatabaseShape>(
 );
 
 /** Production layer for runtimes that want the database wired explicitly. */
-export const DatabaseLive: Layer.Layer<DatabaseShape> = Layer.succeed(
-  Database,
-  liveDatabase,
-);
+export const DatabaseLive = Layer.succeed(Database, liveDatabase);
 
 /** Test layer wrapping an in-memory/mock drizzle-shaped client. */
-export function databaseLayerMock(client: unknown): Layer.Layer<DatabaseShape> {
+export function databaseLayerMock(client: unknown) {
   return Layer.succeed(Database, {
     query: (run) =>
       Effect.tryPromise({

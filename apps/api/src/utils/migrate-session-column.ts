@@ -9,7 +9,7 @@ import { Database, MigrationError } from "../database/service";
  * This runs before Drizzle migrations to ensure the column names match the schema.
  */
 export const migrateSessionColumnEffect = Effect.fn("migrateSessionColumn")(
-  function* (): Effect.Effect<void> {
+  function* () {
     const database = yield* Database;
 
     console.log(

@@ -12,7 +12,7 @@ import { Database, MigrationError } from "../database/service";
  */
 export const migrateApiKeyReferenceIdEffect = Effect.fn(
   "migrateApiKeyReferenceId",
-)(function* (): Effect.Effect<void> {
+)(function* () {
   const database = yield* Database;
 
   console.log("🔄 Checking apikey table reference_id migration...");
