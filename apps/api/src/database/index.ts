@@ -206,6 +206,8 @@ export const schema = {
 
 type DatabaseInstance = ReturnType<typeof drizzle<typeof schema>>;
 
+export type { DatabaseInstance };
+
 let pool: Pool | undefined;
 let dbInstance: DatabaseInstance | undefined;
 
