@@ -22,7 +22,7 @@ describe("resolveDatabaseConfigEffect", () => {
     });
   });
 
-  it("derives a masked connection string from POSTGRES_* variables", async () => {
+  it("derives a connection string from POSTGRES_* variables", async () => {
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("POSTGRES_PASSWORD", "secret");
     vi.stubEnv("POSTGRES_HOST", "pg.internal");
@@ -31,8 +31,9 @@ describe("resolveDatabaseConfigEffect", () => {
     vi.stubEnv("POSTGRES_USER", "admin");
     const config = await Effect.runPromise(resolveDatabaseConfigEffect);
     expect(config.source).toBe("POSTGRES_ENV");
+    // The pool needs the real credentials; only logConfig redacts them.
     expect(config.connectionString).toBe(
-      "postgresql://admin:***@pg.internal:5433/kaneo",
+      "postgresql://admin:secret@pg.internal:5433/kaneo",
     );
     expect(config.host).toBe("pg.internal");
     expect(config.port).toBe(5433);
