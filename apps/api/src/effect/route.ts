@@ -18,9 +18,7 @@ export function toHttpException(error: unknown): HTTPException {
       ? error.message
       : ((error as { _tag?: string })._tag ?? "Internal Server Error");
   const code =
-    typeof status === "number" && status >= 400 && status <= 599
-      ? status
-      : 500;
+    typeof status === "number" && status >= 400 && status <= 599 ? status : 500;
   return new HTTPException(code as ContentfulStatusCode, {
     message,
   });
