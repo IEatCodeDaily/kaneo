@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { Data, Effect } from "effect";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
-import db, { schema } from "../database";
+import { Database } from "../database/service";
+import { schema } from "../database/schema";
 
-async function hashApiKey(key: string): Promise<string> {
+function hashApiKey(key: string): string {
   const hash = createHash("sha256").update(key).digest();
   return hash
     .toString("base64")
@@ -36,23 +38,33 @@ function parsePermissions(raw: string | null): Record<string, string[]> | null {
   return permissions;
 }
 
-export async function verifyApiKey(key: string) {
-  const hashedKey = await hashApiKey(key);
+/**
+ * Looks up an API key by its bearer value. Database access runs through the
+ * Database service (failures surface as `DatabaseError`); the returned
+ * payload shape is unchanged.
+ */
+export const verifyApiKeyEffect = Effect.fn("verifyApiKey")(function* (
+  key: string,
+) {
+  const database = yield* Database;
+  const hashedKey = hashApiKey(key);
 
-  const [apiKey] = await db
-    .select()
-    .from(schema.apikeyTable)
-    .where(
-      and(
-        eq(schema.apikeyTable.key, hashedKey),
-        eq(schema.apikeyTable.enabled, true),
-        or(
-          isNull(schema.apikeyTable.expiresAt),
-          gt(schema.apikeyTable.expiresAt, new Date()),
+  const [apiKey] = yield* database.query((db) =>
+    db
+      .select()
+      .from(schema.apikeyTable)
+      .where(
+        and(
+          eq(schema.apikeyTable.key, hashedKey),
+          eq(schema.apikeyTable.enabled, true),
+          or(
+            isNull(schema.apikeyTable.expiresAt),
+            gt(schema.apikeyTable.expiresAt, new Date()),
+          ),
         ),
-      ),
-    )
-    .limit(1);
+      )
+      .limit(1),
+  );
 
   if (!apiKey) {
     return null;
@@ -83,4 +95,9 @@ export async function verifyApiKey(key: string) {
         : null,
     },
   };
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function verifyApiKey(key: string) {
+  return Effect.runPromise(verifyApiKeyEffect(key));
 }
