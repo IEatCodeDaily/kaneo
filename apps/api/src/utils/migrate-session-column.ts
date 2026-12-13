@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database, MigrationError } from "../database/service";
 
 /**
  * Migration script to:
@@ -7,12 +8,15 @@ import db from "../database";
  * 2. Add created_at column to invitation table if it doesn't exist
  * This runs before Drizzle migrations to ensure the column names match the schema.
  */
-export async function migrateSessionColumn() {
+export const migrateSessionColumnEffect = Effect.fn("migrateSessionColumn")(function* (): Effect.Effect<void> {
+  const database = yield* Database;
+
   console.log(
     "🔄 Checking session table for active_organization_id to active_organization_id migration...",
   );
 
-  try {
+  yield* database
+    .query(async (db) => {
     // Migrate session table column
     const sessionTableExists = await db.execute(sql`
       SELECT EXISTS (
@@ -123,8 +127,15 @@ export async function migrateSessionColumn() {
     } else {
       console.log("🛈 invitation table does not exist — skipping migration.");
     }
-  } catch (error) {
-    console.error("❌ Error during migration:", error);
-    throw error;
-  }
+    })
+    .pipe(
+      Effect.catchTag("DatabaseError", (error) =>
+        new MigrationError({ step: "session-column", cause: error.cause }),
+      ),
+    );
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function migrateSessionColumn() {
+  return Effect.runPromise(migrateSessionColumnEffect);
 }
