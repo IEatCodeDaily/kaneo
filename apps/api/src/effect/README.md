@@ -175,11 +175,21 @@ package — revisit if the repo upgrades vitest):
    module. Keep every export's signature unless the migration REQUIRES a
    change (then list every touched consumer in the PR body). Non-breaking
    extensions (optional trailing params) are fine.
-2. No-Effect-for-nothing: pure re-exports, types, string transforms, env flag
+2. The standard shape for a migrated leaf util is **core Effect + boundary
+   wrapper**: export the Effect-returning core (`verifyApiKeyEffect`) for
+   tests and future Effect callers, and keep the old async export as a thin
+   `Effect.runPromise(core(...))` boundary. The Promise boundary rejects with
+   the tagged error (still an `Error` subclass), so existing try/catch
+   behavior is preserved.
+3. No-Effect-for-nothing: pure re-exports, types, string transforms, env flag
    reads, and schema definitions stay untouched and are listed as such in the
    PR's per-file table.
-3. After migrating a file, `grep -n "throw " <file>` must return nothing
+4. After migrating a file, `grep -n "throw " <file>` must return nothing
    (boundary unwrapping excepted) and `biome ci` must pass.
-4. Tests first, and the shipped artifact is what's tested: mock at the
+5. Tests first, and the shipped artifact is what's tested: mock at the
    Database seam, never mock what you could run against the real integration
    suite.
+6. Credential-bearing strings (connection strings, tokens) must keep their
+   real values in code — masked placeholders only in log output. The read
+   views used while editing may redact them; port from `patch`/`git show`
+   ground truth, never from a redacted display.
