@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectEffectFailure } from "../effect/test";
 import {
   DatabaseConfigError,
@@ -8,6 +8,10 @@ import {
 } from "./resolve-database-url";
 
 describe("resolveDatabaseConfigEffect", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("prefers DATABASE_URL when set", async () => {
     vi.stubEnv("DATABASE_URL", "postgresql://u:p@dbhost:6543/kaneodb");
     const config = await Effect.runPromise(resolveDatabaseConfigEffect);
