@@ -29,6 +29,14 @@ function seedDb(handlers: {
       chain.from = self;
       chain.where = self;
       chain.limit = async () => handlers.selectResults.shift() ?? [];
+      chain.then = (
+        onFulfilled: (value: unknown[]) => unknown,
+        onRejected: (reason: unknown) => unknown,
+      ) =>
+        Promise.resolve(handlers.selectResults.shift() ?? []).then(
+          onFulfilled,
+          onRejected,
+        );
       return chain;
     },
     insert: () => ({

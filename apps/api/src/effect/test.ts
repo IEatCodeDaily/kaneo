@@ -63,5 +63,10 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.delete = self;
   chain.values = () => Promise.resolve({});
   chain.returning = self;
+  // A bare `await db.select()...` (no terminal builder) resolves the rows.
+  chain.then = (
+    onFulfilled: (value: unknown[]) => unknown,
+    onRejected: (reason: unknown) => unknown,
+  ) => Promise.resolve(rows).then(onFulfilled, onRejected);
   return chain;
 }
