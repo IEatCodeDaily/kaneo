@@ -22,7 +22,7 @@ export const verifyTurnstileEffect = Effect.fn("verifyTurnstile")(function* (
   token: string | null | undefined,
   remoteIp?: string | null,
   options: TurnstileVerifyOptions = {},
-) {
+): Effect.fn.Return<TurnstileResult> {
   const secret = process.env.TURNSTILE_SECRET_KEY;
   if (!secret) {
     return { ok: true };
