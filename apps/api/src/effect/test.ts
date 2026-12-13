@@ -13,11 +13,15 @@ export function itEffect<A, E>(
   program: Effect.Effect<A, E>,
   timeout?: number,
 ): void {
-  it(name, async () => {
-    const exit = await Effect.runPromiseExit(program);
-    if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
-    return exit.value;
-  }, timeout);
+  it(
+    name,
+    async () => {
+      const exit = await Effect.runPromiseExit(program);
+      if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+      return exit.value;
+    },
+    timeout,
+  );
 }
 
 /**
@@ -64,6 +68,7 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.values = () => Promise.resolve({});
   chain.returning = self;
   // A bare `await db.select()...` (no terminal builder) resolves the rows.
+  // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
   chain.then = (
     onFulfilled: (value: unknown[]) => unknown,
     onRejected: (reason: unknown) => unknown,

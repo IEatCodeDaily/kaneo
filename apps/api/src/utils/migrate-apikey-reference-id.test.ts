@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { MigrationError, databaseLayerMock } from "../database/service";
+import { databaseLayerMock, MigrationError } from "../database/service";
 import { expectEffectFailure } from "../effect/test";
 import { migrateApiKeyReferenceIdEffect } from "./migrate-apikey-reference-id";
 

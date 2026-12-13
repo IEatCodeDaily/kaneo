@@ -1,5 +1,5 @@
 import { Context, Data, Effect, Layer } from "effect";
-import { getDatabase, type DatabaseInstance } from "./index";
+import { type DatabaseInstance, getDatabase } from "./index";
 
 /** The database domain's typed error. Mapped to HTTP 500 by the bridge. */
 export class DatabaseError extends Data.TaggedError("DatabaseError")<{

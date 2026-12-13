@@ -6,7 +6,9 @@ class Boom extends Data.TaggedError("Boom")<{
   readonly message: string;
 }> {}
 
-class Quiet extends Data.TaggedError("Quiet")<{}> {}
+class Quiet extends Data.TaggedError("Quiet")<{
+  readonly code: number;
+}> {}
 
 describe("itEffect runner", () => {
   itEffect("runs a succeeding program as a test", Effect.succeed(2));
@@ -22,14 +24,14 @@ describe("expectEffectFailure", () => {
   });
 
   it("rejects when the program succeeds", async () => {
-    await expect(expectEffectFailure(Effect.succeed(1), "Boom")).rejects.toThrow(
-      "expected program to fail with Boom",
-    );
+    await expect(
+      expectEffectFailure(Effect.succeed(1), "Boom"),
+    ).rejects.toThrow("expected program to fail with Boom");
   });
 
   it("rejects when a different tag fails", async () => {
     await expect(
-      expectEffectFailure(Effect.fail(new Quiet()), "Boom"),
+      expectEffectFailure(Effect.fail(new Quiet({ code: 1 })), "Boom"),
     ).rejects.toThrow("expected Boom, got Quiet");
   });
 });
@@ -78,15 +80,17 @@ describe("fakeDb", () => {
 
   it("execute resolves { rows }", async () => {
     const db = fakeDb({ rows: [{ exists: true }] });
-    expect(await (db as { execute: () => Promise<unknown> }).execute({})).toEqual(
-      { rows: [{ exists: true }] },
-    );
+    expect(
+      await (db as { execute: () => Promise<unknown> }).execute({}),
+    ).toEqual({ rows: [{ exists: true }] });
   });
 
   it("insert().values() resolves", async () => {
     const db = fakeDb();
     await expect(
-      (db as { insert: () => { values: () => Promise<unknown> } }).insert({}).values([]),
+      (db as { insert: () => { values: () => Promise<unknown> } })
+        .insert({})
+        .values([]),
     ).resolves.toEqual({});
   });
 });

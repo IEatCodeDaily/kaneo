@@ -29,6 +29,7 @@ function seedDb(handlers: {
       chain.from = self;
       chain.where = self;
       chain.limit = async () => handlers.selectResults.shift() ?? [];
+      // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
       chain.then = (
         onFulfilled: (value: unknown[]) => unknown,
         onRejected: (reason: unknown) => unknown,
@@ -50,7 +51,10 @@ function seedDb(handlers: {
 }
 
 const run = (client: unknown) =>
-  Effect.provide(seedDefaultOrganizationRolesEffect(), databaseLayerMock(client));
+  Effect.provide(
+    seedDefaultOrganizationRolesEffect(),
+    databaseLayerMock(client),
+  );
 
 describe("seedDefaultOrganizationRolesEffect()", () => {
   it("skips when the organization_role table does not exist", async () => {

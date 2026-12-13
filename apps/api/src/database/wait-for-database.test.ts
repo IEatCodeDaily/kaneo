@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { expectEffectFailure } from "../effect/test";
 import {
   InvalidRetryConfigError,
-  waitForDatabase,
   WaitForDatabaseError,
+  waitForDatabase,
 } from "./wait-for-database";
 
 describe("waitForDatabase (Effect)", () => {

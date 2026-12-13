@@ -18,9 +18,10 @@ describe("isBlockedCrossSiteRequest", () => {
 
   it("allows requests from a trusted origin", () => {
     expect(
-      isBlockedCrossSiteRequest({ ...base, origin: "https://app.example.com" }, [
-        "https://app.example.com",
-      ]),
+      isBlockedCrossSiteRequest(
+        { ...base, origin: "https://app.example.com" },
+        ["https://app.example.com"],
+      ),
     ).toBe(false);
   });
 
@@ -91,7 +92,10 @@ describe("isBlockedCrossSiteRequest", () => {
 
   it("falls back to Origin: allows safe requests without a cookie", () => {
     expect(
-      isBlockedCrossSiteRequest({ ...base, origin: "https://evil.example" }, []),
+      isBlockedCrossSiteRequest(
+        { ...base, origin: "https://evil.example" },
+        [],
+      ),
     ).toBe(false);
   });
 

@@ -29,7 +29,9 @@ describe("verifyTurnstileEffect", () => {
   it("rejects a missing token when a secret is configured", async () => {
     vi.stubEnv("TURNSTILE_SECRET_KEY", "site-secret");
     const result = await Effect.runPromise(
-      verifyTurnstileEffect(null, null, { fetchImpl: fetchJson({ success: true }) }),
+      verifyTurnstileEffect(null, null, {
+        fetchImpl: fetchJson({ success: true }),
+      }),
     );
     expect(result).toEqual({ ok: false, reason: "Captcha token missing." });
     vi.unstubAllEnvs();
@@ -38,7 +40,7 @@ describe("verifyTurnstileEffect", () => {
   it("passes a successful siteverify response", async () => {
     vi.stubEnv("TURNSTILE_SECRET_KEY", "site-secret");
     let requestedBody: string | undefined;
-    const fetchImpl = (async (url: unknown, init?: RequestInit) => {
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       requestedBody = String(init?.body);
       return new Response(JSON.stringify({ success: true }), { status: 200 });
     }) as unknown as typeof fetch;
@@ -55,7 +57,10 @@ describe("verifyTurnstileEffect", () => {
     vi.stubEnv("TURNSTILE_SECRET_KEY", "site-secret");
     const result = await Effect.runPromise(
       verifyTurnstileEffect("bad-token", null, {
-        fetchImpl: fetchJson({ success: false, "error-codes": ["invalid-input-response"] }),
+        fetchImpl: fetchJson({
+          success: false,
+          "error-codes": ["invalid-input-response"],
+        }),
       }),
     );
     expect(result).toEqual({
@@ -70,7 +75,10 @@ describe("verifyTurnstileEffect", () => {
     const result = await Effect.runPromise(
       verifyTurnstileEffect("token", null, { fetchImpl: fetchFailing() }),
     );
-    expect(result).toEqual({ ok: false, reason: "Captcha verification failed." });
+    expect(result).toEqual({
+      ok: false,
+      reason: "Captcha verification failed.",
+    });
     vi.unstubAllEnvs();
   });
 });

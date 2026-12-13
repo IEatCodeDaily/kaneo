@@ -7,7 +7,9 @@ import { Database, MigrationError } from "../database/service";
  * This runs before Drizzle migrations to ensure no NULL user_id values exist and prevents
  * column collision errors during migration.
  */
-export const migrateOrganizationUserEmailEffect = Effect.fn("migrateOrganizationUserEmail")(function* (): Effect.Effect<void> {
+export const migrateOrganizationUserEmailEffect = Effect.fn(
+  "migrateOrganizationUserEmail",
+)(function* (): Effect.Effect<void> {
   const database = yield* Database;
 
   console.log(
@@ -16,7 +18,7 @@ export const migrateOrganizationUserEmailEffect = Effect.fn("migrateOrganization
 
   yield* database
     .query(async (db) => {
-    const tableExists = await db.execute(sql`
+      const tableExists = await db.execute(sql`
          SELECT EXISTS (
            SELECT 1
            FROM information_schema.tables
@@ -24,45 +26,45 @@ export const migrateOrganizationUserEmailEffect = Effect.fn("migrateOrganization
          ) AS exists;
        `);
 
-    const exists =
-      tableExists.rows[0]?.exists === true ||
-      tableExists.rows[0]?.exists === "t";
-    if (!exists) {
-      console.log(
-        "🛈 organization_member table does not exist — skipping migration.",
-      );
-      return;
-    }
+      const exists =
+        tableExists.rows[0]?.exists === true ||
+        tableExists.rows[0]?.exists === "t";
+      if (!exists) {
+        console.log(
+          "🛈 organization_member table does not exist — skipping migration.",
+        );
+        return;
+      }
 
-    // Check if user_email column still exists
-    const hasUserEmailColumn = await db.execute(sql`
+      // Check if user_email column still exists
+      const hasUserEmailColumn = await db.execute(sql`
       SELECT column_name
       FROM information_schema.columns
       WHERE table_name = 'organization_member'
       AND column_name = 'user_email'
     `);
 
-    // Check if user_id column already exists
-    const hasUserIdColumn = await db.execute(sql`
+      // Check if user_id column already exists
+      const hasUserIdColumn = await db.execute(sql`
       SELECT column_name
       FROM information_schema.columns
       WHERE table_name = 'organization_member'
       AND column_name = 'user_id'
     `);
 
-    if (hasUserEmailColumn.rows.length > 0) {
-      console.log("📧 Found user_email column, migrating to user_id...");
+      if (hasUserEmailColumn.rows.length > 0) {
+        console.log("📧 Found user_email column, migrating to user_id...");
 
-      // Add user_id column if it doesn't exist
-      if (hasUserIdColumn.rows.length === 0) {
-        await db.execute(sql`
+        // Add user_id column if it doesn't exist
+        if (hasUserIdColumn.rows.length === 0) {
+          await db.execute(sql`
           ALTER TABLE "organization_member" ADD COLUMN "user_id" text;
         `);
-        console.log("➕ Added user_id column");
-      }
+          console.log("➕ Added user_id column");
+        }
 
-      // Update user_id based on user_email
-      await db.execute(sql`
+        // Update user_id based on user_email
+        await db.execute(sql`
         UPDATE "organization_member"
         SET "user_id" = (
           SELECT u.id
@@ -72,86 +74,94 @@ export const migrateOrganizationUserEmailEffect = Effect.fn("migrateOrganization
         WHERE "user_id" IS NULL AND "user_email" IS NOT NULL;
       `);
 
-      // Remove records where user_email doesn't match any existing user
-      const orphanedRecords = await db.execute(sql`
+        // Remove records where user_email doesn't match any existing user
+        const orphanedRecords = await db.execute(sql`
         SELECT COUNT(*) as count
         FROM "organization_member"
         WHERE "user_id" IS NULL AND "user_email" IS NOT NULL;
       `);
 
-      if (
-        orphanedRecords.rows[0]?.count &&
-        Number(orphanedRecords.rows[0].count) > 0
-      ) {
-        console.log(
-          `⚠️  Found ${orphanedRecords.rows[0].count} organization_member records with invalid user_email. Removing them...`,
-        );
+        if (
+          orphanedRecords.rows[0]?.count &&
+          Number(orphanedRecords.rows[0].count) > 0
+        ) {
+          console.log(
+            `⚠️  Found ${orphanedRecords.rows[0].count} organization_member records with invalid user_email. Removing them...`,
+          );
 
-        await db.execute(sql`
+          await db.execute(sql`
           DELETE FROM "organization_member"
           WHERE "user_id" IS NULL AND "user_email" IS NOT NULL;
         `);
-      }
+        }
 
-      // Remove records where both user_email and user_id are NULL
-      const nullRecords = await db.execute(sql`
+        // Remove records where both user_email and user_id are NULL
+        const nullRecords = await db.execute(sql`
         SELECT COUNT(*) as count
         FROM "organization_member"
         WHERE "user_id" IS NULL AND ("user_email" IS NULL OR "user_email" = '');
       `);
 
-      if (nullRecords.rows[0]?.count && Number(nullRecords.rows[0].count) > 0) {
-        console.log(
-          `⚠️  Found ${nullRecords.rows[0].count} organization_member records with no user identification. Removing them...`,
-        );
+        if (
+          nullRecords.rows[0]?.count &&
+          Number(nullRecords.rows[0].count) > 0
+        ) {
+          console.log(
+            `⚠️  Found ${nullRecords.rows[0].count} organization_member records with no user identification. Removing them...`,
+          );
 
-        await db.execute(sql`
+          await db.execute(sql`
           DELETE FROM "organization_member"
           WHERE "user_id" IS NULL AND ("user_email" IS NULL OR "user_email" = '');
         `);
-      }
+        }
 
-      // Drop the user_email column (completing the migration)
-      await db.execute(sql`
+        // Drop the user_email column (completing the migration)
+        await db.execute(sql`
         ALTER TABLE "organization_member" DROP COLUMN "user_email";
       `);
 
-      console.log(
-        "✅ Successfully migrated user_email to user_id and dropped user_email column",
-      );
-    } else if (hasUserIdColumn.rows.length === 0) {
-      // Neither column exists, add user_id column
-      console.log("➕ Adding user_id column to organization_member table...");
-      await db.execute(sql`
+        console.log(
+          "✅ Successfully migrated user_email to user_id and dropped user_email column",
+        );
+      } else if (hasUserIdColumn.rows.length === 0) {
+        // Neither column exists, add user_id column
+        console.log("➕ Adding user_id column to organization_member table...");
+        await db.execute(sql`
         ALTER TABLE "organization_member" ADD COLUMN "user_id" text;
       `);
-    }
+      }
 
-    // Check if there are any remaining NULL user_id values
-    const nullUserIds = await db.execute(sql`
+      // Check if there are any remaining NULL user_id values
+      const nullUserIds = await db.execute(sql`
       SELECT COUNT(*) as count
       FROM "organization_member"
       WHERE "user_id" IS NULL;
     `);
 
-    if (nullUserIds.rows[0]?.count && Number(nullUserIds.rows[0].count) > 0) {
-      console.log(
-        `⚠️  Found ${nullUserIds.rows[0].count} organization_member records with NULL user_id. Removing them...`,
-      );
+      if (nullUserIds.rows[0]?.count && Number(nullUserIds.rows[0].count) > 0) {
+        console.log(
+          `⚠️  Found ${nullUserIds.rows[0].count} organization_member records with NULL user_id. Removing them...`,
+        );
 
-      await db.execute(sql`
+        await db.execute(sql`
         DELETE FROM "organization_member"
         WHERE "user_id" IS NULL;
       `);
 
-      console.log("✅ Removed records with NULL user_id");
-    }
+        console.log("✅ Removed records with NULL user_id");
+      }
 
-    console.log("✅ Organization member migration completed successfully!");
+      console.log("✅ Organization member migration completed successfully!");
     })
     .pipe(
-      Effect.catchTag("DatabaseError", (error) =>
-        new MigrationError({ step: "organization-user-email", cause: error.cause }),
+      Effect.catchTag(
+        "DatabaseError",
+        (error) =>
+          new MigrationError({
+            step: "organization-user-email",
+            cause: error.cause,
+          }),
       ),
     );
 });

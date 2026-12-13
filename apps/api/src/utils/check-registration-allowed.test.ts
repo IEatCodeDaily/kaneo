@@ -27,7 +27,10 @@ describe("checkRegistrationAllowedEffect", () => {
     const result = await Effect.runPromise(
       checkRegistrationAllowedEffect("newbie@example.com", undefined),
     );
-    expect(result).toEqual({ allowed: true, reason: "Registration is enabled" });
+    expect(result).toEqual({
+      allowed: true,
+      reason: "Registration is enabled",
+    });
   });
 
   it("denies registration without an invitation when disabled", async () => {

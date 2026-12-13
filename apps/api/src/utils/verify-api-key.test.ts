@@ -1,10 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import {
-  Database,
-  DatabaseError,
-  databaseLayerMock,
-} from "../database/service";
+import { DatabaseError, databaseLayerMock } from "../database/service";
 import { expectEffectFailure, fakeDb } from "../effect/test";
 import { verifyApiKeyEffect } from "./verify-api-key";
 

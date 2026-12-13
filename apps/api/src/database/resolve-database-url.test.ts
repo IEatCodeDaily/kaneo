@@ -16,7 +16,9 @@ describe("resolveDatabaseConfigEffect", () => {
     vi.stubEnv("DATABASE_URL", "postgresql://u:p@dbhost:6543/kaneodb");
     const config = await Effect.runPromise(resolveDatabaseConfigEffect);
     expect(config.source).toBe("DATABASE_URL");
-    expect(config.connectionString).toBe("postgresql://u:p@dbhost:6543/kaneodb");
+    expect(config.connectionString).toBe(
+      "postgresql://u:p@dbhost:6543/kaneodb",
+    );
     expect(config.logConfig).toEqual({
       source: "DATABASE_URL",
       host: "dbhost",
@@ -62,14 +64,14 @@ describe("resolveDatabaseConfigEffect", () => {
     vi.stubEnv("DATABASE_URL", "");
     const config = await Effect.runPromise(resolveDatabaseConfigEffect);
     expect(config.source).toBe("LOCAL_FALLBACK");
-    expect(config.connectionString).toBe(
-      "postgresql://localhost:5432/kaneo",
-    );
+    expect(config.connectionString).toBe("postgresql://localhost:5432/kaneo");
   });
 
   it("keeps the synchronous boundary for legacy callers", () => {
     vi.stubEnv("DATABASE_URL", "postgresql://u:p@dbhost:6543/kaneodb");
     const config = resolveDatabaseConfig();
-    expect(config.connectionString).toBe("postgresql://u:p@dbhost:6543/kaneodb");
+    expect(config.connectionString).toBe(
+      "postgresql://u:p@dbhost:6543/kaneodb",
+    );
   });
 });

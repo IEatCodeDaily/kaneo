@@ -1,8 +1,8 @@
-import { Effect } from "effect";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import type { Context } from "hono";
-import { Database } from "../database/service";
 import { userTable } from "../database/schema";
+import { Database } from "../database/service";
 
 export const isInstanceAdminEffect = Effect.fn("isInstanceAdmin")(function* (
   c: Context,

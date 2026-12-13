@@ -1,4 +1,4 @@
-import { Data, Effect } from "effect";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { expectEffectFailure, fakeDb } from "../effect/test";
 import { Database, databaseLayerMock } from "./service";

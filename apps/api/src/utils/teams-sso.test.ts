@@ -1,8 +1,8 @@
 import { Result } from "effect";
 import { describe, expect, it } from "vitest";
 import {
-  TEAMS_CLIENT_IDS,
   identityFromTeamsClaims,
+  TEAMS_CLIENT_IDS,
   type TeamsSsoConfig,
 } from "./teams-sso";
 

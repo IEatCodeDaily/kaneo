@@ -1,6 +1,6 @@
-import { Data, Effect } from "effect";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import { Data, Effect } from "effect";
 
 function isDisallowedIpv4(ip: string): boolean {
   const parts = ip.split(".").map((part) => Number.parseInt(part, 10));

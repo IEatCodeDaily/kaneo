@@ -16,19 +16,16 @@ export function toHttpException(error: unknown): HTTPException {
     error instanceof Error && error.message
       ? error.message
       : ((error as { _tag?: string })._tag ?? "Internal Server Error");
-  return new HTTPException(
-    typeof status === "number" ? status : 500,
-    { message },
-  );
+  return new HTTPException(typeof status === "number" ? status : 500, {
+    message,
+  });
 }
 
 /**
  * Runs a route program and rejects with an `HTTPException` on failure, so
  * Hono's error handling works unchanged. Success values pass through.
  */
-export async function runRoute<A, E>(
-  program: Effect.Effect<A, E>,
-): Promise<A> {
+export async function runRoute<A, E>(program: Effect.Effect<A, E>): Promise<A> {
   const exit = await Effect.runPromiseExit(program);
   if (Exit.isFailure(exit)) throw toHttpException(Cause.squash(exit.cause));
   return exit.value;

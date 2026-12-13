@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { Data, Effect } from "effect";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
-import { Database } from "../database/service";
+import { Effect } from "effect";
 import { schema } from "../database";
+import { Database } from "../database/service";
 
 function hashApiKey(key: string): string {
   const hash = createHash("sha256").update(key).digest();

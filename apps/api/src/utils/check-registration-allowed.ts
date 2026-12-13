@@ -1,11 +1,11 @@
-import { Effect } from "effect";
 import { and, eq, gt } from "drizzle-orm";
-import { Database } from "../database/service";
+import { Effect } from "effect";
 import {
   invitationTable,
   organizationTable,
   userTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 
 type RegistrationCheckResult = {
   allowed: boolean;

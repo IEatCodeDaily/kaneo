@@ -26,9 +26,13 @@ describe("assertPublicDestinationEffect", () => {
 
   it("rejects destinations whose DNS resolves private", async () => {
     const error = await expectEffectFailure(
-      assertPublicDestinationEffect("http://internal.example.com/hook", "Webhook", {
-        lookup: async () => [{ address: "10.0.0.7" }],
-      }),
+      assertPublicDestinationEffect(
+        "http://internal.example.com/hook",
+        "Webhook",
+        {
+          lookup: async () => [{ address: "10.0.0.7" }],
+        },
+      ),
       "PublicDestinationError",
     );
     expect(error.message).toBe(

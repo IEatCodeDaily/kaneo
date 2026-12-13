@@ -21,7 +21,9 @@ const okConfig: ResolvedDatabaseConfig = {
   },
 };
 
-function startup(overrides: Partial<Parameters<typeof prepareDatabaseStartup>[0]> = {}) {
+function startup(
+  overrides: Partial<Parameters<typeof prepareDatabaseStartup>[0]> = {},
+) {
   return prepareDatabaseStartup({
     resolveConfig: () => okConfig,
     waitForDatabase: async () => {},

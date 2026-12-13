@@ -1,8 +1,8 @@
 import { DEFAULT_ROLE_NAMES, defaultRolePayloads } from "@kaneo/permissions";
-import { Effect } from "effect";
 import { and, inArray, sql } from "drizzle-orm";
-import { Database } from "../database/service";
+import { Effect } from "effect";
 import { schema } from "../database";
+import { Database } from "../database/service";
 
 /**
  * Backfill the editable default roles (viewer/member/admin) for every
@@ -35,8 +35,7 @@ export const seedDefaultOrganizationRolesEffect = Effect.fn(
   );
 
   const exists =
-    tableExists.rows[0]?.exists === true ||
-    tableExists.rows[0]?.exists === "t";
+    tableExists.rows[0]?.exists === true || tableExists.rows[0]?.exists === "t";
   if (!exists) {
     console.log(
       "🛈 organization_role table does not exist — skipping default-role seed.",
@@ -45,7 +44,9 @@ export const seedDefaultOrganizationRolesEffect = Effect.fn(
   }
 
   const organizations = yield* database.query((db) =>
-    db.select({ id: schema.organizationTable.id }).from(schema.organizationTable),
+    db
+      .select({ id: schema.organizationTable.id })
+      .from(schema.organizationTable),
   );
 
   if (organizations.length === 0) {
