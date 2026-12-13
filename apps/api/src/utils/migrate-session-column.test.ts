@@ -19,11 +19,11 @@ function queueDb(executeResults: ExecuteResult[]) {
   return { db, calls };
 }
 
-describe("migrateSessionColumnEffect", () => {
+describe("migrateSessionColumnEffect()", () => {
   it("skips everything when the session table does not exist", async () => {
     const { db, calls } = queueDb([{ rows: [{ exists: false }] }]);
     await Effect.runPromise(
-      Effect.provide(migrateSessionColumnEffect, databaseLayerMock(db)),
+      Effect.provide(migrateSessionColumnEffect(), databaseLayerMock(db)),
     );
     expect(calls).toHaveLength(1);
   });
@@ -39,7 +39,7 @@ describe("migrateSessionColumnEffect", () => {
       { rows: [{ column_name: "created_at" }] },
     ]);
     await Effect.runPromise(
-      Effect.provide(migrateSessionColumnEffect, databaseLayerMock(db)),
+      Effect.provide(migrateSessionColumnEffect(), databaseLayerMock(db)),
     );
     expect(calls.some((call) => call.includes("RENAME COLUMN"))).toBe(false);
     expect(calls.some((call) => call.includes("ADD COLUMN"))).toBe(false);
@@ -48,7 +48,7 @@ describe("migrateSessionColumnEffect", () => {
   it("maps failures to MigrationError", async () => {
     const failure = await expectEffectFailure(
       Effect.provide(
-        migrateSessionColumnEffect,
+        migrateSessionColumnEffect(),
         databaseLayerMock({
           execute: async () => {
             throw new Error("boom");

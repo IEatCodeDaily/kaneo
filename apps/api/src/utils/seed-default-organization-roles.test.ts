@@ -50,9 +50,9 @@ function seedDb(handlers: {
 }
 
 const run = (client: unknown) =>
-  Effect.provide(seedDefaultOrganizationRolesEffect, databaseLayerMock(client));
+  Effect.provide(seedDefaultOrganizationRolesEffect(), databaseLayerMock(client));
 
-describe("seedDefaultOrganizationRolesEffect", () => {
+describe("seedDefaultOrganizationRolesEffect()", () => {
   it("skips when the organization_role table does not exist", async () => {
     const { db, inserts } = seedDb({
       executeResults: [{ rows: [{ exists: false }] }],

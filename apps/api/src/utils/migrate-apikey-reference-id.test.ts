@@ -19,11 +19,11 @@ function queueDb(executeResults: ExecuteResult[]) {
   return { db, calls };
 }
 
-describe("migrateApiKeyReferenceIdEffect", () => {
+describe("migrateApiKeyReferenceIdEffect()", () => {
   it("skips when the apikey table does not exist", async () => {
     const { db, calls } = queueDb([{ rows: [{ exists: false }] }]);
     await Effect.runPromise(
-      Effect.provide(migrateApiKeyReferenceIdEffect, databaseLayerMock(db)),
+      Effect.provide(migrateApiKeyReferenceIdEffect(), databaseLayerMock(db)),
     );
     expect(calls).toHaveLength(1);
   });
@@ -47,14 +47,14 @@ describe("migrateApiKeyReferenceIdEffect", () => {
       { rows: [] },
     ]);
     await Effect.runPromise(
-      Effect.provide(migrateApiKeyReferenceIdEffect, databaseLayerMock(db)),
+      Effect.provide(migrateApiKeyReferenceIdEffect(), databaseLayerMock(db)),
     );
   });
 
   it("maps failures to MigrationError", async () => {
     const failure = await expectEffectFailure(
       Effect.provide(
-        migrateApiKeyReferenceIdEffect,
+        migrateApiKeyReferenceIdEffect(),
         databaseLayerMock({
           execute: async () => {
             throw new Error("boom");
