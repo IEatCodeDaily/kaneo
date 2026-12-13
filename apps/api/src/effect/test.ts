@@ -52,9 +52,11 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   const self = () => chain;
   chain.select = self;
   chain.from = self;
+  chain.innerJoin = self;
   chain.where = self;
   chain.set = self;
   chain.limit = () => Promise.resolve(rows);
+  chain.orderBy = () => Promise.resolve(rows);
   chain.execute = () => Promise.resolve({ rows: result.rows ?? [] });
   chain.insert = self;
   chain.update = self;

@@ -40,15 +40,30 @@ describe("fakeDb", () => {
     const rows = await (
       db as {
         select: () => {
-          from: () => { where: () => { limit: () => Promise<unknown[]> } };
+          from: () => {
+            innerJoin: () => {
+              where: () => { limit: () => Promise<unknown[]> };
+            };
+          };
         };
       }
     )
       .select()
       .from({})
+      .innerJoin({}, {})
       .where({})
       .limit(1);
     expect(rows).toEqual([{ id: "1" }]);
+  });
+
+  it("orderBy resolves the canned rows", async () => {
+    const db = fakeDb({ select: [{ id: "2" }] });
+    const rows = await (
+      db as { select: () => { orderBy: () => Promise<unknown[]> } }
+    )
+      .select()
+      .orderBy({});
+    expect(rows).toEqual([{ id: "2" }]);
   });
 
   it("returns an empty row set when nothing is canned", async () => {
