@@ -2,7 +2,7 @@ import { DEFAULT_ROLE_NAMES, defaultRolePayloads } from "@kaneo/permissions";
 import { Effect } from "effect";
 import { and, inArray, sql } from "drizzle-orm";
 import { Database } from "../database/service";
-import { schema } from "../database/schema";
+import { schema } from "../database";
 
 /**
  * Backfill the editable default roles (viewer/member/admin) for every

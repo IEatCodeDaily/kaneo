@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Data, Effect } from "effect";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { Database } from "../database/service";
-import { schema } from "../database/schema";
+import { schema } from "../database";
 
 function hashApiKey(key: string): string {
   const hash = createHash("sha256").update(key).digest();
