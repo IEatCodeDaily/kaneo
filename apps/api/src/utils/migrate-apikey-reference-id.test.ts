@@ -29,12 +29,14 @@ describe("migrateApiKeyReferenceIdEffect()", () => {
   });
 
   it("runs the column/index repairs on an existing table", async () => {
-    // exists, reference_id absent, config_id absent, user_id absent,
-    // config_id backfill, config index probe, config index create,
-    // reference index probe, reference index create, key index probe,
-    // key index create
+    // probes + DDL in order: table exists, reference_id absent, config_id
+    // absent, user_id absent, ADD reference_id, ADD config_id, config_id
+    // backfill, config index probe + create, reference index probe + create,
+    // key index probe + create
     const { db } = queueDb([
       { rows: [{ exists: true }] },
+      { rows: [] },
+      { rows: [] },
       { rows: [] },
       { rows: [] },
       { rows: [] },

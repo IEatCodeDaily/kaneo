@@ -21,11 +21,15 @@ function queueDb(executeResults: ExecuteResult[]) {
 
 describe("migrateSessionColumnEffect()", () => {
   it("skips everything when the session table does not exist", async () => {
-    const { db, calls } = queueDb([{ rows: [{ exists: false }] }]);
+    // session table missing, invitation table missing
+    const { db, calls } = queueDb([
+      { rows: [{ exists: false }] },
+      { rows: [{ exists: false }] },
+    ]);
     await Effect.runPromise(
       Effect.provide(migrateSessionColumnEffect(), databaseLayerMock(db)),
     );
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it("leaves an up-to-date session table alone", async () => {

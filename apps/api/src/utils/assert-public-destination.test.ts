@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { expectEffectFailure } from "../effect/test";
 import { assertPublicDestinationEffect } from "./assert-public-destination";
