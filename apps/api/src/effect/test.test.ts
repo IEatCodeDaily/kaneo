@@ -76,7 +76,9 @@ describe("fakeDb", () => {
   it("returns an empty row set when nothing is canned", async () => {
     const db = fakeDb();
     const rows = await (
-      db as { select: () => { limit: () => Promise<unknown[]> } }
+      db as {
+        select: () => { limit: (n: number) => Promise<unknown[]> };
+      }
     )
       .select()
       .limit(1);
