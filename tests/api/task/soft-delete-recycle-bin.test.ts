@@ -9,8 +9,8 @@ const mockIntegrationFindFirst = vi.fn();
 const mockGetTaskAssetKeys = vi.fn();
 const mockDeleteS3Keys = vi.fn();
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     query: {
       boardTable: {
         findFirst: (...args: unknown[]) => mockBoardFindFirst(...args),
@@ -22,8 +22,9 @@ vi.mock("../../../apps/api/src/database", () => ({
     select: (...args: unknown[]) => mockSelect(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 vi.mock("../../../apps/api/src/events", () => ({
   publishEvent: (...args: unknown[]) => mockPublishEvent(...args),

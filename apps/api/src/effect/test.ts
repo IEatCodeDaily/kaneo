@@ -84,14 +84,35 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.where = self;
   chain.set = self;
   const resolveRows = () => Promise.resolve(pendingRows);
-  const resolveReturning = () =>
-    Promise.resolve(result.returningRows ?? pendingRows);
+  const resolveReturning = () => {
+    const rows = Promise.resolve(result.returningRows ?? pendingRows);
+    // Query builders expose `.execute()` after `.returning()`; it resolves the
+    // same rows (drizzle semantics — NOT the raw `db.execute` driver shape).
+    const builder = rows as Promise<unknown[]> & {
+      execute: () => Promise<unknown[]>;
+    };
+    builder.execute = () => rows;
+    return builder;
+  };
   chain.returning = resolveReturning;
   chain.limit = () => Promise.resolve(resolveRows());
   // The chain itself is thenable, so returning it keeps `await ...orderBy()`
   // working while letting drizzle continue with `.limit()`/`.execute()`.
   chain.orderBy = self;
-  chain.execute = () => Promise.resolve({ rows: result.rows ?? [] });
+  const executeRows = () => {
+    // Await strips promise-level props, so the driver `.rows` rides on the
+    // resolved array itself (an array is the query-builder face; `.rows` is
+    // the raw driver face).
+    const arr = Object.assign([...pendingRows], {
+      rows: result.rows ?? [],
+    }) as unknown[] & { rows: unknown[] };
+    const p = Promise.resolve(arr) as Promise<typeof arr> & {
+      execute: () => Promise<typeof arr>;
+    };
+    p.execute = () => p;
+    return p;
+  };
+  chain.execute = executeRows;
   chain.insert = self;
   chain.update = self;
   chain.delete = self;

@@ -85,11 +85,17 @@ describe("fakeDb", () => {
     expect(rows).toEqual([]);
   });
 
-  it("execute resolves { rows }", async () => {
+  it("execute resolves query rows and carries the driver .rows", async () => {
     const db = fakeDb({ rows: [{ exists: true }] });
-    expect(
-      await (db as { execute: (q: unknown) => Promise<unknown> }).execute({}),
-    ).toEqual({ rows: [{ exists: true }] });
+    const result = await (
+      db as {
+        execute: (q: unknown) => Promise<{ rows: unknown[] } & unknown[]>;
+      }
+    ).execute({});
+    // Raw driver face: `.rows` carries the canned driver rows.
+    expect(result.rows).toEqual([{ exists: true }]);
+    // Without a pending select the builder face resolves empty.
+    expect(result).toHaveLength(0);
   });
 
   it("insert().values() resolves", async () => {

@@ -4,15 +4,16 @@ const mockSelect = vi.fn();
 const mockUpdate = vi.fn();
 const mockPublishEvent = vi.fn();
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     query: {
       columnTable: { findFirst: vi.fn() },
     },
     select: (...args: unknown[]) => mockSelect(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 vi.mock("../../../apps/api/src/events", () => ({
   publishEvent: (...args: unknown[]) => mockPublishEvent(...args),

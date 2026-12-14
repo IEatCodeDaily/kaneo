@@ -1,38 +1,53 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { publishProjectTicketUpdates } from "../../project/publish-project-ticket-updates";
+import { TaskNotFoundError } from "../errors";
 
 /**
  * Restores a soft-deleted task by clearing `deletedAt`/`deletedBy`.
- * Throws 404 when the task does not exist or is not in the trash.
+ * Fails with 404 when the task does not exist or is not in the trash.
  */
-async function restoreTask(taskId: string, currentUserId: string) {
-  const [restoredTask] = await db
-    .update(taskTable)
-    .set({ deletedAt: null, deletedBy: null })
-    .where(and(eq(taskTable.id, taskId), isNotNull(taskTable.deletedAt)))
-    .returning()
-    .execute();
+export const restoreTaskEffect = Effect.fn("task.restoreTask")(function* (
+  taskId: string,
+  currentUserId: string,
+) {
+  const database = yield* Database;
+  const [restoredTask] = yield* database.query((db) =>
+    db
+      .update(taskTable)
+      .set({ deletedAt: null, deletedBy: null })
+      .where(and(eq(taskTable.id, taskId), isNotNull(taskTable.deletedAt)))
+      .returning()
+      .execute(),
+  );
 
   if (!restoredTask) {
-    throw new HTTPException(404, {
-      message: "Trashed task not found",
-    });
+    return yield* new TaskNotFoundError({ message: "Trashed task not found" });
   }
 
-  await publishEvent("task.restored", {
-    taskId: restoredTask.id,
-    boardId: restoredTask.boardId,
-    userId: currentUserId,
-    title: restoredTask.title,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("task.restored", {
+        taskId: restoredTask.id,
+        boardId: restoredTask.boardId,
+        userId: currentUserId,
+        title: restoredTask.title,
+      }),
+    ),
+  );
 
-  await publishProjectTicketUpdates(restoredTask.id);
+  yield* Effect.promise(() =>
+    Promise.resolve(publishProjectTicketUpdates(restoredTask.id)),
+  );
 
   return restoredTask;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const restoreTask = (taskId: string, currentUserId: string) =>
+  Effect.runPromise(restoreTaskEffect(taskId, currentUserId));
 
 export default restoreTask;
