@@ -6,7 +6,7 @@ import { runRoute } from "../effect/route";
 import { VALID_PRIORITIES } from "../task/validate-task-fields";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import { detail, detailEffect, resolveSlugEffect } from "./controllers/detail";
+import { detailEffect, resolveSlugEffect } from "./controllers/detail";
 import {
   addInitiativeResourceEffect,
   addInitiativeUpdateEffect,
