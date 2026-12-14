@@ -88,7 +88,9 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     Promise.resolve(result.returningRows ?? pendingRows);
   chain.returning = resolveReturning;
   chain.limit = () => Promise.resolve(resolveRows());
-  chain.orderBy = () => Promise.resolve(resolveRows());
+  // The chain itself is thenable, so returning it keeps `await ...orderBy()`
+  // working while letting drizzle continue with `.limit()`/`.execute()`.
+  chain.orderBy = self;
   chain.execute = () => Promise.resolve({ rows: result.rows ?? [] });
   chain.insert = self;
   chain.update = self;
