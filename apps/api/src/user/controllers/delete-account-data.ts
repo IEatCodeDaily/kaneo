@@ -120,17 +120,27 @@ async function findRetainedProjectNames(tx: Tx, userId: string) {
   return rows.map((row) => row.name);
 }
 
+/**
+ * Tx-abort marker: the pre-migration code threw inside the drizzle
+ * transaction to force a ROLLBACK of the deletes already applied when the
+ * deletion is refused. The marker rethrows past the query seam (mapped to
+ * DatabaseError unless caught below) and keeps the typed error surface
+ * outside the tx callback.
+ */
+class RefusedDeletion extends Error {}
+
 export const deleteAccountDataEffect = Effect.fn("user.deleteAccountData")(
   function* (userId: string) {
     const database = yield* Database;
 
     // Result flags, not throws: a typed error raised inside the drizzle
-    // transaction callback would abort the tx and resurface as a DatabaseError.
+    // transaction callback would resurface as a DatabaseError.
     let blockedNames: string[] = [];
     let retainedNames: string[] = [];
 
     const plan = yield* database.query((tx) =>
-      tx.transaction(async (inner) => {
+      tx
+        .transaction(async (inner) => {
         const memberships = await collectMemberships(inner, userId);
         const deletionPlan = planAccountDeletion(memberships);
 
@@ -167,11 +177,17 @@ export const deleteAccountDataEffect = Effect.fn("user.deleteAccountData")(
         const retained = await findRetainedProjectNames(inner, userId);
         if (retained.length > 0) {
           retainedNames = retained;
-          return null;
+          // Aborts the transaction: the deletes above must roll back (the
+          // pre-migration APIError throw did exactly that).
+          throw new RefusedDeletion();
         }
 
         return deletionPlan;
-      }),
+      })
+        .catch(async (error) => {
+          if (error instanceof RefusedDeletion) return null;
+          throw error;
+        }),
     );
 
     if (blockedNames.length > 0) {
