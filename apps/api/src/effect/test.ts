@@ -99,6 +99,8 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     builder.where = self;
     builder.set = self;
     builder.orderBy = self;
+    // E2: Postgres row locks (`.for("update")`) are chain-transparent.
+    builder.for = self;
     builder.returning = resolveReturning;
     builder.limit = () => Promise.resolve(rows);
     builder.execute = () => {
