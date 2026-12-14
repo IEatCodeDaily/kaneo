@@ -15,7 +15,11 @@ import {
   RepoOperationError,
   RepoValidationError,
 } from "../errors";
-import { syncGitHubIssue, syncGitHubRepo } from "../services/sync-github-repo";
+import {
+  syncGitHubIssue,
+  syncGitHubRepo,
+  syncGitHubRepoEffect,
+} from "../services/sync-github-repo";
 import { getRepoIssueEffect } from "./get-repo-issue";
 import { getRepoPullRequestEffect } from "./get-repo-pull-request";
 import {
@@ -520,7 +524,7 @@ export const mergeGitHubPullRequestEffect = Effect.fn(
     });
   }
 
-  yield* Effect.promise(() => syncGitHubRepo(repoId));
+  yield* syncGitHubRepoEffect(repoId);
   return yield* getRepoPullRequestEffect(repoId, number);
 });
 

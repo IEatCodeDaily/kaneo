@@ -32,7 +32,11 @@ vi.mock("../../github-delegation", () => ({
 
 vi.mock("../services/sync-github-repo", () => ({
   syncGitHubRepo: mocks.syncGitHubRepo,
+  syncGitHubRepoEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.syncGitHubRepo(...args)),
   syncGitHubIssue: mocks.syncGitHubIssue,
+  syncGitHubIssueEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.syncGitHubIssue(...args)),
 }));
 
 vi.mock("./get-repo-issue", () => ({
