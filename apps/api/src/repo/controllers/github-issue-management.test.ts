@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -9,11 +10,21 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../services/sync-github-repo", () => ({
   syncGitHubRepo: mocks.syncGitHubRepo,
+  syncGitHubRepoEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.syncGitHubRepo(...args)),
 }));
-vi.mock("./get-repo-issue", () => ({ getRepoIssue: mocks.getRepoIssue }));
+vi.mock("./get-repo-issue", () => ({
+  getRepoIssue: mocks.getRepoIssue,
+  getRepoIssueEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getRepoIssue(...args)),
+}));
 vi.mock("./manage-github-repo", () => ({
   getActingOctokit: mocks.getActingOctokit,
+  getActingOctokitEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getActingOctokit(...args)),
   getGitHubRepoClient: vi.fn(),
+  getGitHubRepoClientEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getGitHubRepoClient(...args)),
 }));
 
 import { reopenGitHubIssue } from "./github-issue-management";
@@ -26,6 +37,8 @@ describe("reopenGitHubIssue", () => {
       repo: { name: "kaneo", owner: "usekaneo" },
     });
     mocks.getRepoIssue.mockResolvedValue({ number: 29, state: "open" });
+    mocks.syncGitHubRepo.mockResolvedValue({ issues: 1, pullRequests: 1 });
+    mocks.update.mockResolvedValue({});
   });
 
   it("reopens with the authorized member's delegated GitHub client and refreshes the mirror", async () => {
