@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import db from "../database";
 import {
   boardKeyAliasTable,
@@ -6,6 +7,7 @@ import {
   organizationSlugAliasTable,
   organizationTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 
 export type IdentityAliasInventory = {
   organization: { currentSlug: string; aliases: string[] };
@@ -28,6 +30,82 @@ export type IdentityAliasRepository = {
   ): Promise<Array<{ boardId: string; key: string }>>;
 };
 
+/** Pure composition shared by the Promise boundary and the Effect core. */
+export const composeIdentityAliasInventory = (
+  organization: { id: string; slug: string },
+  aliases: string[],
+  boards: Array<{ id: string; name: string; key: string }>,
+  boardAliases: Array<{ boardId: string; key: string }>,
+): IdentityAliasInventory => ({
+  organization: {
+    currentSlug: organization.slug,
+    aliases: aliases.sort((a, b) => a.localeCompare(b)),
+  },
+  boards: boards
+    .map((board) => ({
+      boardId: board.id,
+      boardName: board.name,
+      currentKey: board.key,
+      aliases: boardAliases
+        .filter((alias) => alias.boardId === board.id)
+        .map((alias) => alias.key)
+        .sort((a, b) => a.localeCompare(b)),
+    }))
+    .sort((a, b) => a.boardName.localeCompare(b.boardName)),
+});
+
+export const listIdentityAliasesEffect = Effect.fn(
+  "identity.listAliases",
+)(function* (organizationId: string) {
+  const database = yield* Database;
+  const [organization] = yield* database.query((db) =>
+    db
+      .select({ id: organizationTable.id, slug: organizationTable.slug })
+      .from(organizationTable)
+      .where(eq(organizationTable.id, organizationId))
+      .limit(1),
+  );
+  if (!organization) return null;
+
+  const [aliases, boards, boardAliases] = yield* Effect.all([
+    database.query((db) =>
+      db
+        .select({ slug: organizationSlugAliasTable.slug })
+        .from(organizationSlugAliasTable)
+        .where(eq(organizationSlugAliasTable.organizationId, organization.id))
+        .orderBy(asc(organizationSlugAliasTable.slug)),
+    ),
+    database.query((db) =>
+      db
+        .select({
+          id: boardTable.id,
+          name: boardTable.name,
+          key: boardTable.slug,
+        })
+        .from(boardTable)
+        .where(eq(boardTable.organizationId, organization.id))
+        .orderBy(asc(boardTable.name)),
+    ),
+    database.query((db) =>
+      db
+        .select({
+          boardId: boardKeyAliasTable.boardId,
+          key: boardKeyAliasTable.key,
+        })
+        .from(boardKeyAliasTable)
+        .where(eq(boardKeyAliasTable.organizationId, organization.id))
+        .orderBy(asc(boardKeyAliasTable.key)),
+    ),
+  ]);
+
+  return composeIdentityAliasInventory(
+    organization,
+    aliases.map((row) => row.slug),
+    boards,
+    boardAliases,
+  );
+});
+
 export async function listIdentityAliases(
   organizationId: string,
   repository: IdentityAliasRepository = databaseIdentityAliasRepository,
@@ -41,23 +119,12 @@ export async function listIdentityAliases(
     repository.listBoardAliases(organization.id),
   ]);
 
-  return {
-    organization: {
-      currentSlug: organization.slug,
-      aliases: aliases.sort((a, b) => a.localeCompare(b)),
-    },
-    boards: boards
-      .map((board) => ({
-        boardId: board.id,
-        boardName: board.name,
-        currentKey: board.key,
-        aliases: boardAliases
-          .filter((alias) => alias.boardId === board.id)
-          .map((alias) => alias.key)
-          .sort((a, b) => a.localeCompare(b)),
-      }))
-      .sort((a, b) => a.boardName.localeCompare(b.boardName)),
-  };
+  return composeIdentityAliasInventory(
+    organization,
+    aliases,
+    boards,
+    boardAliases,
+  );
 }
 
 export const databaseIdentityAliasRepository: IdentityAliasRepository = {

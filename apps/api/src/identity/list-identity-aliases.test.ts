@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
 import { fakeDb } from "../effect/test";
 
 const state = vi.hoisted(() => {
@@ -22,7 +23,10 @@ vi.mock("../database", async (importOriginal) => {
   };
 });
 
-import { listIdentityAliases } from "./list-identity-aliases";
+import {
+  listIdentityAliases,
+  listIdentityAliasesEffect,
+} from "./list-identity-aliases";
 
 const inventory = {
   organization: { currentSlug: "nevrlabs", aliases: ["alpha", "OLD-NAME"] },
@@ -57,6 +61,26 @@ const aliasDb = () =>
       ],
     ],
   });
+
+describe("listIdentityAliasesEffect parity", () => {
+  beforeEach(() => {
+    state.set(fakeDb({}));
+  });
+
+  it("returns null when the organization does not exist", async () => {
+    state.set(fakeDb({ selectQueue: [[]] }));
+    expect(
+      await Effect.runPromise(listIdentityAliasesEffect("missing")),
+    ).toBeNull();
+  });
+
+  it("returns the grouped inventory over the Database seam", async () => {
+    state.set(aliasDb());
+    expect(
+      await Effect.runPromise(listIdentityAliasesEffect("org-1")),
+    ).toEqual(inventory);
+  });
+});
 
 describe("listIdentityAliases parity", () => {
   beforeEach(() => {
