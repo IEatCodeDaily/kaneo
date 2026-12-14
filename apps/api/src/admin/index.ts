@@ -1,32 +1,24 @@
 import { count, eq, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import db, { schema } from "../database";
+import { schema } from "../database";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 import { isInstanceAdmin } from "../utils/is-instance-admin";
 
-const admin = new Hono<{
-  Variables: {
-    user: { role?: string | null } | null;
-    userId: string;
-  };
-}>();
-
-admin.use("*", async (c, next) => {
-  if (!(await isInstanceAdmin(c))) {
-    throw new HTTPException(403, {
-      message: "Instance administrator required",
-    });
-  }
-  await next();
-});
-
-admin.get("/status", async (c) => {
-  const [userCount, organizationCount, installationCount] = await Promise.all([
-    db.select({ value: count() }).from(schema.userTable),
-    db.select({ value: count() }).from(schema.organizationTable),
-    db
-      .select({ value: count() })
-      .from(schema.organizationGithubInstallationTable),
+const adminStatusEffect = Effect.fn("admin.status")(function* () {
+  const database = yield* Database;
+  const [userCount, organizationCount, installationCount] = yield* Effect.all([
+    database.query((db) => db.select({ value: count() }).from(schema.userTable)),
+    database.query((db) =>
+      db.select({ value: count() }).from(schema.organizationTable),
+    ),
+    database.query((db) =>
+      db
+        .select({ value: count() })
+        .from(schema.organizationGithubInstallationTable),
+    ),
   ]);
 
   const githubApp = {
@@ -47,7 +39,7 @@ admin.get("/status", async (c) => {
     source: "Environment variables",
   };
 
-  return c.json({
+  return {
     counts: {
       users: userCount[0]?.value ?? 0,
       organizations: organizationCount[0]?.value ?? 0,
@@ -95,39 +87,64 @@ admin.get("/status", async (c) => {
       objectStorageConfigured: Boolean(process.env.S3_BUCKET),
       source: "Environment variables",
     },
-  });
+  };
 });
 
-admin.get("/organizations", async (c) => {
-  const organizations = await db
-    .select({
-      id: schema.organizationTable.id,
-      name: schema.organizationTable.name,
-      slug: schema.organizationTable.slug,
-      reposEnabled: schema.organizationTable.reposEnabled,
-      createdAt: schema.organizationTable.createdAt,
-      memberCount: sql<number>`count(distinct ${schema.organizationMemberTable.id})::int`,
-      githubInstallationCount: sql<number>`count(distinct ${schema.organizationGithubInstallationTable.id})::int`,
-    })
-    .from(schema.organizationTable)
-    .leftJoin(
-      schema.organizationMemberTable,
-      eq(
-        schema.organizationMemberTable.organizationId,
-        schema.organizationTable.id,
-      ),
-    )
-    .leftJoin(
-      schema.organizationGithubInstallationTable,
-      eq(
-        schema.organizationGithubInstallationTable.organizationId,
-        schema.organizationTable.id,
-      ),
-    )
-    .groupBy(schema.organizationTable.id)
-    .orderBy(schema.organizationTable.name);
-
-  return c.json(organizations);
+const listAdminOrganizationsEffect = Effect.fn(
+  "admin.listOrganizations",
+)(function* () {
+  const database = yield* Database;
+  return yield* database.query((db) =>
+    db
+      .select({
+        id: schema.organizationTable.id,
+        name: schema.organizationTable.name,
+        slug: schema.organizationTable.slug,
+        reposEnabled: schema.organizationTable.reposEnabled,
+        createdAt: schema.organizationTable.createdAt,
+        memberCount: sql<number>`count(distinct ${schema.organizationMemberTable.id})::int`,
+        githubInstallationCount: sql<number>`count(distinct ${schema.organizationGithubInstallationTable.id})::int`,
+      })
+      .from(schema.organizationTable)
+      .leftJoin(
+        schema.organizationMemberTable,
+        eq(
+          schema.organizationMemberTable.organizationId,
+          schema.organizationTable.id,
+        ),
+      )
+      .leftJoin(
+        schema.organizationGithubInstallationTable,
+        eq(
+          schema.organizationGithubInstallationTable.organizationId,
+          schema.organizationTable.id,
+        ),
+      )
+      .groupBy(schema.organizationTable.id)
+      .orderBy(schema.organizationTable.name),
+  );
 });
+
+const admin = new Hono<{
+  Variables: {
+    user: { role?: string | null } | null;
+    userId: string;
+  };
+}>();
+
+admin.use("*", async (c, next) => {
+  if (!(await isInstanceAdmin(c))) {
+    throw new HTTPException(403, {
+      message: "Instance administrator required",
+    });
+  }
+  await next();
+});
+
+admin.get("/status", async (c) => c.json(await runRoute(adminStatusEffect())));
+
+admin.get("/organizations", async (c) =>
+  c.json(await runRoute(listAdminOrganizationsEffect())),
+);
 
 export default admin;

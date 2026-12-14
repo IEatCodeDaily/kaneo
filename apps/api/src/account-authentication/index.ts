@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
-import db from "../database";
 import { accountTable } from "../database/schema";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 
 const PROVIDER_LABELS: Record<string, string> = {
   credential: "Email and password",
@@ -28,6 +30,37 @@ const configuredProviders = () =>
       : null,
   ].filter((providerId): providerId is string => Boolean(providerId));
 
+const listLinkedIdentitiesEffect = Effect.fn(
+  "accountAuthentication.listIdentities",
+)(function* (userId: string) {
+  const database = yield* Database;
+  const accounts = yield* database.query((db) =>
+    db
+      .select({
+        id: accountTable.id,
+        providerId: accountTable.providerId,
+        accountId: accountTable.accountId,
+        createdAt: accountTable.createdAt,
+      })
+      .from(accountTable)
+      .where(eq(accountTable.userId, userId)),
+  );
+
+  return {
+    identities: accounts.map((account) => ({
+      id: account.id,
+      providerId: account.providerId,
+      providerName: PROVIDER_LABELS[account.providerId] ?? account.providerId,
+      accountId: account.accountId,
+      linkedAt: account.createdAt.toISOString(),
+    })),
+    providers: configuredProviders().map((providerId) => ({
+      providerId,
+      providerName: PROVIDER_LABELS[providerId] ?? providerId,
+    })),
+  };
+});
+
 const accountAuthentication = new Hono<{
   Variables: { userId: string };
 }>().get(
@@ -40,29 +73,10 @@ const accountAuthentication = new Hono<{
     responses: { 200: { description: "Linked sign-in identities" } },
   }),
   async (c) => {
-    const accounts = await db
-      .select({
-        id: accountTable.id,
-        providerId: accountTable.providerId,
-        accountId: accountTable.accountId,
-        createdAt: accountTable.createdAt,
-      })
-      .from(accountTable)
-      .where(eq(accountTable.userId, c.get("userId")));
-
-    return c.json({
-      identities: accounts.map((account) => ({
-        id: account.id,
-        providerId: account.providerId,
-        providerName: PROVIDER_LABELS[account.providerId] ?? account.providerId,
-        accountId: account.accountId,
-        linkedAt: account.createdAt.toISOString(),
-      })),
-      providers: configuredProviders().map((providerId) => ({
-        providerId,
-        providerName: PROVIDER_LABELS[providerId] ?? providerId,
-      })),
-    });
+    const result = await runRoute(
+      listLinkedIdentitiesEffect(c.get("userId")),
+    );
+    return c.json(result);
   },
 );
 
