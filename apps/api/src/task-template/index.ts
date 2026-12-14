@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import { createTaskTemplate } from "./controllers/create-task-template";
-import { deleteTaskTemplate } from "./controllers/delete-task-template";
-import { listTaskTemplates } from "./controllers/list-task-templates";
-import { updateTaskTemplate } from "./controllers/update-task-template";
+import { createTaskTemplateEffect } from "./controllers/create-task-template";
+import { deleteTaskTemplateEffect } from "./controllers/delete-task-template";
+import { listTaskTemplatesEffect } from "./controllers/list-task-templates";
+import { updateTaskTemplateEffect } from "./controllers/update-task-template";
 
 const offsetSchema = v.nullable(
   v.pipe(
@@ -41,7 +42,7 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     organizationAccess.fromParam("organizationId"),
     async (c) => {
       const { organizationId } = c.req.valid("param");
-      return c.json(await listTaskTemplates(organizationId));
+      return c.json(await runRoute(listTaskTemplatesEffect(organizationId)));
     },
   )
   .post(
@@ -59,7 +60,9 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     async (c) => {
       const { organizationId } = c.req.valid("param");
       return c.json(
-        await createTaskTemplate(organizationId, c.req.valid("json")),
+        await runRoute(
+          createTaskTemplateEffect(organizationId, c.req.valid("json")),
+        ),
       );
     },
   )
@@ -81,7 +84,9 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     async (c) => {
       const { organizationId, id } = c.req.valid("param");
       return c.json(
-        await updateTaskTemplate(organizationId, id, c.req.valid("json")),
+        await runRoute(
+          updateTaskTemplateEffect(organizationId, id, c.req.valid("json")),
+        ),
       );
     },
   )
@@ -95,7 +100,9 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { organizationId, id } = c.req.valid("param");
-      return c.json(await deleteTaskTemplate(organizationId, id));
+      return c.json(
+        await runRoute(deleteTaskTemplateEffect(organizationId, id)),
+      );
     },
   );
 
