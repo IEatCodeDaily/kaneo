@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { externalLinkTable } from "../../database/schema";
 
 /**
@@ -14,46 +15,66 @@ import { externalLinkTable } from "../../database/schema";
  */
 export const MANUAL_RESOURCE_TYPE = "link";
 
-export async function createManualLink({
-  taskId,
-  url,
-  title,
-}: {
+export const createManualLinkEffect = Effect.fn("externalLink.createManual")(
+  function* ({
+    taskId,
+    url,
+    title,
+  }: {
+    taskId: string;
+    url: string;
+    title?: string | null;
+  }) {
+    const database = yield* Database;
+
+    // Re-adding a URL the task already carries is a no-op rather than an
+    // error: the same link can legitimately arrive from the description and
+    // from a manual add, and the user asked for links, not a conflict dialog.
+    const existing = yield* database.query((db) =>
+      db.query.externalLinkTable.findFirst({
+        where: and(
+          eq(externalLinkTable.taskId, taskId),
+          eq(externalLinkTable.url, url),
+        ),
+      }),
+    );
+
+    if (existing) {
+      return {
+        ...existing,
+        metadata: existing.metadata ? JSON.parse(existing.metadata) : null,
+      };
+    }
+
+    const trimmedTitle = title?.trim();
+
+    const [created] = yield* database.query((db) =>
+      db
+        .insert(externalLinkTable)
+        .values({
+          taskId,
+          integrationId: null,
+          // The URL is the manual link's own identifier; `externalId` stays
+          // NOT NULL so integration sync paths can keep treating it as a string.
+          externalId: url,
+          resourceType: MANUAL_RESOURCE_TYPE,
+          url,
+          title: trimmedTitle ? trimmedTitle : null,
+        })
+        .returning(),
+    );
+
+    if (!created) return undefined;
+
+    return { ...created, metadata: null };
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const createManualLink = (input: {
   taskId: string;
   url: string;
   title?: string | null;
-}) {
-  // Re-adding a URL the task already carries is a no-op rather than an
-  // error: the same link can legitimately arrive from the description and
-  // from a manual add, and the user asked for links, not a conflict dialog.
-  const existing = await db.query.externalLinkTable.findFirst({
-    where: and(eq(externalLinkTable.taskId, taskId), eq(externalLinkTable.url, url)),
-  });
+}) => Effect.runPromise(createManualLinkEffect(input));
 
-  if (existing) {
-    return {
-      ...existing,
-      metadata: existing.metadata ? JSON.parse(existing.metadata) : null,
-    };
-  }
-
-  const trimmedTitle = title?.trim();
-
-  const [created] = await db
-    .insert(externalLinkTable)
-    .values({
-      taskId,
-      integrationId: null,
-      // The URL is the manual link's own identifier; `externalId` stays
-      // NOT NULL so integration sync paths can keep treating it as a string.
-      externalId: url,
-      resourceType: MANUAL_RESOURCE_TYPE,
-      url,
-      title: trimmedTitle ? trimmedTitle : null,
-    })
-    .returning();
-
-  if (!created) return undefined;
-
-  return { ...created, metadata: null };
-}
+export { createManualLink };
