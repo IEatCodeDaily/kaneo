@@ -148,7 +148,8 @@ describe("getTasks parity", () => {
     const result = await getTasks("b1");
     expect(result.data.id).toBe("b1");
     expect(result.data.columns).toHaveLength(1);
-    expect(result.data.columns[0].tasks[0]).toMatchObject({
+    const [firstColumn] = result.data.columns;
+    expect(firstColumn?.tasks[0]).toMatchObject({
       id: "t1",
       // The board has no github integration, so the repo-sourced label is hidden.
       labels: [{ id: "l1", name: "Bug" }],

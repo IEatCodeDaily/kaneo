@@ -29,7 +29,7 @@ export const purgeTrashedTasksEffect = Effect.fn("task.purgeTrashedTasks")(
     const now = options.now ?? new Date();
     const database = yield* Database;
 
-    const orgRetentionRows = yield* database.query((db) =>
+    const orgRetentionRows = (yield* database.query((db) =>
       db.execute(
         sql`SELECT id, COALESCE(trash_retention_days, ${DEFAULT_TRASH_RETENTION_DAYS}) AS retention_days FROM organization${
           options.organizationId
@@ -37,7 +37,7 @@ export const purgeTrashedTasksEffect = Effect.fn("task.purgeTrashedTasks")(
             : sql``
         }`,
       ),
-    );
+    )) as unknown as Array<{ id: string; retention_days: number }>;
 
     const orgRows = Array.isArray(orgRetentionRows)
       ? orgRetentionRows
@@ -79,7 +79,9 @@ export const purgeTrashedTasksEffect = Effect.fn("task.purgeTrashedTasks")(
         const [deleted] = yield* database.query((db) =>
           db
             .delete(taskTable)
-            .where(and(eq(taskTable.id, task.id), isNotNull(taskTable.deletedAt)))
+            .where(
+              and(eq(taskTable.id, task.id), isNotNull(taskTable.deletedAt)),
+            )
             .returning()
             .execute(),
         );
@@ -99,7 +101,7 @@ export const purgeTrashedTasksEffect = Effect.fn("task.purgeTrashedTasks")(
 );
 
 /** Promise boundary (same signature as before the migration). */
-const purgeTrashedTasks = (options: PurgeOptions = {}) =>
+export const purgeTrashedTasks = (options: PurgeOptions = {}) =>
   Effect.runPromise(purgeTrashedTasksEffect(options));
 
 export default purgeTrashedTasks;

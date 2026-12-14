@@ -22,47 +22,50 @@ export function taskStatusColumnIds(
   return statuses;
 }
 
-export const reorderTasksEffect = Effect.fn("task.reorderTasks")(
-  function* (boardId: string, updates: TaskOrderUpdate[], userId: string) {
-    const ids = updates.map((update) => update.id);
-    if (new Set(ids).size !== ids.length) {
-      return yield* new TaskValidationError({
-        message: "Duplicate task IDs",
-      });
-    }
+export const reorderTasksEffect = Effect.fn("task.reorderTasks")(function* (
+  boardId: string,
+  updates: TaskOrderUpdate[],
+  userId: string,
+) {
+  const ids = updates.map((update) => update.id);
+  if (new Set(ids).size !== ids.length) {
+    return yield* new TaskValidationError({
+      message: "Duplicate task IDs",
+    });
+  }
 
-    const database = yield* Database;
-    const [tasks, columns] = yield* Effect.all([
-      database.query((db) =>
-        db
-          .select({ id: taskTable.id })
-          .from(taskTable)
-          .where(and(eq(taskTable.boardId, boardId), inArray(taskTable.id, ids))),
-      ),
-      database.query((db) =>
-        db
-          .select({ id: columnTable.id, slug: columnTable.slug })
-          .from(columnTable)
-          .where(eq(columnTable.boardId, boardId)),
-      ),
-    ]);
-    if (tasks.length !== updates.length) {
-      return yield* new TaskValidationError({
-        message: "Every task must belong to the target board",
-      });
-    }
+  const database = yield* Database;
+  const [tasks, columns] = yield* Effect.all([
+    database.query((db) =>
+      db
+        .select({ id: taskTable.id })
+        .from(taskTable)
+        .where(and(eq(taskTable.boardId, boardId), inArray(taskTable.id, ids))),
+    ),
+    database.query((db) =>
+      db
+        .select({ id: columnTable.id, slug: columnTable.slug })
+        .from(columnTable)
+        .where(eq(columnTable.boardId, boardId)),
+    ),
+  ]);
+  if (tasks.length !== updates.length) {
+    return yield* new TaskValidationError({
+      message: "Every task must belong to the target board",
+    });
+  }
 
-    const columnIds = taskStatusColumnIds(columns);
-    if (updates.some((update) => !columnIds.has(update.status))) {
-      return yield* new TaskValidationError({ message: "Invalid task status" });
-    }
+  const columnIds = taskStatusColumnIds(columns);
+  if (updates.some((update) => !columnIds.has(update.status))) {
+    return yield* new TaskValidationError({ message: "Invalid task status" });
+  }
 
-    const values = updates.map(
-      (update) =>
-        sql`(${update.id}::text, ${columnIds.get(update.status)}::text, ${update.position}::integer, ${update.status}::text)`,
-    );
-    yield* database.query((db) =>
-      db.execute(sql`
+  const values = updates.map(
+    (update) =>
+      sql`(${update.id}::text, ${columnIds.get(update.status)}::text, ${update.position}::integer, ${update.status}::text)`,
+  );
+  yield* database.query((db) =>
+    db.execute(sql`
         UPDATE ${taskTable} AS task
         SET
           column_id = incoming.column_id,
@@ -74,17 +77,19 @@ export const reorderTasksEffect = Effect.fn("task.reorderTasks")(
         WHERE task.id = incoming.id
           AND task.board_id = ${boardId}
       `),
-    );
+  );
 
-    yield* Effect.promise(() =>
-      Promise.resolve(publishEvent("task-relation.refresh", { boardId, userId })),
-    );
-    return { success: true, updatedCount: updates.length };
-  },
-);
+  yield* Effect.promise(() =>
+    Promise.resolve(publishEvent("task-relation.refresh", { boardId, userId })),
+  );
+  return { success: true, updatedCount: updates.length };
+});
 
 /** Promise boundary (same signature as before the migration). */
-const reorderTasks = (boardId: string, updates: TaskOrderUpdate[], userId: string) =>
-  Effect.runPromise(reorderTasksEffect(boardId, updates, userId));
+const reorderTasks = (
+  boardId: string,
+  updates: TaskOrderUpdate[],
+  userId: string,
+) => Effect.runPromise(reorderTasksEffect(boardId, updates, userId));
 
 export default reorderTasks;

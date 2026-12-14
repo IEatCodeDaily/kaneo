@@ -73,7 +73,9 @@ describe("setTaskArchived parity", () => {
     const updated = { id: "t1", boardId: "b1", archivedAt: new Date(2) };
     state.set(
       fakeDb({
-        query: { taskTable: { first: { id: "t1", boardId: "b1", archivedAt: null } } },
+        query: {
+          taskTable: { first: { id: "t1", boardId: "b1", archivedAt: null } },
+        },
         returningRows: [updated],
       }),
     );
@@ -90,7 +92,9 @@ describe("setTaskArchived parity", () => {
   it("500s when the update affects no rows", async () => {
     state.set(
       fakeDb({
-        query: { taskTable: { first: { id: "t1", boardId: "b1", archivedAt: null } } },
+        query: {
+          taskTable: { first: { id: "t1", boardId: "b1", archivedAt: null } },
+        },
         returningRows: [],
       }),
     );

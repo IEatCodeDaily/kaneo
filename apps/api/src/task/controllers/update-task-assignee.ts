@@ -51,7 +51,10 @@ export const updateTaskAssigneeEffect = Effect.fn("task.updateTaskAssignee")(
         db
           .select({ name: userTable.name })
           .from(organizationMemberTable)
-          .innerJoin(userTable, eq(organizationMemberTable.userId, userTable.id))
+          .innerJoin(
+            userTable,
+            eq(organizationMemberTable.userId, userTable.id),
+          )
           .where(
             and(
               eq(organizationMemberTable.organizationId, organizationId),

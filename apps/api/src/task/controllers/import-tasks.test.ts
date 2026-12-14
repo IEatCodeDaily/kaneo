@@ -86,7 +86,10 @@ describe("importTasks parity", () => {
     expect(result.results.successful).toBe(2);
     expect(result.results.failed).toBe(0);
     const [first, second] = result.results.tasks;
-    expect(first.success).toBe(true);
+    if (!first?.success || !second?.success) {
+      throw new Error("expected both import rows to succeed");
+    }
+    expect(first.task).toMatchObject({ id: "t1" });
     expect(second.warnings).toBeDefined();
     expect(publishEvent).toHaveBeenCalledTimes(2);
     expect(publishEvent).toHaveBeenCalledWith(

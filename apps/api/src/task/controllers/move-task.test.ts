@@ -145,9 +145,7 @@ describe("moveTask parity", () => {
   });
 
   it("400s a move onto the same project", async () => {
-    state.set(
-      moveDb({ task: { id: "t1", boardId: "b2", status: "planned" } }),
-    );
+    state.set(moveDb({ task: { id: "t1", boardId: "b2", status: "planned" } }));
     const error = await failureOf(() => call({ destinationBoardId: "b2" }));
     expect(error?.status ?? error?.constructor?.status).toBe(400);
     expect(error?.message).toBe("Task is already in that project");

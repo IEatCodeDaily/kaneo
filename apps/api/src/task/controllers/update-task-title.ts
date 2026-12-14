@@ -98,7 +98,7 @@ export const updateTaskTitleEffect = Effect.fn("task.updateTaskTitle")(
       }),
     );
 
-    if (failed) {
+    if (failed || !updatedTask) {
       return yield* new TaskOperationError({
         message: "Failed to update task title",
       });

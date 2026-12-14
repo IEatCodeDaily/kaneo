@@ -22,7 +22,10 @@ vi.mock("../../database", async (importOriginal) => {
   };
 });
 
-import { isFollowingTask, default as setTaskFollowing } from "./set-task-following";
+import {
+  isFollowingTask,
+  default as setTaskFollowing,
+} from "./set-task-following";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(

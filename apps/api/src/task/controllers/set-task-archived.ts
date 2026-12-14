@@ -39,7 +39,8 @@ export const setTaskArchivedEffect = Effect.fn("task.setTaskArchived")(
       return yield* new TaskNotFoundError({ message: "Task not found" });
     }
 
-    const alreadyInDesiredState = (existingTask.archivedAt != null) === archived;
+    const alreadyInDesiredState =
+      (existingTask.archivedAt != null) === archived;
 
     // Idempotent: re-archiving must not move the original archive timestamp, so
     // the backlog's ordering stays stable when a client retries.

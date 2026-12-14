@@ -75,7 +75,17 @@ describe("updateTask parity", () => {
   it("404s an unknown task", async () => {
     state.set(fakeDb({ selectQueue: [[]] }));
     const error = await failureOf(() =>
-      updateTask("t1", "T", "planned", undefined, undefined, "b1", "d", "low", 1),
+      updateTask(
+        "t1",
+        "T",
+        "planned",
+        undefined,
+        undefined,
+        "b1",
+        "d",
+        "low",
+        1,
+      ),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Task not found");
@@ -84,7 +94,17 @@ describe("updateTask parity", () => {
   it("rejects a cross-board write with the move-endpoint message", async () => {
     state.set(fakeDb({ selectQueue: [[existing]] }));
     const error = await failureOf(() =>
-      updateTask("t1", "T", "planned", undefined, undefined, "other", "d", "low", 1),
+      updateTask(
+        "t1",
+        "T",
+        "planned",
+        undefined,
+        undefined,
+        "other",
+        "d",
+        "low",
+        1,
+      ),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(400);
     expect(error?.message).toBe(
@@ -115,7 +135,17 @@ describe("updateTask parity", () => {
       }),
     );
     const error = await failureOf(() =>
-      updateTask("t1", "T", "planned", undefined, undefined, "b1", "d", "low", 1),
+      updateTask(
+        "t1",
+        "T",
+        "planned",
+        undefined,
+        undefined,
+        "b1",
+        "d",
+        "low",
+        1,
+      ),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to update task");
@@ -131,7 +161,19 @@ describe("updateTask parity", () => {
       }),
     );
     await expect(
-      updateTask("t1", "T", "done", undefined, undefined, "b1", "old", "low", 1, "u9", "u1"),
+      updateTask(
+        "t1",
+        "T",
+        "done",
+        undefined,
+        undefined,
+        "b1",
+        "old",
+        "low",
+        1,
+        "u9",
+        "u1",
+      ),
     ).resolves.toBe(updated);
     expect(publishEvent).toHaveBeenCalledWith(
       "task.status_changed",
@@ -156,7 +198,19 @@ describe("updateTask parity", () => {
         returningRows: [updated],
       }),
     );
-    await updateTask("t1", "T", "planned", undefined, undefined, "b1", "old", "low", 1, "u9", "u1");
+    await updateTask(
+      "t1",
+      "T",
+      "planned",
+      undefined,
+      undefined,
+      "b1",
+      "old",
+      "low",
+      1,
+      "u9",
+      "u1",
+    );
     expect(publishEvent).not.toHaveBeenCalledWith(
       "task.status_changed",
       expect.anything(),

@@ -202,15 +202,13 @@ export const bulkUpdateTasksEffect = Effect.fn("task.bulkUpdateTasks")(
 
       case "updateAssignee": {
         const newAssigneeName = value
-          ? (
-              yield* database.query((db) =>
-                db
-                  .select({ name: userTable.name })
-                  .from(userTable)
-                  .where(eq(userTable.id, value))
-                  .limit(1),
-              )
-            )[0]?.name
+          ? (yield* database.query((db) =>
+              db
+                .select({ name: userTable.name })
+                .from(userTable)
+                .where(eq(userTable.id, value))
+                .limit(1),
+            ))[0]?.name
           : undefined;
 
         const result = yield* database.query((db) =>
@@ -345,7 +343,10 @@ export const bulkUpdateTasksEffect = Effect.fn("task.bulkUpdateTasks")(
             .update(labelTable)
             .set({ taskId: null })
             .where(
-              and(eq(labelTable.id, value), inArray(labelTable.taskId, foundIds)),
+              and(
+                eq(labelTable.id, value),
+                inArray(labelTable.taskId, foundIds),
+              ),
             ),
         );
 

@@ -39,7 +39,13 @@ const failureOf = async (run: () => Promise<unknown>) =>
     }) => error,
   );
 
-const base = { id: "t1", userId: null, teamId: null, boardId: "b1", title: "T" };
+const base = {
+  id: "t1",
+  userId: null,
+  teamId: null,
+  boardId: "b1",
+  title: "T",
+};
 
 const call = (over: Partial<Parameters<typeof updateTaskAssignee>[0]> = {}) =>
   updateTaskAssignee({

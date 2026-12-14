@@ -10,8 +10,8 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { Effect } from "effect";
 import { alias } from "drizzle-orm/pg-core";
+import { Effect } from "effect";
 import {
   boardTable,
   columnTable,
@@ -90,402 +90,403 @@ function buildOrderBy(
   }
 }
 
-export const getTasksEffect = Effect.fn("task.getTasks")(
-  function* (boardId: string, options: GetTasksOptions = {}) {
-    const database = yield* Database;
-    const board = yield* database.query((db) =>
-      db.query.boardTable.findFirst({
-        where: eq(boardTable.id, boardId),
+export const getTasksEffect = Effect.fn("task.getTasks")(function* (
+  boardId: string,
+  options: GetTasksOptions = {},
+) {
+  const database = yield* Database;
+  const board = yield* database.query((db) =>
+    db.query.boardTable.findFirst({
+      where: eq(boardTable.id, boardId),
+    }),
+  );
+
+  if (!board) {
+    return yield* new BoardNotFoundError({ message: "Board not found" });
+  }
+
+  const boardIsRepoSynced = Boolean(
+    yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "github"),
+        ),
       }),
-    );
+    ),
+  );
 
-    if (!board) {
-      return yield* new BoardNotFoundError({ message: "Board not found" });
-    }
+  const conditions = [
+    eq(taskTable.boardId, boardId),
+    isNull(taskTable.deletedAt),
+  ];
 
-    const boardIsRepoSynced = Boolean(
-      yield* database.query((db) =>
-        db.query.integrationTable.findFirst({
-          columns: { id: true },
-          where: and(
-            eq(integrationTable.boardId, boardId),
-            eq(integrationTable.type, "github"),
-          ),
-        }),
-      ),
-    );
+  if (options.status) {
+    conditions.push(eq(taskTable.status, options.status));
+  }
 
-    const conditions = [
-      eq(taskTable.boardId, boardId),
-      isNull(taskTable.deletedAt),
-    ];
+  if (options.priority) {
+    conditions.push(eq(taskTable.priority, options.priority));
+  }
 
-    if (options.status) {
-      conditions.push(eq(taskTable.status, options.status));
-    }
+  if (options.assigneeId) {
+    conditions.push(eq(taskTable.userId, options.assigneeId));
+  }
 
-    if (options.priority) {
-      conditions.push(eq(taskTable.priority, options.priority));
-    }
+  if (options.dueBefore) {
+    conditions.push(lte(taskTable.dueDate, new Date(options.dueBefore)));
+  }
 
-    if (options.assigneeId) {
-      conditions.push(eq(taskTable.userId, options.assigneeId));
-    }
+  if (options.dueAfter) {
+    conditions.push(gte(taskTable.dueDate, new Date(options.dueAfter)));
+  }
 
-    if (options.dueBefore) {
-      conditions.push(lte(taskTable.dueDate, new Date(options.dueBefore)));
-    }
+  const whereClause = and(...conditions);
+  const usePagination = options.page != null || options.limit != null;
+  const page = options.page && options.page > 0 ? options.page : 1;
+  const pageSize =
+    options.limit && options.limit > 0 ? Math.min(options.limit, 100) : 50;
+  const offset = (page - 1) * pageSize;
 
-    if (options.dueAfter) {
-      conditions.push(gte(taskTable.dueDate, new Date(options.dueAfter)));
-    }
+  const orderByClause = buildOrderBy(
+    options.sortBy ?? "position",
+    options.sortOrder ?? "asc",
+  );
 
-    const whereClause = and(...conditions);
-    const usePagination = options.page != null || options.limit != null;
-    const page = options.page && options.page > 0 ? options.page : 1;
-    const pageSize =
-      options.limit && options.limit > 0 ? Math.min(options.limit, 100) : 50;
-    const offset = (page - 1) * pageSize;
+  const [taskCount] = yield* database.query((db) =>
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(taskTable)
+      .where(whereClause),
+  );
 
-    const orderByClause = buildOrderBy(
-      options.sortBy ?? "position",
-      options.sortOrder ?? "asc",
-    );
+  const total = Number(taskCount?.count ?? 0);
 
-    const [taskCount] = yield* database.query((db) =>
-      db
-        .select({ count: sql<number>`count(*)` })
-        .from(taskTable)
-        .where(whereClause),
-    );
+  const taskSelection = {
+    id: taskTable.id,
+    title: taskTable.title,
+    number: taskTable.number,
 
-    const total = Number(taskCount?.count ?? 0);
+    status: taskTable.status,
+    priority: taskTable.priority,
+    startDate: taskTable.startDate,
+    dueDate: taskTable.dueDate,
+    position: taskTable.position,
+    createdAt: taskTable.createdAt,
+    detailVersion: taskTable.updatedAt,
+    // #226: archival flag, orthogonal to status.
+    archivedAt: taskTable.archivedAt,
+    userId: taskTable.userId,
+    teamId: taskTable.teamId,
+    milestoneId: taskTable.milestoneId,
+    milestoneName: milestoneTable.name,
+    assigneeName: userTable.name,
+    assigneeId: userTable.id,
+    assigneeImage: userTable.image,
+    teamAssigneeName: teamTable.name,
+    boardId: taskTable.boardId,
+    // KFL-190: tickets on an archived board render an "Archived" indicator,
+    // so the board's archival timestamp travels with every task payload.
+    boardArchivedAt: boardTable.archivedAt,
+  };
 
-    const taskSelection = {
-      id: taskTable.id,
-      title: taskTable.title,
-      number: taskTable.number,
+  const paginatedTasks = yield* database.query((db) => {
+    const query = db
+      .select(taskSelection)
+      .from(taskTable)
+      .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+      .leftJoin(teamTable, eq(taskTable.teamId, teamTable.id))
+      .leftJoin(milestoneTable, eq(taskTable.milestoneId, milestoneTable.id))
+      .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(whereClause)
+      .orderBy(orderByClause);
 
-      status: taskTable.status,
-      priority: taskTable.priority,
-      startDate: taskTable.startDate,
-      dueDate: taskTable.dueDate,
-      position: taskTable.position,
-      createdAt: taskTable.createdAt,
-      detailVersion: taskTable.updatedAt,
-      // #226: archival flag, orthogonal to status.
-      archivedAt: taskTable.archivedAt,
-      userId: taskTable.userId,
-      teamId: taskTable.teamId,
-      milestoneId: taskTable.milestoneId,
-      milestoneName: milestoneTable.name,
-      assigneeName: userTable.name,
-      assigneeId: userTable.id,
-      assigneeImage: userTable.image,
-      teamAssigneeName: teamTable.name,
-      boardId: taskTable.boardId,
-      // KFL-190: tickets on an archived board render an "Archived" indicator,
-      // so the board's archival timestamp travels with every task payload.
-      boardArchivedAt: boardTable.archivedAt,
-    };
+    return usePagination
+      ? query.limit(pageSize).offset(offset)
+      : Promise.resolve(query);
+  });
 
-    const paginatedTasks = yield* database.query((db) => {
-      const query = db
-        .select(taskSelection)
-        .from(taskTable)
-        .leftJoin(userTable, eq(taskTable.userId, userTable.id))
-        .leftJoin(teamTable, eq(taskTable.teamId, teamTable.id))
-        .leftJoin(milestoneTable, eq(taskTable.milestoneId, milestoneTable.id))
-        .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-        .where(whereClause)
-        .orderBy(orderByClause);
+  const taskIds = paginatedTasks.map((task) => task.id);
 
-      return usePagination
-        ? query.limit(pageSize).offset(offset)
-        : Promise.resolve(query);
-    });
-
-    const taskIds = paginatedTasks.map((task) => task.id);
-
-    const [labelsData, externalLinksData, repoLinksData, activeFlags] =
-      taskIds.length > 0
-        ? yield* Effect.all([
-            database.query((db) =>
-              db
-                .select({
-                  id: labelTable.id,
-                  name: labelTable.name,
-                  color: labelTable.color,
-                  source: labelTable.source,
-                  taskId: labelTable.taskId,
-                })
-                .from(labelTable)
-                .where(inArray(labelTable.taskId, taskIds)),
-            ),
-            database.query((db) =>
-              db
-                .select({
-                  id: externalLinkTable.id,
-                  taskId: externalLinkTable.taskId,
-                  integrationId: externalLinkTable.integrationId,
-                  resourceType: externalLinkTable.resourceType,
-                  externalId: externalLinkTable.externalId,
-                  url: externalLinkTable.url,
-                  title: externalLinkTable.title,
-                  metadata: externalLinkTable.metadata,
-                })
-                .from(externalLinkTable)
-                .where(inArray(externalLinkTable.taskId, taskIds)),
-            ),
-            database.query((db) =>
-              db
-                .select({
-                  id: taskRepoItemLinkTable.id,
-                  taskId: taskRepoItemLinkTable.taskId,
-                  syncEnabled: taskRepoItemLinkTable.syncEnabled,
-                  issueNumber: repoIssueTable.number,
-                  issueTitle: repoIssueTable.title,
-                  issueUrl: repoIssueTable.url,
-                  pullRequestNumber: repoPullRequestTable.number,
-                  pullRequestTitle: repoPullRequestTable.title,
-                  pullRequestUrl: repoPullRequestTable.url,
-                })
-                .from(taskRepoItemLinkTable)
-                .leftJoin(
-                  repoIssueTable,
-                  eq(taskRepoItemLinkTable.repoIssueId, repoIssueTable.id),
-                )
-                .leftJoin(
-                  repoPullRequestTable,
-                  eq(
-                    taskRepoItemLinkTable.repoPullRequestId,
-                    repoPullRequestTable.id,
-                  ),
-                )
-                .where(inArray(taskRepoItemLinkTable.taskId, taskIds)),
-            ),
-            Effect.promise(() => Promise.resolve(getTaskFlags(taskIds))),
-          ])
-        : [[], [], [], []];
-
-    const taskLabelsMap = new Map<
-      string,
-      Array<{ id: string; name: string; color: string; source: string }>
-    >();
-    for (const label of labelsData) {
-      if (label.taskId) {
-        if (!shouldIncludeTaskLabel(label.source, boardIsRepoSynced)) {
-          continue;
-        }
-        if (!taskLabelsMap.has(label.taskId)) {
-          taskLabelsMap.set(label.taskId, []);
-        }
-        taskLabelsMap.get(label.taskId)?.push({
-          id: label.id,
-          name: label.name,
-          color: label.color,
-          source: label.source,
-        });
-      }
-    }
-
-    const taskExternalLinksMap = new Map<
-      string,
-      Array<{
-        id: string;
-        taskId: string;
-        // #265: null for a manually added resource link, which has no integration.
-        integrationId: string | null;
-        resourceType: string;
-        externalId: string;
-        url: string;
-        title: string | null;
-        metadata: Record<string, unknown> | null;
-      }>
-    >();
-    for (const externalLink of externalLinksData) {
-      if (!taskExternalLinksMap.has(externalLink.taskId)) {
-        taskExternalLinksMap.set(externalLink.taskId, []);
-      }
-      taskExternalLinksMap.get(externalLink.taskId)?.push({
-        ...externalLink,
-        metadata: externalLink.metadata
-          ? JSON.parse(externalLink.metadata)
-          : null,
-      });
-    }
-
-    const taskRepoLinksMap = new Map<
-      string,
-      Array<{
-        id: string;
-        itemType: "issues" | "pull-requests";
-        number: number;
-        title: string;
-        url: string;
-        syncEnabled: boolean;
-      }>
-    >();
-    for (const link of repoLinksData) {
-      const isIssue = link.issueNumber != null;
-      const number = isIssue ? link.issueNumber : link.pullRequestNumber;
-      const title = isIssue ? link.issueTitle : link.pullRequestTitle;
-      const url = isIssue ? link.issueUrl : link.pullRequestUrl;
-      // A dangling left join is not a resource and must not become an "#0" row.
-      if (number == null || !url) continue;
-
-      const links = taskRepoLinksMap.get(link.taskId) ?? [];
-      links.push({
-        id: link.id,
-        itemType: isIssue ? "issues" : "pull-requests",
-        number,
-        title: title ?? "",
-        url,
-        syncEnabled: link.syncEnabled,
-      });
-      taskRepoLinksMap.set(link.taskId, links);
-    }
-
-    const taskFlagsMap = new Map<string, typeof activeFlags>();
-    for (const flag of activeFlags) {
-      const flags = taskFlagsMap.get(flag.taskId) ?? [];
-      flags.push(flag);
-      taskFlagsMap.set(flag.taskId, flags);
-    }
-
-    const boardColumns = yield* database.query((db) =>
-      db
-        .select()
-        .from(columnTable)
-        .where(eq(columnTable.boardId, boardId))
-        .orderBy(asc(columnTable.position)),
-    );
-
-    // A "subtask" relation points parent -> child, so a task's parent is the
-    // SOURCE of a relation that targets it. Board and list views need this to
-    // group children under their parent without a request per card.
-    const parentRelations =
-      taskIds.length > 0
-        ? yield* database.query((db) =>
+  const [labelsData, externalLinksData, repoLinksData, activeFlags] =
+    taskIds.length > 0
+      ? yield* Effect.all([
+          database.query((db) =>
             db
               .select({
-                childId: taskRelationTable.targetTaskId,
-                parentId: parentTask.id,
-                parentNumber: parentTask.number,
-                parentTitle: parentTask.title,
-                parentStatus: parentTask.status,
+                id: labelTable.id,
+                name: labelTable.name,
+                color: labelTable.color,
+                source: labelTable.source,
+                taskId: labelTable.taskId,
               })
-              .from(taskRelationTable)
-              .innerJoin(
-                parentTask,
-                eq(taskRelationTable.sourceTaskId, parentTask.id),
+              .from(labelTable)
+              .where(inArray(labelTable.taskId, taskIds)),
+          ),
+          database.query((db) =>
+            db
+              .select({
+                id: externalLinkTable.id,
+                taskId: externalLinkTable.taskId,
+                integrationId: externalLinkTable.integrationId,
+                resourceType: externalLinkTable.resourceType,
+                externalId: externalLinkTable.externalId,
+                url: externalLinkTable.url,
+                title: externalLinkTable.title,
+                metadata: externalLinkTable.metadata,
+              })
+              .from(externalLinkTable)
+              .where(inArray(externalLinkTable.taskId, taskIds)),
+          ),
+          database.query((db) =>
+            db
+              .select({
+                id: taskRepoItemLinkTable.id,
+                taskId: taskRepoItemLinkTable.taskId,
+                syncEnabled: taskRepoItemLinkTable.syncEnabled,
+                issueNumber: repoIssueTable.number,
+                issueTitle: repoIssueTable.title,
+                issueUrl: repoIssueTable.url,
+                pullRequestNumber: repoPullRequestTable.number,
+                pullRequestTitle: repoPullRequestTable.title,
+                pullRequestUrl: repoPullRequestTable.url,
+              })
+              .from(taskRepoItemLinkTable)
+              .leftJoin(
+                repoIssueTable,
+                eq(taskRepoItemLinkTable.repoIssueId, repoIssueTable.id),
               )
-              .where(
-                and(
-                  eq(taskRelationTable.relationType, "subtask"),
-                  inArray(taskRelationTable.targetTaskId, taskIds),
+              .leftJoin(
+                repoPullRequestTable,
+                eq(
+                  taskRepoItemLinkTable.repoPullRequestId,
+                  repoPullRequestTable.id,
                 ),
-              ),
-          )
-        : [];
+              )
+              .where(inArray(taskRepoItemLinkTable.taskId, taskIds)),
+          ),
+          Effect.promise(() => Promise.resolve(getTaskFlags(taskIds))),
+        ])
+      : [[], [], [], []];
 
-    const parentByChildId = new Map(
-      parentRelations.map((relation) => [
-        relation.childId,
-        {
-          id: relation.parentId,
-          number: relation.parentNumber,
-          title: relation.parentTitle,
-          status: relation.parentStatus,
-        },
-      ]),
-    );
+  const taskLabelsMap = new Map<
+    string,
+    Array<{ id: string; name: string; color: string; source: string }>
+  >();
+  for (const label of labelsData) {
+    if (label.taskId) {
+      if (!shouldIncludeTaskLabel(label.source, boardIsRepoSynced)) {
+        continue;
+      }
+      if (!taskLabelsMap.has(label.taskId)) {
+        taskLabelsMap.set(label.taskId, []);
+      }
+      taskLabelsMap.get(label.taskId)?.push({
+        id: label.id,
+        name: label.name,
+        color: label.color,
+        source: label.source,
+      });
+    }
+  }
 
-    const withRelations = (task: (typeof paginatedTasks)[number]) => ({
-      ...task,
-      labels: taskLabelsMap.get(task.id) || [],
-      externalLinks: taskExternalLinksMap.get(task.id) || [],
-      repoLinks: taskRepoLinksMap.get(task.id) || [],
-      flags: taskFlagsMap.get(task.id) || [],
-      parentTask: parentByChildId.get(task.id) ?? null,
+  const taskExternalLinksMap = new Map<
+    string,
+    Array<{
+      id: string;
+      taskId: string;
+      // #265: null for a manually added resource link, which has no integration.
+      integrationId: string | null;
+      resourceType: string;
+      externalId: string;
+      url: string;
+      title: string | null;
+      metadata: Record<string, unknown> | null;
+    }>
+  >();
+  for (const externalLink of externalLinksData) {
+    if (!taskExternalLinksMap.has(externalLink.taskId)) {
+      taskExternalLinksMap.set(externalLink.taskId, []);
+    }
+    taskExternalLinksMap.get(externalLink.taskId)?.push({
+      ...externalLink,
+      metadata: externalLink.metadata
+        ? JSON.parse(externalLink.metadata)
+        : null,
     });
+  }
 
-    /*
+  const taskRepoLinksMap = new Map<
+    string,
+    Array<{
+      id: string;
+      itemType: "issues" | "pull-requests";
+      number: number;
+      title: string;
+      url: string;
+      syncEnabled: boolean;
+    }>
+  >();
+  for (const link of repoLinksData) {
+    const isIssue = link.issueNumber != null;
+    const number = isIssue ? link.issueNumber : link.pullRequestNumber;
+    const title = isIssue ? link.issueTitle : link.pullRequestTitle;
+    const url = isIssue ? link.issueUrl : link.pullRequestUrl;
+    // A dangling left join is not a resource and must not become an "#0" row.
+    if (number == null || !url) continue;
+
+    const links = taskRepoLinksMap.get(link.taskId) ?? [];
+    links.push({
+      id: link.id,
+      itemType: isIssue ? "issues" : "pull-requests",
+      number,
+      title: title ?? "",
+      url,
+      syncEnabled: link.syncEnabled,
+    });
+    taskRepoLinksMap.set(link.taskId, links);
+  }
+
+  const taskFlagsMap = new Map<string, typeof activeFlags>();
+  for (const flag of activeFlags) {
+    const flags = taskFlagsMap.get(flag.taskId) ?? [];
+    flags.push(flag);
+    taskFlagsMap.set(flag.taskId, flags);
+  }
+
+  const boardColumns = yield* database.query((db) =>
+    db
+      .select()
+      .from(columnTable)
+      .where(eq(columnTable.boardId, boardId))
+      .orderBy(asc(columnTable.position)),
+  );
+
+  // A "subtask" relation points parent -> child, so a task's parent is the
+  // SOURCE of a relation that targets it. Board and list views need this to
+  // group children under their parent without a request per card.
+  const parentRelations =
+    taskIds.length > 0
+      ? yield* database.query((db) =>
+          db
+            .select({
+              childId: taskRelationTable.targetTaskId,
+              parentId: parentTask.id,
+              parentNumber: parentTask.number,
+              parentTitle: parentTask.title,
+              parentStatus: parentTask.status,
+            })
+            .from(taskRelationTable)
+            .innerJoin(
+              parentTask,
+              eq(taskRelationTable.sourceTaskId, parentTask.id),
+            )
+            .where(
+              and(
+                eq(taskRelationTable.relationType, "subtask"),
+                inArray(taskRelationTable.targetTaskId, taskIds),
+              ),
+            ),
+        )
+      : [];
+
+  const parentByChildId = new Map(
+    parentRelations.map((relation) => [
+      relation.childId,
+      {
+        id: relation.parentId,
+        number: relation.parentNumber,
+        title: relation.parentTitle,
+        status: relation.parentStatus,
+      },
+    ]),
+  );
+
+  const withRelations = (task: (typeof paginatedTasks)[number]) => ({
+    ...task,
+    labels: taskLabelsMap.get(task.id) || [],
+    externalLinks: taskExternalLinksMap.get(task.id) || [],
+    repoLinks: taskRepoLinksMap.get(task.id) || [],
+    flags: taskFlagsMap.get(task.id) || [],
+    parentTask: parentByChildId.get(task.id) ?? null,
+  });
+
+  /*
       #226: archival is orthogonal to status. Archived tasks are excluded from
       every status bucket — "Archived tickets isn't shown anywhere other than
       Backlog dropdown" — while KEEPING their real status, so an archived In
       Progress ticket is still In Progress when restored.
     */
-    const isArchived = (task: { archivedAt?: Date | null }) =>
-      task.archivedAt != null;
+  const isArchived = (task: { archivedAt?: Date | null }) =>
+    task.archivedAt != null;
 
-    /*
+  /*
       Every status is a board row. Statuses shown on the board become Kanban
       lanes (`columns`); the rest (Triage, Planned, Duplicate by default, or any
       status a board hides) are the Backlog page's sections (`backlogColumns`).
       Every non-archived ticket lands in exactly one of the two, so no ticket is
       ever invisible.
     */
-    const statusBucket = (column: (typeof boardColumns)[number]) => ({
-      id: column.slug,
-      slug: column.slug,
-      name: column.name,
-      icon: column.icon,
-      isFinal: column.isFinal,
-      statusType: column.statusType,
-      tasks: paginatedTasks
-        .filter((task) => task.status === column.slug && !isArchived(task))
-        .map(withRelations),
-    });
-    const orderedColumns = [...boardColumns].sort(compareStatuses);
-    const columns = orderedColumns
-      .filter((column) => column.showOnBoard)
-      .map(statusBucket);
-    const backlogColumns = orderedColumns
-      .filter((column) => !column.showOnBoard)
-      .map(statusBucket);
+  const statusBucket = (column: (typeof boardColumns)[number]) => ({
+    id: column.slug,
+    slug: column.slug,
+    name: column.name,
+    icon: column.icon,
+    isFinal: column.isFinal,
+    statusType: column.statusType,
+    tasks: paginatedTasks
+      .filter((task) => task.status === column.slug && !isArchived(task))
+      .map(withRelations),
+  });
+  const orderedColumns = [...boardColumns].sort(compareStatuses);
+  const columns = orderedColumns
+    .filter((column) => column.showOnBoard)
+    .map(statusBucket);
+  const backlogColumns = orderedColumns
+    .filter((column) => !column.showOnBoard)
+    .map(statusBucket);
 
-    // The backlog's archived dropdown: the ONLY surface that shows these.
-    const archivedTasks = paginatedTasks.filter(isArchived).map(withRelations);
+  // The backlog's archived dropdown: the ONLY surface that shows these.
+  const archivedTasks = paginatedTasks.filter(isArchived).map(withRelations);
 
-    // Every off-board ticket, flat — for views that union "all tickets".
-    const plannedTasks = backlogColumns.flatMap((column) => column.tasks);
+  // Every off-board ticket, flat — for views that union "all tickets".
+  const plannedTasks = backlogColumns.flatMap((column) => column.tasks);
 
-    return {
-      data: {
-        id: board.id,
-        name: board.name,
-        slug: board.slug,
-        icon: board.icon,
-        description: board.description,
-        isPublic: board.isPublic,
-        organizationId: board.organizationId,
-        defaultAssigneeId: board.defaultAssigneeId,
-        defaultAssigneeTeamId: board.defaultAssigneeTeamId,
-        orgPrivilege: board.orgPrivilege,
-        subtaskDepthLimit: board.subtaskDepthLimit,
-        columns,
-        backlogColumns,
+  return {
+    data: {
+      id: board.id,
+      name: board.name,
+      slug: board.slug,
+      icon: board.icon,
+      description: board.description,
+      isPublic: board.isPublic,
+      organizationId: board.organizationId,
+      defaultAssigneeId: board.defaultAssigneeId,
+      defaultAssigneeTeamId: board.defaultAssigneeTeamId,
+      orgPrivilege: board.orgPrivilege,
+      subtaskDepthLimit: board.subtaskDepthLimit,
+      columns,
+      backlogColumns,
 
-        archivedTasks,
-        plannedTasks,
-      },
-      pagination: usePagination
-        ? {
-            total,
-            page,
-            pageSize,
-            totalPages: Math.max(1, Math.ceil(total / pageSize)),
-          }
-        : {
-            total,
-            page: 1,
-            pageSize: total,
-            totalPages: 1,
-          },
-    };
-  },
-);
+      archivedTasks,
+      plannedTasks,
+    },
+    pagination: usePagination
+      ? {
+          total,
+          page,
+          pageSize,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        }
+      : {
+          total,
+          page: 1,
+          pageSize: total,
+          totalPages: 1,
+        },
+  };
+});
 
 /** Promise boundary (same signature as before the migration). */
 const getTasks = (boardId: string, options: GetTasksOptions = {}) =>

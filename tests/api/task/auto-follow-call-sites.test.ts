@@ -4,17 +4,20 @@ const ensureTaskFollowers = vi.fn(async () => {});
 const createNotification = vi.fn(async () => {});
 const publishEvent = vi.fn(async () => {});
 
-vi.mock("../../../apps/api/src/task/controllers/ensure-task-followers", async () => {
-  const { Effect } = await import("effect");
-  return {
-    default: ensureTaskFollowers,
-    // The migrated notify core composes the Effect twin, not the boundary.
-    ensureTaskFollowersEffect: (input: unknown) => {
-      ensureTaskFollowers(input);
-      return Effect.void;
-    },
-  };
-});
+vi.mock(
+  "../../../apps/api/src/task/controllers/ensure-task-followers",
+  async () => {
+    const { Effect } = await import("effect");
+    return {
+      default: ensureTaskFollowers,
+      // The migrated notify core composes the Effect twin, not the boundary.
+      ensureTaskFollowersEffect: (input: unknown) => {
+        ensureTaskFollowers(input);
+        return Effect.void;
+      },
+    };
+  },
+);
 vi.mock(
   "../../../apps/api/src/notification/controllers/create-notification",
   () => ({ default: createNotification }),

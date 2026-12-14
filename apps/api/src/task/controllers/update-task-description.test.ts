@@ -61,7 +61,11 @@ describe("updateTaskDescription parity", () => {
   it("404s an unknown task", async () => {
     state.set(fakeDb({ query: { taskTable: { first: undefined } } }));
     const error = await failureOf(() =>
-      updateTaskDescription({ id: "missing", description: "d", currentUserId: "u1" }),
+      updateTaskDescription({
+        id: "missing",
+        description: "d",
+        currentUserId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Task not found");
@@ -71,13 +75,19 @@ describe("updateTaskDescription parity", () => {
     state.set(
       fakeDb({
         query: {
-          taskTable: { first: { id: "t1", description: "old", descriptionHistory: [] } },
+          taskTable: {
+            first: { id: "t1", description: "old", descriptionHistory: [] },
+          },
         },
         returningRows: [],
       }),
     );
     const error = await failureOf(() =>
-      updateTaskDescription({ id: "t1", description: "new", currentUserId: "u1" }),
+      updateTaskDescription({
+        id: "t1",
+        description: "new",
+        currentUserId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to update task description");
@@ -125,7 +135,9 @@ describe("updateTaskDescription parity", () => {
     state.set(
       fakeDb({
         query: {
-          taskTable: { first: { id: "t1", description: "plain", descriptionHistory: [] } },
+          taskTable: {
+            first: { id: "t1", description: "plain", descriptionHistory: [] },
+          },
         },
         returningRows: [{ id: "t1", boardId: "b1", title: "T" }],
       }),

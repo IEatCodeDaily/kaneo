@@ -69,8 +69,10 @@ const dbFor = (operation: string, value?: string | null) => {
   });
 };
 
-const call = (operation: string, value?: string | null) =>
-  bulkUpdateTasks({ taskIds: ["t1"], operation, value, userId: "u1" });
+const call = (
+  operation: Parameters<typeof bulkUpdateTasks>[0]["operation"],
+  value?: string | null,
+) => bulkUpdateTasks({ taskIds: ["t1"], operation, value, userId: "u1" });
 
 describe("bulkUpdateTasks parity", () => {
   beforeEach(() => {
@@ -101,9 +103,7 @@ describe("bulkUpdateTasks parity", () => {
   });
 
   it("403s a user outside the organization", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[taskRow("t1")], []] }),
-    );
+    state.set(fakeDb({ selectQueue: [[taskRow("t1")], []] }));
     const error = await failureOf(() => call("updatePriority", "high"));
     expect(error?.status ?? error?.constructor?.status).toBe(403);
     expect(error?.message).toBe("You don't have access to this organization");

@@ -31,7 +31,9 @@ vi.mock("../../storage/cleanup-assets", async (importOriginal) => {
   };
 });
 
-import purgeTrashedTasks, { DEFAULT_TRASH_RETENTION_DAYS } from "./purge-trashed-tasks";
+import purgeTrashedTasks, {
+  DEFAULT_TRASH_RETENTION_DAYS,
+} from "./purge-trashed-tasks";
 
 const thenableRows = (rows: unknown[]) => {
   const chain: Record<string, unknown> = {};
@@ -57,7 +59,9 @@ const thenableRows = (rows: unknown[]) => {
 
 /** In-memory db whose raw execute carries the org rows (driver face). */
 const purgeDb = (deletedRows: unknown[]) => ({
-  execute: async () => [{ id: "o1", retention_days: DEFAULT_TRASH_RETENTION_DAYS }],
+  execute: async () => [
+    { id: "o1", retention_days: DEFAULT_TRASH_RETENTION_DAYS },
+  ],
   select: () => thenableRows([{ id: "t1" }]),
   delete: () => thenableRows(deletedRows),
 });
