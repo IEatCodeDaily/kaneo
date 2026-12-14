@@ -141,49 +141,49 @@ export const deleteAccountDataEffect = Effect.fn("user.deleteAccountData")(
     const plan = yield* database.query((tx) =>
       tx
         .transaction(async (inner) => {
-        const memberships = await collectMemberships(inner, userId);
-        const deletionPlan = planAccountDeletion(memberships);
+          const memberships = await collectMemberships(inner, userId);
+          const deletionPlan = planAccountDeletion(memberships);
 
-        if (deletionPlan.blockedOrganizationNames.length > 0) {
-          blockedNames = deletionPlan.blockedOrganizationNames;
-          return null;
-        }
+          if (deletionPlan.blockedOrganizationNames.length > 0) {
+            blockedNames = deletionPlan.blockedOrganizationNames;
+            return null;
+          }
 
-        if (deletionPlan.organizationIdsToDelete.length > 0) {
-          await inner
-            .delete(organizationTable)
-            .where(
-              inArray(
-                organizationTable.id,
-                deletionPlan.organizationIdsToDelete,
-              ),
-            );
-        }
-
-        if (deletionPlan.organizationIdsToLeave.length > 0) {
-          await inner
-            .delete(organizationMemberTable)
-            .where(
-              and(
-                eq(organizationMemberTable.userId, userId),
+          if (deletionPlan.organizationIdsToDelete.length > 0) {
+            await inner
+              .delete(organizationTable)
+              .where(
                 inArray(
-                  organizationMemberTable.organizationId,
-                  deletionPlan.organizationIdsToLeave,
+                  organizationTable.id,
+                  deletionPlan.organizationIdsToDelete,
                 ),
-              ),
-            );
-        }
+              );
+          }
 
-        const retained = await findRetainedProjectNames(inner, userId);
-        if (retained.length > 0) {
-          retainedNames = retained;
-          // Aborts the transaction: the deletes above must roll back (the
-          // pre-migration APIError throw did exactly that).
-          throw new RefusedDeletion();
-        }
+          if (deletionPlan.organizationIdsToLeave.length > 0) {
+            await inner
+              .delete(organizationMemberTable)
+              .where(
+                and(
+                  eq(organizationMemberTable.userId, userId),
+                  inArray(
+                    organizationMemberTable.organizationId,
+                    deletionPlan.organizationIdsToLeave,
+                  ),
+                ),
+              );
+          }
 
-        return deletionPlan;
-      })
+          const retained = await findRetainedProjectNames(inner, userId);
+          if (retained.length > 0) {
+            retainedNames = retained;
+            // Aborts the transaction: the deletes above must roll back (the
+            // pre-migration APIError throw did exactly that).
+            throw new RefusedDeletion();
+          }
+
+          return deletionPlan;
+        })
         .catch(async (error) => {
           if (error instanceof RefusedDeletion) return null;
           throw error;
