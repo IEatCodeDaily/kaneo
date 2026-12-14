@@ -1,12 +1,17 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import {
   milestoneTable,
   taskRelationTable,
   taskTable,
 } from "../../database/schema";
 import type { SubtaskEdge } from "../../task-relation/controllers/subtask-depth";
+import {
+  MilestoneNotFoundError,
+  MilestoneTaskNotFoundError,
+  MilestoneValidationError,
+} from "../errors";
 
 /**
  * Every task below `rootId` in the subtask graph, nearest-first, root excluded.
@@ -78,34 +83,46 @@ export function resolvePropagationTargets({
  * same board receives the same milestoneId, and clearing to null clears the
  * subtree too. Returns the updated root task row.
  */
-async function assignMilestoneToTask(
+export const assignMilestoneToTaskEffect = Effect.fn(
+  "milestone.assignToTask",
+)(function* (
   boardId: string,
   taskId: string,
   milestoneId: string | null,
 ) {
-  const [task] = await db
-    .select({ id: taskTable.id, boardId: taskTable.boardId })
-    .from(taskTable)
-    .where(eq(taskTable.id, taskId))
-    .limit(1);
+  const database = yield* Database;
+
+  const [task] = yield* database.query((db) =>
+    db
+      .select({ id: taskTable.id, boardId: taskTable.boardId })
+      .from(taskTable)
+      .where(eq(taskTable.id, taskId))
+      .limit(1),
+  );
 
   if (!task || task.boardId !== boardId) {
-    throw new HTTPException(404, { message: "Task not found on this board" });
+    return yield* new MilestoneTaskNotFoundError({
+      message: "Task not found on this board",
+    });
   }
 
   if (milestoneId) {
-    const [milestone] = await db
-      .select({ id: milestoneTable.id, boardId: milestoneTable.boardId })
-      .from(milestoneTable)
-      .where(eq(milestoneTable.id, milestoneId))
-      .limit(1);
+    const [milestone] = yield* database.query((db) =>
+      db
+        .select({ id: milestoneTable.id, boardId: milestoneTable.boardId })
+        .from(milestoneTable)
+        .where(eq(milestoneTable.id, milestoneId))
+        .limit(1),
+    );
 
     if (!milestone) {
-      throw new HTTPException(404, { message: "Milestone not found" });
+      return yield* new MilestoneNotFoundError({
+        message: "Milestone not found",
+      });
     }
 
     if (milestone.boardId !== task.boardId) {
-      throw new HTTPException(400, {
+      return yield* new MilestoneValidationError({
         message: "Milestone does not belong to the task's board",
       });
     }
@@ -116,35 +133,41 @@ async function assignMilestoneToTask(
    * row in the database would grow with the whole instance, and cross-board
    * descendants are discarded below anyway.
    */
-  const boardTaskIds = await db
-    .select({ id: taskTable.id })
-    .from(taskTable)
-    .where(eq(taskTable.boardId, task.boardId));
+  const boardTaskIds = yield* database.query((db) =>
+    db
+      .select({ id: taskTable.id })
+      .from(taskTable)
+      .where(eq(taskTable.boardId, task.boardId)),
+  );
   const boardTaskIdList = boardTaskIds.map((row) => row.id);
 
   const edges = boardTaskIdList.length
-    ? await db
-        .select({
-          sourceTaskId: taskRelationTable.sourceTaskId,
-          targetTaskId: taskRelationTable.targetTaskId,
-        })
-        .from(taskRelationTable)
-        .where(
-          and(
-            eq(taskRelationTable.relationType, "subtask"),
-            inArray(taskRelationTable.sourceTaskId, boardTaskIdList),
+    ? yield* database.query((db) =>
+        db
+          .select({
+            sourceTaskId: taskRelationTable.sourceTaskId,
+            targetTaskId: taskRelationTable.targetTaskId,
+          })
+          .from(taskRelationTable)
+          .where(
+            and(
+              eq(taskRelationTable.relationType, "subtask"),
+              inArray(taskRelationTable.sourceTaskId, boardTaskIdList),
+            ),
           ),
-        )
+      )
     : [];
 
   const descendants = collectSubtaskDescendants(edges, taskId);
 
   const boardIdOf = new Map<string, string>();
   if (descendants.length > 0) {
-    const rows = await db
-      .select({ id: taskTable.id, boardId: taskTable.boardId })
-      .from(taskTable)
-      .where(inArray(taskTable.id, descendants));
+    const rows = yield* database.query((db) =>
+      db
+        .select({ id: taskTable.id, boardId: taskTable.boardId })
+        .from(taskTable)
+        .where(inArray(taskTable.id, descendants)),
+    );
 
     for (const row of rows) {
       boardIdOf.set(row.id, row.boardId);
@@ -158,21 +181,32 @@ async function assignMilestoneToTask(
     boardIdOf,
   });
 
-  const updated = await db.transaction(async (tx) => {
-    const rows = await tx
-      .update(taskTable)
-      .set({ milestoneId })
-      .where(inArray(taskTable.id, targetIds))
-      .returning();
+  const updated = yield* database.query((db) =>
+    db.transaction(async (tx) => {
+      const rows = await tx
+        .update(taskTable)
+        .set({ milestoneId })
+        .where(inArray(taskTable.id, targetIds))
+        .returning();
 
-    return rows.find((row) => row.id === taskId);
-  });
+      return rows.find((row) => row.id === taskId);
+    }),
+  );
 
   if (!updated) {
-    throw new HTTPException(404, { message: "Task not found" });
+    return yield* new MilestoneTaskNotFoundError({
+      message: "Task not found",
+    });
   }
 
   return updated;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const assignMilestoneToTask = (
+  boardId: string,
+  taskId: string,
+  milestoneId: string | null,
+) => Effect.runPromise(assignMilestoneToTaskEffect(boardId, taskId, milestoneId));
 
 export default assignMilestoneToTask;
