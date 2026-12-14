@@ -239,3 +239,11 @@ diverge.
    failure belongs to another domain** (e.g. a missing label in a task bulk
    update raises the label module's `LabelNotFoundError`, not a task error
    wearing a label's message).
+8. **Failure-as-data in 4.1.7 is `Effect.result` + `Result.isSuccess` /
+   `Result.isFailure`** (`Effect.either` / `Either` do not exist in v4).
+   Convert a raw rejection into the typed channel with
+   `Effect.tryPromise({ try, catch: (cause) => new OpError({ cause }) })`,
+   branch on the Result, and rethrow the captured failure with
+   `return yield* result.failure` to preserve it. Best-effort fallbacks
+   degrade through the same shape: `Result.isFailure` → `console.warn` +
+   mirror/fallback return (repo `get-repo-issue` enrichment).
