@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { repoTable } from "../../database/schema";
 import { fakeDb } from "../../effect/test";
-import { repoTable } from "../../database/schema";
 
 const mocks = vi.hoisted(() => ({
   getGithubApp: vi.fn(),

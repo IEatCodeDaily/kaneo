@@ -56,10 +56,11 @@ const failureOf = async (run: () => Promise<unknown>) =>
 /** Effect face: returns the typed failure, or null on success. */
 const effectFailureOf = async (
   program: Effect.Effect<unknown, unknown>,
-): Promise<
-  | null
-  | { status?: number; constructor?: { status?: number }; message?: string }
-> => {
+): Promise<null | {
+  status?: number;
+  constructor?: { status?: number };
+  message?: string;
+}> => {
   const exit = await Effect.runPromiseExit(program);
   return Exit.isFailure(exit)
     ? (Cause.squash(exit.cause) as {

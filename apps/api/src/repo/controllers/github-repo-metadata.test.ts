@@ -72,12 +72,8 @@ describe("getGitHubRepoMetadata parity", () => {
       .fn()
       .mockImplementation((route: string) =>
         route.includes("labels")
-          ? Promise.resolve([
-              { name: "bug", color: "f00", description: null },
-            ])
-          : Promise.resolve([
-              { login: "r", avatar_url: "a" },
-            ]),
+          ? Promise.resolve([{ name: "bug", color: "f00", description: null }])
+          : Promise.resolve([{ login: "r", avatar_url: "a" }]),
       );
     mocks.getGitHubRepoClient.mockReturnValue(
       Effect.succeed({

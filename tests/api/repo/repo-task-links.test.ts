@@ -41,17 +41,17 @@ function makeChain(rows: Row[]) {
 
 const dbMock = {
   select: () => ({
-      from: (table: { _?: { name?: string } } | unknown) => {
-        const name =
-          (table as { _?: { name?: string } })?._?.name ?? String(table);
-        state.selectedFrom.push(name);
-        return makeChain(
-          name.includes("external_link")
-            ? state.externalRows
-            : state.repoItemRows,
-        );
-      },
-    }),
+    from: (table: { _?: { name?: string } } | unknown) => {
+      const name =
+        (table as { _?: { name?: string } })?._?.name ?? String(table);
+      state.selectedFrom.push(name);
+      return makeChain(
+        name.includes("external_link")
+          ? state.externalRows
+          : state.repoItemRows,
+      );
+    },
+  }),
   query: {
     repoIssueTable: {
       findFirst: async () =>

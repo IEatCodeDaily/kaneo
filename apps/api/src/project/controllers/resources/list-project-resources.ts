@@ -33,11 +33,7 @@ function compareLinks(a: ProjectResourceLink, b: ProjectResourceLink): number {
  * inaccessible linked Resource is omitted with no metadata or count leakage.
  */
 export const listProjectResourcesEffect = Effect.fn("project.listResources")(
-  function* (
-    organizationId: string,
-    projectId: string,
-    userId: string,
-  ) {
+  function* (organizationId: string, projectId: string, userId: string) {
     yield* assertProjectPrivilegeEffect(
       organizationId,
       projectId,

@@ -52,7 +52,10 @@ describe("list-repo issues/pull-requests parity", () => {
       fakeDb({
         selectQueue: [
           [{ count: 2 }],
-          [{ id: "p1", number: 2 }, { id: "p2", number: 1 }],
+          [
+            { id: "p1", number: 2 },
+            { id: "p2", number: 1 },
+          ],
         ],
       }),
     );

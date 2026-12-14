@@ -162,11 +162,7 @@ const loadMembershipRowsEffect = Effect.fn("project.loadMembershipRows")(
  * board must not leak its tickets nor contribute to the aggregate.
  */
 const filterVisibleRowsEffect = Effect.fn("project.filterVisibleRows")(
-  function* (
-    organizationId: string,
-    userId: string,
-    rows: MembershipRow[],
-  ) {
+  function* (organizationId: string, userId: string, rows: MembershipRow[]) {
     if (rows.length === 0) return [];
     const boardIds = [...new Set(rows.map((row) => row.boardId))];
     const visibleBoardIds = new Set(
@@ -246,11 +242,7 @@ export function toProjectTicket(row: MembershipRow): ProjectTicket {
 }
 
 export const listProjectTicketsEffect = Effect.fn("project.listTickets")(
-  function* (
-    organizationId: string,
-    projectId: string,
-    userId: string,
-  ) {
+  function* (organizationId: string, projectId: string, userId: string) {
     const rows = yield* filterVisibleRowsEffect(
       organizationId,
       userId,
@@ -273,11 +265,7 @@ export const listProjectTicketsEffect = Effect.fn("project.listTickets")(
  * Ordered, requester-filtered Project Milestones of one project; see `listProjectMilestonesMap`.
  */
 export const listProjectMilestonesEffect = Effect.fn("project.listMilestones")(
-  function* (
-    organizationId: string,
-    projectId: string,
-    userId: string,
-  ) {
+  function* (organizationId: string, projectId: string, userId: string) {
     return (
       (yield* listProjectMilestonesMapEffect(
         organizationId,
@@ -296,11 +284,7 @@ export const listProjectMilestonesEffect = Effect.fn("project.listMilestones")(
  */
 export const listProjectMilestonesMapEffect = Effect.fn(
   "project.listMilestonesMap",
-)(function* (
-  organizationId: string,
-  projectIds: string[],
-  userId: string,
-) {
+)(function* (organizationId: string, projectIds: string[], userId: string) {
   const byProject = new Map<string, ProjectMilestone[]>();
   for (const projectId of projectIds) byProject.set(projectId, []);
   if (!projectIds.length) return byProject;
@@ -393,11 +377,7 @@ export const findProjectTicketEffect = Effect.fn("project.findTicket")(
 );
 
 export const getProjectProgressEffect = Effect.fn("project.getProgress")(
-  function* (
-    organizationId: string,
-    projectId: string,
-    userId: string,
-  ) {
+  function* (organizationId: string, projectId: string, userId: string) {
     const rows = yield* filterVisibleRowsEffect(
       organizationId,
       userId,
@@ -409,11 +389,7 @@ export const getProjectProgressEffect = Effect.fn("project.getProgress")(
 
 /** Batch progress for many projects sharing one visible-board computation. */
 export const getProjectsProgressMapEffect = Effect.fn("project.getProgressMap")(
-  function* (
-    organizationId: string,
-    projectIds: string[],
-    userId: string,
-  ) {
+  function* (organizationId: string, projectIds: string[], userId: string) {
     const rows = yield* filterVisibleRowsEffect(
       organizationId,
       userId,

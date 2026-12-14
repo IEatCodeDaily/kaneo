@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   repoIssueTable,
@@ -8,10 +7,11 @@ import {
   taskRepoItemLinkTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { TaskNotFoundError } from "../../task/errors";
 import {
-  RepoNotFoundError,
   RepoConflictError,
+  RepoNotFoundError,
   RepoOperationError,
   RepoSyncError,
 } from "../errors";

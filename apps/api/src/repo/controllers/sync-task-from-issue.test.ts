@@ -61,9 +61,7 @@ describe("sync-task-from-issue parity", () => {
   });
 
   it("updates every follower inside one transaction", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[{ taskId: "t1" }, { taskId: "t2" }]] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ taskId: "t1" }, { taskId: "t2" }]] }));
     const result = await syncFollowersForIssue({
       repoIssueId: "i1",
       title: "T",
@@ -83,9 +81,7 @@ describe("sync-task-from-issue parity", () => {
       }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
-    expect(error?.message).toBe(
-      "Task is not a synced follower of this issue",
-    );
+    expect(error?.message).toBe("Task is not a synced follower of this issue");
   });
 
   it("pulls the live issue and updates the follower", async () => {

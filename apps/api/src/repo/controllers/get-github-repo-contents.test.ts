@@ -26,9 +26,13 @@ describe("getGitHubRepoContents parity", () => {
         { name: "dir", path: "dir", type: "dir", size: 0, sha: "s2" },
       ],
     });
-    mocks.getGitHubRepoClient.mockReturnValue(client({ rest: { repos: { getContent } } }));
+    mocks.getGitHubRepoClient.mockReturnValue(
+      client({ rest: { repos: { getContent } } }),
+    );
 
-    const { getGitHubRepoContents } = await import("./get-github-repo-contents");
+    const { getGitHubRepoContents } = await import(
+      "./get-github-repo-contents"
+    );
     const result = await getGitHubRepoContents({ repoId: "r1", path: "" });
     expect(result.type).toBe("directory");
     expect(result.entries.map((e) => e.name)).toEqual(["dir", "z.ts"]);
@@ -37,34 +41,40 @@ describe("getGitHubRepoContents parity", () => {
   });
 
   it("decodes a UTF-8 file and flags binary content", async () => {
-    const getContent = vi.fn().mockImplementation(({ path }: { path: string }) =>
-      Promise.resolve(
-        path === "b.bin"
-          ? {
-              data: {
-                name: "b.bin",
-                path: "b.bin",
-                type: "file",
-                size: 2,
-                sha: "s3",
-                content: Buffer.from([1, 0]).toString("base64"),
+    const getContent = vi
+      .fn()
+      .mockImplementation(({ path }: { path: string }) =>
+        Promise.resolve(
+          path === "b.bin"
+            ? {
+                data: {
+                  name: "b.bin",
+                  path: "b.bin",
+                  type: "file",
+                  size: 2,
+                  sha: "s3",
+                  content: Buffer.from([1, 0]).toString("base64"),
+                },
+              }
+            : {
+                data: {
+                  name: "r.md",
+                  path: "r.md",
+                  type: "file",
+                  size: 2,
+                  sha: "s4",
+                  content: Buffer.from("hi").toString("base64"),
+                },
               },
-            }
-          : {
-              data: {
-                name: "r.md",
-                path: "r.md",
-                type: "file",
-                size: 2,
-                sha: "s4",
-                content: Buffer.from("hi").toString("base64"),
-              },
-            },
-      ),
+        ),
+      );
+    mocks.getGitHubRepoClient.mockReturnValue(
+      client({ rest: { repos: { getContent } } }),
     );
-    mocks.getGitHubRepoClient.mockReturnValue(client({ rest: { repos: { getContent } } }));
 
-    const { getGitHubRepoContents } = await import("./get-github-repo-contents");
+    const { getGitHubRepoContents } = await import(
+      "./get-github-repo-contents"
+    );
     const text = await getGitHubRepoContents({ repoId: "r1", path: "r.md" });
     expect(text.type).toBe("file");
     expect(text.file?.content).toBe("hi");
@@ -86,12 +96,23 @@ describe("getGitHubRepoContents parity", () => {
         content: "",
       },
     });
-    mocks.getGitHubRepoClient.mockReturnValue(client({ rest: { repos: { getContent } } }));
+    mocks.getGitHubRepoClient.mockReturnValue(
+      client({ rest: { repos: { getContent } } }),
+    );
 
-    const { getGitHubRepoContents } = await import("./get-github-repo-contents");
-    const error = await getGitHubRepoContents({ repoId: "r1", path: "big.bin" }).then(
+    const { getGitHubRepoContents } = await import(
+      "./get-github-repo-contents"
+    );
+    const error = await getGitHubRepoContents({
+      repoId: "r1",
+      path: "big.bin",
+    }).then(
       () => null,
-      (e: { status?: number; constructor?: { status?: number }; message?: string }) => e,
+      (e: {
+        status?: number;
+        constructor?: { status?: number };
+        message?: string;
+      }) => e,
     );
     expect(error?.status ?? error?.constructor?.status).toBe(413);
     expect(error?.message).toBe(

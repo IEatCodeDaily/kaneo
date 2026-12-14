@@ -1,9 +1,9 @@
-import { Effect } from "effect";
-import { Database } from "../database/service";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
+import { Database } from "../database/service";
 
 const areTablesEnabledEffect = Effect.fn("data-table.areEnabled")(function* (
   organizationId: string,

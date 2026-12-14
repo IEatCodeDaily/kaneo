@@ -1,7 +1,7 @@
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { repoPullRequestTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { getRepoEffect } from "./get-repo";
 
 type ListRepoPullRequestsOptions = {

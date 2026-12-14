@@ -6,7 +6,7 @@ import { runRoute } from "../effect/route";
 import { VALID_PRIORITIES } from "../task/validate-task-fields";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import { detailEffect, detail, resolveSlugEffect } from "./controllers/detail";
+import { detail, detailEffect, resolveSlugEffect } from "./controllers/detail";
 import {
   addInitiativeResourceEffect,
   addInitiativeUpdateEffect,
@@ -107,7 +107,11 @@ const initiative = new Hono<{
   .get("/:id", scope, member, read, async (c) =>
     c.json(
       await runRoute(
-        detailEffect(c.get("organizationId"), c.get("userId"), c.req.param("id")),
+        detailEffect(
+          c.get("organizationId"),
+          c.get("userId"),
+          c.req.param("id"),
+        ),
       ),
     ),
   )

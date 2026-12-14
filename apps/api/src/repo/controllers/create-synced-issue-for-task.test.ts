@@ -75,9 +75,7 @@ describe("createSyncedIssueForTask parity", () => {
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Task not found");
 
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "t1" }], []] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "t1" }], []] }));
     error = await failureOf(() =>
       createSyncedIssueForTask({
         taskId: "t1",
@@ -92,11 +90,7 @@ describe("createSyncedIssueForTask parity", () => {
   it("409s before touching GitHub when the task already follows an issue", async () => {
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "t1" }],
-          [{ id: "r1" }],
-          [{ id: "link1" }],
-        ],
+        selectQueue: [[{ id: "t1" }], [{ id: "r1" }], [{ id: "link1" }]],
       }),
     );
     const error = await failureOf(() =>

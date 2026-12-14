@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   columnTable,
   repoIssueTable,
@@ -8,6 +7,7 @@ import {
   taskRepoItemLinkTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { resolveTargetStatus } from "../../plugins/github/utils/resolve-column";
 

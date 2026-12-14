@@ -65,7 +65,11 @@ export const updateProjectEffect = Effect.fn("project.update")(function* (
       .set({
         name: input.name,
         summary: input.summary,
-        status: input.status as "planned" | "started" | "completed" | "canceled",
+        status: input.status as
+          | "planned"
+          | "started"
+          | "completed"
+          | "canceled",
         priority: input.priority,
         icon: input.icon,
         color: input.color,

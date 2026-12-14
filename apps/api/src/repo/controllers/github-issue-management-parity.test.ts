@@ -62,9 +62,7 @@ beforeEach(() => {
 describe("github-issue-management parity", () => {
   it("closes an issue with a state reason, then refreshes the mirror", async () => {
     const request = vi.fn().mockResolvedValue({ data: {} });
-    mocks.getGitHubRepoClient.mockResolvedValue(
-      client({ request, rest: {} }),
-    );
+    mocks.getGitHubRepoClient.mockResolvedValue(client({ request, rest: {} }));
     const result = await closeGitHubIssue({
       repoId: "r1",
       number: 1,
@@ -87,9 +85,11 @@ describe("github-issue-management parity", () => {
   });
 
   it("422s with the sub-issue guidance when GitHub rejects the link", async () => {
-    const issuesGet = vi.fn().mockImplementation(({ issue_number }: { issue_number: number }) =>
-      Promise.resolve({ data: { id: issue_number } }),
-    );
+    const issuesGet = vi
+      .fn()
+      .mockImplementation(({ issue_number }: { issue_number: number }) =>
+        Promise.resolve({ data: { id: issue_number } }),
+      );
     const request = vi
       .fn()
       .mockRejectedValue(Object.assign(new Error("no"), { status: 422 }));
@@ -106,9 +106,11 @@ describe("github-issue-management parity", () => {
   });
 
   it("adds a sub-issue and refreshes the mirror", async () => {
-    const issuesGet = vi.fn().mockImplementation(({ issue_number }: { issue_number: number }) =>
-      Promise.resolve({ data: { id: issue_number * 10 } }),
-    );
+    const issuesGet = vi
+      .fn()
+      .mockImplementation(({ issue_number }: { issue_number: number }) =>
+        Promise.resolve({ data: { id: issue_number * 10 } }),
+      );
     const request = vi.fn().mockResolvedValue({ data: {} });
     mocks.getGitHubRepoClient.mockResolvedValue(
       client({ request, rest: { issues: { get: issuesGet } } }),
@@ -143,23 +145,21 @@ describe("github-issue-management parity", () => {
   });
 
   it("creates a milestone", async () => {
-    const createMilestone = vi
-      .fn()
-      .mockResolvedValue({ data: { number: 9 } });
+    const createMilestone = vi.fn().mockResolvedValue({ data: { number: 9 } });
     mocks.getGitHubRepoClient.mockResolvedValue(
       client({ rest: { issues: { createMilestone } } }),
     );
-    expect(
-      await createGitHubMilestone("r1", { title: "M1" }),
-    ).toEqual({ number: 9 });
+    expect(await createGitHubMilestone("r1", { title: "M1" })).toEqual({
+      number: 9,
+    });
   });
 
   it("updates a milestone through the PATCH route", async () => {
     const request = vi.fn().mockResolvedValue({ data: { number: 9 } });
     mocks.getGitHubRepoClient.mockResolvedValue(client({ request, rest: {} }));
-    expect(
-      await updateGitHubMilestone("r1", 9, { state: "closed" }),
-    ).toEqual({ number: 9 });
+    expect(await updateGitHubMilestone("r1", 9, { state: "closed" })).toEqual({
+      number: 9,
+    });
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({ milestone_number: 9, state: "closed" }),
     );

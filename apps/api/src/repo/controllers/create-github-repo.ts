@@ -1,11 +1,13 @@
-import { Effect, Result } from "effect";
 import { and, eq } from "drizzle-orm";
+import { Effect, Result } from "effect";
+import { organizationGithubInstallationTable } from "../../database/schema";
 import { Database } from "../../database/service";
-import {
-  organizationGithubInstallationTable,
-} from "../../database/schema";
-import { RepoNotFoundError, RepoOperationError, RepoValidationError } from "../errors";
 import { getInstallationOctokit } from "../../plugins/github/utils/github-app";
+import {
+  RepoNotFoundError,
+  RepoOperationError,
+  RepoValidationError,
+} from "../errors";
 import { createRepoEffect } from "./create-repo";
 
 export const createGithubRepoEffect = Effect.fn("repo.createGithubRepo")(
@@ -47,8 +49,7 @@ export const createGithubRepoEffect = Effect.fn("repo.createGithubRepo")(
     });
     const response = yield* Effect.result(
       Effect.tryPromise({
-        try: () =>
-          octokit.rest.repos.get({ owner, repo: name }),
+        try: () => octokit.rest.repos.get({ owner, repo: name }),
         catch: (cause) => new RepoOperationError({ cause }),
       }),
     );

@@ -3,10 +3,9 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
-import { runRoute } from "../effect/route";
-import { RepoOperationError } from "./errors";
-import { Database } from "../database/service";
 import { assetTable } from "../database/schema";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 import { listAccessibleResourceIds } from "../resource-access";
 import {
   assertRepoMediaKeyMatchesContext,
@@ -69,6 +68,7 @@ import {
 } from "./controllers/repo-task-links";
 import { syncTaskFromIssueEffect } from "./controllers/sync-task-from-issue";
 import { updateRepoEffect } from "./controllers/update-repo";
+import { RepoOperationError } from "./errors";
 import { repoOrganizationAccess } from "./repo-organization-access";
 import {
   areReposEnabledEffect,
@@ -671,7 +671,11 @@ const repo = new Hono<{
         Effect.gen(function* () {
           const { id, number } = c.req.valid("param");
           return c.json(
-            yield* getRepoPullRequestEffect(id, number, c.get("organizationId")),
+            yield* getRepoPullRequestEffect(
+              id,
+              number,
+              c.get("organizationId"),
+            ),
           );
         }),
       ),

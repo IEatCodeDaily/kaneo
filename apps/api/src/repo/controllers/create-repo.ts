@@ -66,7 +66,8 @@ export const createRepoEffect = Effect.fn("repo.create")(function* (
     } catch (error) {
       // repo_org_provider_owner_name_unique: the repo is already connected
       // to this organization (the constraint is the source of truth).
-      if (isUniqueViolation(error)) return { conflict: true as const, row: null };
+      if (isUniqueViolation(error))
+        return { conflict: true as const, row: null };
       throw error;
     }
   });

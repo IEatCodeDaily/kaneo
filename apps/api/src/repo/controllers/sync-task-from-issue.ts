@@ -1,12 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   repoIssueTable,
   taskRepoItemLinkTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { RepoConflictError, RepoOperationError } from "../errors";
 import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
@@ -21,23 +21,26 @@ function failureStatus(error: unknown): number | undefined {
     .constructor?.status;
   if (typeof staticStatus === "number") return staticStatus;
   const cause = (error as { cause?: unknown }).cause;
-  return cause === undefined || cause === null ? undefined : failureStatus(cause);
+  return cause === undefined || cause === null
+    ? undefined
+    : failureStatus(cause);
 }
 
-export const markSyncBrokenEffect = Effect.fn("repo.markSyncBroken")(
-  function* (linkId: string, reason: string) {
-    const database = yield* Database;
-    yield* database.query((db) =>
-      db
-        .update(taskRepoItemLinkTable)
-        .set({
-          syncBrokenAt: new Date(),
-          syncBrokenReason: reason,
-        })
-        .where(eq(taskRepoItemLinkTable.id, linkId)),
-    );
-  },
-);
+export const markSyncBrokenEffect = Effect.fn("repo.markSyncBroken")(function* (
+  linkId: string,
+  reason: string,
+) {
+  const database = yield* Database;
+  yield* database.query((db) =>
+    db
+      .update(taskRepoItemLinkTable)
+      .set({
+        syncBrokenAt: new Date(),
+        syncBrokenReason: reason,
+      })
+      .where(eq(taskRepoItemLinkTable.id, linkId)),
+  );
+});
 
 /** Promise boundary consumed by webhook handlers (name unchanged). */
 const markSyncBroken = (linkId: string, reason: string) =>
@@ -163,8 +166,7 @@ export const syncTaskFromIssueEffect = Effect.fn("repo.syncTaskFromIssue")(
               .update(taskTable)
               .set({
                 title: (issue.data as { title: string }).title,
-                description:
-                  (issue.data as { body: string | null }).body ?? "",
+                description: (issue.data as { body: string | null }).body ?? "",
               })
               .where(eq(taskTable.id, taskId));
             await tx
@@ -199,5 +201,9 @@ const syncTaskFromIssue = (input: {
   organizationId: string;
 }) => Effect.runPromise(syncTaskFromIssueEffect(input));
 
-export { syncTaskFromIssue, markSyncBroken, syncFollowersForIssue };
-export { accessLostReason };
+export {
+  accessLostReason,
+  markSyncBroken,
+  syncFollowersForIssue,
+  syncTaskFromIssue,
+};

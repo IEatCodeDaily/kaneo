@@ -1,10 +1,10 @@
 import { Effect, Result } from "effect";
-import { syncGitHubRepoEffect } from "../services/sync-github-repo";
 import {
+  GitHubAppError,
   RepoOperationError,
   RepoValidationError,
-  GitHubAppError,
 } from "../errors";
+import { syncGitHubRepoEffect } from "../services/sync-github-repo";
 import { getRepoIssueEffect } from "./get-repo-issue";
 import {
   getActingOctokitEffect,
@@ -275,13 +275,7 @@ const markGitHubIssueDuplicate = (input: {
 
 export const unmarkGitHubIssueDuplicateEffect = Effect.fn(
   "repo.unmarkGitHubIssueDuplicate",
-)(function* ({
-  repoId,
-  number,
-}: {
-  repoId: string;
-  number: number;
-}) {
+)(function* ({ repoId, number }: { repoId: string; number: number }) {
   const issue = yield* getIssueNodeIdEffect(repoId, number);
   yield* Effect.tryPromise({
     try: () =>
@@ -392,13 +386,13 @@ const updateGitHubMilestone = (
 ) => Effect.runPromise(updateGitHubMilestoneEffect(repoId, number, input));
 
 export {
-  closeGitHubIssue,
-  reopenGitHubIssue,
   addGitHubSubIssue,
-  removeGitHubSubIssue,
-  markGitHubIssueDuplicate,
-  unmarkGitHubIssueDuplicate,
-  listGitHubMilestones,
+  closeGitHubIssue,
   createGitHubMilestone,
+  listGitHubMilestones,
+  markGitHubIssueDuplicate,
+  removeGitHubSubIssue,
+  reopenGitHubIssue,
+  unmarkGitHubIssueDuplicate,
   updateGitHubMilestone,
 };

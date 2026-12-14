@@ -95,32 +95,36 @@ describe("getRepoPullRequestChecks parity", () => {
   });
 
   it("reports forbidden sources as unavailable without discarding the other", async () => {
-    const paginate = vi.fn().mockImplementation((_fn: unknown, params: {
-      ref?: string;
-    }) =>
-      params.ref !== undefined
-        ? Promise.reject(Object.assign(new Error("no"), { status: 403 }))
-        : Promise.resolve([
-            {
-              name: "build",
-              display_title: null,
-              status: "completed",
-              conclusion: "success",
-              run_number: 3,
-              run_started_at: null,
-              created_at: "2026-01-01T00:00:00Z",
-              updated_at: "2026-01-01T00:05:00Z",
-              html_url: "u2",
-            },
-          ]),
+    const paginate = vi.fn().mockImplementation(
+      (
+        _fn: unknown,
+        params: {
+          ref?: string;
+        },
+      ) =>
+        params.ref !== undefined
+          ? Promise.reject(Object.assign(new Error("no"), { status: 403 }))
+          : Promise.resolve([
+              {
+                name: "build",
+                display_title: null,
+                status: "completed",
+                conclusion: "success",
+                run_number: 3,
+                run_started_at: null,
+                created_at: "2026-01-01T00:00:00Z",
+                updated_at: "2026-01-01T00:05:00Z",
+                html_url: "u2",
+              },
+            ]),
     );
     mocks.getGitHubRepoClient.mockReturnValue(
       client({
         rest: {
           pulls: {
-            get: vi
-              .fn()
-              .mockResolvedValue({ data: { head: { sha: "abc" }, html_url: "pr" } }),
+            get: vi.fn().mockResolvedValue({
+              data: { head: { sha: "abc" }, html_url: "pr" },
+            }),
           },
           checks: { listForRef: vi.fn() },
           actions: { listWorkflowRunsForRepo: vi.fn() },

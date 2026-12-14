@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, notExists } from "drizzle-orm";
 import { Effect } from "effect";
+import { areTablesEnabledEffectExport as areTablesEnabledEffect } from "../../data-table/require-tables-enabled";
 import {
   initiativeProjectTable,
   initiativeResourceTable,
@@ -14,23 +15,19 @@ import {
   findResourceByType,
   isUniqueViolation,
 } from "../../project/controllers/resources/shared";
+import { validateProjectLeadsEffect } from "../../project/validate-project-leads";
+import { areReposEnabledEffect } from "../../repo/require-repos-enabled";
 import {
   getResourcePrivileges,
   privilegeAllows,
   requireResourcePrivilege,
 } from "../../resource-access";
-import { areTablesEnabledEffectExport as areTablesEnabledEffect } from "../../data-table/require-tables-enabled";
-import { areReposEnabledEffect } from "../../repo/require-repos-enabled";
 import { slugifyResourceName } from "../../utils/slug";
 import {
   InitiativeConflictError,
   InitiativeResourceNotFoundError,
 } from "../errors";
-import {
-  initiativeResourcesEffect,
-  resourceColumns,
-} from "../projection";
-import { validateProjectLeadsEffect } from "../../project/validate-project-leads";
+import { initiativeResourcesEffect, resourceColumns } from "../projection";
 import { projectForLink, projectForLinkEffect } from "./detail";
 import { guardEffect } from "./guard";
 

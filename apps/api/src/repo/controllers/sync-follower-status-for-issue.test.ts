@@ -66,7 +66,13 @@ describe("syncFollowerStatusForIssue parity", () => {
           ],
         ],
         returningRows: [
-          { id: "t1", boardId: "b1", status: "done", title: "T1", userId: "u1" },
+          {
+            id: "t1",
+            boardId: "b1",
+            status: "done",
+            title: "T1",
+            userId: "u1",
+          },
         ],
         query: {
           columnTable: { first: { id: "c9" } },

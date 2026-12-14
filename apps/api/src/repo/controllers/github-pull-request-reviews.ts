@@ -1,5 +1,9 @@
 import { Effect } from "effect";
-import { RepoOperationError, RepoPermissionError, RepoValidationError } from "../errors";
+import {
+  RepoOperationError,
+  RepoPermissionError,
+  RepoValidationError,
+} from "../errors";
 import { formatGitHubCommentBody } from "./github-comment-author-policy";
 import { getActingOctokitEffect } from "./manage-github-repo";
 
@@ -150,7 +154,9 @@ export const createGitHubPullRequestReviewEffect = Effect.fn(
         repo: repo.name,
         pull_number: number,
         event,
-        ...(trimmed ? { body: formatGitHubCommentBody(trimmed, undefined) } : {}),
+        ...(trimmed
+          ? { body: formatGitHubCommentBody(trimmed, undefined) }
+          : {}),
       }),
     catch: (cause) => new RepoOperationError({ cause }),
   });
@@ -218,7 +224,7 @@ const replyToGitHubReviewComment = (args: {
 }) => Effect.runPromise(replyToGitHubReviewCommentEffect(args));
 
 export {
-  listGitHubPullRequestReviews,
   createGitHubPullRequestReview,
+  listGitHubPullRequestReviews,
   replyToGitHubReviewComment,
 };

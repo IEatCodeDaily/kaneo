@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { RepoNotFoundError, RepoOperationError } from "../errors";
 import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
@@ -117,8 +117,7 @@ export const listGitHubRepoPackagesEffect = Effect.fn(
 
   const userPackages = yield* Effect.result(
     Effect.tryPromise({
-      try: () =>
-        octokit.paginate("GET /users/{username}/packages", parameters),
+      try: () => octokit.paginate("GET /users/{username}/packages", parameters),
       catch: (cause) => new RepoOperationError({ cause }),
     }),
   );
@@ -167,4 +166,4 @@ function isGitHubRepoEffect(repoId: string) {
   });
 }
 
-export { listGitHubRepoReleases, listGitHubRepoPackages };
+export { listGitHubRepoPackages, listGitHubRepoReleases };

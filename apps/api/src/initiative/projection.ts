@@ -1,6 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { areTablesEnabled } from "../data-table/require-tables-enabled";
+import {
+  areTablesEnabled,
+  areTablesEnabledEffectExport as areTablesEnabledEffect,
+} from "../data-table/require-tables-enabled";
 import {
   initiativeProjectTable,
   initiativeResourceTable,
@@ -19,7 +22,6 @@ import {
   getProjectsProgressMap,
   listProjectMilestonesMap,
 } from "../project/project-projection";
-import { areTablesEnabledEffectExport as areTablesEnabledEffect } from "../data-table/require-tables-enabled";
 import { areReposEnabledEffect } from "../repo/require-repos-enabled";
 import {
   getResourcePrivileges,

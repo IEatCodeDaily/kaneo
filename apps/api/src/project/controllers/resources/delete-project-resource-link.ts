@@ -26,9 +26,7 @@ export type DeleteProjectResourceLinkInput = {
  */
 export const deleteProjectResourceLinkEffect = Effect.fn(
   "project.deleteResourceLink",
-)(function* (
-  input: DeleteProjectResourceLinkInput,
-) {
+)(function* (input: DeleteProjectResourceLinkInput) {
   yield* assertProjectPrivilegeEffect(
     input.organizationId,
     input.projectId,

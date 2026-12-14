@@ -1,6 +1,6 @@
 import { and, eq, max } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
+import { StatusNotFoundError } from "../../column/errors";
 import {
   boardTable,
   columnTable,
@@ -8,7 +8,7 @@ import {
   taskRepoItemLinkTable,
   taskTable,
 } from "../../database/schema";
-import { StatusNotFoundError } from "../../column/errors";
+import { Database } from "../../database/service";
 import { BoardNotFoundError } from "../../task/errors";
 import {
   RepoConflictError,
@@ -35,7 +35,10 @@ export const addSyncedTaskEffect = Effect.fn("repo.addSyncedTask")(function* ({
       .select()
       .from(repoIssueTable)
       .where(
-        and(eq(repoIssueTable.repoId, repoId), eq(repoIssueTable.number, number)),
+        and(
+          eq(repoIssueTable.repoId, repoId),
+          eq(repoIssueTable.number, number),
+        ),
       )
       .limit(1),
   );
@@ -139,54 +142,54 @@ const addSyncedTask = (input: {
   organizationId: string;
 }) => Effect.runPromise(addSyncedTaskEffect(input));
 
-export const unsyncTaskFromIssueEffect = Effect.fn(
-  "repo.unsyncTaskFromIssue",
-)(function* ({
-  repoId,
-  number,
-  taskId,
-  organizationId,
-}: {
-  repoId: string;
-  number: number;
-  taskId: string;
-  organizationId: string;
-}) {
-  const database = yield* Database;
-  const [link] = yield* database.query((db) =>
-    db
-      .select({ id: taskRepoItemLinkTable.id })
-      .from(taskRepoItemLinkTable)
-      .innerJoin(taskTable, eq(taskRepoItemLinkTable.taskId, taskTable.id))
-      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .innerJoin(
-        repoIssueTable,
-        eq(taskRepoItemLinkTable.repoIssueId, repoIssueTable.id),
-      )
-      .where(
-        and(
-          eq(repoIssueTable.repoId, repoId),
-          eq(repoIssueTable.number, number),
-          eq(taskTable.id, taskId),
-          eq(boardTable.organizationId, organizationId),
-          eq(taskRepoItemLinkTable.syncEnabled, true),
-        ),
-      )
-      .limit(1),
-  );
-  if (!link) {
-    return yield* new RepoItemNotFoundError({
-      message: "Synced task not found",
-    });
-  }
-  yield* database.query((db) =>
-    db
-      .update(taskRepoItemLinkTable)
-      .set({ syncEnabled: false, syncBrokenAt: null, syncBrokenReason: null })
-      .where(eq(taskRepoItemLinkTable.id, link.id)),
-  );
-  return link;
-});
+export const unsyncTaskFromIssueEffect = Effect.fn("repo.unsyncTaskFromIssue")(
+  function* ({
+    repoId,
+    number,
+    taskId,
+    organizationId,
+  }: {
+    repoId: string;
+    number: number;
+    taskId: string;
+    organizationId: string;
+  }) {
+    const database = yield* Database;
+    const [link] = yield* database.query((db) =>
+      db
+        .select({ id: taskRepoItemLinkTable.id })
+        .from(taskRepoItemLinkTable)
+        .innerJoin(taskTable, eq(taskRepoItemLinkTable.taskId, taskTable.id))
+        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .innerJoin(
+          repoIssueTable,
+          eq(taskRepoItemLinkTable.repoIssueId, repoIssueTable.id),
+        )
+        .where(
+          and(
+            eq(repoIssueTable.repoId, repoId),
+            eq(repoIssueTable.number, number),
+            eq(taskTable.id, taskId),
+            eq(boardTable.organizationId, organizationId),
+            eq(taskRepoItemLinkTable.syncEnabled, true),
+          ),
+        )
+        .limit(1),
+    );
+    if (!link) {
+      return yield* new RepoItemNotFoundError({
+        message: "Synced task not found",
+      });
+    }
+    yield* database.query((db) =>
+      db
+        .update(taskRepoItemLinkTable)
+        .set({ syncEnabled: false, syncBrokenAt: null, syncBrokenReason: null })
+        .where(eq(taskRepoItemLinkTable.id, link.id)),
+    );
+    return link;
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 const unsyncTaskFromIssue = (input: {

@@ -9,7 +9,10 @@ export const createTaskTemplateEffect = Effect.fn("taskTemplate.create")(
     const [created] = yield* database.query((db) =>
       db
         .insert(taskTemplateTable)
-        .values({ organizationId, ...input } as typeof taskTemplateTable.$inferInsert)
+        .values({
+          organizationId,
+          ...input,
+        } as typeof taskTemplateTable.$inferInsert)
         .returning(),
     );
 

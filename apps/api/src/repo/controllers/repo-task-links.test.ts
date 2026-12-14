@@ -105,7 +105,14 @@ describe("getTaskRepoItemLinks parity", () => {
         id: "l1",
         createdAt: "d1",
         syncEnabled: true,
-        issue: { id: "i1", number: 7, title: "T", state: "open", url: "u1", repoId: "r1" },
+        issue: {
+          id: "i1",
+          number: 7,
+          title: "T",
+          state: "open",
+          url: "u1",
+          repoId: "r1",
+        },
         pullRequest: null,
       },
       {
@@ -113,7 +120,14 @@ describe("getTaskRepoItemLinks parity", () => {
         createdAt: "d2",
         syncEnabled: null,
         issue: null,
-        pullRequest: { id: "p1", number: 3, title: "P", state: "open", url: "u2", repoId: "r1" },
+        pullRequest: {
+          id: "p1",
+          number: 3,
+          title: "P",
+          state: "open",
+          url: "u2",
+          repoId: "r1",
+        },
       },
     ];
     state.set(fakeDb({ selectQueue: [rows] }));
@@ -183,7 +197,10 @@ describe("addRepoItemTaskLink parity", () => {
   it("returns the freshly created link", async () => {
     const link = { id: "l1" };
     state.set(
-      fakeDb({ selectQueue: [[{ id: "i1" }], [{ id: "t1" }]], returningRows: [link] }),
+      fakeDb({
+        selectQueue: [[{ id: "i1" }], [{ id: "t1" }]],
+        returningRows: [link],
+      }),
     );
     expect(
       await addRepoItemTaskLink({

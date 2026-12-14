@@ -99,7 +99,8 @@ export const createProjectResourceLinkEffect = Effect.fn(
     } catch (error) {
       // The composite FK re-enforces identity for races; a unique-violation
       // maps to the typed 409, everything else rides out as a DatabaseError.
-      if (isUniqueViolation(error)) return { conflict: true as const, row: null };
+      if (isUniqueViolation(error))
+        return { conflict: true as const, row: null };
       throw error;
     }
   });

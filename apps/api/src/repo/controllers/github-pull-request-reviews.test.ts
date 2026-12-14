@@ -37,7 +37,14 @@ describe("github-pull-request-reviews parity", () => {
           user: { login: "r", avatar_url: "a" },
           html_url: "u1",
         },
-        { id: 2, state: "PENDING", body: "draft", submitted_at: null, user: null, html_url: null },
+        {
+          id: 2,
+          state: "PENDING",
+          body: "draft",
+          submitted_at: null,
+          user: null,
+          html_url: null,
+        },
       ],
     });
     const listReviewComments = vi.fn().mockResolvedValue({
@@ -145,9 +152,9 @@ describe("github-pull-request-reviews parity", () => {
   });
 
   it("submits the review as the acting member", async () => {
-    const createReview = vi
-      .fn()
-      .mockResolvedValue({ data: { id: 3, state: "APPROVED", html_url: "u3" } });
+    const createReview = vi.fn().mockResolvedValue({
+      data: { id: 3, state: "APPROVED", html_url: "u3" },
+    });
     mocks.getActingOctokit.mockReturnValue(
       Effect.succeed({
         repo: { owner: "acme", name: "app" },
@@ -178,7 +185,9 @@ describe("github-pull-request-reviews parity", () => {
     mocks.getActingOctokit.mockReturnValue(
       Effect.succeed({
         repo: { owner: "acme", name: "app" },
-        octokit: { rest: { pulls: { createReplyForReviewComment: createReply } } },
+        octokit: {
+          rest: { pulls: { createReplyForReviewComment: createReply } },
+        },
         actedAsUser: false,
       }),
     );

@@ -130,7 +130,9 @@ describe("list-github-repo-resources parity", () => {
     state.set(fakeDb({ selectQueue: [[{ provider: "github" }]] }));
     const paginate = vi
       .fn()
-      .mockRejectedValue(Object.assign(new Error("no permission"), { status: 404 }));
+      .mockRejectedValue(
+        Object.assign(new Error("no permission"), { status: 404 }),
+      );
     mocks.getGitHubRepoClient.mockReturnValue(
       Effect.succeed({
         repo: { owner: "acme", name: "app" },

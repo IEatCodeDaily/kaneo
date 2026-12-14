@@ -28,7 +28,9 @@ vi.mock("../../events", () => ({
 }));
 
 const privileges = vi.hoisted(() => new Map<string, string>());
-const findProjectTicket = vi.hoisted(() => vi.fn(async (..._: unknown[]) => null as unknown));
+const findProjectTicket = vi.hoisted(() =>
+  vi.fn(async (..._: unknown[]) => null as unknown),
+);
 
 vi.mock("../../resource-access", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();

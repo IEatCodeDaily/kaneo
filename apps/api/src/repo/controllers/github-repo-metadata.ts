@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { RepoOperationError } from "../errors";
 import { listGitHubMilestonesEffect } from "./github-issue-management";
 import { getGitHubRepoClientEffect } from "./manage-github-repo";
@@ -46,7 +46,8 @@ export const getGitHubRepoMetadataEffect = Effect.fn(
     return EMPTY_METADATA;
   }
 
-  const { repo: githubRepo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const { repo: githubRepo, octokit } =
+    yield* getGitHubRepoClientEffect(repoId);
   const target = { owner: githubRepo.owner, repo: githubRepo.name };
 
   const [labels, assignees, milestones] = yield* Effect.tryPromise({

@@ -34,9 +34,7 @@ export async function areReposEnabled(organizationId: string) {
 }
 
 export const assertReposEnabledEffect = Effect.fn("repo.assertEnabled")(
-  function* (
-    organizationId: string,
-  ) {
+  function* (organizationId: string) {
     if (!organizationId) {
       return yield* new RepoValidationError({
         message: "Organization ID could not be determined",

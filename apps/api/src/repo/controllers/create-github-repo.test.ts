@@ -1,6 +1,6 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
-import { Effect } from "effect";
 
 const mocks = vi.hoisted(() => ({
   getInstallationOctokit: vi.fn(),
@@ -58,7 +58,9 @@ beforeEach(() => {
 describe("createGithubRepo parity", () => {
   it("400s when the installation is not connected to the organization", async () => {
     state.set(
-      fakeDb({ query: { organizationGithubInstallationTable: { first: undefined } } }),
+      fakeDb({
+        query: { organizationGithubInstallationTable: { first: undefined } },
+      }),
     );
     const error = await failureOf(() =>
       createGithubRepo({

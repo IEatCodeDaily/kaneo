@@ -57,10 +57,12 @@ const failureOf = async (run: () => Promise<unknown>) =>
 
 // Guard failures were naked Errors (no status) before the migration and 500
 // tagged errors after it — accept both so the pins are green on both sides.
-const expect500 = (error: {
-  status?: number;
-  constructor?: { status?: number };
-} | null) => {
+const expect500 = (
+  error: {
+    status?: number;
+    constructor?: { status?: number };
+  } | null,
+) => {
   const status = error?.status ?? error?.constructor?.status;
   expect(status === undefined || status === 500).toBe(true);
 };
@@ -113,9 +115,9 @@ const octokit = {
       },
     ]);
   }),
-  request: vi
-    .fn()
-    .mockResolvedValue({ data: { additions: 1, deletions: 2, changed_files: 3 } }),
+  request: vi.fn().mockResolvedValue({
+    data: { additions: 1, deletions: 2, changed_files: 3 },
+  }),
 };
 
 beforeEach(() => {
