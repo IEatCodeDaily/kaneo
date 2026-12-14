@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
 import { fakeDb } from "../effect/test";
 
 const state = vi.hoisted(() => {
@@ -41,6 +42,7 @@ vi.mock("../project/project-projection", () => ({
 
 vi.mock("./projection", () => ({
   projectInitiatives: vi.fn(async () => new Map()),
+  projectInitiativesEffect: vi.fn(() => Effect.succeed(new Map())),
 }));
 
 import { listProjectMilestonesMap } from "../project/project-projection";
@@ -61,8 +63,8 @@ describe("workDigest parity", () => {
     accessIds.queue = [["i1"], ["p1", "p2"]];
     state.set(
       fakeDb({
-        // initiative candidates, project candidates, initiative latest+activity,
-        // project latest+activity (Promise.all issues them in that order)
+        // Effect.all runs sequentially: initiative loadWork completes
+        // (candidates, latest, activity) before the project's does.
         selectQueue: [
           [
             {
@@ -73,6 +75,8 @@ describe("workDigest parity", () => {
               targetDate: null,
             },
           ],
+          [],
+          [],
           [
             {
               id: "p1",
@@ -89,8 +93,6 @@ describe("workDigest parity", () => {
               targetDate: null,
             },
           ],
-          [],
-          [],
           // project latest: p1 has a stale update
           [
             {
@@ -164,7 +166,6 @@ describe("workDigest parity", () => {
               targetDate: null,
             },
           ],
-          [],
           // initiative latest: at-risk, fresh
           [
             {
@@ -173,6 +174,7 @@ describe("workDigest parity", () => {
               createdAt: new Date(now.getTime() - 1 * day),
             },
           ],
+          [],
           [],
         ],
       }),

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database } from "../database/service";
 import {
   initiativeTable,
   initiativeUpdateTable,
@@ -9,14 +10,24 @@ import {
 } from "../database/schema";
 import { listProjectMilestonesMap } from "../project/project-projection";
 import { listAccessibleResourceIds } from "../resource-access";
-import { projectInitiatives } from "./projection";
+import { projectInitiativesEffect } from "./projection";
 
-async function loadWork(
+type WorkRow = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  targetDate: string | null;
+  kind: "project" | "initiative";
+};
+
+const loadWorkEffect = Effect.fn("initiative.loadWork")(function* (
   organizationId: string,
   userId: string,
   kind: "project" | "initiative",
   since: Date,
 ) {
+  const database = yield* Database;
   const table = kind === "project" ? projectTable : initiativeTable;
   const updates =
     kind === "project" ? projectUpdateTable : initiativeUpdateTable;
@@ -24,50 +35,58 @@ async function loadWork(
     kind === "project"
       ? projectUpdateTable.projectId
       : initiativeUpdateTable.initiativeId;
-  const candidates = await db
-    .select({
-      id: table.id,
-      name: table.name,
-      slug: table.slug,
-      status: table.status,
-      targetDate: table.targetDate,
-    })
-    .from(table)
-    .where(
-      and(eq(table.organizationId, organizationId), isNull(table.archivedAt)),
-    )
-    .orderBy(asc(table.name), asc(table.id));
-  const ids = await listAccessibleResourceIds({
-    organizationId,
-    userId,
-    resourceType: kind,
-    resourceIds: candidates.map(({ id }) => id),
-  });
-  if (!ids.length) return { work: [], activity: [], latest: [] };
-  const visible = new Set(ids);
-  const [latest, activity] = await Promise.all([
-    db
-      .selectDistinctOn([parentId], {
-        parentId,
-        health: updates.health,
-        createdAt: updates.createdAt,
-      })
-      .from(updates)
-      .where(inArray(parentId, ids))
-      .orderBy(parentId, desc(updates.createdAt), desc(updates.id)),
+  const candidates = yield* database.query((db) =>
     db
       .select({
-        parentId,
-        updateId: updates.id,
-        health: updates.health,
-        createdAt: updates.createdAt,
-        content: updates.content,
-        authorName: userTable.name,
+        id: table.id,
+        name: table.name,
+        slug: table.slug,
+        status: table.status,
+        targetDate: table.targetDate,
       })
-      .from(updates)
-      .leftJoin(userTable, eq(updates.authorId, userTable.id))
-      .where(and(inArray(parentId, ids), gte(updates.createdAt, since)))
-      .orderBy(desc(updates.createdAt), desc(updates.id)),
+      .from(table)
+      .where(
+        and(eq(table.organizationId, organizationId), isNull(table.archivedAt)),
+      )
+      .orderBy(asc(table.name), asc(table.id)),
+  );
+  const ids = yield* Effect.promise(() =>
+    listAccessibleResourceIds({
+      organizationId,
+      userId,
+      resourceType: kind,
+      resourceIds: candidates.map(({ id }) => id),
+    }),
+  );
+  if (!ids.length) return { work: [] as WorkRow[], activity: [], latest: [] };
+  const visible = new Set(ids);
+  const [latest, activity] = yield* Effect.all([
+    database.query((db) =>
+      db
+        .selectDistinctOn([parentId], {
+          parentId,
+          health: updates.health,
+          createdAt: updates.createdAt,
+        })
+        .from(updates)
+        .where(inArray(parentId, ids))
+        .orderBy(parentId, desc(updates.createdAt), desc(updates.id)),
+    ),
+    database.query((db) =>
+      db
+        .select({
+          parentId,
+          updateId: updates.id,
+          health: updates.health,
+          createdAt: updates.createdAt,
+          content: updates.content,
+          authorName: userTable.name,
+        })
+        .from(updates)
+        .leftJoin(userTable, eq(updates.authorId, userTable.id))
+        .where(and(inArray(parentId, ids), gte(updates.createdAt, since)))
+        .orderBy(desc(updates.createdAt), desc(updates.id)),
+    ),
   ]);
   return {
     work: candidates
@@ -76,7 +95,7 @@ async function loadWork(
     activity,
     latest,
   };
-}
+});
 
 /**
  * Open milestones of the given started projects that are overdue or due within
@@ -84,7 +103,7 @@ async function loadWork(
  * are already the requester's visible ones, and the lister counts only the
  * tickets the requester may see.
  */
-async function dueMilestones(
+const dueMilestonesEffect = Effect.fn("initiative.dueMilestones")(function* (
   organizationId: string,
   userId: string,
   projects: Array<{ id: string; name: string; slug: string }>,
@@ -94,7 +113,9 @@ async function dueMilestones(
   const ids = projects.map(({ id }) => id);
   if (!ids.length) return [];
   const byId = new Map(projects.map((project) => [project.id, project]));
-  const byProject = await listProjectMilestonesMap(organizationId, ids, userId);
+  const byProject = yield* Effect.promise(() =>
+    listProjectMilestonesMap(organizationId, ids, userId),
+  );
   return (
     [...byProject.values()]
       .flat()
@@ -123,7 +144,7 @@ async function dueMilestones(
       // soonest first; a stable sort keeps each project's own order for equal dates
       .sort((a, b) => a.targetDate.localeCompare(b.targetDate))
   );
-}
+});
 
 type DigestReason =
   | "at-risk"
@@ -133,17 +154,23 @@ type DigestReason =
   | "stale"
   | "due";
 
-export async function workDigest(organizationId: string, userId: string) {
+export const workDigestEffect = Effect.fn("initiative.workDigest")(function* (
+  organizationId: string,
+  userId: string,
+) {
   const now = new Date();
   const day = 24 * 60 * 60 * 1000;
   const since = new Date(now.getTime() - 7 * day);
   const today = now.toISOString().slice(0, 10);
   const until = new Date(now.getTime() + 7 * day).toISOString().slice(0, 10);
-  const results = await Promise.all([
-    loadWork(organizationId, userId, "initiative", since),
-    loadWork(organizationId, userId, "project", since),
+  const results = yield* Effect.all([
+    loadWorkEffect(organizationId, userId, "initiative", since),
+    loadWorkEffect(organizationId, userId, "project", since),
   ]);
-  const withReasons = ({ work, latest }: (typeof results)[number]) => {
+  const withReasons = ({
+    work,
+    latest,
+  }: (typeof results)[number]) => {
     const byId = new Map(latest.map((row) => [row.parentId, row]));
     return work.flatMap((row) => {
       if (row.status !== "active" && row.status !== "started") return [];
@@ -159,10 +186,17 @@ export async function workDigest(organizationId: string, userId: string) {
   };
   const projects = results[1].work;
   // a project's row names the initiative it sits in, when the requester may see it
-  const initiatives = await projectInitiatives(
+  const initiatives = yield* projectInitiativesEffect(
     organizationId,
     projects.map(({ id }) => id),
     userId,
+  );
+  const milestoneAttention = yield* dueMilestonesEffect(
+    organizationId,
+    userId,
+    projects.filter((row) => row.status === "started"),
+    today,
+    until,
   );
   const attention = [
     ...withReasons(results[0]),
@@ -170,13 +204,7 @@ export async function workDigest(organizationId: string, userId: string) {
       ...row,
       initiative: initiatives.get(row.id) ?? null,
     })),
-    ...(await dueMilestones(
-      organizationId,
-      userId,
-      projects.filter((row) => row.status === "started"),
-      today,
-      until,
-    )),
+    ...milestoneAttention,
   ];
   const updates = results
     .flatMap(({ work, activity }) => {
@@ -192,4 +220,8 @@ export async function workDigest(organizationId: string, userId: string) {
         a.updateId.localeCompare(b.updateId),
     );
   return { since, attention, updates };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const workDigest = (organizationId: string, userId: string) =>
+  Effect.runPromise(workDigestEffect(organizationId, userId));
