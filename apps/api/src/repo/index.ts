@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
@@ -1046,29 +1046,24 @@ const repo = new Hono<{
           const input = c.req.valid("json");
           // The 500-with-message shape of the old catch-rethrow is preserved:
           // both validation and upload failures surface as RepoOperationError.
-          const uploaded = yield* Effect.result(
-            Effect.tryPromise({
-              try: async () => {
-                validateTaskAssetUploadInput(input.contentType, input.size);
-                return createRepoMediaUploadUrl({
-                  organizationId: c.get("organizationId"),
-                  repoId: id,
-                  surface: input.surface,
-                  filename: input.filename,
-                  contentType: input.contentType,
-                });
-              },
-              catch: (cause) =>
-                new RepoOperationError({
-                  message:
-                    cause instanceof Error ? cause.message : "Invalid upload",
-                }),
-            }),
-          );
-          if (Result.isFailure(uploaded)) {
-            return yield* uploaded.failure;
-          }
-          return c.json(uploaded.success);
+          const uploaded = yield* Effect.tryPromise({
+            try: async () => {
+              validateTaskAssetUploadInput(input.contentType, input.size);
+              return createRepoMediaUploadUrl({
+                organizationId: c.get("organizationId"),
+                repoId: id,
+                surface: input.surface,
+                filename: input.filename,
+                contentType: input.contentType,
+              });
+            },
+            catch: (cause) =>
+              new RepoOperationError({
+                message:
+                  cause instanceof Error ? cause.message : "Invalid upload",
+              }),
+          });
+          return c.json(uploaded);
         }),
       ),
   )
