@@ -57,7 +57,7 @@ const statusRow = (slug: string) => ({
   isFinal: false,
 });
 
-const dbFor = (operation: string, value?: string | null) => {
+const dbFor = (operation: string) => {
   if (operation === "updateStatus") {
     return fakeDb({
       selectQueue: [[taskRow("t1")], [membershipRow], [statusRow("done")]],
