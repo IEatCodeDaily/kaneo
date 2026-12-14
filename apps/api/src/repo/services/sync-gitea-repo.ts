@@ -93,7 +93,12 @@ async function giteaGetAll(
   return out;
 }
 
-export const syncGiteaRepoEffect = Effect.fn("repo.syncGiteaRepo")(function* (
+/**
+ * One resolve+sync pass. Re-reads the repo row and re-reads its config on
+ * EVERY invocation, so each single-flight run (initial and trailing) sees
+ * fresh state — pre-migration behavior.
+ */
+const syncOnceEffect = Effect.fn("repo.syncGiteaOnce")(function* (
   repoId: string,
 ) {
   const database = yield* Database;
@@ -119,13 +124,29 @@ export const syncGiteaRepoEffect = Effect.fn("repo.syncGiteaRepo")(function* (
     });
   }
 
+  return yield* Effect.tryPromise({
+    try: () => giteaSync(repo, config.baseUrl, config.token),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
+});
+
+export const syncGiteaRepoEffect = Effect.fn("repo.syncGiteaRepo")(function* (
+  repoId: string,
+) {
   // Single-flight + dirty-flag trailing re-run: see repo-sync-flight.ts.
+  // The run thunk re-resolves repo + config per invocation: a token rotation
+  // that lands mid-sync must not leave the trailing re-run on the first
+  // caller's captured state.
   return yield* Effect.tryPromise({
     try: () =>
-      runBoundedSync(repoId, () =>
-        giteaSync(repo, config.baseUrl, config.token),
-      ),
-    catch: (cause) => new RepoOperationError({ cause }),
+      runBoundedSync(repoId, () => Effect.runPromise(syncOnceEffect(repoId))),
+    // A typed failure from the run (missing repo, wrong provider, missing
+    // config) is already the domain error — pass it through instead of
+    // double-wrapping.
+    catch: (cause) =>
+      cause instanceof RepoOperationError
+        ? cause
+        : new RepoOperationError({ cause }),
   });
 });
 

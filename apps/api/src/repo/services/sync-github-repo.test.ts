@@ -187,3 +187,64 @@ describe("syncGitHubIssue parity", () => {
     expect(number).toBe(5);
   });
 });
+
+// SF2 pin: the single-flight's trailing re-run invokes the same `run` thunk,
+// so the thunk must re-resolve repo + installation per invocation. A closure
+// over the first caller's captures makes the trailing re-run sync the stale
+// row after a rename/transfer, config rotation or app reinstall mid-sync.
+describe("syncGitHubRepo trailing re-run freshness", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.set(fakeDb({ query: { repoTable: { first: githubRepo } } }));
+    mocks.resolveInstallationIdEffect.mockReturnValue(Effect.succeed(42));
+    mocks.getInstallationOctokit.mockResolvedValue(octokit);
+  });
+
+  it("re-resolves the repo row and installation for the trailing re-run", async () => {
+    // First run blocks mid-pagination while a joiner marks the repo dirty.
+    let release!: (items: unknown[]) => void;
+    let firstRunBlocked = true;
+    octokit.paginate.mockImplementation((route: string) => {
+      if (!route.includes("/issues")) return Promise.resolve([]);
+      if (firstRunBlocked) {
+        firstRunBlocked = false;
+        return new Promise<unknown[]>((resolve) => {
+          release = resolve;
+        });
+      }
+      return Promise.resolve([]);
+    });
+
+    const first = syncGitHubRepo("r1");
+    const joiner = syncGitHubRepo("r1");
+
+    // Wait until the first run is parked inside its blocked pagination.
+    await vi.waitFor(() => expect(octokit.paginate).toHaveBeenCalledTimes(1));
+
+    // The repo row is renamed while the first sync is in flight.
+    state.set(
+      fakeDb({
+        query: { repoTable: { first: { ...githubRepo, name: "renamed" } } },
+      }),
+    );
+    release([]);
+
+    await expect(first).resolves.toEqual({ issues: 0, pullRequests: 0 });
+    await expect(joiner).resolves.toEqual({ issues: 0, pullRequests: 0 });
+
+    // The trailing re-run must paginate the RENAMED repo (fresh state), not
+    // the first caller's captured row.
+    await vi.waitFor(() => {
+      const issueCalls = octokit.paginate.mock.calls.filter(([route]) =>
+        (route as string).includes("/issues"),
+      );
+      expect(issueCalls.length).toBeGreaterThanOrEqual(2);
+      const last = issueCalls.at(-1)?.[1] as { repo?: string } | undefined;
+      expect(last?.repo).toBe("renamed");
+    });
+    // Resolution happens exactly twice: once for the first run, once for the
+    // trailing re-run (the joiner joins without resolving).
+    expect(mocks.resolveInstallationIdEffect).toHaveBeenCalledTimes(2);
+    expect(mocks.getInstallationOctokit).toHaveBeenCalledTimes(2);
+  });
+});

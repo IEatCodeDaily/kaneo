@@ -11,6 +11,10 @@
  * (the joiner's promise started before the change happened), so joiners
  * mark the repo dirty and one trailing re-run settles it after the current
  * sync finishes. The 30-minute stale-repo scheduler remains the backstop.
+ *
+ * The trailing re-run invokes the SAME `run` thunk, so `run` must re-resolve
+ * its own state (repo row, provider client, config) per invocation — it must
+ * never close over the first caller's captures.
  */
 export type SyncResult = { issues: number; pullRequests: number };
 

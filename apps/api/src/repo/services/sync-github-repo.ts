@@ -119,7 +119,12 @@ function toDate(value: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export const syncGitHubRepoEffect = Effect.fn("repo.syncGitHubRepo")(function* (
+/**
+ * One resolve+sync pass. Re-reads the repo row and re-resolves the
+ * installation on EVERY invocation, so each single-flight run (initial and
+ * trailing) sees fresh state — pre-migration behavior.
+ */
+const syncOnceEffect = Effect.fn("repo.syncGitHubOnce")(function* (
   repoId: string,
 ) {
   const database = yield* Database;
@@ -145,12 +150,30 @@ export const syncGitHubRepoEffect = Effect.fn("repo.syncGitHubRepo")(function* (
     catch: (cause) => new RepoOperationError({ cause }),
   });
 
+  return yield* Effect.tryPromise({
+    try: () => githubSync(repo, octokit),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
+});
+
+export const syncGitHubRepoEffect = Effect.fn("repo.syncGitHubRepo")(function* (
+  repoId: string,
+) {
   // Single-flight + dirty-flag trailing re-run: see repo-sync-flight.ts.
   // Lives here (not in the syncRepo router) so direct callers — issue
-  // management, repo management — are bounded too.
+  // management, repo management — are bounded too. The run thunk re-resolves
+  // repo + installation per invocation: a rename/transfer, token rotation or
+  // app reinstall that lands mid-sync must not leave the trailing re-run on
+  // the first caller's captured state.
   return yield* Effect.tryPromise({
-    try: () => runBoundedSync(repoId, () => githubSync(repo, octokit)),
-    catch: (cause) => new RepoOperationError({ cause }),
+    try: () =>
+      runBoundedSync(repoId, () => Effect.runPromise(syncOnceEffect(repoId))),
+    // A typed failure from the run (missing repo, wrong provider) is already
+    // the domain error — pass it through instead of double-wrapping.
+    catch: (cause) =>
+      cause instanceof RepoOperationError
+        ? cause
+        : new RepoOperationError({ cause }),
   });
 });
 
