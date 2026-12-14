@@ -50,6 +50,8 @@ export async function expectEffectFailure<E>(
  */
 export type FakeDbResult = {
   select?: unknown[];
+  /** Per-query rows consumed in call order (one entry per db.select call). */
+  selectQueue?: unknown[][];
   rows?: unknown[];
   /** Rows resolved by insert/update/delete `.returning()` chains. */
   returningRows?: unknown[];
@@ -58,16 +60,31 @@ export type FakeDbResult = {
 };
 
 export function fakeDb(result: FakeDbResult = {}): unknown {
-  const rows = result.select ?? [];
   const chain: Record<string, unknown> = {};
   const self = () => chain;
-  chain.select = self;
+  // Each `db.select(...)` call (one per query builder) consumes the next
+  // queue entry when `selectQueue` is canned, so multi-query controllers get
+  // per-query rows in call order.
+  let queueIndex = 0;
+  let pendingRows: unknown[] = [];
+  chain.select = () => {
+    if (result.selectQueue) {
+      pendingRows =
+        result.selectQueue[Math.min(queueIndex, result.selectQueue.length - 1)] ??
+        [];
+      queueIndex += 1;
+    } else {
+      pendingRows = result.select ?? [];
+    }
+    return chain;
+  };
   chain.from = self;
   chain.innerJoin = self;
   chain.leftJoin = self;
   chain.where = self;
   chain.set = self;
-  const resolveRows = () => Promise.resolve(result.returningRows ?? result.select ?? []);
+  const resolveRows = () =>
+    Promise.resolve(result.returningRows ?? pendingRows);
   chain.returning = resolveRows;
   chain.limit = () => Promise.resolve(resolveRows());
   chain.orderBy = () => Promise.resolve(resolveRows());
