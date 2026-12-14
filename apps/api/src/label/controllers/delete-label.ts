@@ -25,7 +25,9 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
   }
 
   if (label.taskId) {
-    // Task-level label: fetch task, delete with event + GitHub sync
+    // Task-level label: fetch task, delete with event + GitHub sync.
+    // Hoisted so the narrowing survives into the query callback.
+    const taskId = label.taskId;
     const [task] = yield* database.query((db) =>
       db
         .select({
@@ -35,7 +37,7 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
         })
         .from(taskTable)
         .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-        .where(eq(taskTable.id, label.taskId))
+        .where(eq(taskTable.id, taskId))
         .limit(1),
     );
 
@@ -80,6 +82,8 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
       message: "Label has no organization",
     });
   }
+  // Hoisted so the narrowing survives into the query callbacks below.
+  const organizationId = label.organizationId;
 
   // Organization-level label: delete the label and cascade to all task-level copies
   const [deletedLabel] = yield* database.query((db) =>
@@ -105,7 +109,7 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
       .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
       .where(
         and(
-          eq(labelTable.organizationId, label.organizationId),
+          eq(labelTable.organizationId, organizationId),
           eq(labelTable.name, label.name),
           isNotNull(labelTable.taskId),
         ),
@@ -118,7 +122,7 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
       .delete(labelTable)
       .where(
         and(
-          eq(labelTable.organizationId, label.organizationId),
+          eq(labelTable.organizationId, organizationId),
           eq(labelTable.name, label.name),
           isNotNull(labelTable.taskId),
         ),

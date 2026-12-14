@@ -9,7 +9,7 @@ import {
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { parseMentionIds } from "../../utils/parse-mentions";
-import { TaskOperationError, TaskValidationError } from "../errors";
+import { TaskOperationError } from "../errors";
 import {
   assertValidTaskStatusEffect,
   resolveStatusByTypeEffect,

@@ -75,6 +75,8 @@ export const updateColumnEffect = Effect.fn("column.updateColumn")(function* (
     }
     yield* assertNotLastOfTypeEffect(existing);
     // Positions are per type: a re-typed status joins the end of its new group.
+    // Hoisted so the narrowing from isStatusType survives into the query callback.
+    const statusType = data.statusType;
     const [maxPos] = yield* database.query((db) =>
       db
         .select({
@@ -84,7 +86,7 @@ export const updateColumnEffect = Effect.fn("column.updateColumn")(function* (
         .where(
           and(
             eq(columnTable.boardId, existing.boardId),
-            eq(columnTable.statusType, data.statusType),
+            eq(columnTable.statusType, statusType),
           ),
         ),
     );

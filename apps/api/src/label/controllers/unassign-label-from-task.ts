@@ -41,7 +41,7 @@ export const unassignLabelFromTaskEffect = Effect.fn(
       })
       .from(taskTable)
       .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .where(eq(taskTable.id, label.taskId))
+      .where(eq(taskTable.id, label.taskId ?? ""))
       .limit(1),
   );
 
