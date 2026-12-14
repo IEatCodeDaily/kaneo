@@ -1,14 +1,15 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { STATUS_TYPES } from "../task/status-taxonomy";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import createColumn from "./controllers/create-column";
-import deleteColumn from "./controllers/delete-column";
-import getColumns from "./controllers/get-columns";
-import reorderColumns from "./controllers/reorder-columns";
-import updateColumn from "./controllers/update-column";
+import { createColumnEffect } from "./controllers/create-column";
+import { deleteColumnEffect } from "./controllers/delete-column";
+import { getColumnsEffect } from "./controllers/get-columns";
+import { reorderColumnsEffect } from "./controllers/reorder-columns";
+import { updateColumnEffect } from "./controllers/update-column";
 
 const column = new Hono<{
   Variables: {
@@ -34,7 +35,7 @@ const column = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const columns = await getColumns(boardId);
+      const columns = await runRoute(getColumnsEffect(boardId));
       return c.json(columns);
     },
   )
@@ -71,14 +72,16 @@ const column = new Hono<{
       const { boardId } = c.req.valid("param");
       const { name, icon, color, statusType, showOnBoard } =
         c.req.valid("json");
-      const result = await createColumn({
-        boardId,
-        name,
-        icon,
-        color,
-        statusType,
-        showOnBoard,
-      });
+      const result = await runRoute(
+        createColumnEffect({
+          boardId,
+          name,
+          icon,
+          color,
+          statusType,
+          showOnBoard,
+        }),
+      );
       return c.json(result);
     },
   )
@@ -114,7 +117,7 @@ const column = new Hono<{
     async (c) => {
       const { boardId } = c.req.valid("param");
       const { columns } = c.req.valid("json");
-      const result = await reorderColumns(boardId, columns);
+      const result = await runRoute(reorderColumnsEffect(boardId, columns));
       return c.json(result);
     },
   )
@@ -149,7 +152,7 @@ const column = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
-      const result = await updateColumn(id, data);
+      const result = await runRoute(updateColumnEffect(id, data));
       return c.json(result);
     },
   )
@@ -173,7 +176,7 @@ const column = new Hono<{
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {
       const { id } = c.req.valid("param");
-      const result = await deleteColumn(id);
+      const result = await runRoute(deleteColumnEffect(id));
       return c.json(result);
     },
   );
