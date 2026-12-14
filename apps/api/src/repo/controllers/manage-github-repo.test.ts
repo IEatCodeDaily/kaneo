@@ -141,11 +141,16 @@ describe("resolveInstallationId parity", () => {
     );
   });
 
-  it("rethrows non-404 installation lookup failures", async () => {
+  it("carries the original error for non-404 installation lookup failures", async () => {
     const boom = Object.assign(new Error("rate limited"), { status: 403 });
     const app = { octokit: { request: vi.fn().mockRejectedValue(boom) } };
     mocks.getGithubApp.mockReturnValue(app);
-    await expect(resolveInstallationId(githubRepo)).rejects.toBe(boom);
+    const error = (await failureOf(() =>
+      resolveInstallationId(githubRepo),
+    )) as { cause?: unknown };
+    // Raw rethrow pre-migration; the tagged wrapper carries it as `.cause`
+    // after the Effect migration — either way the original failure survives.
+    expect(error === boom || error?.cause === boom).toBe(true);
   });
 });
 
