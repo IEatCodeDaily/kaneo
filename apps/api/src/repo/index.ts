@@ -1,7 +1,11 @@
+import { Effect, Result } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
+import { runRoute } from "../effect/route";
+import { RepoOperationError } from "./errors";
+import { Database } from "../database/service";
 import { assetTable } from "../database/schema";
 import { listAccessibleResourceIds } from "../resource-access";
 import {
@@ -13,61 +17,64 @@ import {
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import {
-  addSyncedTask,
-  unsyncTaskFromIssue,
+  addSyncedTaskEffect,
+  unsyncTaskFromIssueEffect,
 } from "./controllers/add-synced-task";
-import { createGithubRepo } from "./controllers/create-github-repo";
-import createRepoCtrl from "./controllers/create-repo";
-import { createSyncedIssueForTask } from "./controllers/create-synced-issue-for-task";
-import deleteRepoCtrl from "./controllers/delete-repo";
-import { getGitHubRepoContents } from "./controllers/get-github-repo-contents";
-import { getGitHubRepoTree } from "./controllers/get-github-repo-tree";
-import getRepoCtrl from "./controllers/get-repo";
-import { getRepoIssue } from "./controllers/get-repo-issue";
-import { getRepoPullRequest } from "./controllers/get-repo-pull-request";
-import { getRepoPullRequestChecks } from "./controllers/get-repo-pull-request-checks";
-import { getRepoPullRequestCommits } from "./controllers/get-repo-pull-request-commits";
-import { getRepoPullRequestFiles } from "./controllers/get-repo-pull-request-files";
+import { createGithubRepoEffect } from "./controllers/create-github-repo";
+import { createRepoEffect } from "./controllers/create-repo";
+import { createSyncedIssueForTaskEffect } from "./controllers/create-synced-issue-for-task";
+import { deleteRepoEffect } from "./controllers/delete-repo";
+import { getGitHubRepoContentsEffect } from "./controllers/get-github-repo-contents";
+import { getGitHubRepoTreeEffect } from "./controllers/get-github-repo-tree";
+import { getRepoEffect } from "./controllers/get-repo";
+import { getRepoIssueEffect } from "./controllers/get-repo-issue";
+import { getRepoPullRequestEffect } from "./controllers/get-repo-pull-request";
+import { getRepoPullRequestChecksEffect } from "./controllers/get-repo-pull-request-checks";
+import { getRepoPullRequestCommitsEffect } from "./controllers/get-repo-pull-request-commits";
+import { getRepoPullRequestFilesEffect } from "./controllers/get-repo-pull-request-files";
 import {
-  addGitHubSubIssue,
-  closeGitHubIssue,
-  createGitHubMilestone,
-  listGitHubMilestones,
-  markGitHubIssueDuplicate,
-  removeGitHubSubIssue,
-  reopenGitHubIssue,
-  unmarkGitHubIssueDuplicate,
-  updateGitHubMilestone,
+  addGitHubSubIssueEffect,
+  closeGitHubIssueEffect,
+  createGitHubMilestoneEffect,
+  listGitHubMilestonesEffect,
+  markGitHubIssueDuplicateEffect,
+  removeGitHubSubIssueEffect,
+  reopenGitHubIssueEffect,
+  unmarkGitHubIssueDuplicateEffect,
+  updateGitHubMilestoneEffect,
 } from "./controllers/github-issue-management";
 import {
-  createGitHubPullRequestReview,
-  listGitHubPullRequestReviews,
+  createGitHubPullRequestReviewEffect,
+  listGitHubPullRequestReviewsEffect,
   REVIEW_EVENTS,
-  replyToGitHubReviewComment,
+  replyToGitHubReviewCommentEffect,
 } from "./controllers/github-pull-request-reviews";
-import { getGitHubRepoMetadata } from "./controllers/github-repo-metadata";
+import { getGitHubRepoMetadataEffect } from "./controllers/github-repo-metadata";
 import {
-  listGitHubRepoPackages,
-  listGitHubRepoReleases,
+  listGitHubRepoPackagesEffect,
+  listGitHubRepoReleasesEffect,
 } from "./controllers/list-github-repo-resources";
-import listRepoIssuesCtrl from "./controllers/list-repo-issues";
-import listRepoPullRequestsCtrl from "./controllers/list-repo-pull-requests";
-import listReposCtrl from "./controllers/list-repos";
+import { listRepoIssuesEffect } from "./controllers/list-repo-issues";
+import { listRepoPullRequestsEffect } from "./controllers/list-repo-pull-requests";
+import { listReposEffect } from "./controllers/list-repos";
 import {
-  createGitHubItemComment,
-  mergeGitHubPullRequest,
-  updateGitHubItem,
+  createGitHubItemCommentEffect,
+  mergeGitHubPullRequestEffect,
+  updateGitHubItemEffect,
 } from "./controllers/manage-github-repo";
 import { toRepoResponse, toRepoResponses } from "./controllers/repo-response";
 import {
-  addRepoItemTaskLink,
-  removeRepoItemTaskLink,
+  addRepoItemTaskLinkEffect,
+  removeRepoItemTaskLinkEffect,
 } from "./controllers/repo-task-links";
-import { syncTaskFromIssue } from "./controllers/sync-task-from-issue";
-import updateRepoCtrl from "./controllers/update-repo";
+import { syncTaskFromIssueEffect } from "./controllers/sync-task-from-issue";
+import { updateRepoEffect } from "./controllers/update-repo";
 import { repoOrganizationAccess } from "./repo-organization-access";
-import { areReposEnabled, requireReposEnabled } from "./require-repos-enabled";
-import { syncRepo } from "./services/sync-gitea-repo";
+import {
+  areReposEnabledEffect,
+  requireReposEnabled,
+} from "./require-repos-enabled";
+import { syncRepo, syncRepoEffect } from "./services/sync-gitea-repo";
 
 // NOTE: the permission statement vocabulary in @kaneo/permissions is
 // `board` | `task` | `label` | `organization` — there is no `repo` verb yet.
@@ -339,28 +346,35 @@ const repo = new Hono<{
       v.object({ organizationId: v.string(), teamId: v.optional(v.string()) }),
     ),
     organizationAccess.fromQuery(),
-    async (c) => {
-      const organizationId = c.get("organizationId");
-      const { teamId } = c.req.valid("query");
-      // A disabled feature is an empty list, not a missing resource. Mutating
-      // routes below still hard-fail via requireReposEnabled.
-      if (!(await areReposEnabled(organizationId))) {
-        return c.json([]);
-      }
-      const repos = await listReposCtrl(organizationId);
-      const accessibleIds = new Set(
-        await listAccessibleResourceIds({
-          organizationId,
-          resourceType: "repo",
-          userId: c.get("userId"),
-          resourceIds: repos.map((repo) => repo.id),
-          teamId,
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const organizationId = c.get("organizationId");
+          const { teamId } = c.req.valid("query");
+          // A disabled feature is an empty list, not a missing resource. Mutating
+          // routes below still hard-fail via requireReposEnabled.
+          if (!(yield* areReposEnabledEffect(organizationId))) {
+            return c.json([]);
+          }
+          const repos = yield* listReposEffect(organizationId);
+          const accessibleIds = new Set(
+            yield* Effect.promise(() =>
+              Promise.resolve(
+                listAccessibleResourceIds({
+                  organizationId,
+                  resourceType: "repo",
+                  userId: c.get("userId"),
+                  resourceIds: repos.map((repo) => repo.id),
+                  teamId,
+                }),
+              ),
+            ),
+          );
+          return c.json(
+            toRepoResponses(repos.filter((repo) => accessibleIds.has(repo.id))),
+          );
         }),
-      );
-      return c.json(
-        toRepoResponses(repos.filter((repo) => accessibleIds.has(repo.id))),
-      );
-    },
+      ),
   )
   .post(
     "/",
@@ -418,31 +432,34 @@ const repo = new Hono<{
     requireReposEnabled,
     // No `repo` permission verb exists yet — reuse `board: ["create"]`.
     requireOrganizationPermission({ board: ["create"] }),
-    async (c) => {
-      const body = c.req.valid("json");
-      const organizationId = c.get("organizationId");
-      const newRepo =
-        body.provider === "github"
-          ? await createGithubRepo({
-              organizationId,
-              installationId: body.installationId as number,
-              owner: body.owner,
-              name: body.name,
-            })
-          : await createRepoCtrl({
-              organizationId,
-              provider: body.provider,
-              owner: body.owner,
-              name: body.name,
-              url: body.url as string,
-              externalId: body.externalId,
-              description: body.description,
-              defaultBranch: body.defaultBranch,
-              isPrivate: body.isPrivate,
-              config: body.config,
-            });
-      return c.json(toRepoResponse(newRepo));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const body = c.req.valid("json");
+          const organizationId = c.get("organizationId");
+          const newRepo =
+            body.provider === "github"
+              ? yield* createGithubRepoEffect({
+                  organizationId,
+                  installationId: body.installationId as number,
+                  owner: body.owner,
+                  name: body.name,
+                })
+              : yield* createRepoEffect({
+                  organizationId,
+                  provider: body.provider,
+                  owner: body.owner,
+                  name: body.name,
+                  url: body.url as string,
+                  externalId: body.externalId,
+                  description: body.description,
+                  defaultBranch: body.defaultBranch,
+                  isPrivate: body.isPrivate,
+                  config: body.config,
+                });
+          return c.json(toRepoResponse(newRepo));
+        }),
+      ),
   )
   .get(
     "/:id",
@@ -461,12 +478,15 @@ const repo = new Hono<{
     }),
     validator("param", v.object({ id: v.string() })),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const organizationId = c.get("organizationId");
-      const repoData = await getRepoCtrl(id, organizationId);
-      return c.json(toRepoResponse(repoData));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const organizationId = c.get("organizationId");
+          const repoData = yield* getRepoEffect(id, organizationId);
+          return c.json(toRepoResponse(repoData));
+        }),
+      ),
   )
   .patch(
     "/:id",
@@ -499,13 +519,20 @@ const repo = new Hono<{
     repoOrganizationAccess(),
     // No `repo` permission verb exists yet — reuse `board: ["update"]`.
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const updates = c.req.valid("json");
-      const organizationId = c.get("organizationId");
-      const updatedRepo = await updateRepoCtrl(id, organizationId, updates);
-      return c.json(toRepoResponse(updatedRepo));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const updates = c.req.valid("json");
+          const organizationId = c.get("organizationId");
+          const updatedRepo = yield* updateRepoEffect(
+            id,
+            organizationId,
+            updates,
+          );
+          return c.json(toRepoResponse(updatedRepo));
+        }),
+      ),
   )
   .delete(
     "/:id",
@@ -527,12 +554,15 @@ const repo = new Hono<{
     repoOrganizationAccess(),
     // No `repo` permission verb exists yet — reuse `board: ["update"]`.
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const organizationId = c.get("organizationId");
-      const deletedRepo = await deleteRepoCtrl(id, organizationId);
-      return c.json(toRepoResponse(deletedRepo));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const organizationId = c.get("organizationId");
+          const deletedRepo = yield* deleteRepoEffect(id, organizationId);
+          return c.json(toRepoResponse(deletedRepo));
+        }),
+      ),
   )
   .get(
     "/:id/contents",
@@ -561,11 +591,16 @@ const repo = new Hono<{
       ),
     ),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const { path = "", ref } = c.req.valid("query") || {};
-      return c.json(await getGitHubRepoContents({ repoId: id, path, ref }));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const { path = "", ref } = c.req.valid("query") || {};
+          return c.json(
+            yield* getGitHubRepoContentsEffect({ repoId: id, path, ref }),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/tree",
@@ -592,11 +627,14 @@ const repo = new Hono<{
       ),
     ),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const { ref } = c.req.valid("query") || {};
-      return c.json(await getGitHubRepoTree({ repoId: id, ref }));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const { ref } = c.req.valid("query") || {};
+          return c.json(yield* getGitHubRepoTreeEffect({ repoId: id, ref }));
+        }),
+      ),
   )
   .get(
     "/:id/issues/:number",
@@ -608,10 +646,15 @@ const repo = new Hono<{
       }),
     ),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(await getRepoIssue(id, number, c.get("organizationId")));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* getRepoIssueEffect(id, number, c.get("organizationId")),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/pull-requests/:number",
@@ -623,12 +666,15 @@ const repo = new Hono<{
       }),
     ),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await getRepoPullRequest(id, number, c.get("organizationId")),
-      );
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* getRepoPullRequestEffect(id, number, c.get("organizationId")),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/issues",
@@ -664,13 +710,17 @@ const repo = new Hono<{
       ),
     ),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const filters = c.req.valid("query") || {};
-      const organizationId = c.get("organizationId");
-      const issues = await listRepoIssuesCtrl(id, organizationId, filters);
-      return c.json(issues);
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const filters = c.req.valid("query") || {};
+          const organizationId = c.get("organizationId");
+          return c.json(
+            yield* listRepoIssuesEffect(id, organizationId, filters),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/pull-requests",
@@ -708,17 +758,17 @@ const repo = new Hono<{
       ),
     ),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const filters = c.req.valid("query") || {};
-      const organizationId = c.get("organizationId");
-      const pullRequests = await listRepoPullRequestsCtrl(
-        id,
-        organizationId,
-        filters,
-      );
-      return c.json(pullRequests);
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const filters = c.req.valid("query") || {};
+          const organizationId = c.get("organizationId");
+          return c.json(
+            yield* listRepoPullRequestsEffect(id, organizationId, filters),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/pull-requests/:number/files",
@@ -737,10 +787,15 @@ const repo = new Hono<{
     }),
     validator("param", pullRequestParamSchema),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(await getRepoPullRequestFiles({ repoId: id, number }));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* getRepoPullRequestFilesEffect({ repoId: id, number }),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/pull-requests/:number/commits",
@@ -759,10 +814,15 @@ const repo = new Hono<{
     }),
     validator("param", pullRequestParamSchema),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(await getRepoPullRequestCommits({ repoId: id, number }));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* getRepoPullRequestCommitsEffect({ repoId: id, number }),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/pull-requests/:number/checks",
@@ -782,10 +842,15 @@ const repo = new Hono<{
     }),
     validator("param", pullRequestParamSchema),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(await getRepoPullRequestChecks({ repoId: id, number }));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* getRepoPullRequestChecksEffect({ repoId: id, number }),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/pull-requests/:number/reviews",
@@ -797,16 +862,19 @@ const repo = new Hono<{
     }),
     validator("param", pullRequestParamSchema),
     repoOrganizationAccess(),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await listGitHubPullRequestReviews({
-          repoId: id,
-          number,
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* listGitHubPullRequestReviewsEffect({
+              repoId: id,
+              number,
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/pull-requests/:number/reviews",
@@ -826,19 +894,22 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      const { event, body } = c.req.valid("json");
-      return c.json(
-        await createGitHubPullRequestReview({
-          repoId: id,
-          number,
-          event,
-          body,
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          const { event, body } = c.req.valid("json");
+          return c.json(
+            yield* createGitHubPullRequestReviewEffect({
+              repoId: id,
+              number,
+              event,
+              body,
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/pull-requests/:number/review-comments/:commentId/replies",
@@ -868,18 +939,21 @@ const repo = new Hono<{
     validator("json", v.object({ body: v.pipe(v.string(), v.minLength(1)) })),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number, commentId } = c.req.valid("param");
-      return c.json(
-        await replyToGitHubReviewComment({
-          repoId: id,
-          number,
-          commentId,
-          body: c.req.valid("json").body,
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number, commentId } = c.req.valid("param");
+          return c.json(
+            yield* replyToGitHubReviewCommentEffect({
+              repoId: id,
+              number,
+              commentId,
+              body: c.req.valid("json").body,
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/:itemType/:number/task-links",
@@ -899,17 +973,20 @@ const repo = new Hono<{
     validator("json", v.object({ taskId: v.string() })),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, itemType, number } = c.req.valid("param");
-      const link = await addRepoItemTaskLink({
-        repoId: id,
-        number,
-        taskId: c.req.valid("json").taskId,
-        itemType: itemType === "issues" ? "issue" : "pullRequest",
-        organizationId: c.get("organizationId"),
-      });
-      return c.json(link);
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, itemType, number } = c.req.valid("param");
+          const link = yield* addRepoItemTaskLinkEffect({
+            repoId: id,
+            number,
+            taskId: c.req.valid("json").taskId,
+            itemType: itemType === "issues" ? "issue" : "pullRequest",
+            organizationId: c.get("organizationId"),
+          });
+          return c.json(link);
+        }),
+      ),
   )
   .delete(
     "/:id/:itemType/:number/task-links/:taskId",
@@ -929,18 +1006,21 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, itemType, number, taskId } = c.req.valid("param");
-      return c.json(
-        await removeRepoItemTaskLink({
-          repoId: id,
-          number,
-          taskId,
-          itemType: itemType === "issues" ? "issue" : "pullRequest",
-          organizationId: c.get("organizationId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, itemType, number, taskId } = c.req.valid("param");
+          return c.json(
+            yield* removeRepoItemTaskLinkEffect({
+              repoId: id,
+              number,
+              taskId,
+              itemType: itemType === "issues" ? "issue" : "pullRequest",
+              organizationId: c.get("organizationId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .put(
     "/:id/media-upload",
@@ -956,26 +1036,38 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const input = c.req.valid("json");
-      try {
-        validateTaskAssetUploadInput(input.contentType, input.size);
-        return c.json(
-          await createRepoMediaUploadUrl({
-            organizationId: c.get("organizationId"),
-            repoId: id,
-            surface: input.surface,
-            filename: input.filename,
-            contentType: input.contentType,
-          }),
-        );
-      } catch (error) {
-        throw new Error(
-          error instanceof Error ? error.message : "Invalid upload",
-        );
-      }
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const input = c.req.valid("json");
+          // The 500-with-message shape of the old catch-rethrow is preserved:
+          // both validation and upload failures surface as RepoOperationError.
+          const uploaded = yield* Effect.result(
+            Effect.tryPromise({
+              try: async () => {
+                validateTaskAssetUploadInput(input.contentType, input.size);
+                return createRepoMediaUploadUrl({
+                  organizationId: c.get("organizationId"),
+                  repoId: id,
+                  surface: input.surface,
+                  filename: input.filename,
+                  contentType: input.contentType,
+                });
+              },
+              catch: (cause) =>
+                new RepoOperationError({
+                  message:
+                    cause instanceof Error ? cause.message : "Invalid upload",
+                }),
+            }),
+          );
+          if (Result.isFailure(uploaded)) {
+            return yield* uploaded.failure;
+          }
+          return c.json(uploaded.success);
+        }),
+      ),
   )
   .post(
     "/:id/media-upload/finalize",
@@ -992,46 +1084,54 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const input = c.req.valid("json");
-      validateTaskAssetUploadInput(input.contentType, input.size);
-      if (
-        !assertRepoMediaKeyMatchesContext(input.key.trim(), {
-          organizationId: c.get("organizationId"),
-          repoId: id,
-          surface: input.surface,
-        })
-      ) {
-        return c.json(
-          { message: "Upload key does not match repo context" },
-          400,
-        );
-      }
-      const [asset] = await db
-        .insert(assetTable)
-        .values({
-          organizationId: c.get("organizationId"),
-          repoId: id,
-          boardId: null,
-          objectKey: input.key.trim(),
-          filename: input.filename,
-          mimeType: input.contentType,
-          size: input.size,
-          kind: isImageContentType(input.contentType) ? "image" : "attachment",
-          surface: input.surface,
-          createdBy: c.get("userId"),
-        })
-        .returning({ id: assetTable.id });
-      if (!asset) {
-        return c.json({ message: "Failed to create asset record" }, 500);
-      }
-      return c.json({
-        id: asset.id,
-        repoId: id,
-        url: `/api/asset/${asset.id}`,
-      });
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const input = c.req.valid("json");
+          validateTaskAssetUploadInput(input.contentType, input.size);
+          if (
+            !assertRepoMediaKeyMatchesContext(input.key.trim(), {
+              organizationId: c.get("organizationId"),
+              repoId: id,
+              surface: input.surface,
+            })
+          ) {
+            return c.json(
+              { message: "Upload key does not match repo context" },
+              400,
+            );
+          }
+          const database = yield* Database;
+          const [asset] = yield* database.query((db) =>
+            db
+              .insert(assetTable)
+              .values({
+                organizationId: c.get("organizationId"),
+                repoId: id,
+                boardId: null,
+                objectKey: input.key.trim(),
+                filename: input.filename,
+                mimeType: input.contentType,
+                size: input.size,
+                kind: isImageContentType(input.contentType)
+                  ? "image"
+                  : "attachment",
+                surface: input.surface,
+                createdBy: c.get("userId"),
+              })
+              .returning({ id: assetTable.id }),
+          );
+          if (!asset) {
+            return c.json({ message: "Failed to create asset record" }, 500);
+          }
+          return c.json({
+            id: asset.id,
+            repoId: id,
+            url: `/api/asset/${asset.id}`,
+          });
+        }),
+      ),
   )
   .post(
     "/:id/synced-issues",
@@ -1048,18 +1148,21 @@ const repo = new Hono<{
     validator("json", v.object({ taskId: v.string() })),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const { taskId } = c.req.valid("json");
-      return c.json(
-        await createSyncedIssueForTask({
-          repoId: id,
-          taskId,
-          organizationId: c.get("organizationId"),
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const { taskId } = c.req.valid("json");
+          return c.json(
+            yield* createSyncedIssueForTaskEffect({
+              repoId: id,
+              taskId,
+              organizationId: c.get("organizationId"),
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/issues/:number/synced-tasks",
@@ -1081,17 +1184,20 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await addSyncedTask({
-          repoId: id,
-          number,
-          ...c.req.valid("json"),
-          organizationId: c.get("organizationId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* addSyncedTaskEffect({
+              repoId: id,
+              number,
+              ...c.req.valid("json"),
+              organizationId: c.get("organizationId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/issues/:number/synced-tasks/:taskId/retry",
@@ -1110,17 +1216,20 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number, taskId } = c.req.valid("param");
-      return c.json(
-        await syncTaskFromIssue({
-          repoId: id,
-          number,
-          taskId,
-          organizationId: c.get("organizationId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number, taskId } = c.req.valid("param");
+          return c.json(
+            yield* syncTaskFromIssueEffect({
+              repoId: id,
+              number,
+              taskId,
+              organizationId: c.get("organizationId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .delete(
     "/:id/issues/:number/synced-tasks/:taskId",
@@ -1139,17 +1248,20 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number, taskId } = c.req.valid("param");
-      return c.json(
-        await unsyncTaskFromIssue({
-          repoId: id,
-          number,
-          taskId,
-          organizationId: c.get("organizationId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number, taskId } = c.req.valid("param");
+          return c.json(
+            yield* unsyncTaskFromIssueEffect({
+              repoId: id,
+              number,
+              taskId,
+              organizationId: c.get("organizationId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/sync",
@@ -1186,26 +1298,28 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const background = c.req.valid("query")?.background === "true";
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id } = c.req.valid("param");
+          const background = c.req.valid("query")?.background === "true";
 
-      // Connecting a repository must not hang on the first mirror. A real
-      // repository's full issue+PR pagination runs well past the 60s an edge
-      // proxy will hold a request open, which surfaced as a 504 on connect even
-      // though the repo row had already been created. Kick the mirror off and
-      // let the repo populate; failures are logged, never surfaced as a failed
-      // connect for work that is still in flight.
-      if (background) {
-        void syncRepo(id).catch((error) => {
-          console.error(`Background sync failed for repo ${id}:`, error);
-        });
-        return c.json({ started: true }, 202);
-      }
+          // Connecting a repository must not hang on the first mirror. A real
+          // repository's full issue+PR pagination runs well past the 60s an edge
+          // proxy will hold a request open, which surfaced as a 504 on connect even
+          // though the repo row had already been created. Kick the mirror off and
+          // let the repo populate; failures are logged, never surfaced as a failed
+          // connect for work that is still in flight.
+          if (background) {
+            void syncRepo(id).catch((error) => {
+              console.error(`Background sync failed for repo ${id}:`, error);
+            });
+            return c.json({ started: true }, 202);
+          }
 
-      const result = await syncRepo(id);
-      return c.json(result);
-    },
+          return c.json(yield* syncRepoEffect(id));
+        }),
+      ),
   )
   .get(
     "/:id/releases",
@@ -1226,7 +1340,14 @@ const repo = new Hono<{
     }),
     validator("param", v.object({ id: v.string() })),
     repoOrganizationAccess(),
-    async (c) => c.json(await listGitHubRepoReleases(c.req.valid("param").id)),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          return c.json(
+            yield* listGitHubRepoReleasesEffect(c.req.valid("param").id),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/packages",
@@ -1247,7 +1368,14 @@ const repo = new Hono<{
     }),
     validator("param", v.object({ id: v.string() })),
     repoOrganizationAccess(),
-    async (c) => c.json(await listGitHubRepoPackages(c.req.valid("param").id)),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          return c.json(
+            yield* listGitHubRepoPackagesEffect(c.req.valid("param").id),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/github-metadata",
@@ -1269,13 +1397,27 @@ const repo = new Hono<{
     }),
     validator("param", v.object({ id: v.string() })),
     repoOrganizationAccess(),
-    async (c) => c.json(await getGitHubRepoMetadata(c.req.valid("param").id)),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          return c.json(
+            yield* getGitHubRepoMetadataEffect(c.req.valid("param").id),
+          );
+        }),
+      ),
   )
   .get(
     "/:id/milestones",
     validator("param", v.object({ id: v.string() })),
     repoOrganizationAccess(),
-    async (c) => c.json(await listGitHubMilestones(c.req.valid("param").id)),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          return c.json(
+            yield* listGitHubMilestonesEffect(c.req.valid("param").id),
+          );
+        }),
+      ),
   )
   .post(
     "/:id/milestones",
@@ -1291,11 +1433,15 @@ const repo = new Hono<{
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
     async (c) =>
-      c.json(
-        await createGitHubMilestone(
-          c.req.valid("param").id,
-          c.req.valid("json"),
-        ),
+      runRoute(
+        Effect.gen(function* () {
+          return c.json(
+            yield* createGitHubMilestoneEffect(
+              c.req.valid("param").id,
+              c.req.valid("json"),
+            ),
+          );
+        }),
       ),
   )
   .patch(
@@ -1323,12 +1469,15 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await updateGitHubMilestone(id, number, c.req.valid("json")),
-      );
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* updateGitHubMilestoneEffect(id, number, c.req.valid("json")),
+          );
+        }),
+      ),
   )
   .post(
     "/:id/issues/:number/close",
@@ -1350,16 +1499,19 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await closeGitHubIssue({
-          repoId: id,
-          number,
-          reason: c.req.valid("json").reason,
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* closeGitHubIssueEffect({
+              repoId: id,
+              number,
+              reason: c.req.valid("json").reason,
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/issues/:number/reopen",
@@ -1383,16 +1535,19 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await reopenGitHubIssue({
-          repoId: id,
-          number,
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* reopenGitHubIssueEffect({
+              repoId: id,
+              number,
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/issues/:number/sub-issues",
@@ -1421,16 +1576,19 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await addGitHubSubIssue({
-          repoId: id,
-          number,
-          subIssueNumber: c.req.valid("json").subIssueNumber,
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* addGitHubSubIssueEffect({
+              repoId: id,
+              number,
+              subIssueNumber: c.req.valid("json").subIssueNumber,
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .delete(
     "/:id/issues/:number/sub-issues/:subIssueNumber",
@@ -1459,12 +1617,19 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number, subIssueNumber } = c.req.valid("param");
-      return c.json(
-        await removeGitHubSubIssue({ repoId: id, number, subIssueNumber }),
-      );
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number, subIssueNumber } = c.req.valid("param");
+          return c.json(
+            yield* removeGitHubSubIssueEffect({
+              repoId: id,
+              number,
+              subIssueNumber,
+            }),
+          );
+        }),
+      ),
   )
   .post(
     "/:id/issues/:number/duplicate",
@@ -1488,16 +1653,19 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await markGitHubIssueDuplicate({
-          repoId: id,
-          number,
-          canonicalNumber: c.req.valid("json").canonicalNumber,
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* markGitHubIssueDuplicateEffect({
+              repoId: id,
+              number,
+              canonicalNumber: c.req.valid("json").canonicalNumber,
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .delete(
     "/:id/issues/:number/duplicate",
@@ -1515,10 +1683,15 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(await unmarkGitHubIssueDuplicate({ repoId: id, number }));
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* unmarkGitHubIssueDuplicateEffect({ repoId: id, number }),
+          );
+        }),
+      ),
   )
   .patch(
     "/:id/issues/:number",
@@ -1537,18 +1710,21 @@ const repo = new Hono<{
     validator("json", repoItemUpdateSchema),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await updateGitHubItem({
-          repoId: id,
-          number,
-          kind: "issue",
-          updates: c.req.valid("json"),
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* updateGitHubItemEffect({
+              repoId: id,
+              number,
+              kind: "issue",
+              updates: c.req.valid("json"),
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/issues/:number/comments",
@@ -1567,17 +1743,20 @@ const repo = new Hono<{
     validator("json", v.object({ body: v.pipe(v.string(), v.minLength(1)) })),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await createGitHubItemComment({
-          repoId: id,
-          number,
-          body: c.req.valid("json").body,
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* createGitHubItemCommentEffect({
+              repoId: id,
+              number,
+              body: c.req.valid("json").body,
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .patch(
     "/:id/pull-requests/:number",
@@ -1596,18 +1775,21 @@ const repo = new Hono<{
     validator("json", repoItemUpdateSchema),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await updateGitHubItem({
-          repoId: id,
-          number,
-          kind: "pullRequest",
-          updates: c.req.valid("json"),
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* updateGitHubItemEffect({
+              repoId: id,
+              number,
+              kind: "pullRequest",
+              updates: c.req.valid("json"),
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/pull-requests/:number/comments",
@@ -1626,17 +1808,20 @@ const repo = new Hono<{
     validator("json", v.object({ body: v.pipe(v.string(), v.minLength(1)) })),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await createGitHubItemComment({
-          repoId: id,
-          number,
-          body: c.req.valid("json").body,
-          userId: c.get("userId"),
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* createGitHubItemCommentEffect({
+              repoId: id,
+              number,
+              body: c.req.valid("json").body,
+              userId: c.get("userId"),
+            }),
+          );
         }),
-      );
-    },
+      ),
   )
   .post(
     "/:id/pull-requests/:number/merge",
@@ -1664,16 +1849,19 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) => {
-      const { id, number } = c.req.valid("param");
-      return c.json(
-        await mergeGitHubPullRequest({
-          repoId: id,
-          number,
-          method: c.req.valid("json")?.method,
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { id, number } = c.req.valid("param");
+          return c.json(
+            yield* mergeGitHubPullRequestEffect({
+              repoId: id,
+              number,
+              method: c.req.valid("json")?.method,
+            }),
+          );
         }),
-      );
-    },
+      ),
   );
 
 export default repo;
