@@ -202,3 +202,40 @@ package — revisit if the repo upgrades vitest):
    real values in code — masked placeholders only in log output. The read
    views used while editing may redact them; port from `patch`/`git show`
    ground truth, never from a redacted display.
+
+## Patterns as practiced (E1 — binding for later waves)
+
+These are the patterns E1 actually used across task/board/column/label/
+task-relation/comment; they amend the rules above where the two could
+diverge.
+
+1. **fakeDb (effect/test.ts) is extended additively**: `selectQueue`,
+   `returningRows`, `query` (findFirst/findMany), `transaction`, chainable
+   `orderBy`, the query-builder `.execute()` vs raw `db.execute().rows` dual
+   face, and insert onConflict builders. The E0 pins are preserved (e.g.
+   `values()` stays thenable resolving `{}`). Extend, never reshape.
+2. **Awaited side-promises** (publishEvent, notifications, resource-access)
+   run as `Effect.promise(() => Promise.resolve(fn(...)))`. The
+   `Promise.resolve` wrap keeps `await`-on-`undefined` semantics for mocks
+   and fire-and-forget paths.
+3. **Typed errors must never throw through a drizzle transaction callback** —
+   a throw aborts the tx and resurfaces as a `DatabaseError`, corrupting the
+   error surface. Use the **result-flag pattern** inside tx: return a flag
+   from the tx callback and raise the tagged error after, outside the tx.
+   Reference implementations: update-task-title, update-label, create-task,
+   move-task.
+4. **One sanctioned sync throw**: `assertValidPriority` (a pure validator) —
+   its `HTTPException` passes through the runRoute bridge byte-identically
+   (`toHttpException` passthrough). Effect programs use
+   `assertValidPriorityEffect` instead.
+5. **Effect 4 rename in practice**: `Effect.catchAll` → `Effect.catch`
+   (see import-tasks per-row isolation).
+6. **fakeDb parallel-select ceiling**: a single `pendingRows` slot is
+   last-write-wins — parallel (`Promise.all` / `Effect.all`) selects read the
+   LAST queued rows. Colocate tests so rows are queued accordingly; do not
+   "fix" the fake in a wave PR without coordinating (E2 amends this with
+   per-call builders + `selectDistinctOn`).
+7. **Error classes are per domain concept, imported across modules when the
+   failure belongs to another domain** (e.g. a missing label in a task bulk
+   update raises the label module's `LabelNotFoundError`, not a task error
+   wearing a label's message).
