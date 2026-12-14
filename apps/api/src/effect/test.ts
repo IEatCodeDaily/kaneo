@@ -101,6 +101,8 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     builder.orderBy = self;
     // E2: Postgres row locks (`.for("update")`) are chain-transparent.
     builder.for = self;
+    // E2: aggregations (`.groupBy(...)`) are chain-transparent.
+    builder.groupBy = self;
     builder.returning = resolveReturning;
     builder.limit = () => Promise.resolve(rows);
     builder.execute = () => {
