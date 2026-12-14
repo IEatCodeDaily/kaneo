@@ -1,13 +1,14 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import {
   MANUAL_RESOURCE_TYPE,
-  createManualLink,
+  createManualLinkEffect,
 } from "./controllers/create-manual-link";
-import { deleteManualLink } from "./controllers/delete-manual-link";
-import { listTaskLinks } from "./controllers/list-task-links";
+import { deleteManualLinkEffect } from "./controllers/delete-manual-link";
+import { listTaskLinksEffect } from "./controllers/list-task-links";
 
 export { MANUAL_RESOURCE_TYPE };
 
@@ -71,7 +72,7 @@ const externalLink = new Hono<{
     organizationAccess.fromTaskId("taskId"),
     async (c) => {
       const { taskId } = c.req.valid("param");
-      return c.json(await listTaskLinks(taskId));
+      return c.json(await runRoute(listTaskLinksEffect(taskId)));
     },
   )
   .post(
@@ -102,7 +103,9 @@ const externalLink = new Hono<{
     organizationAccess.fromTaskId("taskId"),
     async (c) => {
       const { taskId, url, title } = c.req.valid("json");
-      return c.json(await createManualLink({ taskId, url, title }));
+      return c.json(
+        await runRoute(createManualLinkEffect({ taskId, url, title })),
+      );
     },
   )
   .delete(
@@ -134,7 +137,7 @@ const externalLink = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const { taskId } = c.req.valid("query");
-      return c.json(await deleteManualLink({ id, taskId }));
+      return c.json(await runRoute(deleteManualLinkEffect({ id, taskId })));
     },
   );
 
