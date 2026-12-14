@@ -1,15 +1,18 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
 import { listAccessibleResourceIds } from "../../resource-access";
 
-async function getBoards(
+export const getBoardsEffect = Effect.fn("board.getBoards")(function* (
   organizationId: string,
   userId: string,
   includeArchived = false,
   teamId?: string | null,
 ) {
-  const boards = await db.query.boardTable.findMany({
+  const database = yield* Database;
+  const boards = yield* database.query((db) =>
+    db.query.boardTable.findMany({
     where: includeArchived
       ? eq(boardTable.organizationId, organizationId)
       : and(
@@ -30,16 +33,19 @@ async function getBoards(
       tasks: true,
       columns: { columns: { slug: true, isFinal: true } },
     },
-  });
+    }),
+  );
 
   const accessibleIds = new Set(
-    await listAccessibleResourceIds({
-      organizationId,
-      resourceType: "board",
-      userId,
-      resourceIds: boards.map((board) => board.id),
-      teamId,
-    }),
+    yield* Effect.promise(() =>
+      listAccessibleResourceIds({
+        organizationId,
+        resourceType: "board",
+        userId,
+        resourceIds: boards.map((board) => board.id),
+        teamId,
+      }),
+    ),
   );
 
   const boardsWithStatistics = boards
@@ -108,6 +114,14 @@ async function getBoards(
     });
 
   return boardsWithStatistics;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getBoards = (
+  organizationId: string,
+  userId: string,
+  includeArchived = false,
+  teamId?: string | null,
+) => Effect.runPromise(getBoardsEffect(organizationId, userId, includeArchived, teamId));
 
 export default getBoards;
