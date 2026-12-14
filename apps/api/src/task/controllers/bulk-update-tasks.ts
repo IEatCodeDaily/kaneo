@@ -10,6 +10,7 @@ import {
 } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { LabelNotFoundError } from "../../label/errors";
 import {
   TaskNotFoundError,
   TaskPermissionError,
@@ -288,7 +289,7 @@ export const bulkUpdateTasksEffect = Effect.fn("task.bulkUpdateTasks")(
         );
 
         if (!label) {
-          return yield* new TaskNotFoundError({ message: "Label not found" });
+          return yield* new LabelNotFoundError({ message: "Label not found" });
         }
 
         for (const task of tasks) {
