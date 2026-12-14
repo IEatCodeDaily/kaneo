@@ -185,8 +185,11 @@ package — revisit if the repo upgrades vitest):
    wrapper**: export the Effect-returning core (`verifyApiKeyEffect`) for
    tests and future Effect callers, and keep the old async export as a thin
    `Effect.runPromise(core(...))` boundary. The Promise boundary rejects with
-   the tagged error (still an `Error` subclass), so existing try/catch
-   behavior is preserved.
+   the tagged error. Unmigrated Hono routes do not try/catch — Hono
+   dispatches rejections to `app.onError`, which maps any tagged error with a
+   numeric `static status` through `toHttpException` (`src/on-error.ts`), so
+   the pre-migration HTTP status survives the boundary. Consumers that DID
+   try/catch keep working: tagged errors are `Error` subclasses.
 3. No-Effect-for-nothing: pure re-exports, types, string transforms, env flag
    reads, and schema definitions stay untouched and are listed as such in the
    PR's per-file table.
