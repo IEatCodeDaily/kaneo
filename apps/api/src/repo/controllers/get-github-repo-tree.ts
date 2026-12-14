@@ -1,4 +1,6 @@
-import { getGitHubRepoClient } from "./manage-github-repo";
+import { Effect } from "effect";
+import { RepoOperationError } from "../errors";
+import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
 export type GitHubRepoTreeEntry = {
   name: string;
@@ -26,43 +28,52 @@ function entryType(entry: { type?: string; mode?: string }) {
  * GitHub truncates exceptionally large recursive trees; callers must use the
  * existing contents endpoint as a bounded lazy fallback in that case.
  */
-export async function getGitHubRepoTree({
-  repoId,
-  ref,
-}: {
-  repoId: string;
-  ref?: string;
-}): Promise<GitHubRepoTree> {
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const resolvedRef = ref ?? repo.defaultBranch ?? "HEAD";
-  const { data: commit } = await octokit.rest.repos.getCommit({
-    owner: repo.owner,
-    repo: repo.name,
-    ref: resolvedRef,
-  });
-  const { data: tree } = await octokit.rest.git.getTree({
-    owner: repo.owner,
-    repo: repo.name,
-    tree_sha: commit.commit.tree.sha,
-    recursive: "1",
-  });
+export const getGitHubRepoTreeEffect = Effect.fn("repo.getGitHubRepoTree")(
+  function* ({ repoId, ref }: { repoId: string; ref?: string }) {
+    const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+    const resolvedRef = ref ?? repo.defaultBranch ?? "HEAD";
+    const { data: commit } = yield* Effect.tryPromise({
+      try: () =>
+        octokit.rest.repos.getCommit({
+          owner: repo.owner,
+          repo: repo.name,
+          ref: resolvedRef,
+        }),
+      catch: (cause) => new RepoOperationError({ cause }),
+    });
+    const { data: tree } = yield* Effect.tryPromise({
+      try: () =>
+        octokit.rest.git.getTree({
+          owner: repo.owner,
+          repo: repo.name,
+          tree_sha: commit.commit.tree.sha,
+          recursive: "1",
+        }),
+      catch: (cause) => new RepoOperationError({ cause }),
+    });
 
-  return {
-    entries: (tree.tree ?? [])
-      .filter((entry) => entry.path && entry.sha)
-      .map((entry) => {
-        const path = entry.path as string;
-        return {
-          name: path.split("/").pop() as string,
-          path,
-          type: entryType(entry),
-          size: entry.size ?? 0,
-          sha: entry.sha as string,
-        };
-      }),
-    ref: commit.sha,
-    truncated: tree.truncated,
-  };
-}
+    return {
+      entries: (tree.tree ?? [])
+        .filter((entry) => entry.path && entry.sha)
+        .map((entry) => {
+          const path = entry.path as string;
+          return {
+            name: path.split("/").pop() as string,
+            path,
+            type: entryType(entry),
+            size: entry.size ?? 0,
+            sha: entry.sha as string,
+          };
+        }),
+      ref: commit.sha,
+      truncated: tree.truncated,
+    };
+  },
+);
 
+/** Promise boundary (same signature as before the migration). */
+const getGitHubRepoTree = (args: { repoId: string; ref?: string }) =>
+  Effect.runPromise(getGitHubRepoTreeEffect(args));
+
+export { getGitHubRepoTree };
 export default getGitHubRepoTree;
