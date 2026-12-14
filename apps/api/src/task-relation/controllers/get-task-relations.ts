@@ -1,28 +1,35 @@
 import { and, eq, inArray, or } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import {
   boardTable,
   taskRelationTable,
   taskTable,
   userTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 
-async function getTaskRelations(taskId: string, organizationId: string) {
-  const relations = await db
-    .select({
-      id: taskRelationTable.id,
-      sourceTaskId: taskRelationTable.sourceTaskId,
-      targetTaskId: taskRelationTable.targetTaskId,
-      relationType: taskRelationTable.relationType,
-      createdAt: taskRelationTable.createdAt,
-    })
-    .from(taskRelationTable)
-    .where(
-      or(
-        eq(taskRelationTable.sourceTaskId, taskId),
-        eq(taskRelationTable.targetTaskId, taskId),
+export const getTaskRelationsEffect = Effect.fn(
+  "task-relation.getTaskRelations",
+)(function* (taskId: string, organizationId: string) {
+  const database = yield* Database;
+
+  const relations = yield* database.query((db) =>
+    db
+      .select({
+        id: taskRelationTable.id,
+        sourceTaskId: taskRelationTable.sourceTaskId,
+        targetTaskId: taskRelationTable.targetTaskId,
+        relationType: taskRelationTable.relationType,
+        createdAt: taskRelationTable.createdAt,
+      })
+      .from(taskRelationTable)
+      .where(
+        or(
+          eq(taskRelationTable.sourceTaskId, taskId),
+          eq(taskRelationTable.targetTaskId, taskId),
+        ),
       ),
-    );
+  );
 
   const taskIds = new Set<string>();
   for (const rel of relations) {
@@ -45,26 +52,28 @@ async function getTaskRelations(taskId: string, organizationId: string) {
   >();
 
   if (taskIds.size > 0) {
-    const taskRows = await db
-      .select({
-        id: taskTable.id,
-        title: taskTable.title,
-        status: taskTable.status,
-        priority: taskTable.priority,
-        number: taskTable.number,
-        boardId: taskTable.boardId,
-        userId: taskTable.userId,
-        assigneeName: userTable.name,
-      })
-      .from(taskTable)
-      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .leftJoin(userTable, eq(taskTable.userId, userTable.id))
-      .where(
-        and(
-          inArray(taskTable.id, [...taskIds]),
-          eq(boardTable.organizationId, organizationId),
+    const taskRows = yield* database.query((db) =>
+      db
+        .select({
+          id: taskTable.id,
+          title: taskTable.title,
+          status: taskTable.status,
+          priority: taskTable.priority,
+          number: taskTable.number,
+          boardId: taskTable.boardId,
+          userId: taskTable.userId,
+          assigneeName: userTable.name,
+        })
+        .from(taskTable)
+        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+        .where(
+          and(
+            inArray(taskTable.id, [...taskIds]),
+            eq(boardTable.organizationId, organizationId),
+          ),
         ),
-      );
+    );
 
     for (const task of taskRows) {
       tasks.set(task.id, task);
@@ -78,6 +87,10 @@ async function getTaskRelations(taskId: string, organizationId: string) {
       sourceTask: tasks.get(rel.sourceTaskId) ?? null,
       targetTask: tasks.get(rel.targetTaskId) ?? null,
     }));
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getTaskRelations = (taskId: string, organizationId: string) =>
+  Effect.runPromise(getTaskRelationsEffect(taskId, organizationId));
 
 export default getTaskRelations;

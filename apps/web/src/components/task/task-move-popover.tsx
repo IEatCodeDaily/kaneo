@@ -111,7 +111,7 @@ export default function TaskMovePopover({
           to: "/dashboard/organization/$organizationSlug/board/$boardSlug/task/$taskId",
           params: {
             organizationSlug: organizationId,
-            boardSlug: result.task.boardId,
+            boardSlug: result.task?.boardId ?? "",
             taskId: task.id,
           },
         });

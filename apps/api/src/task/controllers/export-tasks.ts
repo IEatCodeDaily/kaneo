@@ -1,39 +1,46 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { boardTable, taskTable, userTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { BoardNotFoundError } from "../errors";
 
-async function exportTasks(boardId: string) {
-  const board = await db.query.boardTable.findFirst({
-    where: eq(boardTable.id, boardId),
-  });
+export const exportTasksEffect = Effect.fn("task.exportTasks")(function* (
+  boardId: string,
+) {
+  const database = yield* Database;
+
+  const board = yield* database.query((db) =>
+    db.query.boardTable.findFirst({
+      where: eq(boardTable.id, boardId),
+    }),
+  );
 
   if (!board) {
-    throw new HTTPException(404, {
-      message: "Board not found",
-    });
+    return yield* new BoardNotFoundError({ message: "Board not found" });
   }
 
-  const tasks = await db
-    .select({
-      id: taskTable.id,
-      title: taskTable.title,
-      number: taskTable.number,
-      description: taskTable.description,
-      status: taskTable.status,
-      priority: taskTable.priority,
-      startDate: taskTable.startDate,
-      dueDate: taskTable.dueDate,
-      position: taskTable.position,
-      createdAt: taskTable.createdAt,
-      userId: taskTable.userId,
-      assigneeName: userTable.name,
-      assigneeId: userTable.id,
-    })
-    .from(taskTable)
-    .leftJoin(userTable, eq(taskTable.userId, userTable.id))
-    .where(and(eq(taskTable.boardId, boardId), isNull(taskTable.deletedAt)))
-    .orderBy(taskTable.position);
+  const tasks = yield* database.query((db) =>
+    db
+      .select({
+        id: taskTable.id,
+        title: taskTable.title,
+        number: taskTable.number,
+        description: taskTable.description,
+        status: taskTable.status,
+        priority: taskTable.priority,
+        startDate: taskTable.startDate,
+        dueDate: taskTable.dueDate,
+        position: taskTable.position,
+        createdAt: taskTable.createdAt,
+        userId: taskTable.userId,
+        assigneeName: userTable.name,
+        assigneeId: userTable.id,
+      })
+      .from(taskTable)
+      .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+      .where(and(eq(taskTable.boardId, boardId), isNull(taskTable.deletedAt)))
+      .orderBy(taskTable.position),
+  );
 
   return {
     board: {
@@ -52,6 +59,10 @@ async function exportTasks(boardId: string) {
       userId: task.userId || null,
     })),
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const exportTasks = (boardId: string) =>
+  Effect.runPromise(exportTasksEffect(boardId));
 
 export default exportTasks;

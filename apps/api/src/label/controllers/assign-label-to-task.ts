@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { boardTable, labelTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import {
   removeLabelFromGitea,
@@ -11,83 +11,103 @@ import {
   removeLabelFromGitHub,
   syncLabelToGitHub,
 } from "../../plugins/github/utils/sync-label-to-github";
+import { TaskNotFoundError } from "../../task/errors";
+import {
+  LabelNotFoundError,
+  LabelOperationError,
+  LabelValidationError,
+} from "../errors";
 
-async function assignLabelToTask(id: string, taskId: string, userId: string) {
-  const label = await db.query.labelTable.findFirst({
-    where: (label, { eq }) => eq(label.id, id),
-  });
+export const assignLabelToTaskEffect = Effect.fn("label.assignLabelToTask")(
+  function* (id: string, taskId: string, userId: string) {
+    const database = yield* Database;
 
-  if (!label) {
-    throw new HTTPException(404, {
-      message: "Label not found",
-    });
-  }
+    const label = yield* database.query((db) =>
+      db.query.labelTable.findFirst({
+        where: (row, { eq: eqCol }) => eqCol(row.id, id),
+      }),
+    );
 
-  const [task] = await db
-    .select({
-      id: taskTable.id,
-      boardId: taskTable.boardId,
-      organizationId: boardTable.organizationId,
-    })
-    .from(taskTable)
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .where(eq(taskTable.id, taskId))
-    .limit(1);
+    if (!label) {
+      return yield* new LabelNotFoundError({ message: "Label not found" });
+    }
 
-  if (!task) {
-    throw new HTTPException(404, {
-      message: "Task not found",
-    });
-  }
+    const [task] = yield* database.query((db) =>
+      db
+        .select({
+          id: taskTable.id,
+          boardId: taskTable.boardId,
+          organizationId: boardTable.organizationId,
+        })
+        .from(taskTable)
+        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .where(eq(taskTable.id, taskId))
+        .limit(1),
+    );
 
-  if (label.organizationId && label.organizationId !== task.organizationId) {
-    throw new HTTPException(400, {
-      message: "Label and task must belong to the same organization",
-    });
-  }
+    if (!task) {
+      return yield* new TaskNotFoundError({ message: "Task not found" });
+    }
 
-  const [updatedLabel] = await db
-    .update(labelTable)
-    .set({ taskId })
-    .where(eq(labelTable.id, id))
-    .returning();
+    if (label.organizationId && label.organizationId !== task.organizationId) {
+      return yield* new LabelValidationError({
+        message: "Label and task must belong to the same organization",
+      });
+    }
 
-  if (!updatedLabel) {
-    throw new HTTPException(500, {
-      message: "Failed to attach label to task",
-    });
-  }
+    const [updatedLabel] = yield* database.query((db) =>
+      db
+        .update(labelTable)
+        .set({ taskId })
+        .where(eq(labelTable.id, id))
+        .returning(),
+    );
 
-  if (label.taskId && label.taskId !== taskId) {
-    removeLabelFromGitHub(label.taskId, label.name).catch((error) => {
-      console.error("Failed to remove label from GitHub:", error);
-    });
-    removeLabelFromGitea(label.taskId, label.name).catch((error) => {
-      console.error("Failed to remove label from Gitea:", error);
-    });
-  }
+    if (!updatedLabel) {
+      return yield* new LabelOperationError({
+        message: "Failed to attach label to task",
+      });
+    }
 
-  syncLabelToGitHub(taskId, updatedLabel.name, updatedLabel.color).catch(
-    (error) => {
-      console.error("Failed to sync label to GitHub:", error);
-    },
-  );
-  syncLabelToGitea(taskId, updatedLabel.name, updatedLabel.color).catch(
-    (error) => {
-      console.error("Failed to sync label to Gitea:", error);
-    },
-  );
+    if (label.taskId && label.taskId !== taskId) {
+      removeLabelFromGitHub(label.taskId, label.name).catch((error) => {
+        console.error("Failed to remove label from GitHub:", error);
+      });
+      removeLabelFromGitea(label.taskId, label.name).catch((error) => {
+        console.error("Failed to remove label from Gitea:", error);
+      });
+    }
 
-  await publishEvent("task.label_assigned", {
-    label: updatedLabel,
-    task,
-    boardId: task.boardId,
-    taskId: task.id,
-    userId,
-    type: "label_assigned",
-  });
+    syncLabelToGitHub(taskId, updatedLabel.name, updatedLabel.color).catch(
+      (error) => {
+        console.error("Failed to sync label to GitHub:", error);
+      },
+    );
+    syncLabelToGitea(taskId, updatedLabel.name, updatedLabel.color).catch(
+      (error) => {
+        console.error("Failed to sync label to Gitea:", error);
+      },
+    );
 
-  return updatedLabel;
-}
+    yield* Effect.promise(() =>
+      Promise.resolve(
+        publishEvent("task.label_assigned", {
+          label: updatedLabel,
+          task,
+          boardId: task.boardId,
+          taskId: task.id,
+          userId,
+          type: "label_assigned",
+        }),
+      ),
+    );
+
+    return updatedLabel;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const assignLabelToTask = (id: string, taskId: string, userId: string) =>
+  Effect.runPromise(assignLabelToTaskEffect(id, taskId, userId));
 
 export default assignLabelToTask;

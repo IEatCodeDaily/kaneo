@@ -5,13 +5,14 @@ import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
 import { boardTable, taskRelationTable, taskTable } from "../database/schema";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { validateOrganizationAccess } from "../utils/validate-organization-access";
-import createTaskRelation from "./controllers/create-task-relation";
-import deleteTaskRelation from "./controllers/delete-task-relation";
-import getBoardTaskRelations from "./controllers/get-board-task-relations";
-import getTaskRelations from "./controllers/get-task-relations";
+import { createTaskRelationEffect } from "./controllers/create-task-relation";
+import { deleteTaskRelationEffect } from "./controllers/delete-task-relation";
+import { getBoardTaskRelationsEffect } from "./controllers/get-board-task-relations";
+import { getTaskRelationsEffect } from "./controllers/get-task-relations";
 
 const taskRelationSchema = v.object({
   id: v.string(),
@@ -60,13 +61,14 @@ const taskRelation = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      return c.json(
-        await getBoardTaskRelations(
+      const result = await runRoute(
+        getBoardTaskRelationsEffect(
           boardId,
           c.get("organizationId"),
           c.get("userId"),
         ),
       );
+      return c.json(result);
     },
   )
   .get(
@@ -88,7 +90,9 @@ const taskRelation = new Hono<{
     organizationAccess.fromTaskId("taskId"),
     async (c) => {
       const { taskId } = c.req.valid("param");
-      const relations = await getTaskRelations(taskId, c.get("organizationId"));
+      const relations = await runRoute(
+        getTaskRelationsEffect(taskId, c.get("organizationId")),
+      );
       return c.json(relations);
     },
   )
@@ -138,13 +142,15 @@ const taskRelation = new Hono<{
     async (c) => {
       const userId = c.get("userId");
       const { sourceTaskId, targetTaskId, relationType } = c.req.valid("json");
-      const relation = await createTaskRelation({
-        sourceTaskId,
-        targetTaskId,
-        relationType,
-        userId,
-        organizationId: c.get("organizationId"),
-      });
+      const relation = await runRoute(
+        createTaskRelationEffect({
+          sourceTaskId,
+          targetTaskId,
+          relationType,
+          userId,
+          organizationId: c.get("organizationId"),
+        }),
+      );
       return c.json(relation);
     },
   )
@@ -195,7 +201,7 @@ const taskRelation = new Hono<{
     async (c) => {
       const userId = c.get("userId");
       const { id } = c.req.valid("param");
-      const relation = await deleteTaskRelation(id, userId);
+      const relation = await runRoute(deleteTaskRelationEffect(id, userId));
       return c.json(relation);
     },
   );

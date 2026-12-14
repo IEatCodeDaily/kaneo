@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, lt, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { boardTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { deleteS3Keys, getTaskAssetKeys } from "../../storage/cleanup-assets";
 
 export const DEFAULT_TRASH_RETENTION_DAYS = 30;
@@ -23,67 +24,84 @@ function cutoffFor(now: Date, retentionDays: number) {
  * Exported as a plain function on purpose: no cron/scheduler wiring here, the
  * caller decides when to run it.
  */
-export async function purgeTrashedTasks(options: PurgeOptions = {}) {
-  const now = options.now ?? new Date();
+export const purgeTrashedTasksEffect = Effect.fn("task.purgeTrashedTasks")(
+  function* (options: PurgeOptions = {}) {
+    const now = options.now ?? new Date();
+    const database = yield* Database;
 
-  const orgRetentionRows = (await db.execute(
-    sql`SELECT id, COALESCE(trash_retention_days, ${DEFAULT_TRASH_RETENTION_DAYS}) AS retention_days FROM organization${
-      options.organizationId
-        ? sql` WHERE id = ${options.organizationId}`
-        : sql``
-    }`,
-  )) as unknown as Array<{ id: string; retention_days: number }>;
+    const orgRetentionRows = (yield* database.query((db) =>
+      db.execute(
+        sql`SELECT id, COALESCE(trash_retention_days, ${DEFAULT_TRASH_RETENTION_DAYS}) AS retention_days FROM organization${
+          options.organizationId
+            ? sql` WHERE id = ${options.organizationId}`
+            : sql``
+        }`,
+      ),
+    )) as unknown as Array<{ id: string; retention_days: number }>;
 
-  const orgRows = Array.isArray(orgRetentionRows)
-    ? orgRetentionRows
-    : ((
-        orgRetentionRows as {
-          rows?: Array<{ id: string; retention_days: number }>;
-        }
-      ).rows ?? []);
+    const orgRows = Array.isArray(orgRetentionRows)
+      ? orgRetentionRows
+      : ((
+          orgRetentionRows as {
+            rows?: Array<{ id: string; retention_days: number }>;
+          }
+        ).rows ?? []);
 
-  let purgedCount = 0;
-  const purgedTaskIds: string[] = [];
+    let purgedCount = 0;
+    const purgedTaskIds: string[] = [];
 
-  for (const org of orgRows) {
-    const retentionDays =
-      Number(org.retention_days) > 0
-        ? Number(org.retention_days)
-        : DEFAULT_TRASH_RETENTION_DAYS;
-    const cutoff = cutoffFor(now, retentionDays);
+    for (const org of orgRows) {
+      const retentionDays =
+        Number(org.retention_days) > 0
+          ? Number(org.retention_days)
+          : DEFAULT_TRASH_RETENTION_DAYS;
+      const cutoff = cutoffFor(now, retentionDays);
 
-    const expired = await db
-      .select({ id: taskTable.id })
-      .from(taskTable)
-      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .where(
-        and(
-          eq(boardTable.organizationId, org.id),
-          isNotNull(taskTable.deletedAt),
-          lt(taskTable.deletedAt, cutoff),
-        ),
+      const expired = yield* database.query((db) =>
+        db
+          .select({ id: taskTable.id })
+          .from(taskTable)
+          .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+          .where(
+            and(
+              eq(boardTable.organizationId, org.id),
+              isNotNull(taskTable.deletedAt),
+              lt(taskTable.deletedAt, cutoff),
+            ),
+          ),
       );
 
-    for (const task of expired) {
-      const assetKeys = await getTaskAssetKeys(task.id);
+      for (const task of expired) {
+        const assetKeys = yield* Effect.promise(() =>
+          Promise.resolve(getTaskAssetKeys(task.id)),
+        );
 
-      const [deleted] = await db
-        .delete(taskTable)
-        .where(and(eq(taskTable.id, task.id), isNotNull(taskTable.deletedAt)))
-        .returning()
-        .execute();
+        const [deleted] = yield* database.query((db) =>
+          db
+            .delete(taskTable)
+            .where(
+              and(eq(taskTable.id, task.id), isNotNull(taskTable.deletedAt)),
+            )
+            .returning()
+            .execute(),
+        );
 
-      if (deleted) {
-        purgedCount += 1;
-        purgedTaskIds.push(task.id);
-        if (assetKeys.length > 0) {
-          deleteS3Keys(assetKeys).catch(() => {});
+        if (deleted) {
+          purgedCount += 1;
+          purgedTaskIds.push(task.id);
+          if (assetKeys.length > 0) {
+            deleteS3Keys(assetKeys).catch(() => {});
+          }
         }
       }
     }
-  }
 
-  return { purgedCount, purgedTaskIds };
-}
+    return { purgedCount, purgedTaskIds };
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+export const purgeTrashedTasks = (options: PurgeOptions = {}) =>
+  Effect.runPromise(purgeTrashedTasksEffect(options));
 
 export default purgeTrashedTasks;

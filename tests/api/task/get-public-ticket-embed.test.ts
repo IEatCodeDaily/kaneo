@@ -4,15 +4,22 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
 }));
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const db = {
     query: {
       taskTable: {
         findFirst: mocks.findFirst,
       },
     },
-  },
-}));
+  };
+  return {
+    ...actual,
+    default: db,
+    // The migrated core reaches the db through the Effect service.
+    getDatabase: () => db,
+  };
+});
 
 import getPublicTicketEmbed from "../../../apps/api/src/task/controllers/get-public-ticket-embed";
 
@@ -55,9 +62,13 @@ describe("getPublicTicketEmbed", () => {
       board: { ...ticket.board, isPublic: false },
     });
 
-    await expect(
-      getPublicTicketEmbed("task-secret-internal-id"),
-    ).rejects.toMatchObject({ status: 404 });
+    // The boundary rejects with the tagged error; its constructor carries the
+    // HTTP status the route maps to (instance `.status` is HTTPException-only).
+    const error = await getPublicTicketEmbed("task-secret-internal-id").then(
+      () => null,
+      (e: { status?: number; constructor?: { status?: number } }) => e,
+    );
+    expect(error?.status ?? error?.constructor?.status).toBe(404);
   });
 
   it("leaks no field beyond the three public ones", async () => {
@@ -84,8 +95,11 @@ describe("getPublicTicketEmbed", () => {
   it("returns 404 for an unknown ticket", async () => {
     mocks.findFirst.mockResolvedValue(undefined);
 
-    await expect(getPublicTicketEmbed("missing")).rejects.toMatchObject({
-      status: 404,
-    });
+    const error = await getPublicTicketEmbed("missing").then(
+      () => null,
+      (e: { status?: number; constructor?: { status?: number } }) => e,
+    );
+    expect(error?.status ?? error?.constructor?.status).toBe(404);
+    expect(error?.message).toBe("Ticket not found");
   });
 });

@@ -10,6 +10,7 @@ import {
   organizationTable,
   taskTable,
 } from "../database/schema";
+import { runRoute } from "../effect/route";
 import { getTaskRepoItemLinks } from "../repo/controllers/repo-task-links";
 import { taskSchema } from "../schemas";
 import {
@@ -21,30 +22,31 @@ import {
 import { normalizeApiServerUrl } from "../utils/openapi-spec";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import bulkUpdateTasks from "./controllers/bulk-update-tasks";
-import createTask from "./controllers/create-task";
-import deleteTask from "./controllers/delete-task";
-import exportTasks from "./controllers/export-tasks";
-import getMyTasks from "./controllers/get-my-tasks";
-import getTask from "./controllers/get-task";
-import getTasks from "./controllers/get-tasks";
-import getTrashedTasks from "./controllers/get-trashed-tasks";
-import importTasks from "./controllers/import-tasks";
-import moveTask from "./controllers/move-task";
-import permanentlyDeleteTask from "./controllers/permanently-delete-task";
-import reorderTasks from "./controllers/reorder-tasks";
-import restoreTask from "./controllers/restore-task";
-import setTaskArchived from "./controllers/set-task-archived";
-import setTaskFollowing, {
-  isFollowingTask,
+import { bulkUpdateTasksEffect } from "./controllers/bulk-update-tasks";
+import { createTaskEffect } from "./controllers/create-task";
+import { deleteTaskEffect } from "./controllers/delete-task";
+import { exportTasksEffect } from "./controllers/export-tasks";
+import { getMyTasksEffect } from "./controllers/get-my-tasks";
+import { getTaskEffect } from "./controllers/get-task";
+import { getTasksEffect } from "./controllers/get-tasks";
+import { getTrashedTasksEffect } from "./controllers/get-trashed-tasks";
+import { importTasksEffect } from "./controllers/import-tasks";
+import { moveTaskEffect } from "./controllers/move-task";
+import { permanentlyDeleteTaskEffect } from "./controllers/permanently-delete-task";
+import { reorderTasksEffect } from "./controllers/reorder-tasks";
+import { restoreTaskEffect } from "./controllers/restore-task";
+import { setTaskArchivedEffect } from "./controllers/set-task-archived";
+import {
+  isFollowingTaskEffect,
+  setTaskFollowingEffect,
 } from "./controllers/set-task-following";
-import updateTask from "./controllers/update-task";
-import updateTaskAssignee from "./controllers/update-task-assignee";
-import updateTaskDescription from "./controllers/update-task-description";
-import updateTaskDueDate from "./controllers/update-task-due-date";
-import updateTaskPriority from "./controllers/update-task-priority";
-import updateTaskStatus from "./controllers/update-task-status";
-import updateTaskTitle from "./controllers/update-task-title";
+import { updateTaskEffect } from "./controllers/update-task";
+import { updateTaskAssigneeEffect } from "./controllers/update-task-assignee";
+import { updateTaskDescriptionEffect } from "./controllers/update-task-description";
+import { updateTaskDueDateEffect } from "./controllers/update-task-due-date";
+import { updateTaskPriorityEffect } from "./controllers/update-task-priority";
+import { updateTaskStatusEffect } from "./controllers/update-task-status";
+import { updateTaskTitleEffect } from "./controllers/update-task-title";
 import { VALID_PRIORITIES } from "./validate-task-fields";
 
 const task = new Hono<{
@@ -114,14 +116,16 @@ const task = new Hono<{
       const { organizationId, relation, includeCompleted, limit, offset } =
         c.req.valid("query");
 
-      const tasks = await getMyTasks({
-        userId,
-        organizationId,
-        relation: relation ?? "all",
-        includeCompleted: includeCompleted === "true",
-        limit,
-        offset,
-      });
+      const tasks = await runRoute(
+        getMyTasksEffect({
+          userId,
+          organizationId,
+          relation: relation ?? "all",
+          includeCompleted: includeCompleted === "true",
+          limit,
+          offset,
+        }),
+      );
 
       return c.json(tasks);
     },
@@ -172,7 +176,7 @@ const task = new Hono<{
       const { boardId } = c.req.valid("param");
       const filters = c.req.valid("query") || {};
 
-      const tasks = await getTasks(boardId, filters);
+      const tasks = await runRoute(getTasksEffect(boardId, filters));
 
       return c.json(tasks);
     },
@@ -217,7 +221,9 @@ const task = new Hono<{
     async (c) => {
       const { boardId } = c.req.valid("param");
       const { tasks } = c.req.valid("json");
-      return c.json(await reorderTasks(boardId, tasks, c.get("userId")));
+      return c.json(
+        await runRoute(reorderTasksEffect(boardId, tasks, c.get("userId"))),
+      );
     },
   )
   .patch(
@@ -285,12 +291,14 @@ const task = new Hono<{
         });
       }
 
-      const result = await bulkUpdateTasks({
-        taskIds,
-        operation,
-        value,
-        userId,
-      });
+      const result = await runRoute(
+        bulkUpdateTasksEffect({
+          taskIds,
+          operation,
+          value,
+          userId,
+        }),
+      );
 
       return c.json(result);
     },
@@ -338,18 +346,20 @@ const task = new Hono<{
         teamId,
       } = c.req.valid("json");
 
-      const task = await createTask({
-        boardId,
-        currentUserId: c.get("userId"),
-        userId,
-        teamId,
-        title,
-        description,
-        startDate: startDate ? new Date(startDate) : undefined,
-        dueDate: dueDate ? new Date(dueDate) : undefined,
-        priority,
-        status,
-      });
+      const task = await runRoute(
+        createTaskEffect({
+          boardId,
+          currentUserId: c.get("userId"),
+          userId,
+          teamId,
+          title,
+          description,
+          startDate: startDate ? new Date(startDate) : undefined,
+          dueDate: dueDate ? new Date(dueDate) : undefined,
+          priority,
+          status,
+        }),
+      );
 
       return c.json(task);
     },
@@ -374,7 +384,7 @@ const task = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
 
-      const task = await getTask(id);
+      const task = await runRoute(getTaskEffect(id));
 
       return c.json(task);
     },
@@ -458,12 +468,14 @@ const task = new Hono<{
       const { destinationBoardId, destinationStatus } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const result = await moveTask({
-        taskId: id,
-        destinationBoardId,
-        destinationStatus,
-        currentUserId,
-      });
+      const result = await runRoute(
+        moveTaskEffect({
+          taskId: id,
+          destinationBoardId,
+          destinationStatus,
+          currentUserId,
+        }),
+      );
 
       return c.json(result);
     },
@@ -516,18 +528,20 @@ const task = new Hono<{
 
       const currentUserId = c.get("userId");
 
-      const task = await updateTask(
-        id,
-        title,
-        status,
-        startDate ? new Date(startDate) : undefined,
-        dueDate ? new Date(dueDate) : undefined,
-        boardId,
-        description,
-        priority,
-        position,
-        userId,
-        currentUserId,
+      const task = await runRoute(
+        updateTaskEffect(
+          id,
+          title,
+          status,
+          startDate ? new Date(startDate) : undefined,
+          dueDate ? new Date(dueDate) : undefined,
+          boardId,
+          description,
+          priority,
+          position,
+          userId,
+          currentUserId,
+        ),
       );
 
       return c.json(task);
@@ -553,7 +567,7 @@ const task = new Hono<{
     async (c) => {
       const { boardId } = c.req.valid("param");
 
-      const exportData = await exportTasks(boardId);
+      const exportData = await runRoute(exportTasksEffect(boardId));
 
       return c.json(exportData);
     },
@@ -597,7 +611,9 @@ const task = new Hono<{
       const { tasks } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const result = await importTasks(boardId, tasks, currentUserId);
+      const result = await runRoute(
+        importTasksEffect(boardId, tasks, currentUserId),
+      );
 
       return c.json(result);
     },
@@ -622,7 +638,7 @@ const task = new Hono<{
     async (c) => {
       const { boardId } = c.req.valid("param");
 
-      const tasks = await getTrashedTasks({ boardId });
+      const tasks = await runRoute(getTrashedTasksEffect({ boardId }));
 
       return c.json(tasks);
     },
@@ -647,7 +663,7 @@ const task = new Hono<{
     async (c) => {
       const { organizationId } = c.req.valid("param");
 
-      const tasks = await getTrashedTasks({ organizationId });
+      const tasks = await runRoute(getTrashedTasksEffect({ organizationId }));
 
       return c.json(tasks);
     },
@@ -673,7 +689,7 @@ const task = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
 
-      const task = await restoreTask(id, c.get("userId"));
+      const task = await runRoute(restoreTaskEffect(id, c.get("userId")));
 
       return c.json(task);
     },
@@ -700,7 +716,9 @@ const task = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
 
-      const task = await permanentlyDeleteTask(id, c.get("userId"));
+      const task = await runRoute(
+        permanentlyDeleteTaskEffect(id, c.get("userId")),
+      );
 
       return c.json(task);
     },
@@ -727,7 +745,7 @@ const task = new Hono<{
       const { id } = c.req.valid("param");
 
       const currentUserId = c.get("userId");
-      const task = await deleteTask(id, currentUserId);
+      const task = await runRoute(deleteTaskEffect(id, currentUserId));
 
       return c.json(task);
     },
@@ -756,7 +774,9 @@ const task = new Hono<{
       const { status } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const task = await updateTaskStatus({ id, status, currentUserId });
+      const task = await runRoute(
+        updateTaskStatusEffect({ id, status, currentUserId }),
+      );
 
       return c.json(task);
     },
@@ -783,10 +803,12 @@ const task = new Hono<{
     organizationAccess.fromTask(),
     async (c) => {
       const { id } = c.req.valid("param");
-      const following = await isFollowingTask({
-        taskId: id,
-        userId: c.get("userId"),
-      });
+      const following = await runRoute(
+        isFollowingTaskEffect({
+          taskId: id,
+          userId: c.get("userId"),
+        }),
+      );
       return c.json({ following });
     },
   )
@@ -816,11 +838,13 @@ const task = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const { following } = c.req.valid("json");
-      const result = await setTaskFollowing({
-        taskId: id,
-        userId: c.get("userId"),
-        following,
-      });
+      const result = await runRoute(
+        setTaskFollowingEffect({
+          taskId: id,
+          userId: c.get("userId"),
+          following,
+        }),
+      );
       return c.json(result);
     },
   )
@@ -851,7 +875,9 @@ const task = new Hono<{
       const { archived } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const task = await setTaskArchived({ id, archived, currentUserId });
+      const task = await runRoute(
+        setTaskArchivedEffect({ id, archived, currentUserId }),
+      );
 
       return c.json(task);
     },
@@ -880,7 +906,9 @@ const task = new Hono<{
       const { priority } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const task = await updateTaskPriority({ id, priority, currentUserId });
+      const task = await runRoute(
+        updateTaskPriorityEffect({ id, priority, currentUserId }),
+      );
 
       return c.json(task);
     },
@@ -923,13 +951,15 @@ const task = new Hono<{
       const userId = raw.userId ? raw.userId : null;
       const teamId = raw.teamId ? raw.teamId : null;
 
-      const task = await updateTaskAssignee({
-        id,
-        userId,
-        teamId,
-        currentUserId,
-        organizationId: c.get("organizationId"),
-      });
+      const task = await runRoute(
+        updateTaskAssigneeEffect({
+          id,
+          userId,
+          teamId,
+          currentUserId,
+          organizationId: c.get("organizationId"),
+        }),
+      );
 
       return c.json(task);
     },
@@ -958,11 +988,13 @@ const task = new Hono<{
       const { dueDate = null } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const task = await updateTaskDueDate({
-        id,
-        dueDate: dueDate ? new Date(dueDate) : null,
-        currentUserId,
-      });
+      const task = await runRoute(
+        updateTaskDueDateEffect({
+          id,
+          dueDate: dueDate ? new Date(dueDate) : null,
+          currentUserId,
+        }),
+      );
 
       return c.json(task);
     },
@@ -992,7 +1024,9 @@ const task = new Hono<{
       const { title } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const task = await updateTaskTitle({ id, title, currentUserId });
+      const task = await runRoute(
+        updateTaskTitleEffect({ id, title, currentUserId }),
+      );
 
       return c.json(task);
     },
@@ -1234,11 +1268,13 @@ const task = new Hono<{
       const { description } = c.req.valid("json");
       const currentUserId = c.get("userId");
 
-      const task = await updateTaskDescription({
-        id,
-        description,
-        currentUserId,
-      });
+      const task = await runRoute(
+        updateTaskDescriptionEffect({
+          id,
+          description,
+          currentUserId,
+        }),
+      );
 
       return c.json(task);
     },

@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 const mockSelect = vi.fn();
 const mockExecute = vi.fn(async () => ({ rows: [] }));
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     select: (...args: unknown[]) => mockSelect(...args),
     execute: (...args: unknown[]) => mockExecute(...args),
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 import getMyTasks from "../../../apps/api/src/task/controllers/get-my-tasks";
 

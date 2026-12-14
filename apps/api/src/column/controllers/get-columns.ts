@@ -1,17 +1,27 @@
 import { asc, eq } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { columnTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { compareStatuses } from "../../task/status-taxonomy";
 
 /** A board's statuses in display order: type rank, then position in type. */
-async function getColumns(boardId: string) {
-  const columns = await db
-    .select()
-    .from(columnTable)
-    .where(eq(columnTable.boardId, boardId))
-    .orderBy(asc(columnTable.position));
+export const getColumnsEffect = Effect.fn("column.getColumns")(function* (
+  boardId: string,
+) {
+  const database = yield* Database;
+  const columns = yield* database.query((db) =>
+    db
+      .select()
+      .from(columnTable)
+      .where(eq(columnTable.boardId, boardId))
+      .orderBy(asc(columnTable.position)),
+  );
 
   return columns.sort(compareStatuses);
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getColumns = (boardId: string) =>
+  Effect.runPromise(getColumnsEffect(boardId));
 
 export default getColumns;

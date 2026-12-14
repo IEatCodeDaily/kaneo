@@ -1,45 +1,53 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { boardTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { listAccessibleResourceIds } from "../../resource-access";
 
-async function getBoards(
+export const getBoardsEffect = Effect.fn("board.getBoards")(function* (
   organizationId: string,
   userId: string,
   includeArchived = false,
   teamId?: string | null,
 ) {
-  const boards = await db.query.boardTable.findMany({
-    where: includeArchived
-      ? eq(boardTable.organizationId, organizationId)
-      : and(
-          eq(boardTable.organizationId, organizationId),
-          isNull(boardTable.archivedAt),
-        ),
-    /*
+  const database = yield* Database;
+  const boards = yield* database.query((db) =>
+    db.query.boardTable.findMany({
+      where: includeArchived
+        ? eq(boardTable.organizationId, organizationId)
+        : and(
+            eq(boardTable.organizationId, organizationId),
+            isNull(boardTable.archivedAt),
+          ),
+      /*
       KFL-190: archived boards rank LAST. `(archived_at is not null)` sorts
       false (active) before true (archived) ascending, so archiving a board
       demotes it without hiding it, and `createdAt` keeps a stable order
       within each group.
     */
-    orderBy: [
-      sql`(${boardTable.archivedAt} is not null)`,
-      asc(boardTable.createdAt),
-    ],
-    with: {
-      tasks: true,
-      columns: { columns: { slug: true, isFinal: true } },
-    },
-  });
+      orderBy: [
+        sql`(${boardTable.archivedAt} is not null)`,
+        asc(boardTable.createdAt),
+      ],
+      with: {
+        tasks: true,
+        columns: { columns: { slug: true, isFinal: true } },
+      },
+    }),
+  );
 
   const accessibleIds = new Set(
-    await listAccessibleResourceIds({
-      organizationId,
-      resourceType: "board",
-      userId,
-      resourceIds: boards.map((board) => board.id),
-      teamId,
-    }),
+    yield* Effect.promise(() =>
+      Promise.resolve(
+        listAccessibleResourceIds({
+          organizationId,
+          resourceType: "board",
+          userId,
+          resourceIds: boards.map((board) => board.id),
+          teamId,
+        }),
+      ),
+    ),
   );
 
   const boardsWithStatistics = boards
@@ -108,6 +116,17 @@ async function getBoards(
     });
 
   return boardsWithStatistics;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getBoards = (
+  organizationId: string,
+  userId: string,
+  includeArchived = false,
+  teamId?: string | null,
+) =>
+  Effect.runPromise(
+    getBoardsEffect(organizationId, userId, includeArchived, teamId),
+  );
 
 export default getBoards;

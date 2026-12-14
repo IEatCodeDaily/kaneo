@@ -1,6 +1,7 @@
+import { Effect } from "effect";
 import createNotification from "../../notification/controllers/create-notification";
 import { parseMentionIds } from "../../utils/parse-mentions";
-import ensureTaskFollowers from "./ensure-task-followers";
+import { ensureTaskFollowersEffect } from "./ensure-task-followers";
 
 type NotifyDescriptionMentionsInput = {
   description?: string | null;
@@ -23,7 +24,9 @@ type NotifyDescriptionMentionsInput = {
  *
  * The author is always excluded: mentioning yourself must not ping you.
  */
-export async function notifyDescriptionMentions({
+export const notifyDescriptionMentionsEffect = Effect.fn(
+  "task.notifyDescriptionMentions",
+)(function* ({
   description,
   actorId,
   taskId,
@@ -31,29 +34,38 @@ export async function notifyDescriptionMentions({
   actorName,
   boardId,
   organizationId,
-}: NotifyDescriptionMentionsInput): Promise<string[]> {
+}: NotifyDescriptionMentionsInput) {
   const mentionedIds = parseMentionIds(description).filter(
     (id) => id !== actorId,
   );
 
-  await ensureTaskFollowers({ taskId, userIds: mentionedIds });
+  yield* ensureTaskFollowersEffect({ taskId, userIds: mentionedIds });
 
   for (const mentionedId of mentionedIds) {
-    await createNotification({
-      userId: mentionedId,
-      type: "task_mention",
-      eventData: {
-        taskTitle: taskTitle ?? null,
-        mentionerName: actorName ?? null,
-        boardId: boardId ?? null,
-        organizationId: organizationId ?? null,
-      },
-      resourceId: taskId,
-      resourceType: "task",
-    });
+    yield* Effect.promise(() =>
+      Promise.resolve(
+        createNotification({
+          userId: mentionedId,
+          type: "task_mention",
+          eventData: {
+            taskTitle: taskTitle ?? null,
+            mentionerName: actorName ?? null,
+            boardId: boardId ?? null,
+            organizationId: organizationId ?? null,
+          },
+          resourceId: taskId,
+          resourceType: "task",
+        }),
+      ),
+    );
   }
 
   return mentionedIds;
-}
+});
 
+/** Promise boundary (same signature as before the migration). */
+const notifyDescriptionMentions = (input: NotifyDescriptionMentionsInput) =>
+  Effect.runPromise(notifyDescriptionMentionsEffect(input));
+
+export { notifyDescriptionMentions };
 export default notifyDescriptionMentions;

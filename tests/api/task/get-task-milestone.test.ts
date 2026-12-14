@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ select: vi.fn() }));
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: { select: mocks.select },
-}));
+vi.mock("../../../apps/api/src/database", () => {
+  const db = { select: mocks.select };
+  return { default: db, getDatabase: () => db };
+});
 
 import getTask from "../../../apps/api/src/task/controllers/get-task";
 

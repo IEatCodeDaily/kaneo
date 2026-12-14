@@ -78,7 +78,7 @@ vi.mock("../../../apps/api/src/database", async () => {
     }),
   };
 
-  return { default: db, db, schema };
+  return { default: db, db, schema, getDatabase: () => db };
 });
 
 // Organization scoping is a separate concern with its own tests; stub it so the

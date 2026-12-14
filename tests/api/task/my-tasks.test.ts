@@ -3,14 +3,15 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 const mockSelect = vi.fn();
 const mockExecute = vi.fn(async () => ({ rows: [] }));
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     select: (...args: unknown[]) => mockSelect(...args),
     // Sub-teams: team membership resolves via a recursive CTE through
     // db.execute (effective ids include ancestor teams).
     execute: (...args: unknown[]) => mockExecute(...args),
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 import { isNull } from "drizzle-orm";
 import { taskTable } from "../../../apps/api/src/database/schema";

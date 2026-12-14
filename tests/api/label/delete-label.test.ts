@@ -16,6 +16,15 @@ const mockRemoveLabelFromGitHub = vi.fn();
 const mockRemoveLabelFromGitea = vi.fn();
 
 vi.mock("../../../apps/api/src/database", () => ({
+  getDatabase: () => ({
+    query: {
+      labelTable: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    select: (...args: unknown[]) => mockSelect(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
+  }),
   default: {
     query: {
       labelTable: {

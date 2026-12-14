@@ -1,35 +1,49 @@
 import { eq, sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { columnTable, taskTable } from "../../database/schema";
-import { assertNotLastOfType } from "./update-column";
+import { Database } from "../../database/service";
+import { StatusConflictError, StatusNotFoundError } from "../errors";
+import { assertNotLastOfTypeEffect } from "./update-column";
 
-async function deleteColumn(id: string) {
-  const existing = await db.query.columnTable.findFirst({
-    where: eq(columnTable.id, id),
-  });
+export const deleteColumnEffect = Effect.fn("column.deleteColumn")(function* (
+  id: string,
+) {
+  const database = yield* Database;
+
+  const existing = yield* database.query((db) =>
+    db.query.columnTable.findFirst({
+      where: eq(columnTable.id, id),
+    }),
+  );
 
   if (!existing) {
-    throw new HTTPException(404, { message: "Status not found" });
+    return yield* new StatusNotFoundError({ message: "Status not found" });
   }
 
-  await assertNotLastOfType(existing);
+  yield* assertNotLastOfTypeEffect(existing);
 
-  const [taskCount] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(taskTable)
-    .where(eq(taskTable.columnId, id));
+  const [taskCount] = yield* database.query((db) =>
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(taskTable)
+      .where(eq(taskTable.columnId, id)),
+  );
 
   if (taskCount && taskCount.count > 0) {
-    throw new HTTPException(409, {
+    return yield* new StatusConflictError({
       message:
         "Cannot delete a status that has tickets. Move or delete them first.",
     });
   }
 
-  await db.delete(columnTable).where(eq(columnTable.id, id));
+  yield* database.query((db) =>
+    db.delete(columnTable).where(eq(columnTable.id, id)),
+  );
 
   return existing;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const deleteColumn = (id: string) => Effect.runPromise(deleteColumnEffect(id));
 
 export default deleteColumn;

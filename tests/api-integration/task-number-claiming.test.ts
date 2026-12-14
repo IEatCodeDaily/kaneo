@@ -216,8 +216,12 @@ describe("#127 task number claiming survives a drifted counter", () => {
   });
 
   it("still reports a missing board rather than inventing a number", async () => {
-    await expect(claimTaskNumber("does-not-exist")).rejects.toMatchObject({
-      status: 404,
-    });
+    // The boundary rejects with the tagged error; its constructor carries the
+    // HTTP status the route maps to (instance `.status` is HTTPException-only).
+    const error = await claimTaskNumber("does-not-exist").then(
+      () => null,
+      (e: { status?: number; constructor?: { status?: number } }) => e,
+    );
+    expect(error?.status ?? error?.constructor?.status).toBe(404);
   });
 });

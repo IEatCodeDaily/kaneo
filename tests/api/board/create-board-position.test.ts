@@ -47,7 +47,10 @@ function makeDb() {
 async function loadCreateBoard() {
   const { db, captured } = makeDb();
   vi.resetModules();
-  vi.doMock("../../../apps/api/src/database", () => ({ default: db }));
+  vi.doMock("../../../apps/api/src/database", () => ({
+    default: db,
+    getDatabase: () => db,
+  }));
   const mod = await import(
     "../../../apps/api/src/board/controllers/create-board"
   );

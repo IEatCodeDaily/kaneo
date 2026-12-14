@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { taskFollowerTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { TaskNotFoundError } from "../errors";
 
 /**
  * KFL-339: follow / unfollow a ticket.
@@ -16,65 +17,87 @@ import { taskFollowerTable, taskTable } from "../../database/schema";
  * UNIQUE(task_id, user_id) constraint, and unfollowing when not following
  * succeeds silently. A double-clicked button must not 500.
  */
-async function setTaskFollowing({
-  taskId,
-  userId,
-  following,
-}: {
+export const setTaskFollowingEffect = Effect.fn("task.setTaskFollowing")(
+  function* ({
+    taskId,
+    userId,
+    following,
+  }: {
+    taskId: string;
+    userId: string;
+    following: boolean;
+  }) {
+    const database = yield* Database;
+    const [task] = yield* database.query((db) =>
+      db
+        .select({ id: taskTable.id })
+        .from(taskTable)
+        .where(eq(taskTable.id, taskId))
+        .limit(1),
+    );
+
+    if (!task) {
+      return yield* new TaskNotFoundError({ message: "Task not found" });
+    }
+
+    if (following) {
+      yield* database.query((db) =>
+        db
+          .insert(taskFollowerTable)
+          .values({ taskId, userId })
+          .onConflictDoNothing({
+            target: [taskFollowerTable.taskId, taskFollowerTable.userId],
+          }),
+      );
+    } else {
+      yield* database.query((db) =>
+        db
+          .delete(taskFollowerTable)
+          .where(
+            and(
+              eq(taskFollowerTable.taskId, taskId),
+              eq(taskFollowerTable.userId, userId),
+            ),
+          ),
+      );
+    }
+
+    return { taskId, following };
+  },
+);
+
+export const isFollowingTaskEffect = Effect.fn("task.isFollowingTask")(
+  function* ({ taskId, userId }: { taskId: string; userId: string }) {
+    const database = yield* Database;
+    const [row] = yield* database.query((db) =>
+      db
+        .select({ id: taskFollowerTable.id })
+        .from(taskFollowerTable)
+        .where(
+          and(
+            eq(taskFollowerTable.taskId, taskId),
+            eq(taskFollowerTable.userId, userId),
+          ),
+        )
+        .limit(1),
+    );
+
+    return Boolean(row);
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const setTaskFollowing = (input: {
   taskId: string;
   userId: string;
   following: boolean;
-}) {
-  const [task] = await db
-    .select({ id: taskTable.id })
-    .from(taskTable)
-    .where(eq(taskTable.id, taskId))
-    .limit(1);
+}) => Effect.runPromise(setTaskFollowingEffect(input));
 
-  if (!task) {
-    throw new HTTPException(404, { message: "Task not found" });
-  }
-
-  if (following) {
-    await db
-      .insert(taskFollowerTable)
-      .values({ taskId, userId })
-      .onConflictDoNothing({
-        target: [taskFollowerTable.taskId, taskFollowerTable.userId],
-      });
-  } else {
-    await db
-      .delete(taskFollowerTable)
-      .where(
-        and(
-          eq(taskFollowerTable.taskId, taskId),
-          eq(taskFollowerTable.userId, userId),
-        ),
-      );
-  }
-
-  return { taskId, following };
-}
-
-export async function isFollowingTask({
-  taskId,
-  userId,
-}: {
+export async function isFollowingTask(input: {
   taskId: string;
   userId: string;
 }) {
-  const [row] = await db
-    .select({ id: taskFollowerTable.id })
-    .from(taskFollowerTable)
-    .where(
-      and(
-        eq(taskFollowerTable.taskId, taskId),
-        eq(taskFollowerTable.userId, userId),
-      ),
-    )
-    .limit(1);
-
-  return Boolean(row);
+  return Effect.runPromise(isFollowingTaskEffect(input));
 }
 
 export default setTaskFollowing;
