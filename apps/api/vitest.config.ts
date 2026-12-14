@@ -10,15 +10,15 @@ export default defineConfig({
       reporter: ["text", "html"],
       reportsDirectory: "./coverage",
       // Regression floor, not a target. E0 (KFL-429) raised it from
-      // 40/30/30/40 to just under the new baseline (~46.5 stmts / ~40.6
-      // branch); E1 raised it again with the task/board/column/label/comment
-      // migration suites (measured 53.99 stmts / 45.87 branch / 49.9 funcs /
-      // 54.54 lines). Ratchet UP as coverage grows; never down.
+      // 40/30/30/40 to ~46.5/~40.6; E1 raised it to 53/45/49/54; E2 raised
+      // it again with the project/repo migration suites (measured 64.19
+      // stmts / 53.86 branch / 60.3 funcs / 64.66 lines). Ratchet UP as
+      // coverage grows; never down.
       thresholds: {
-        statements: 53,
-        branches: 45,
-        functions: 49,
-        lines: 54,
+        statements: 63,
+        branches: 53,
+        functions: 59,
+        lines: 64,
       },
     },
   },

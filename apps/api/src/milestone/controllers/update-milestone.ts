@@ -33,7 +33,8 @@ export const updateMilestoneEffect = Effect.fn("milestone.update")(function* (
     });
   }
 
-  if (updates.name !== undefined && updates.name !== existing.name) {
+  const nextName = updates.name;
+  if (nextName !== undefined && nextName !== existing.name) {
     const duplicate = yield* database.query((db) =>
       db
         .select({ id: milestoneTable.id })
@@ -41,7 +42,7 @@ export const updateMilestoneEffect = Effect.fn("milestone.update")(function* (
         .where(
           and(
             eq(milestoneTable.boardId, boardId),
-            eq(milestoneTable.name, updates.name),
+            eq(milestoneTable.name, nextName),
             ne(milestoneTable.id, id),
           ),
         )

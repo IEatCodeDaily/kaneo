@@ -75,15 +75,6 @@ export const deleteProjectResourceLinkEffect = Effect.fn(
   );
 });
 
-type FoundLink = {
-  table:
-    | typeof projectBoardTable
-    | typeof projectRepoTable
-    | typeof projectTableLinkTable;
-  resourceType: ProjectResourceType;
-  resourceId: string;
-};
-
 const findLinkEffect = Effect.fn("project.findResourceLink")(function* (scope: {
   organizationId: string;
   projectId: string;

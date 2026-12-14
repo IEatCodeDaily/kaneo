@@ -10,6 +10,13 @@ vi.mock("../../../apps/api/src/database", () => ({
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
   },
+  // The migrated controller core reaches the same client via the Database
+  // service; expose the identical drizzle face through getDatabase.
+  getDatabase: () => ({
+    select: (...args: unknown[]) => mockSelect(...args),
+    update: (...args: unknown[]) => mockUpdate(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
+  }),
 }));
 
 import { eq } from "drizzle-orm";
