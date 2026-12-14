@@ -1,20 +1,25 @@
-import { HTTPException } from "hono/http-exception";
-import db from "../../../database";
+import { Effect } from "effect";
+import { Database } from "../../../database/service";
 import { publishEvent } from "../../../events";
 import { requireResourcePrivilege } from "../../../resource-access";
+import {
+  ProjectConflictError,
+  ProjectNotFoundError,
+  ProjectOperationError,
+  ProjectResourceNotFoundError,
+} from "../../errors";
 import {
   type ProjectResourceRelationship,
   type ProjectResourceType,
   safeSummaryFor,
 } from "../../project-resource-projection";
 import {
-  assertProjectPrivilege,
-  findResourceByType,
+  assertProjectPrivilegeEffect,
+  findResourceByTypeEffect,
   isUniqueViolation,
   LINK_TABLE,
   normalizeNullable,
   RESOURCE_ID_COLUMN,
-  resourceNotFound,
 } from "./shared";
 
 export type CreateProjectResourceLinkInput = {
@@ -33,65 +38,89 @@ export type CreateProjectResourceLinkInput = {
  * KFL-368: create a context-only Project↔Resource link. Same-organization
  * existence and target discoverability are checked at controller level for a
  * uniform no-leak 404; the composite FK re-enforces identity for race safety.
+ * A unique-violation rides out of the insert as a typed 409 via
+ * `Effect.catch` (the tx-free equivalent of the old try/catch).
  */
-async function createProjectResourceLink(
-  input: CreateProjectResourceLinkInput,
-) {
-  await assertProjectPrivilege(
+export const createProjectResourceLinkEffect = Effect.fn(
+  "project.createResourceLink",
+)(function* (input: CreateProjectResourceLinkInput) {
+  yield* assertProjectPrivilegeEffect(
     input.organizationId,
     input.projectId,
     input.userId,
     "edit",
   );
 
-  const resource = await findResourceByType(
+  const resource = yield* findResourceByTypeEffect(
     input.organizationId,
     input.resourceType,
     input.resourceId,
   );
-  if (!resource) throw resourceNotFound();
+  if (!resource) {
+    return yield* new ProjectResourceNotFoundError({
+      message: "Resource not found",
+    });
+  }
 
-  const canView = await requireResourcePrivilege({
-    organizationId: input.organizationId,
-    resourceType: input.resourceType,
-    resourceId: input.resourceId,
-    userId: input.userId,
-    required: "view",
-  });
-  if (!canView) throw resourceNotFound();
+  const canView = yield* Effect.promise(() =>
+    requireResourcePrivilege({
+      organizationId: input.organizationId,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      userId: input.userId,
+      required: "view",
+    }),
+  );
+  if (!canView) {
+    return yield* new ProjectResourceNotFoundError({
+      message: "Resource not found",
+    });
+  }
 
   const table = LINK_TABLE[input.resourceType];
   const idColumn = RESOURCE_ID_COLUMN[input.resourceType];
 
-  let link: (typeof table)["$inferSelect"] | undefined;
-  try {
-    const [inserted] = await db
-      .insert(table)
-      .values({
-        organizationId: input.organizationId,
-        projectId: input.projectId,
-        [idColumn]: input.resourceId,
-        relationship: input.relationship,
-        label: normalizeNullable(input.label),
-        note: normalizeNullable(input.note),
-        rank: input.rank ?? 0,
-        createdBy: input.userId,
-      })
-      .returning();
-    link = inserted;
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new HTTPException(409, { message: "Resource already linked" });
-    }
-    throw error;
+  const database = yield* Database;
+  const [link] = yield* database
+    .query((db) =>
+      db
+        .insert(table)
+        .values({
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          [idColumn]: input.resourceId,
+          relationship: input.relationship,
+          label: normalizeNullable(input.label),
+          note: normalizeNullable(input.note),
+          rank: input.rank ?? 0,
+          createdBy: input.userId,
+        })
+        .returning(),
+    )
+    .pipe(
+      Effect.catch((error) =>
+        isUniqueViolation(error.cause)
+          ? Effect.fail(
+              new ProjectConflictError({ message: "Resource already linked" }),
+            )
+          : Effect.fail(error),
+      ),
+    );
+
+  if (!link) {
+    return yield* new ProjectOperationError({
+      message: "Failed to create link",
+    });
   }
 
-  if (!link) throw new HTTPException(500, { message: "Failed to create link" });
-
-  await publishEvent("project.updated", {
-    organizationId: input.organizationId,
-    projectId: input.projectId,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project.updated", {
+        organizationId: input.organizationId,
+        projectId: input.projectId,
+      }),
+    ),
+  );
 
   return {
     id: link.id,
@@ -106,6 +135,10 @@ async function createProjectResourceLink(
     createdAt: link.createdAt,
     resource: safeSummaryFor(input.resourceType, resource),
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const createProjectResourceLink = (input: CreateProjectResourceLinkInput) =>
+  Effect.runPromise(createProjectResourceLinkEffect(input));
 
 export default createProjectResourceLink;
