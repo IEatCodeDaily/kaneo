@@ -1,43 +1,66 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { labelTable } from "../../database/schema";
+import { LabelNotFoundError } from "../errors";
 
-async function updateLabel(id: string, name: string, color: string) {
-  return db.transaction(async (tx) => {
-    const label = await tx.query.labelTable.findFirst({
-      where: (label, { eq }) => eq(label.id, id),
-    });
+export const updateLabelEffect = Effect.fn("label.updateLabel")(function* (
+  id: string,
+  name: string,
+  color: string,
+) {
+  const database = yield* Database;
 
-    if (!label) {
-      throw new HTTPException(404, {
-        message: "Label not found",
+  // The 404 rides out as a result, not a throw: a typed error raised inside
+  // the drizzle transaction callback would abort the transaction and surface
+  // as a DatabaseError, losing the mapped status.
+  let missing = false;
+
+  const updatedLabel = yield* database.query((tx) =>
+    tx.transaction(async () => {
+      const label = await tx.query.labelTable.findFirst({
+        where: (row, { eq: eqCol }) => eqCol(row.id, id),
       });
-    }
 
-    const [updatedLabel] = await tx
-      .update(labelTable)
-      .set({ name, color })
-      .where(eq(labelTable.id, id))
-      .returning();
+      if (!label) {
+        missing = true;
+        return null;
+      }
 
-    // If this is a organization-level label, cascade the changes to all
-    // task-level copies so existing label assignments reflect the new color/name
-    if (!label.taskId && label.organizationId) {
-      await tx
+      const [updated] = await tx
         .update(labelTable)
         .set({ name, color })
-        .where(
-          and(
-            eq(labelTable.organizationId, label.organizationId),
-            eq(labelTable.name, label.name),
-            isNotNull(labelTable.taskId),
-          ),
-        );
-    }
+        .where(eq(labelTable.id, id))
+        .returning();
 
-    return updatedLabel;
-  });
-}
+      // If this is a organization-level label, cascade the changes to all
+      // task-level copies so existing label assignments reflect the new color/name
+      if (!label.taskId && label.organizationId) {
+        await tx
+          .update(labelTable)
+          .set({ name, color })
+          .where(
+            and(
+              eq(labelTable.organizationId, label.organizationId),
+              eq(labelTable.name, label.name),
+              isNotNull(labelTable.taskId),
+            ),
+          );
+      }
+
+      return updated;
+    }),
+  );
+
+  if (missing) {
+    return yield* new LabelNotFoundError({ message: "Label not found" });
+  }
+
+  return updatedLabel;
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateLabel = (id: string, name: string, color: string) =>
+  Effect.runPromise(updateLabelEffect(id, name, color));
 
 export default updateLabel;
