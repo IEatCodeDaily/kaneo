@@ -1,6 +1,7 @@
 import { APIError } from "better-auth/api";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { Cause, Effect, Exit } from "effect";
+import type { DatabaseInstance } from "../../database";
 import {
   organizationMemberTable,
   organizationTable,
@@ -21,7 +22,7 @@ import {
 } from "../account-deletion";
 import { UserAccountDeletionConflictError } from "../errors";
 
-type Tx = Parameters<Parameters<typeof import("../../database").db.transaction>[0]>[0];
+type Tx = Parameters<Parameters<DatabaseInstance["transaction"]>[0]>[0];
 
 async function collectMemberships(
   tx: Tx,
@@ -130,8 +131,8 @@ export const deleteAccountDataEffect = Effect.fn(
   let retainedNames: string[] = [];
 
   const plan = yield* database.query((tx) =>
-    tx.transaction(async () => {
-      const memberships = await collectMemberships(tx, userId);
+    tx.transaction(async (inner) => {
+      const memberships = await collectMemberships(inner, userId);
       const deletionPlan = planAccountDeletion(memberships);
 
       if (deletionPlan.blockedOrganizationNames.length > 0) {
@@ -140,7 +141,7 @@ export const deleteAccountDataEffect = Effect.fn(
       }
 
       if (deletionPlan.organizationIdsToDelete.length > 0) {
-        await tx
+        await inner
           .delete(organizationTable)
           .where(
             inArray(
@@ -151,7 +152,7 @@ export const deleteAccountDataEffect = Effect.fn(
       }
 
       if (deletionPlan.organizationIdsToLeave.length > 0) {
-        await tx
+        await inner
           .delete(organizationMemberTable)
           .where(
             and(
@@ -164,7 +165,7 @@ export const deleteAccountDataEffect = Effect.fn(
           );
       }
 
-      const retained = await findRetainedProjectNames(tx, userId);
+      const retained = await findRetainedProjectNames(inner, userId);
       if (retained.length > 0) {
         retainedNames = retained;
         return null;
