@@ -1,7 +1,8 @@
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { repoIssueTable } from "../../database/schema";
-import getRepo from "./get-repo";
+import { getRepoEffect } from "./get-repo";
 
 type ListRepoIssuesOptions = {
   state?: "open" | "closed" | "all";
@@ -9,14 +10,15 @@ type ListRepoIssuesOptions = {
   limit?: number;
 };
 
-async function listRepoIssues(
+export const listRepoIssuesEffect = Effect.fn("repo.listRepoIssues")(function* (
   repoId: string,
   organizationId: string,
   options: ListRepoIssuesOptions = {},
 ) {
   // Scopes the whole query to the caller's organization — throws 404 when the
   // repo belongs to another organization.
-  await getRepo(repoId, organizationId);
+  yield* getRepoEffect(repoId, organizationId);
+  const database = yield* Database;
 
   const conditions: SQL[] = [eq(repoIssueTable.repoId, repoId)];
 
@@ -32,20 +34,24 @@ async function listRepoIssues(
     options.limit && options.limit > 0 ? Math.min(options.limit, 100) : 50;
   const offset = (page - 1) * pageSize;
 
-  const [issueCount] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(repoIssueTable)
-    .where(whereClause);
+  const [issueCount] = yield* database.query((db) =>
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(repoIssueTable)
+      .where(whereClause),
+  );
 
   const total = Number(issueCount?.count ?? 0);
 
-  const issues = await db
-    .select()
-    .from(repoIssueTable)
-    .where(whereClause)
-    .orderBy(desc(repoIssueTable.number))
-    .limit(pageSize)
-    .offset(offset);
+  const issues = yield* database.query((db) =>
+    db
+      .select()
+      .from(repoIssueTable)
+      .where(whereClause)
+      .orderBy(desc(repoIssueTable.number))
+      .limit(pageSize)
+      .offset(offset),
+  );
 
   return {
     data: issues,
@@ -56,6 +62,13 @@ async function listRepoIssues(
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
     },
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listRepoIssues = (
+  repoId: string,
+  organizationId: string,
+  options: ListRepoIssuesOptions = {},
+) => Effect.runPromise(listRepoIssuesEffect(repoId, organizationId, options));
 
 export default listRepoIssues;
