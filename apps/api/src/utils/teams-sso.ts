@@ -1,6 +1,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
+import { Data, Result } from "effect";
 import {
   createRemoteJWKSet,
   type JWTPayload,
@@ -47,27 +48,41 @@ export function teamsSsoConfigFromEnv(
   return { tenantId, clientId, allowedDomains: domains };
 }
 
+export class TeamsClaimError extends Data.TaggedError("TeamsClaimError")<{
+  readonly reason: string;
+}> {}
+
 /** Pure claim checks on an already signature-verified token. */
 export function identityFromTeamsClaims(
   claims: JWTPayload & Record<string, unknown>,
   config: TeamsSsoConfig,
-): TeamsIdentity {
-  if (claims.tid !== config.tenantId) throw new Error("wrong tenant");
+): Result.Result<TeamsIdentity, TeamsClaimError> {
+  if (claims.tid !== config.tenantId) {
+    return Result.fail(new TeamsClaimError({ reason: "wrong tenant" }));
+  }
   if (!TEAMS_CLIENT_IDS.includes(String(claims.azp))) {
-    throw new Error("token not requested by Microsoft Teams");
+    return Result.fail(
+      new TeamsClaimError({ reason: "token not requested by Microsoft Teams" }),
+    );
   }
   const scopes = String(claims.scp ?? "").split(" ");
-  if (!scopes.includes("access_as_user")) throw new Error("missing scope");
+  if (!scopes.includes("access_as_user")) {
+    return Result.fail(new TeamsClaimError({ reason: "missing scope" }));
+  }
   const oid = String(claims.oid ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(oid)) throw new Error("missing oid");
+  if (!/^[0-9a-f-]{36}$/i.test(oid)) {
+    return Result.fail(new TeamsClaimError({ reason: "missing oid" }));
+  }
   const email = String(claims.preferred_username ?? "")
     .trim()
     .toLowerCase();
   const domain = email.split("@")[1];
   if (!domain || !config.allowedDomains.includes(domain)) {
-    throw new Error("email domain not allowed");
+    return Result.fail(
+      new TeamsClaimError({ reason: "email domain not allowed" }),
+    );
   }
-  return { oid, email };
+  return Result.succeed({ oid, email });
 }
 
 export function teamsSso(
@@ -85,22 +100,23 @@ export function teamsSso(
         "/teams-sso/sign-in",
         { method: "POST", body: z.object({ token: z.string().min(1) }) },
         async (ctx) => {
-          let identity: TeamsIdentity;
-          try {
-            const { payload } = await jwtVerify(ctx.body.token, jwks, {
-              algorithms: ["RS256"],
-              issuer: `https://login.microsoftonline.com/${config.tenantId}/v2.0`,
-              audience: [
-                config.clientId,
-                `api://task.noovoleum.site/${config.clientId}`,
-              ],
-            });
-            identity = identityFromTeamsClaims(payload, config);
-          } catch {
+          const verified = await jwtVerify(ctx.body.token, jwks, {
+            algorithms: ["RS256"],
+            issuer: `https://login.microsoftonline.com/${config.tenantId}/v2.0`,
+            audience: [
+              config.clientId,
+              `api://task.noovoleum.site/${config.clientId}`,
+            ],
+          }).then(
+            ({ payload }) => identityFromTeamsClaims(payload, config),
+            () => Result.fail(new TeamsClaimError({ reason: "invalid token" })),
+          );
+          if (Result.isFailure(verified)) {
             throw new APIError("UNAUTHORIZED", {
               message: "Invalid Teams token",
             });
           }
+          const identity: TeamsIdentity = verified.success;
           const adapter = ctx.context.internalAdapter;
           let userId = (
             await adapter.findAccountByProviderId(

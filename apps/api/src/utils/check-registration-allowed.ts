@@ -1,10 +1,11 @@
 import { and, eq, gt } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
 import {
   invitationTable,
   organizationTable,
   userTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 
 type RegistrationCheckResult = {
   allowed: boolean;
@@ -20,11 +21,13 @@ type RegistrationCheckResult = {
   };
 };
 
-export async function checkRegistrationAllowed(
+export const checkRegistrationAllowedEffect = Effect.fn(
+  "checkRegistrationAllowed",
+)(function* (
   email?: string,
   invitationId?: string,
   options?: { allowInvitationByEmail?: boolean },
-): Promise<RegistrationCheckResult> {
+) {
   const isRegistrationDisabled = process.env.DISABLE_REGISTRATION === "true";
 
   if (!isRegistrationDisabled) {
@@ -44,7 +47,7 @@ export async function checkRegistrationAllowed(
     };
   }
 
-  const invitation = await findValidInvitation(email, invitationId);
+  const invitation = yield* findValidInvitation(email, invitationId);
 
   if (!invitation) {
     return {
@@ -59,29 +62,50 @@ export async function checkRegistrationAllowed(
     reason: "Valid invitation found",
     invitation,
   };
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function checkRegistrationAllowed(
+  email?: string,
+  invitationId?: string,
+  options?: { allowInvitationByEmail?: boolean },
+): Promise<RegistrationCheckResult> {
+  return Effect.runPromise(
+    checkRegistrationAllowedEffect(email, invitationId, options),
+  );
 }
 
+export const hasPendingInvitationForEmailEffect = Effect.fn(
+  "hasPendingInvitationForEmail",
+)(function* (email: string) {
+  const database = yield* Database;
+  const [invitation] = yield* database.query((db) =>
+    db
+      .select({ id: invitationTable.id })
+      .from(invitationTable)
+      .where(
+        and(
+          eq(invitationTable.email, email.toLowerCase()),
+          eq(invitationTable.status, "pending"),
+          gt(invitationTable.expiresAt, new Date()),
+        ),
+      )
+      .limit(1),
+  );
+  return Boolean(invitation);
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
 export async function hasPendingInvitationForEmail(
   email: string,
 ): Promise<boolean> {
-  const [invitation] = await db
-    .select({ id: invitationTable.id })
-    .from(invitationTable)
-    .where(
-      and(
-        eq(invitationTable.email, email.toLowerCase()),
-        eq(invitationTable.status, "pending"),
-        gt(invitationTable.expiresAt, new Date()),
-      ),
-    )
-    .limit(1);
-  return Boolean(invitation);
+  return Effect.runPromise(hasPendingInvitationForEmailEffect(email));
 }
 
-async function findValidInvitation(
+const findValidInvitation = Effect.fnUntraced(function* (
   email?: string,
   invitationId?: string,
-): Promise<RegistrationCheckResult["invitation"] | null> {
+) {
   const now = new Date();
 
   const conditions = [
@@ -101,24 +125,27 @@ async function findValidInvitation(
     return null;
   }
 
-  const result = await db
-    .select({
-      id: invitationTable.id,
-      email: invitationTable.email,
-      organizationId: invitationTable.organizationId,
-      organizationName: organizationTable.name,
-      inviterName: userTable.name,
-      expiresAt: invitationTable.expiresAt,
-      status: invitationTable.status,
-    })
-    .from(invitationTable)
-    .innerJoin(
-      organizationTable,
-      eq(invitationTable.organizationId, organizationTable.id),
-    )
-    .innerJoin(userTable, eq(invitationTable.inviterId, userTable.id))
-    .where(and(...conditions))
-    .limit(1);
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    db
+      .select({
+        id: invitationTable.id,
+        email: invitationTable.email,
+        organizationId: invitationTable.organizationId,
+        organizationName: organizationTable.name,
+        inviterName: userTable.name,
+        expiresAt: invitationTable.expiresAt,
+        status: invitationTable.status,
+      })
+      .from(invitationTable)
+      .innerJoin(
+        organizationTable,
+        eq(invitationTable.organizationId, organizationTable.id),
+      )
+      .innerJoin(userTable, eq(invitationTable.inviterId, userTable.id))
+      .where(and(...conditions))
+      .limit(1),
+  );
 
   const row = result[0];
   if (!row) {
@@ -126,7 +153,7 @@ async function findValidInvitation(
   }
 
   return row;
-}
+});
 
 type InvitationDetails = {
   id: string;
@@ -144,107 +171,125 @@ type InvitationDetailsResult = {
   error?: string;
 };
 
+export const getInvitationDetailsEffect = Effect.fn("getInvitationDetails")(
+  function* (invitationId: string) {
+    const now = new Date();
+
+    const database = yield* Database;
+    const result = yield* database.query((db) =>
+      db
+        .select({
+          id: invitationTable.id,
+          email: invitationTable.email,
+          organizationName: organizationTable.name,
+          inviterName: userTable.name,
+          expiresAt: invitationTable.expiresAt,
+          status: invitationTable.status,
+        })
+        .from(invitationTable)
+        .innerJoin(
+          organizationTable,
+          eq(invitationTable.organizationId, organizationTable.id),
+        )
+        .innerJoin(userTable, eq(invitationTable.inviterId, userTable.id))
+        .where(eq(invitationTable.id, invitationId))
+        .limit(1),
+    );
+
+    const row = result[0];
+    if (!row) {
+      return {
+        valid: false,
+        error: "Invitation not found",
+      };
+    }
+
+    const expired = row.expiresAt < now;
+    const isAccepted = row.status === "accepted";
+    const isCanceled = row.status === "canceled";
+
+    const baseInvitation: InvitationDetails = {
+      id: row.id,
+      email: row.email,
+      organizationName: row.organizationName,
+      inviterName: row.inviterName,
+      expiresAt: row.expiresAt,
+      status: row.status,
+      expired,
+    };
+
+    if (isAccepted) {
+      return {
+        valid: false,
+        error: "This invitation has already been accepted",
+      };
+    }
+
+    if (isCanceled) {
+      return {
+        valid: false,
+        error: "This invitation has been canceled",
+      };
+    }
+
+    if (expired) {
+      return {
+        valid: false,
+        invitation: baseInvitation,
+        error: "This invitation has expired",
+      };
+    }
+
+    return {
+      valid: true,
+      invitation: baseInvitation,
+    };
+  },
+);
+
+/** Promise boundary for unmigrated callers (same signature as before). */
 export async function getInvitationDetails(
   invitationId: string,
 ): Promise<InvitationDetailsResult> {
-  const now = new Date();
-
-  const result = await db
-    .select({
-      id: invitationTable.id,
-      email: invitationTable.email,
-      organizationName: organizationTable.name,
-      inviterName: userTable.name,
-      expiresAt: invitationTable.expiresAt,
-      status: invitationTable.status,
-    })
-    .from(invitationTable)
-    .innerJoin(
-      organizationTable,
-      eq(invitationTable.organizationId, organizationTable.id),
-    )
-    .innerJoin(userTable, eq(invitationTable.inviterId, userTable.id))
-    .where(eq(invitationTable.id, invitationId))
-    .limit(1);
-
-  const row = result[0];
-  if (!row) {
-    return {
-      valid: false,
-      error: "Invitation not found",
-    };
-  }
-
-  const expired = row.expiresAt < now;
-  const isAccepted = row.status === "accepted";
-  const isCanceled = row.status === "canceled";
-
-  const baseInvitation: InvitationDetails = {
-    id: row.id,
-    email: row.email,
-    organizationName: row.organizationName,
-    inviterName: row.inviterName,
-    expiresAt: row.expiresAt,
-    status: row.status,
-    expired,
-  };
-
-  if (isAccepted) {
-    return {
-      valid: false,
-      error: "This invitation has already been accepted",
-    };
-  }
-
-  if (isCanceled) {
-    return {
-      valid: false,
-      error: "This invitation has been canceled",
-    };
-  }
-
-  if (expired) {
-    return {
-      valid: false,
-      invitation: baseInvitation,
-      error: "This invitation has expired",
-    };
-  }
-
-  return {
-    valid: true,
-    invitation: baseInvitation,
-  };
+  return Effect.runPromise(getInvitationDetailsEffect(invitationId));
 }
 
-export async function getUserPendingInvitations(userEmail: string) {
+export const getUserPendingInvitationsEffect = Effect.fn(
+  "getUserPendingInvitations",
+)(function* (userEmail: string) {
   const now = new Date();
 
-  const result = await db
-    .select({
-      id: invitationTable.id,
-      email: invitationTable.email,
-      organizationId: invitationTable.organizationId,
-      organizationName: organizationTable.name,
-      inviterName: userTable.name,
-      expiresAt: invitationTable.expiresAt,
-      createdAt: invitationTable.createdAt,
-      status: invitationTable.status,
-    })
-    .from(invitationTable)
-    .innerJoin(
-      organizationTable,
-      eq(invitationTable.organizationId, organizationTable.id),
-    )
-    .innerJoin(userTable, eq(invitationTable.inviterId, userTable.id))
-    .where(
-      and(
-        eq(invitationTable.email, userEmail.toLowerCase()),
-        eq(invitationTable.status, "pending"),
-        gt(invitationTable.expiresAt, now),
-      ),
-    )
-    .orderBy(invitationTable.createdAt);
+  const database = yield* Database;
+  return yield* database.query((db) =>
+    db
+      .select({
+        id: invitationTable.id,
+        email: invitationTable.email,
+        organizationId: invitationTable.organizationId,
+        organizationName: organizationTable.name,
+        inviterName: userTable.name,
+        expiresAt: invitationTable.expiresAt,
+        createdAt: invitationTable.createdAt,
+        status: invitationTable.status,
+      })
+      .from(invitationTable)
+      .innerJoin(
+        organizationTable,
+        eq(invitationTable.organizationId, organizationTable.id),
+      )
+      .innerJoin(userTable, eq(invitationTable.inviterId, userTable.id))
+      .where(
+        and(
+          eq(invitationTable.email, userEmail.toLowerCase()),
+          eq(invitationTable.status, "pending"),
+          gt(invitationTable.expiresAt, now),
+        ),
+      )
+      .orderBy(invitationTable.createdAt),
+  );
+});
 
-  return result;
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function getUserPendingInvitations(userEmail: string) {
+  return Effect.runPromise(getUserPendingInvitationsEffect(userEmail));
 }

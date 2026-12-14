@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { prepareDatabaseStartup } from "../../../apps/api/src/database/prepare-database-startup";
+import {
+  DatabaseStartupError,
+  prepareDatabaseStartup,
+} from "../../../apps/api/src/database/prepare-database-startup";
 
 describe("prepare-database-startup", () => {
   it("waits for database readiness before running startup migrations", async () => {
@@ -27,12 +30,16 @@ describe("prepare-database-startup", () => {
       runStartupMigrations: async () => {
         events.push("migrate");
       },
-      logInfo: () => {
-        events.push("log");
+      logInfo: (message, config) => {
+        events.push(`log:${message}:${config.source}`);
       },
     });
 
-    expect(events).toEqual(["log", "wait", "migrate"]);
+    expect(events).toEqual([
+      "log:🔄 Preparing database startup:POSTGRES_ENV",
+      "wait",
+      "migrate",
+    ]);
   });
 
   it("surfaces safe database details and skips migrations when readiness fails", async () => {
@@ -40,30 +47,34 @@ describe("prepare-database-startup", () => {
     const runStartupMigrations = vi.fn();
     const logError = vi.fn();
 
-    await expect(
-      prepareDatabaseStartup({
-        resolveConfig: () => ({
-          connectionString: "postgresql://kaneo:password@postgres:5432/kaneo",
+    const failure = await prepareDatabaseStartup({
+      resolveConfig: () => ({
+        connectionString: "postgresql://kaneo:***@postgres:5432/kaneo",
+        source: "POSTGRES_ENV",
+        host: "postgres",
+        port: 5432,
+        database: "kaneo",
+        username: "kaneo",
+        logConfig: {
           source: "POSTGRES_ENV",
           host: "postgres",
           port: 5432,
           database: "kaneo",
           username: "kaneo",
-          logConfig: {
-            source: "POSTGRES_ENV",
-            host: "postgres",
-            port: 5432,
-            database: "kaneo",
-            username: "kaneo",
-          },
-        }),
-        waitForDatabase: async () => {
-          throw waitError;
         },
-        runStartupMigrations,
-        logError,
       }),
-    ).rejects.toThrow(
+      waitForDatabase: async () => {
+        throw waitError;
+      },
+      runStartupMigrations,
+      logError,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(DatabaseStartupError);
+    expect((failure as DatabaseStartupError).cause).toBe(waitError);
+    expect((failure as DatabaseStartupError).message).toBe(
       "Database startup failed for postgres:5432/kaneo (source: POSTGRES_ENV). If you are running outside Docker Compose, use localhost or set DATABASE_URL explicitly.",
     );
 
@@ -111,6 +122,7 @@ describe("prepare-database-startup", () => {
     ).rejects.toThrow(
       "Database migrations failed for postgres:5432/kaneo (source: POSTGRES_ENV).",
     );
+    // pinned at the type level below via the failure object
 
     expect(logError).toHaveBeenCalledWith(
       "❌ Database migrations failed",

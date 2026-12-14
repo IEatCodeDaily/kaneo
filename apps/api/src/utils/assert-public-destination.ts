@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import { Data, Effect } from "effect";
 
 function isDisallowedIpv4(ip: string): boolean {
   const parts = ip.split(".").map((part) => Number.parseInt(part, 10));
@@ -85,14 +86,45 @@ function privateDestinationsAllowed(): boolean {
   );
 }
 
-export async function assertPublicDestination(
+export class PublicDestinationError extends Data.TaggedError(
+  "PublicDestinationError",
+)<{
+  readonly message: string;
+}> {
+  static status = 400;
+}
+
+type DestinationLookup = (
+  hostname: string,
+  options: unknown,
+) => Promise<Array<{ address: string }>>;
+
+const defaultLookup: DestinationLookup = (hostname, options) =>
+  lookup(
+    hostname,
+    options as { all: true; verbatim: true },
+  ) as unknown as Promise<Array<{ address: string }>>;
+
+/**
+ * SSRF guard: refuses destination URLs that are not public. DNS failures
+ * keep the original behavior (the driver's rejection escapes as a defect);
+ * every policy violation is a typed `PublicDestinationError`.
+ */
+export const assertPublicDestinationEffect = Effect.fn(
+  "assertPublicDestination",
+)(function* (
   destinationUrl: string,
   label: string,
-): Promise<void> {
-  const url = new URL(destinationUrl);
+  deps: { lookup?: DestinationLookup } = {},
+) {
+  const doLookup = deps.lookup ?? defaultLookup;
+  // An unparseable URL dies exactly like the raw `new URL` throw did.
+  const url = yield* Effect.sync(() => new URL(destinationUrl));
 
   if (!["http:", "https:"].includes(url.protocol)) {
-    throw new Error(`${label} URL must use http or https`);
+    return yield* new PublicDestinationError({
+      message: `${label} URL must use http or https`,
+    });
   }
 
   if (privateDestinationsAllowed()) {
@@ -100,15 +132,34 @@ export async function assertPublicDestination(
   }
 
   if (isDisallowedAddress(url.hostname)) {
-    throw new Error(`${label} destination resolves to a non-routable address`);
+    return yield* new PublicDestinationError({
+      message: `${label} destination resolves to a non-routable address`,
+    });
   }
 
-  const addresses = await lookup(url.hostname, { all: true, verbatim: true });
+  const addresses = yield* Effect.promise(() =>
+    doLookup(url.hostname, { all: true, verbatim: true }),
+  );
   if (addresses.length === 0) {
-    throw new Error(`${label} destination could not be resolved`);
+    return yield* new PublicDestinationError({
+      message: `${label} destination could not be resolved`,
+    });
   }
 
   if (addresses.some((entry) => isDisallowedAddress(entry.address))) {
-    throw new Error(`${label} destination resolves to a non-routable address`);
+    return yield* new PublicDestinationError({
+      message: `${label} destination resolves to a non-routable address`,
+    });
   }
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function assertPublicDestination(
+  destinationUrl: string,
+  label: string,
+  deps: { lookup?: DestinationLookup } = {},
+): Promise<void> {
+  return Effect.runPromise(
+    assertPublicDestinationEffect(destinationUrl, label, deps),
+  );
 }

@@ -1,43 +1,46 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { waitForDatabase } from "../../../apps/api/src/database/wait-for-database";
+import { expectEffectFailure } from "../../../apps/api/src/effect/test";
 
 describe("wait-for-database", () => {
-  it("throws when maxAttempts is less than 1", async () => {
-    await expect(
-      waitForDatabase({
-        query: async () => undefined,
-        sleep: async () => undefined,
-        maxAttempts: 0,
-      }),
-    ).rejects.toThrow(RangeError);
-
-    await expect(
-      waitForDatabase({
-        query: async () => undefined,
-        sleep: async () => undefined,
-        maxAttempts: -1,
-      }),
-    ).rejects.toThrow(RangeError);
+  it("fails with InvalidRetryConfigError when maxAttempts is less than 1", async () => {
+    for (const maxAttempts of [0, -1]) {
+      const error = await expectEffectFailure(
+        waitForDatabase({
+          query: async () => undefined,
+          sleep: async () => undefined,
+          maxAttempts,
+        }),
+        "InvalidRetryConfigError",
+      );
+      expect(error.reason).toContain("maxAttempts");
+    }
   });
 
-  it("throws when retryDelayMs is negative", async () => {
-    await expect(
+  it("fails with InvalidRetryConfigError when retryDelayMs is negative", async () => {
+    const error = await expectEffectFailure(
       waitForDatabase({
         query: async () => undefined,
         sleep: async () => undefined,
         maxAttempts: 1,
         retryDelayMs: -1,
       }),
-    ).rejects.toThrow(RangeError);
+      "InvalidRetryConfigError",
+    );
+    expect(error.reason).toContain("retryDelayMs");
   });
+
   it("returns on the first successful query", async () => {
     const query = vi.fn().mockResolvedValue(undefined);
 
-    await waitForDatabase({
-      query,
-      sleep: async () => undefined,
-      maxAttempts: 3,
-    });
+    await Effect.runPromise(
+      waitForDatabase({
+        query,
+        sleep: async () => undefined,
+        maxAttempts: 3,
+      }),
+    );
 
     expect(query).toHaveBeenCalledTimes(1);
   });
@@ -50,12 +53,14 @@ describe("wait-for-database", () => {
       .mockResolvedValue(undefined);
     const sleep = vi.fn().mockResolvedValue(undefined);
 
-    await waitForDatabase({
-      query,
-      sleep,
-      maxAttempts: 3,
-      retryDelayMs: 25,
-    });
+    await Effect.runPromise(
+      waitForDatabase({
+        query,
+        sleep,
+        maxAttempts: 3,
+        retryDelayMs: 25,
+      }),
+    );
 
     expect(query).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
@@ -63,10 +68,10 @@ describe("wait-for-database", () => {
     expect(sleep).toHaveBeenNthCalledWith(2, 25);
   });
 
-  it("rejects with the exact error the last attempt threw", async () => {
+  it("fails with the exact error the last attempt threw", async () => {
     const finalError = new Error("connection refused");
 
-    await expect(
+    const error = await expectEffectFailure(
       waitForDatabase({
         query: async () => {
           throw finalError;
@@ -74,13 +79,15 @@ describe("wait-for-database", () => {
         sleep: async () => undefined,
         maxAttempts: 2,
       }),
-    ).rejects.toBe(finalError);
+      "WaitForDatabaseError",
+    );
+    expect(error.cause).toBe(finalError);
   });
 
   it("does not sleep after the final failed attempt", async () => {
     const sleep = vi.fn().mockResolvedValue(undefined);
 
-    await expect(
+    const error = await expectEffectFailure(
       waitForDatabase({
         query: async () => {
           throw new Error("down");
@@ -89,25 +96,29 @@ describe("wait-for-database", () => {
         maxAttempts: 3,
         retryDelayMs: 10,
       }),
-    ).rejects.toThrow("down");
+      "WaitForDatabaseError",
+    );
+    expect((error.cause as Error).message).toBe("down");
 
     expect(sleep).toHaveBeenCalledTimes(2);
   });
 
-  it("throws the last error after exhausting all retries", async () => {
+  it("carries the last error after exhausting all retries", async () => {
     const finalError = new Error("getaddrinfo EAI_AGAIN postgres");
     const query = vi
       .fn()
       .mockRejectedValueOnce(new Error("temporary failure"))
       .mockRejectedValueOnce(finalError);
 
-    await expect(
+    const error = await expectEffectFailure(
       waitForDatabase({
         query,
         sleep: async () => undefined,
         maxAttempts: 2,
       }),
-    ).rejects.toThrow("getaddrinfo EAI_AGAIN postgres");
+      "WaitForDatabaseError",
+    );
+    expect(error.cause).toBe(finalError);
 
     expect(query).toHaveBeenCalledTimes(2);
   });

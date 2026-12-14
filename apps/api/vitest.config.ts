@@ -9,13 +9,15 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html"],
       reportsDirectory: "./coverage",
-      // Regression floor, not a target. Set just under the current baseline
-      // (~42% stmts / 35% branch). Ratchet UP as coverage grows; never down.
+      // Regression floor, not a target. E0 (KFL-429) raised it from
+      // 40/30/30/40 to just under the new baseline (~46.5 stmts / ~40.6
+      // branch) with the Effect migration suites. Ratchet UP as coverage
+      // grows; never down.
       thresholds: {
-        statements: 40,
-        branches: 30,
-        functions: 30,
-        lines: 40,
+        statements: 45,
+        branches: 39,
+        functions: 39,
+        lines: 45,
       },
     },
   },

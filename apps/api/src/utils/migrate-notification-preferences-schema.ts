@@ -1,15 +1,21 @@
 import { sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database, MigrationError } from "../database/service";
 
 /**
  * Repairs notification preference tables for instances where migration state
  * drift left the schema partially applied.
  */
-export async function migrateNotificationPreferencesSchema() {
+export const migrateNotificationPreferencesSchemaEffect = Effect.fn(
+  "migrateNotificationPreferencesSchema",
+)(function* () {
+  const database = yield* Database;
+
   console.log("🔄 Checking notification preference schema...");
 
-  try {
-    await db.execute(sql`
+  yield* database
+    .query(async (db) => {
+      await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "user_notification_preference" (
         "id" text PRIMARY KEY NOT NULL,
         "user_id" text NOT NULL,
@@ -34,7 +40,7 @@ export async function migrateNotificationPreferencesSchema() {
       );
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       ALTER TABLE "user_notification_preference"
       ADD COLUMN IF NOT EXISTS "email_enabled" boolean DEFAULT false NOT NULL,
       ADD COLUMN IF NOT EXISTS "ntfy_enabled" boolean DEFAULT false NOT NULL,
@@ -56,7 +62,7 @@ export async function migrateNotificationPreferencesSchema() {
       ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now() NOT NULL;
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "user_notification_organization_rule" (
         "id" text PRIMARY KEY NOT NULL,
         "user_id" text NOT NULL,
@@ -72,7 +78,7 @@ export async function migrateNotificationPreferencesSchema() {
       );
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       ALTER TABLE "user_notification_organization_rule"
       ADD COLUMN IF NOT EXISTS "is_active" boolean DEFAULT true NOT NULL,
       ADD COLUMN IF NOT EXISTS "email_enabled" boolean DEFAULT false NOT NULL,
@@ -84,7 +90,7 @@ export async function migrateNotificationPreferencesSchema() {
       ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now() NOT NULL;
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "user_notification_organization_board" (
         "id" text PRIMARY KEY NOT NULL,
         "organization_id" text NOT NULL,
@@ -95,46 +101,46 @@ export async function migrateNotificationPreferencesSchema() {
       );
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       ALTER TABLE "user_notification_organization_board"
       ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL,
       ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now() NOT NULL;
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE UNIQUE INDEX IF NOT EXISTS "user_notification_preference_user_id_unique"
       ON "user_notification_preference" ("user_id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE UNIQUE INDEX IF NOT EXISTS "user_notification_organization_rule_user_organization_unique"
       ON "user_notification_organization_rule" ("user_id", "organization_id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE UNIQUE INDEX IF NOT EXISTS "user_notification_organization_rule_organization_id_id_unique"
       ON "user_notification_organization_rule" ("organization_id", "id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE UNIQUE INDEX IF NOT EXISTS "user_notification_organization_board_rule_board_unique"
       ON "user_notification_organization_board" ("organization_rule_id", "board_id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE INDEX IF NOT EXISTS "user_notification_organization_rule_userId_idx"
       ON "user_notification_organization_rule" ("user_id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE INDEX IF NOT EXISTS "user_notification_organization_rule_organizationId_idx"
       ON "user_notification_organization_rule" ("organization_id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE INDEX IF NOT EXISTS "user_notification_organization_board_ruleId_idx"
       ON "user_notification_organization_board" ("organization_rule_id");
     `);
-    await db.execute(sql`
+      await db.execute(sql`
       CREATE INDEX IF NOT EXISTS "user_notification_organization_board_boardId_idx"
       ON "user_notification_organization_board" ("board_id");
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       DO $$
       BEGIN
         IF NOT EXISTS (
@@ -149,7 +155,7 @@ export async function migrateNotificationPreferencesSchema() {
       END $$;
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       DO $$
       BEGIN
         IF NOT EXISTS (
@@ -164,7 +170,7 @@ export async function migrateNotificationPreferencesSchema() {
       END $$;
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       DO $$
       BEGIN
         IF NOT EXISTS (
@@ -179,7 +185,7 @@ export async function migrateNotificationPreferencesSchema() {
       END $$;
     `);
 
-    await db.execute(sql`
+      await db.execute(sql`
       DO $$
       BEGIN
         IF NOT EXISTS (
@@ -194,9 +200,21 @@ export async function migrateNotificationPreferencesSchema() {
       END $$;
     `);
 
-    console.log("✅ Notification preference schema check complete!");
-  } catch (error) {
-    console.error("❌ Error during notification preference migration:", error);
-    throw error;
-  }
+      console.log("✅ Notification preference schema check complete!");
+    })
+    .pipe(
+      Effect.catchTag(
+        "DatabaseError",
+        (error) =>
+          new MigrationError({
+            step: "notification-preferences-schema",
+            cause: error.cause,
+          }),
+      ),
+    );
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function migrateNotificationPreferencesSchema() {
+  return Effect.runPromise(migrateNotificationPreferencesSchemaEffect());
 }

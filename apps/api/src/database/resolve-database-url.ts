@@ -1,3 +1,5 @@
+import { Data, Effect } from "effect";
+
 const LOCAL_FALLBACK_CONNECTION_STRING = "postgresql://localhost:5432/kaneo";
 
 type DatabaseConfigSource = "DATABASE_URL" | "POSTGRES_ENV" | "LOCAL_FALLBACK";
@@ -17,6 +19,14 @@ export type ResolvedDatabaseConfig = {
     username: string;
   };
 };
+
+export class DatabaseConfigError extends Data.TaggedError(
+  "DatabaseConfigError",
+)<{
+  readonly message: string;
+}> {
+  static status = 500;
+}
 
 function getDerivationSignal(): boolean {
   return Boolean(
@@ -47,16 +57,21 @@ function toResolvedConfig(
   };
 }
 
-export function resolveDatabaseConfig(): ResolvedDatabaseConfig {
+/** Effect face: env resolution with a typed failure for invalid config. */
+export const resolveDatabaseConfigEffect: Effect.Effect<
+  ResolvedDatabaseConfig,
+  DatabaseConfigError
+> = Effect.gen(function* () {
   if (process.env.DATABASE_URL) {
     return toResolvedConfig(process.env.DATABASE_URL, "DATABASE_URL");
   }
 
   if (getDerivationSignal()) {
     if (!process.env.POSTGRES_PASSWORD) {
-      throw new Error(
-        "POSTGRES_PASSWORD must be set when deriving DATABASE_URL from POSTGRES_* variables",
-      );
+      return yield* new DatabaseConfigError({
+        message:
+          "POSTGRES_PASSWORD must be set when deriving DATABASE_URL from POSTGRES_* variables",
+      });
     }
 
     const username = process.env.POSTGRES_USER || "kaneo";
@@ -72,6 +87,14 @@ export function resolveDatabaseConfig(): ResolvedDatabaseConfig {
   }
 
   return toResolvedConfig(LOCAL_FALLBACK_CONNECTION_STRING, "LOCAL_FALLBACK");
+});
+
+/**
+ * Synchronous boundary for legacy callers (pool construction). Throws the
+ * tagged `DatabaseConfigError` on invalid config — same message as before.
+ */
+export function resolveDatabaseConfig(): ResolvedDatabaseConfig {
+  return Effect.runSync(resolveDatabaseConfigEffect);
 }
 
 export function resolveDatabaseConnectionString(): string {

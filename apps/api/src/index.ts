@@ -2,7 +2,6 @@ import "./instrument";
 
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as Sentry from "@sentry/bun";
 import type { Session, User } from "better-auth/types";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -58,6 +57,7 @@ import notification from "./notification";
 import notificationPreferences from "./notification-preferences";
 import oauth from "./oauth";
 import oidcTeamSync from "./oidc-team-sync";
+import { handleAppError } from "./on-error";
 import organization from "./organization";
 import { getOrganizationAvatar } from "./organization/avatar";
 import organizationGithub from "./organization-github";
@@ -191,25 +191,7 @@ function buildContentDisposition(filename: string, inline: boolean) {
 export function createApp() {
   const app = new Hono<AppVariables>();
 
-  app.onError((err, c) => {
-    if (err instanceof HTTPException) {
-      // expected errors (401/404/...) are not reported; real failures are
-      if (err.status >= 500) {
-        Sentry.captureException(err);
-      }
-      return err.getResponse();
-    }
-
-    console.error("[unhandled error]", err);
-    Sentry.captureException(err);
-    return c.json(
-      {
-        message: "Internal Server Error",
-        error: err instanceof Error ? err.message : String(err),
-      },
-      500,
-    );
-  });
+  app.onError(handleAppError);
   const corsOriginSource = [
     process.env.CORS_ORIGINS,
     process.env.KANEO_CLIENT_URL,
@@ -1104,13 +1086,14 @@ export async function runStartupTasks() {
   const currentDir = dirname(fileURLToPath(import.meta.url));
 
   await prepareDatabaseStartup({
-    waitForDatabase: async () => {
-      await waitForDatabase({
-        query: async () => {
-          await getDatabase().execute(sql`SELECT 1`);
-        },
-      });
-    },
+    waitForDatabase: () =>
+      Effect.runPromise(
+        waitForDatabase({
+          query: async () => {
+            await getDatabase().execute(sql`SELECT 1`);
+          },
+        }),
+      ),
     runStartupMigrations: async () => {
       await migrateOrganizationUserEmail();
       await migrateSessionColumn();
