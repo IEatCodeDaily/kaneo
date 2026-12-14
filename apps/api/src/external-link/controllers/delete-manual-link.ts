@@ -1,35 +1,55 @@
-import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { externalLinkTable } from "../../database/schema";
+import {
+  ExternalLinkNotFoundError,
+  ExternalLinkValidationError,
+} from "../errors";
 import { MANUAL_RESOURCE_TYPE } from "./create-manual-link";
 
-export async function deleteManualLink({ id, taskId }: { id: string; taskId: string }) {
-  const link = await db.query.externalLinkTable.findFirst({
-    where: eq(externalLinkTable.id, id),
-  });
+export const deleteManualLinkEffect = Effect.fn("externalLink.deleteManual")(
+  function* ({ id, taskId }: { id: string; taskId: string }) {
+    const database = yield* Database;
 
-  if (!link || link.taskId !== taskId) {
-    throw new HTTPException(404, { message: "Resource link not found" });
-  }
-
-  // Integration-owned rows are maintained by the sync, not by hand:
-  // deleting one here would silently desync the task from its upstream
-  // issue and the row would simply reappear on the next webhook.
-  if (link.resourceType !== MANUAL_RESOURCE_TYPE) {
-    throw new HTTPException(400, {
-      message: "Only manually added resource links can be removed",
-    });
-  }
-
-  await db
-    .delete(externalLinkTable)
-    .where(
-      and(
-        eq(externalLinkTable.id, id),
-        eq(externalLinkTable.resourceType, MANUAL_RESOURCE_TYPE),
-      ),
+    const link = yield* database.query((db) =>
+      db.query.externalLinkTable.findFirst({
+        where: eq(externalLinkTable.id, id),
+      }),
     );
 
-  return { success: true };
-}
+    if (!link || link.taskId !== taskId) {
+      return yield* new ExternalLinkNotFoundError({
+        message: "Resource link not found",
+      });
+    }
+
+    // Integration-owned rows are maintained by the sync, not by hand:
+    // deleting one here would silently desync the task from its upstream
+    // issue and the row would simply reappear on the next webhook.
+    if (link.resourceType !== MANUAL_RESOURCE_TYPE) {
+      return yield* new ExternalLinkValidationError({
+        message: "Only manually added resource links can be removed",
+      });
+    }
+
+    yield* database.query((db) =>
+      db
+        .delete(externalLinkTable)
+        .where(
+          and(
+            eq(externalLinkTable.id, id),
+            eq(externalLinkTable.resourceType, MANUAL_RESOURCE_TYPE),
+          ),
+        ),
+    );
+
+    return { success: true };
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const deleteManualLink = (input: { id: string; taskId: string }) =>
+  Effect.runPromise(deleteManualLinkEffect(input));
+
+export { deleteManualLink };
