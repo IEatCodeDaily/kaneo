@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { Cause, Effect, Exit } from "effect";
 import {
   decodeAvatarUpload,
+  decodeAvatarUploadEffect,
   normalizeAvatarMimeType,
   stripDataUrlPrefix,
 } from "./avatar";
@@ -49,5 +51,27 @@ describe("avatar decode parity", () => {
     expect(() =>
       decodeAvatarUpload({ contentType: "image/png", data: "AAAA" }),
     ).toThrow("Image data does not match the declared image/png type.");
+  });
+
+  it("decodeAvatarUploadEffect fails with the exact message on the typed channel", async () => {
+    const failure = await Effect.runPromiseExit(
+      decodeAvatarUploadEffect({ contentType: "image/gif", data: PNG_BASE64 }),
+    );
+    expect(Exit.isFailure(failure)).toBe(true);
+    const error = Cause.squash(failure.cause) as {
+      _tag?: string;
+      message?: string;
+    };
+    expect(error._tag).toBe("UserAvatarValidationError");
+    expect(error.message).toBe(
+      "Unsupported image type. Upload a PNG, JPEG, or WebP image.",
+    );
+  });
+
+  it("decodeAvatarUploadEffect succeeds with the decoded payload", async () => {
+    const { mimeType } = await Effect.runPromise(
+      decodeAvatarUploadEffect({ contentType: "image/png", data: PNG_BASE64 }),
+    );
+    expect(mimeType).toBe("image/png");
   });
 });
