@@ -1,70 +1,94 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { columnTable, workflowRuleTable } from "../../database/schema";
+import {
+  WorkflowRuleOperationError,
+  WorkflowRuleValidationError,
+} from "../errors";
 
-async function upsertWorkflowRule({
-  boardId,
-  integrationType,
-  eventType,
-  columnId,
-}: {
+export const upsertWorkflowRuleEffect = Effect.fn("workflowRule.upsert")(
+  function* ({
+    boardId,
+    integrationType,
+    eventType,
+    columnId,
+  }: {
+    boardId: string;
+    integrationType: string;
+    eventType: string;
+    columnId: string;
+  }) {
+    const database = yield* Database;
+
+    const targetColumn = yield* database.query((db) =>
+      db.query.columnTable.findFirst({
+        where: and(eq(columnTable.id, columnId), eq(columnTable.boardId, boardId)),
+      }),
+    );
+
+    if (!targetColumn) {
+      return yield* new WorkflowRuleValidationError({
+        message: "Column does not belong to the provided board",
+      });
+    }
+
+    const existing = yield* database.query((db) =>
+      db.query.workflowRuleTable.findFirst({
+        where: and(
+          eq(workflowRuleTable.boardId, boardId),
+          eq(workflowRuleTable.integrationType, integrationType),
+          eq(workflowRuleTable.eventType, eventType),
+        ),
+      }),
+    );
+
+    if (existing) {
+      const [updated] = yield* database.query((db) =>
+        db
+          .update(workflowRuleTable)
+          .set({ columnId })
+          .where(eq(workflowRuleTable.id, existing.id))
+          .returning(),
+      );
+
+      if (!updated) {
+        return yield* new WorkflowRuleOperationError({
+          message: "Failed to update workflow rule",
+        });
+      }
+
+      return updated;
+    }
+
+    const [created] = yield* database.query((db) =>
+      db
+        .insert(workflowRuleTable)
+        .values({
+          boardId,
+          integrationType,
+          eventType,
+          columnId,
+        })
+        .returning(),
+    );
+
+    if (!created) {
+      return yield* new WorkflowRuleOperationError({
+        message: "Failed to create workflow rule",
+      });
+    }
+
+    return created;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const upsertWorkflowRule = (input: {
   boardId: string;
   integrationType: string;
   eventType: string;
   columnId: string;
-}) {
-  const targetColumn = await db.query.columnTable.findFirst({
-    where: and(eq(columnTable.id, columnId), eq(columnTable.boardId, boardId)),
-  });
-
-  if (!targetColumn) {
-    throw new HTTPException(400, {
-      message: "Column does not belong to the provided board",
-    });
-  }
-
-  const existing = await db.query.workflowRuleTable.findFirst({
-    where: and(
-      eq(workflowRuleTable.boardId, boardId),
-      eq(workflowRuleTable.integrationType, integrationType),
-      eq(workflowRuleTable.eventType, eventType),
-    ),
-  });
-
-  if (existing) {
-    const [updated] = await db
-      .update(workflowRuleTable)
-      .set({ columnId })
-      .where(eq(workflowRuleTable.id, existing.id))
-      .returning();
-
-    if (!updated) {
-      throw new HTTPException(500, {
-        message: "Failed to update workflow rule",
-      });
-    }
-
-    return updated;
-  }
-
-  const [created] = await db
-    .insert(workflowRuleTable)
-    .values({
-      boardId,
-      integrationType,
-      eventType,
-      columnId,
-    })
-    .returning();
-
-  if (!created) {
-    throw new HTTPException(500, {
-      message: "Failed to create workflow rule",
-    });
-  }
-
-  return created;
-}
+}) => Effect.runPromise(upsertWorkflowRuleEffect(input));
 
 export default upsertWorkflowRule;
