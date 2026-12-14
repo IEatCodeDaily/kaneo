@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
@@ -34,9 +35,15 @@ vi.mock("../services/sync-github-repo", () => ({
   syncGitHubIssue: mocks.syncGitHubIssue,
 }));
 
-vi.mock("./get-repo-issue", () => ({ getRepoIssue: mocks.getRepoIssue }));
+vi.mock("./get-repo-issue", () => ({
+  getRepoIssue: mocks.getRepoIssue,
+  getRepoIssueEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getRepoIssue(...args)),
+}));
 vi.mock("./get-repo-pull-request", () => ({
   getRepoPullRequest: mocks.getRepoPullRequest,
+  getRepoPullRequestEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getRepoPullRequest(...args)),
 }));
 
 const state = vi.hoisted(() => {
@@ -116,9 +123,7 @@ describe("resolveInstallationId parity", () => {
   it("resolves the live installation and self-heals the cache", async () => {
     const app = {
       octokit: {
-        request: vi
-          .fn()
-          .mockResolvedValue({ data: { id: 77 } }),
+        request: vi.fn().mockResolvedValue({ data: { id: 77 } }),
       },
     };
     mocks.getGithubApp.mockReturnValue(app);
@@ -265,11 +270,9 @@ describe("updateGitHubItem parity", () => {
 
 describe("createGitHubComment parity", () => {
   it("posts via the installation and attributes the Kaneo App", async () => {
-    const createComment = vi
-      .fn()
-      .mockResolvedValue({
-        data: { id: 55, html_url: "u1", created_at: "2026-01-01" },
-      });
+    const createComment = vi.fn().mockResolvedValue({
+      data: { id: 55, html_url: "u1", created_at: "2026-01-01" },
+    });
     mocks.getInstallationOctokit.mockResolvedValue({
       rest: { issues: { createComment } },
     });
@@ -317,11 +320,9 @@ describe("createGitHubComment parity", () => {
 
   it("falls back to the installation when the delegated post fails", async () => {
     mocks.delegatedCreateComment.mockRejectedValue(new Error("token revoked"));
-    const installationCreate = vi
-      .fn()
-      .mockResolvedValue({
-        data: { id: 57, html_url: "u3", created_at: "2026-01-01" },
-      });
+    const installationCreate = vi.fn().mockResolvedValue({
+      data: { id: 57, html_url: "u3", created_at: "2026-01-01" },
+    });
     mocks.getUsableDelegatedToken.mockResolvedValue("gho_delegated");
     state.set(fakeDb({ selectQueue: [[]] }));
     const result = await createGitHubComment({
