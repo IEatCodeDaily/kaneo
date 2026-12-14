@@ -1,40 +1,51 @@
 import { and, count, eq, sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { columnTable } from "../../database/schema";
 import {
   isClosedStatusType,
   isStatusType,
   STATUS_TYPES,
 } from "../../task/status-taxonomy";
+import {
+  StatusConflictError,
+  StatusNotFoundError,
+  StatusOperationError,
+  StatusValidationError,
+} from "../errors";
 
 /**
  * Every board keeps at least one status of each type — by-type fallbacks
- * (create default, Move to Backlog, forge close) resolve against it. Throws
- * 409 when `column` is the last of its type. Shared by delete + re-type.
+ * (create default, Move to Backlog, forge close) resolve against it. Fails
+ * with 409 when `column` is the last of its type. Shared by delete + re-type.
  */
-export async function assertNotLastOfType(column: {
+export const assertNotLastOfTypeEffect = Effect.fn(
+  "column.assertNotLastOfType",
+)(function* (column: {
   boardId: string;
   statusType: string;
   name: string;
 }) {
-  const [row] = await db
-    .select({ n: count() })
-    .from(columnTable)
-    .where(
-      and(
-        eq(columnTable.boardId, column.boardId),
-        eq(columnTable.statusType, column.statusType),
+  const database = yield* Database;
+  const [row] = yield* database.query((db) =>
+    db
+      .select({ n: count() })
+      .from(columnTable)
+      .where(
+        and(
+          eq(columnTable.boardId, column.boardId),
+          eq(columnTable.statusType, column.statusType),
+        ),
       ),
-    );
+  );
   if ((row?.n ?? 0) <= 1) {
-    throw new HTTPException(409, {
+    return yield* new StatusConflictError({
       message: `"${column.name}" is the board's only ${column.statusType} status. Add another ${column.statusType} status first.`,
     });
   }
-}
+});
 
-async function updateColumn(
+export const updateColumnEffect = Effect.fn("column.updateColumn")(function* (
   id: string,
   data: {
     name?: string;
@@ -44,12 +55,16 @@ async function updateColumn(
     showOnBoard?: boolean;
   },
 ) {
-  const existing = await db.query.columnTable.findFirst({
-    where: eq(columnTable.id, id),
-  });
+  const database = yield* Database;
+
+  const existing = yield* database.query((db) =>
+    db.query.columnTable.findFirst({
+      where: eq(columnTable.id, id),
+    }),
+  );
 
   if (!existing) {
-    throw new HTTPException(404, { message: "Status not found" });
+    return yield* new StatusNotFoundError({ message: "Status not found" });
   }
 
   const retype =
@@ -58,47 +73,65 @@ async function updateColumn(
 
   if (retype) {
     if (!isStatusType(data.statusType)) {
-      throw new HTTPException(400, {
+      return yield* new StatusValidationError({
         message: `Invalid statusType. Valid types: ${STATUS_TYPES.join(", ")}`,
       });
     }
-    await assertNotLastOfType(existing);
+    yield* assertNotLastOfTypeEffect(existing);
     // Positions are per type: a re-typed status joins the end of its new group.
-    const [maxPos] = await db
-      .select({
-        maxPosition: sql<number>`COALESCE(MAX(${columnTable.position}), -1)`,
-      })
-      .from(columnTable)
-      .where(
-        and(
-          eq(columnTable.boardId, existing.boardId),
-          eq(columnTable.statusType, data.statusType),
+    const [maxPos] = yield* database.query((db) =>
+      db
+        .select({
+          maxPosition: sql<number>`COALESCE(MAX(${columnTable.position}), -1)`,
+        })
+        .from(columnTable)
+        .where(
+          and(
+            eq(columnTable.boardId, existing.boardId),
+            eq(columnTable.statusType, data.statusType),
+          ),
         ),
-      );
+    );
     retypedPosition = (maxPos?.maxPosition ?? -1) + 1;
   }
 
-  const [updated] = await db
-    .update(columnTable)
-    .set({
-      ...(data.name !== undefined && { name: data.name }),
-      ...(data.icon !== undefined && { icon: data.icon }),
-      ...(data.color !== undefined && { color: data.color }),
-      ...(data.showOnBoard !== undefined && { showOnBoard: data.showOnBoard }),
-      ...(retype && {
-        statusType: data.statusType,
-        isFinal: isClosedStatusType(data.statusType ?? null),
-        position: retypedPosition,
-      }),
-    })
-    .where(eq(columnTable.id, id))
-    .returning();
+  const [updated] = yield* database.query((db) =>
+    db
+      .update(columnTable)
+      .set({
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.icon !== undefined && { icon: data.icon }),
+        ...(data.color !== undefined && { color: data.color }),
+        ...(data.showOnBoard !== undefined && { showOnBoard: data.showOnBoard }),
+        ...(retype && {
+          statusType: data.statusType,
+          isFinal: isClosedStatusType(data.statusType ?? null),
+          position: retypedPosition,
+        }),
+      })
+      .where(eq(columnTable.id, id))
+      .returning(),
+  );
 
   if (!updated) {
-    throw new HTTPException(500, { message: "Failed to update status" });
+    return yield* new StatusOperationError({
+      message: "Failed to update status",
+    });
   }
 
   return updated;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateColumn = (
+  id: string,
+  data: {
+    name?: string;
+    icon?: string | null;
+    color?: string | null;
+    statusType?: string;
+    showOnBoard?: boolean;
+  },
+) => Effect.runPromise(updateColumnEffect(id, data));
 
 export default updateColumn;
