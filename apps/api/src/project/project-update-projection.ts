@@ -1,5 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import db from "../database";
+import { Database } from "../database/service";
 import {
   projectTable,
   projectUpdateTable,
@@ -37,8 +39,11 @@ export type ProjectUpdateRow = {
   updatedAt: Date | string;
 };
 
-export function listProjectUpdates(organizationId: string, projectId: string) {
-  return (
+export const listProjectUpdatesEffect = Effect.fn(
+  "project.listUpdates",
+)(function* (organizationId: string, projectId: string) {
+  const database = yield* Database;
+  return yield* database.query((db) =>
     db
       .select(projectUpdateSelection)
       .from(projectUpdateTable)
@@ -50,8 +55,16 @@ export function listProjectUpdates(organizationId: string, projectId: string) {
         ),
       )
       // Newest first. `id` breaks equal-timestamp ties stably.
-      .orderBy(desc(projectUpdateTable.createdAt), desc(projectUpdateTable.id))
+      .orderBy(
+        desc(projectUpdateTable.createdAt),
+        desc(projectUpdateTable.id),
+      ),
   );
+});
+
+/** Promise boundary (same signature as before the migration). */
+export function listProjectUpdates(organizationId: string, projectId: string) {
+  return Effect.runPromise(listProjectUpdatesEffect(organizationId, projectId));
 }
 
 /** Guard used by every controller: the parent Project must exist in-org. */
