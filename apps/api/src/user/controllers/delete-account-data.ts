@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 import { and, eq, inArray, or } from "drizzle-orm";
-import db from "../../database";
+import { Cause, Effect, Exit } from "effect";
 import {
   organizationMemberTable,
   organizationTable,
@@ -12,14 +12,16 @@ import {
   projectTicketTable,
   projectUpdateTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   formatBlockedOrganizationsMessage,
   hasOwnerRole,
   type OrganizationMembershipSummary,
   planAccountDeletion,
 } from "../account-deletion";
+import { UserAccountDeletionConflictError } from "../errors";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = Parameters<Parameters<typeof import("../../database").db.transaction>[0]>[0];
 
 async function collectMemberships(
   tx: Tx,
@@ -117,54 +119,92 @@ async function findRetainedProjectNames(tx: Tx, userId: string) {
   return rows.map((row) => row.name);
 }
 
-/**
- * Runs before Better Auth removes the user row. Organizations the user is the
- * only member of are deleted with them; shared organizations are left. Throws
- * CONFLICT, rolling everything back, when the user is the sole owner of a
- * shared organization or still leads/authored project records.
- */
-export async function deleteAccountData(userId: string) {
-  return db.transaction(async (tx) => {
-    const plan = planAccountDeletion(await collectMemberships(tx, userId));
+export const deleteAccountDataEffect = Effect.fn(
+  "user.deleteAccountData",
+)(function* (userId: string) {
+  const database = yield* Database;
 
-    if (plan.blockedOrganizationNames.length > 0) {
-      throw new APIError("CONFLICT", {
-        message: formatBlockedOrganizationsMessage(
-          plan.blockedOrganizationNames,
-        ),
-      });
-    }
+  // Result flags, not throws: a typed error raised inside the drizzle
+  // transaction callback would abort the tx and resurface as a DatabaseError.
+  let blockedNames: string[] = [];
+  let retainedNames: string[] = [];
 
-    if (plan.organizationIdsToDelete.length > 0) {
-      await tx
-        .delete(organizationTable)
-        .where(inArray(organizationTable.id, plan.organizationIdsToDelete));
-    }
+  const plan = yield* database.query((tx) =>
+    tx.transaction(async () => {
+      const memberships = await collectMemberships(tx, userId);
+      const deletionPlan = planAccountDeletion(memberships);
 
-    if (plan.organizationIdsToLeave.length > 0) {
-      await tx
-        .delete(organizationMemberTable)
-        .where(
-          and(
-            eq(organizationMemberTable.userId, userId),
+      if (deletionPlan.blockedOrganizationNames.length > 0) {
+        blockedNames = deletionPlan.blockedOrganizationNames;
+        return null;
+      }
+
+      if (deletionPlan.organizationIdsToDelete.length > 0) {
+        await tx
+          .delete(organizationTable)
+          .where(
             inArray(
-              organizationMemberTable.organizationId,
-              plan.organizationIdsToLeave,
+              organizationTable.id,
+              deletionPlan.organizationIdsToDelete,
             ),
-          ),
-        );
-    }
+          );
+      }
 
-    const retained = await findRetainedProjectNames(tx, userId);
-    if (retained.length > 0) {
-      const list = retained.map((name) => `"${name}"`).join(", ");
-      throw new APIError("CONFLICT", {
-        message: `You still lead or authored records in ${list}. Reassign the project lead or ask an admin to archive ${retained.length === 1 ? "it" : "them"} before deleting your account.`,
-      });
-    }
+      if (deletionPlan.organizationIdsToLeave.length > 0) {
+        await tx
+          .delete(organizationMemberTable)
+          .where(
+            and(
+              eq(organizationMemberTable.userId, userId),
+              inArray(
+                organizationMemberTable.organizationId,
+                deletionPlan.organizationIdsToLeave,
+              ),
+            ),
+          );
+      }
 
-    return plan;
-  });
-}
+      const retained = await findRetainedProjectNames(tx, userId);
+      if (retained.length > 0) {
+        retainedNames = retained;
+        return null;
+      }
+
+      return deletionPlan;
+    }),
+  );
+
+  if (blockedNames.length > 0) {
+    return yield* new UserAccountDeletionConflictError({
+      message: formatBlockedOrganizationsMessage(blockedNames),
+    });
+  }
+  if (retainedNames.length > 0) {
+    const list = retainedNames.map((name) => `"${name}"`).join(", ");
+    return yield* new UserAccountDeletionConflictError({
+      message: `You still lead or authored records in ${list}. Reassign the project lead or ask an admin to archive ${retainedNames.length === 1 ? "it" : "them"} before deleting your account.`,
+    });
+  }
+
+  return plan;
+});
+
+/**
+ * Promise boundary (same signature as before the migration). Better Auth's
+ * deleteUser.beforeDelete hook consumes this: the conflict failure converts
+ * back to the APIError("CONFLICT") the hook contract expects; any other
+ * failure keeps its raw face.
+ */
+const deleteAccountData = async (userId: string) => {
+  const exit = await Effect.runPromiseExit(deleteAccountDataEffect(userId));
+  if (Exit.isFailure(exit)) {
+    const error = Cause.squash(exit.cause);
+    if (error instanceof UserAccountDeletionConflictError) {
+      throw new APIError("CONFLICT", { message: error.message });
+    }
+    throw error;
+  }
+  return exit.value;
+};
 
 export default deleteAccountData;
