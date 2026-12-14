@@ -1,16 +1,30 @@
 import { and, eq } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { taskTemplateTable } from "../../database/schema";
 
-export async function deleteTaskTemplate(organizationId: string, id: string) {
-  const [deleted] = await db
-    .delete(taskTemplateTable)
-    .where(
-      and(
-        eq(taskTemplateTable.id, id),
-        eq(taskTemplateTable.organizationId, organizationId),
-      ),
-    )
-    .returning();
-  return deleted;
-}
+export const deleteTaskTemplateEffect = Effect.fn("taskTemplate.delete")(
+  function* (organizationId: string, id: string) {
+    const database = yield* Database;
+
+    const [deleted] = yield* database.query((db) =>
+      db
+        .delete(taskTemplateTable)
+        .where(
+          and(
+            eq(taskTemplateTable.id, id),
+            eq(taskTemplateTable.organizationId, organizationId),
+          ),
+        )
+        .returning(),
+    );
+
+    return deleted;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const deleteTaskTemplate = (organizationId: string, id: string) =>
+  Effect.runPromise(deleteTaskTemplateEffect(organizationId, id));
+
+export { deleteTaskTemplate };

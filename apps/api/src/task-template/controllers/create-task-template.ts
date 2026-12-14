@@ -1,13 +1,26 @@
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { taskTemplateTable } from "../../database/schema";
 
-export async function createTaskTemplate(
+export const createTaskTemplateEffect = Effect.fn("taskTemplate.create")(
+  function* (organizationId: string, input: { name: string; data: unknown }) {
+    const database = yield* Database;
+
+    const [created] = yield* database.query((db) =>
+      db
+        .insert(taskTemplateTable)
+        .values({ organizationId, ...input })
+        .returning(),
+    );
+
+    return created;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const createTaskTemplate = (
   organizationId: string,
   input: { name: string; data: unknown },
-) {
-  const [created] = await db
-    .insert(taskTemplateTable)
-    .values({ organizationId, ...input })
-    .returning();
-  return created;
-}
+) => Effect.runPromise(createTaskTemplateEffect(organizationId, input));
+
+export { createTaskTemplate };
