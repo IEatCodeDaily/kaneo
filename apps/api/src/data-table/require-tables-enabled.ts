@@ -3,10 +3,13 @@ import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
-import { Database, type DatabaseError } from "../database/service";
+import { Database } from "../database/service";
 
+// Error channel is inferred as Effect<boolean, DatabaseError>: the only
+// fallible step is database.query. Never annotate the Effect.fn generator —
+// the annotation breaks the module's typing under web tsc.
 export const areTablesEnabledEffect = Effect.fn("data-table.areEnabled")(
-  function* (organizationId: string): Effect.Effect<boolean, DatabaseError> {
+  function* (organizationId: string) {
     const database = yield* Database;
     const [organization] = yield* database.query((db) =>
       db

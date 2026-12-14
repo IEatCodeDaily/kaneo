@@ -224,10 +224,12 @@ diverge.
    from the tx callback and raise the tagged error after, outside the tx.
    Reference implementations: update-task-title, update-label, create-task,
    move-task.
-4. **One sanctioned sync throw**: `assertValidPriority` (a pure validator) —
-   its `HTTPException` passes through the runRoute bridge byte-identically
-   (`toHttpException` passthrough). Effect programs use
-   `assertValidPriorityEffect` instead.
+4. **Sanctioned sync throws: pure validators** (`assertValidPriority`,
+   `parseMilestoneName`, and any other pure input validator) — their
+   `HTTPException` passes through the runRoute bridge byte-identically
+   (`toHttpException` passthrough). Effect programs consume the `*Effect`
+   twin (`assertValidPriorityEffect`, `parseMilestoneNameEffect`) instead of
+   calling the sync validator and losing the typed channel.
 5. **Effect 4 rename in practice**: `Effect.catchAll` → `Effect.catch`
    (see import-tasks per-row isolation).
 6. **fakeDb parallel-select ceiling**: a single `pendingRows` slot is
@@ -246,4 +248,13 @@ diverge.
    branch on the Result, and rethrow the captured failure with
    `return yield* result.failure` to preserve it. Best-effort fallbacks
    degrade through the same shape: `Result.isFailure` → `console.warn` +
-   mirror/fallback return (repo `get-repo-issue` enrichment).
+   mirror/fallback return (repo `get-repo-issue` enrichment). Pattern 8 is
+   for branching fallbacks only — a capture→rethrow with no branch in
+   between is ceremony; use a plain `yield*` (media-upload).
+9. **`Effect.all` is sequential by default in 4.1.7** (`resolveConcurrency`
+   defaults to 1). Where the pre-migration code fanned out with
+   `Promise.all`, pass `{ concurrency: "unbounded" }`; a bare `Effect.all`
+   silently serializes independent requests (issue-detail enrichment,
+   sub-issue parent/child lookups, initiative projection/detail/digest
+   fan-outs). Check the PRE-migration source for concurrency at every
+   fan-out — a sequential-looking migration is a behavior change.
