@@ -44,12 +44,15 @@ export const listAdministeredInstallationsEffect = Effect.fn(
 
 /** Promise boundary (same signature as before the migration). */
 export async function listAdministeredInstallations({
+  organizationId,
   userId,
 }: {
   organizationId: string;
   userId: string;
 }) {
-  return Effect.runPromise(listAdministeredInstallationsEffect({ userId }));
+  return Effect.runPromise(
+    listAdministeredInstallationsEffect({ organizationId, userId }),
+  );
 }
 
 export function toInstallationResponse(installation: Installation) {

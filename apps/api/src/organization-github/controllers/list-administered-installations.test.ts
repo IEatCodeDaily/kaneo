@@ -66,7 +66,8 @@ describe("listAdministeredInstallations parity", () => {
       userId: "u-1",
     });
     expect(installations).toHaveLength(1);
-    expect(toInstallationResponse(installations[0])).toEqual({
+    const [first] = installations;
+    expect(toInstallationResponse(first)).toEqual({
       installationId: 42,
       accountId: 7,
       accountLogin: "nevr",
