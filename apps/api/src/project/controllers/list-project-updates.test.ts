@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
@@ -34,6 +35,22 @@ const guards = vi.hoisted(() => ({
 vi.mock("./update-guards", () => ({
   requireAccessibleProject: guards.access,
   requireCurrentOrganizationMember: guards.member,
+  requireAccessibleProjectEffect: (...args: unknown[]) =>
+    Effect.tryPromise({
+      try: () =>
+        guards.access(
+          ...(args as [Parameters<typeof guards.access>[0]]),
+        ) as Promise<unknown>,
+      catch: (error) => error,
+    }),
+  requireCurrentOrganizationMemberEffect: (...args: unknown[]) =>
+    Effect.tryPromise({
+      try: () =>
+        guards.member(
+          ...(args as [Parameters<typeof guards.member>[0]]),
+        ) as Promise<unknown>,
+      catch: (error) => error,
+    }),
 }));
 
 import listProjectUpdatesController from "./list-project-updates";

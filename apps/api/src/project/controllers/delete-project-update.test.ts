@@ -59,6 +59,14 @@ const requireAuthoredUpdate = vi.hoisted(() =>
 
 vi.mock("./list-project-updates", () => ({
   requireAuthoredUpdate,
+  requireAuthoredUpdateEffect: (...args: unknown[]) =>
+    Effect.tryPromise({
+      try: () =>
+        requireAuthoredUpdate(
+          ...(args as [Parameters<typeof requireAuthoredUpdate>[0]]),
+        ) as Promise<unknown>,
+      catch: (error) => error,
+    }),
 }));
 
 import { publishEvent } from "../../events";
