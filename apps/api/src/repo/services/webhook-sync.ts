@@ -1,33 +1,46 @@
 import { and, eq } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { repoTable } from "../../database/schema";
-import { syncRepo } from "./sync-gitea-repo";
+import { Database } from "../../database/service";
+import { syncRepoEffect } from "./sync-gitea-repo";
 
 /**
  * Resolve a provider event to the first-class Repo entity and refresh its
  * provider mirror. Webhooks deliberately do not inspect/create/update tasks.
  */
-export async function syncRepoFromWebhook({
-  provider,
-  owner,
-  name,
-}: {
+export const syncRepoFromWebhookEffect = Effect.fn("repo.syncRepoFromWebhook")(
+  function* ({
+    provider,
+    owner,
+    name,
+  }: {
+    provider: "github" | "gitea";
+    owner: string;
+    name: string;
+  }) {
+    const database = yield* Database;
+    const repo = yield* database.query((db) =>
+      db.query.repoTable.findFirst({
+        where: and(
+          eq(repoTable.provider, provider),
+          eq(repoTable.owner, owner),
+          eq(repoTable.name, name),
+        ),
+      }),
+    );
+
+    if (!repo || !(repo as { isActive?: boolean }).isActive) return false;
+    yield* syncRepoEffect((repo as { id: string }).id);
+    return true;
+  },
+);
+
+/** Promise boundary consumed by the webhook plugins (name unchanged). */
+export const syncRepoFromWebhook = async (input: {
   provider: "github" | "gitea";
   owner: string;
   name: string;
-}): Promise<boolean> {
-  const repo = await db.query.repoTable.findFirst({
-    where: and(
-      eq(repoTable.provider, provider),
-      eq(repoTable.owner, owner),
-      eq(repoTable.name, name),
-    ),
-  });
-
-  if (!repo?.isActive) return false;
-  await syncRepo(repo.id);
-  return true;
-}
+}): Promise<boolean> => Effect.runPromise(syncRepoFromWebhookEffect(input));
 
 export function getWebhookRepoSlug(
   payload: unknown,

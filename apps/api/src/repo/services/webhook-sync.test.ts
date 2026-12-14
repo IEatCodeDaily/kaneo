@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
@@ -5,7 +6,15 @@ const mocks = vi.hoisted(() => ({
   syncRepo: vi.fn(),
 }));
 
-vi.mock("./sync-gitea-repo", () => ({ syncRepo: mocks.syncRepo }));
+vi.mock("./sync-gitea-repo", () => ({
+  syncRepo: mocks.syncRepo,
+  // Post-migration the core consumes the Effect twin; both paths funnel
+  // through the one spy so the pins hold on either side.
+  syncRepoEffect: (...args: unknown[]) => {
+    mocks.syncRepo(...args);
+    return Effect.succeed(true);
+  },
+}));
 
 const state = vi.hoisted(() => {
   const holder = { current: {} as unknown };
@@ -52,7 +61,9 @@ beforeEach(() => {
 describe("getWebhookRepoSlug parity", () => {
   it("extracts owner and name from a webhook payload", () => {
     expect(
-      getWebhookRepoSlug({ repository: { name: "app", owner: { login: "acme" } } }),
+      getWebhookRepoSlug({
+        repository: { name: "app", owner: { login: "acme" } },
+      }),
     ).toEqual({ owner: "acme", name: "app" });
     expect(
       getWebhookRepoSlug({
@@ -72,13 +83,23 @@ describe("syncRepoFromWebhook parity", () => {
   it("returns false when the repo is missing or inactive", async () => {
     state.set(fakeDb({ query: { repoTable: { first: undefined } } }));
     expect(
-      await syncRepoFromWebhook({ provider: "github", owner: "acme", name: "app" }),
+      await syncRepoFromWebhook({
+        provider: "github",
+        owner: "acme",
+        name: "app",
+      }),
     ).toBe(false);
     state.set(
-      fakeDb({ query: { repoTable: { first: { ...activeRepo, isActive: false } } } }),
+      fakeDb({
+        query: { repoTable: { first: { ...activeRepo, isActive: false } } },
+      }),
     );
     expect(
-      await syncRepoFromWebhook({ provider: "github", owner: "acme", name: "app" }),
+      await syncRepoFromWebhook({
+        provider: "github",
+        owner: "acme",
+        name: "app",
+      }),
     ).toBe(false);
     expect(mocks.syncRepo).not.toHaveBeenCalled();
   });
@@ -86,7 +107,11 @@ describe("syncRepoFromWebhook parity", () => {
   it("refreshes the mirror of the first matching active repo", async () => {
     state.set(fakeDb({ query: { repoTable: { first: activeRepo } } }));
     expect(
-      await syncRepoFromWebhook({ provider: "github", owner: "acme", name: "app" }),
+      await syncRepoFromWebhook({
+        provider: "github",
+        owner: "acme",
+        name: "app",
+      }),
     ).toBe(true);
     expect(mocks.syncRepo).toHaveBeenCalledWith("r1");
   });
