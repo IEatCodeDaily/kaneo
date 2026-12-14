@@ -1,20 +1,34 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { milestoneTable } from "../../database/schema";
+import { MilestoneNotFoundError } from "../errors";
 
-async function getMilestone(boardId: string, id: string) {
-  const [milestone] = await db
-    .select()
-    .from(milestoneTable)
-    .where(and(eq(milestoneTable.id, id), eq(milestoneTable.boardId, boardId)))
-    .limit(1);
+export const getMilestoneEffect = Effect.fn("milestone.get")(function* (
+  boardId: string,
+  id: string,
+) {
+  const database = yield* Database;
+
+  const [milestone] = yield* database.query((db) =>
+    db
+      .select()
+      .from(milestoneTable)
+      .where(and(eq(milestoneTable.id, id), eq(milestoneTable.boardId, boardId)))
+      .limit(1),
+  );
 
   if (!milestone) {
-    throw new HTTPException(404, { message: "Milestone not found" });
+    return yield* new MilestoneNotFoundError({
+      message: "Milestone not found",
+    });
   }
 
   return milestone;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getMilestone = (boardId: string, id: string) =>
+  Effect.runPromise(getMilestoneEffect(boardId, id));
 
 export default getMilestone;
