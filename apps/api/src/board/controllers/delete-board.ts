@@ -1,24 +1,35 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
-import getBoard from "./get-board";
+import { BoardOperationError } from "../errors";
+import { getBoardEffect } from "./get-board";
 
-async function deleteBoard(id: string, organizationId: string) {
-  const existingBoard = await getBoard(id, organizationId);
+export const deleteBoardEffect = Effect.fn("board.deleteBoard")(function* (
+  id: string,
+  organizationId: string,
+) {
+  const database = yield* Database;
+  const existingBoard = yield* getBoardEffect(id, organizationId);
 
-  const [deletedBoard] = await db
-    .delete(boardTable)
-    .where(eq(boardTable.id, id))
-    .returning();
+  const [deletedBoard] = yield* database.query((db) =>
+    db
+      .delete(boardTable)
+      .where(eq(boardTable.id, id))
+      .returning(),
+  );
 
   if (!deletedBoard) {
-    throw new HTTPException(500, {
+    return yield* new BoardOperationError({
       message: "Failed to delete board",
     });
   }
 
   return existingBoard;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const deleteBoard = (id: string, organizationId: string) =>
+  Effect.runPromise(deleteBoardEffect(id, organizationId));
 
 export default deleteBoard;
