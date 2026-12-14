@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -25,7 +25,7 @@ vi.mock("../../database", async (importOriginal) => {
 
 const privileges = vi.hoisted(() => new Map<string, string>());
 const listProjectsForOrganization = vi.hoisted(() =>
-  vi.fn(async () => [] as unknown[]),
+  vi.fn(async (..._: unknown[]) => [] as unknown[]),
 );
 
 vi.mock("../project-projection", async (importOriginal) => {
@@ -48,9 +48,7 @@ vi.mock("../../resource-access", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    getResourcePrivileges: vi.fn(
-      async () => privileges,
-    ),
+    getResourcePrivileges: vi.fn(async (..._: unknown[]) => privileges),
   };
 });
 
@@ -71,21 +69,15 @@ describe("listProjects parity", () => {
     privileges.set("p1", "view");
     privileges.set("p2", "none");
     const projects = await listProjects("o1", "u1");
-    expect(projects).toEqual([{ id: "p1", name: "One", viewerPrivilege: "view" }]);
-    expect(listProjectsForOrganization).toHaveBeenCalledWith(
-      "o1",
-      false,
-      "u1",
-    );
+    expect(projects).toEqual([
+      { id: "p1", name: "One", viewerPrivilege: "view" },
+    ]);
+    expect(listProjectsForOrganization).toHaveBeenCalledWith("o1", false, "u1");
   });
 
   it("includeArchived passes through to the projection", async () => {
     listProjectsForOrganization.mockResolvedValue([]);
     expect(await listProjects("o1", "u1", true)).toEqual([]);
-    expect(listProjectsForOrganization).toHaveBeenCalledWith(
-      "o1",
-      true,
-      "u1",
-    );
+    expect(listProjectsForOrganization).toHaveBeenCalledWith("o1", true, "u1");
   });
 });

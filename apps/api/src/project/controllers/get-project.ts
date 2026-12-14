@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { projectInitiative } from "../../initiative/projection";
-import { findProjectByIdEffect } from "../project-projection";
 import { ProjectNotFoundError } from "../errors";
+import { findProjectByIdEffect } from "../project-projection";
 
 export const getProjectEffect = Effect.fn("project.get")(function* (
   organizationId: string,
@@ -26,7 +26,10 @@ export const getProjectEffect = Effect.fn("project.get")(function* (
 });
 
 /** Promise boundary (same signature as before the migration). */
-const getProject = (organizationId: string, projectId: string, userId: string) =>
-  Effect.runPromise(getProjectEffect(organizationId, projectId, userId));
+const getProject = (
+  organizationId: string,
+  projectId: string,
+  userId: string,
+) => Effect.runPromise(getProjectEffect(organizationId, projectId, userId));
 
 export default getProject;

@@ -56,7 +56,10 @@ describe("listProjectMilestonesCtrl parity", () => {
     );
     const milestones = await listProjectMilestonesCtrl("o1", "p1", "u1");
     expect(milestones).toHaveLength(1);
-    expect(milestones[0]).toMatchObject({ id: "m1", progress: { percent: null } });
+    expect(milestones[0]).toMatchObject({
+      id: "m1",
+      progress: { percent: null },
+    });
   });
 
   it("returns [] when the project has no milestones", async () => {

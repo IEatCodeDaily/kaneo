@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -25,9 +25,9 @@ vi.mock("../../database", async (importOriginal) => {
 
 const privileges = vi.hoisted(() => new Map<string, string>());
 const projection = vi.hoisted(() => ({
-  bySlug: vi.fn(async () => null as unknown),
-  byId: vi.fn(async () => null as unknown),
-  initiative: vi.fn(async () => null as unknown),
+  bySlug: vi.fn(async (..._: unknown[]) => null as unknown),
+  byId: vi.fn(async (..._: unknown[]) => null as unknown),
+  initiative: vi.fn(async (..._: unknown[]) => null as unknown),
 }));
 
 vi.mock("../project-projection", async (importOriginal) => {
@@ -38,14 +38,18 @@ vi.mock("../project-projection", async (importOriginal) => {
     findProjectBySlugEffect: (...args: unknown[]) =>
       Effect.tryPromise({
         try: () =>
-          projection.bySlug(...(args as [string, string, string])) as Promise<unknown>,
+          projection.bySlug(
+            ...(args as [string, string, string]),
+          ) as Promise<unknown>,
         catch: (error) => error,
       }),
     findProjectById: projection.byId,
     findProjectByIdEffect: (...args: unknown[]) =>
       Effect.tryPromise({
         try: () =>
-          projection.byId(...(args as [string, string, string])) as Promise<unknown>,
+          projection.byId(
+            ...(args as [string, string, string]),
+          ) as Promise<unknown>,
         catch: (error) => error,
       }),
   };
@@ -102,7 +106,9 @@ describe("resolveProject parity", () => {
 
     // Alias hit but the project itself is not visible.
     state.set(fakeDb({ selectQueue: [[{ projectId: "p1" }]] }));
-    const aliasGhost = await failureOf(() => resolveProject("o1", "ghost", "u1"));
+    const aliasGhost = await failureOf(() =>
+      resolveProject("o1", "ghost", "u1"),
+    );
     expect(aliasGhost?.status ?? aliasGhost?.constructor?.status).toBe(404);
 
     // Canonical hit but privilege denies view.

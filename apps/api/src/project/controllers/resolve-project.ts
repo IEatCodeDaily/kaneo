@@ -1,14 +1,14 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectSlugAliasTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { projectInitiative } from "../../initiative/projection";
 import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
+import { ProjectNotFoundError } from "../errors";
 import {
   findProjectByIdEffect,
   findProjectBySlugEffect,
 } from "../project-projection";
-import { ProjectNotFoundError } from "../errors";
 
 /**
  * Server-owned Project slug resolver: canonical match first (case-
@@ -82,10 +82,7 @@ export const resolveProjectEffect = Effect.fn("project.resolve")(function* (
 });
 
 /** Promise boundary (same signature as before the migration). */
-const resolveProject = (
-  organizationId: string,
-  slug: string,
-  userId: string,
-) => Effect.runPromise(resolveProjectEffect(organizationId, slug, userId));
+const resolveProject = (organizationId: string, slug: string, userId: string) =>
+  Effect.runPromise(resolveProjectEffect(organizationId, slug, userId));
 
 export default resolveProject;

@@ -1,6 +1,5 @@
 import { and, asc, eq, isNull, notExists } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   initiativeProjectTable,
   initiativeResourceTable,
@@ -9,12 +8,12 @@ import {
   initiativeUpdateTable,
   projectTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import {
   findResourceByType,
   isUniqueViolation,
 } from "../../project/controllers/resources/shared";
-import { validateProjectLeads } from "../../project/validate-project-leads";
 import {
   getResourcePrivileges,
   privilegeAllows,
@@ -23,13 +22,15 @@ import {
 import { slugifyResourceName } from "../../utils/slug";
 import {
   InitiativeConflictError,
-  InitiativeNotFoundError,
   InitiativeResourceNotFoundError,
 } from "../errors";
-import { resourceColumns } from "../projection";
-import { validateProjectLeadsEffect } from "../validate-project-leads";
-import { guardEffect } from "./guard";
+import {
+  initiativeResourcesEffect,
+  resourceColumns,
+} from "../projection";
+import { validateProjectLeadsEffect } from "../../project/validate-project-leads";
 import { projectForLink, projectForLinkEffect } from "./detail";
+import { guardEffect } from "./guard";
 
 const changed = (organizationId: string) =>
   publishEvent("initiative.changed", { organizationId });
@@ -70,33 +71,35 @@ export const createInitiativeEffect = Effect.fn("initiative.create")(
       // A unique-violation aborts the transaction and rides out as a
       // DatabaseError; only a slug clash is retryable here, everything else
       // fails the program (500 through the bridge, as before).
-      const attempt = yield* database
-        .query((db) =>
-          db.transaction(async (tx): Promise<InitiativeRow | null> => {
-            const [created] = await tx
+      const attempt = yield* database.query((db) =>
+        db.transaction(async (tx): Promise<InitiativeRow | null> => {
+          let created: InitiativeRow;
+          try {
+            const [row] = await tx
               .insert(initiativeTable)
               .values({
                 ...body,
                 slug: canonical,
                 organizationId,
                 createdBy: userId,
-              })
+              } as typeof initiativeTable.$inferInsert)
               .returning();
-            await tx.insert(initiativeSlugTable).values({
-              organizationId,
-              slug: canonical,
-              initiativeId: created.id,
-            });
-            return created;
-          }),
-        )
-        .pipe(
-          Effect.catch((error) =>
-            isUniqueViolation(error.cause)
-              ? Effect.succeed(null)
-              : Effect.fail(error),
-          ),
-        );
+            created = row as InitiativeRow;
+          } catch (error) {
+            // A unique-violation aborts the transaction; only a slug clash is
+            // retryable (null), everything else rides out as a DatabaseError
+            // (500 through the bridge, as before).
+            if (isUniqueViolation(error)) return null;
+            throw error;
+          }
+          await tx.insert(initiativeSlugTable).values({
+            organizationId,
+            slug: canonical,
+            initiativeId: created.id,
+          });
+          return created;
+        }),
+      );
       if (attempt) {
         yield* publishChanged(organizationId);
         return attempt;
@@ -144,7 +147,8 @@ export const updateInitiativeEffect = Effect.fn("initiative.update")(
     if (body.ownerId !== undefined || body.leadTeamId) {
       yield* validateProjectLeadsEffect({
         organizationId,
-        leadUserId: (body.ownerId as string | undefined) ?? row.ownerId ?? userId,
+        leadUserId:
+          (body.ownerId as string | undefined) ?? row.ownerId ?? userId,
         leadTeamId: (body.leadTeamId as string | null | undefined) ?? null,
       });
     }
@@ -326,7 +330,9 @@ export const unlinkProjectEffect = Effect.fn("initiative.unlinkProject")(
   }) {
     const database = yield* Database;
     yield* guardEffect(organizationId, userId, initiativeId, "edit");
-    yield* projectForLink(organizationId, userId, projectId);
+    yield* Effect.promise(() =>
+      projectForLink(organizationId, userId, projectId),
+    );
     yield* database.query((db) =>
       db
         .delete(initiativeProjectTable)
@@ -369,7 +375,12 @@ export const addInitiativeUpdateEffect = Effect.fn("initiative.addUpdate")(
     const [row] = yield* database.query((db) =>
       db
         .insert(initiativeUpdateTable)
-        .values({ content, health, initiativeId, authorId: userId })
+        .values({
+          content,
+          health,
+          initiativeId,
+          authorId: userId,
+        } as typeof initiativeUpdateTable.$inferInsert)
         .returning(),
     );
     yield* publishChanged(organizationId);
@@ -386,65 +397,65 @@ export const addInitiativeUpdate = (input: {
   health: string;
 }) => Effect.runPromise(addInitiativeUpdateEffect(input));
 
-export const addInitiativeResourceEffect = Effect.fn(
-  "initiative.addResource",
-)(function* ({
-  organizationId,
-  userId,
-  initiativeId,
-  resourceType,
-  resourceId,
-  relationship,
-  note,
-}: {
-  organizationId: string;
-  userId: string;
-  initiativeId: string;
-  resourceType: "board" | "repo" | "table";
-  resourceId: string;
-  relationship: string;
-  note: string | null;
-}) {
-  const database = yield* Database;
-  yield* guardEffect(organizationId, userId, initiativeId, "edit");
-  const found = yield* Effect.promise(() =>
-    findResourceByType(organizationId, resourceType, resourceId),
-  );
-  const privileged = yield* Effect.promise(() =>
-    requireResourcePrivilege({
-      organizationId,
-      userId,
-      resourceType,
-      resourceId,
-      required: "view",
-    }),
-  );
-  if (!found || !privileged) {
-    return yield* new InitiativeResourceNotFoundError({
-      message: "Resource not found",
-    });
-  }
-  const [row] = yield* database.query((db) =>
-    db
-      .insert(initiativeResourceTable)
-      .values({
-        initiativeId,
-        [resourceColumns[resourceType]]: resourceId,
-        relationship,
-        note,
-        createdBy: userId,
-      })
-      .onConflictDoNothing()
-      .returning(),
-  );
-  if (!row) {
-    return yield* new InitiativeConflictError({
-      message: "Resource is already linked",
-    });
-  }
-  yield* publishChanged(organizationId);
-  return row;
-});
+export const addInitiativeResourceEffect = Effect.fn("initiative.addResource")(
+  function* ({
+    organizationId,
+    userId,
+    initiativeId,
+    resourceType,
+    resourceId,
+    relationship,
+    note,
+  }: {
+    organizationId: string;
+    userId: string;
+    initiativeId: string;
+    resourceType: "board" | "repo" | "table";
+    resourceId: string;
+    relationship: string;
+    note: string | null;
+  }) {
+    const database = yield* Database;
+    yield* guardEffect(organizationId, userId, initiativeId, "edit");
+    const found = yield* Effect.promise(() =>
+      findResourceByType(organizationId, resourceType, resourceId),
+    );
+    const privileged = yield* Effect.promise(() =>
+      requireResourcePrivilege({
+        organizationId,
+        userId,
+        resourceType,
+        resourceId,
+        required: "view",
+      }),
+    );
+    if (!found || !privileged) {
+      return yield* new InitiativeResourceNotFoundError({
+        message: "Resource not found",
+      });
+    }
+    const [row] = yield* database.query((db) =>
+      db
+        .insert(initiativeResourceTable)
+        .values({
+          initiativeId,
+          [resourceColumns[resourceType]]: resourceId,
+          relationship,
+          note,
+          createdBy: userId,
+        } as typeof initiativeResourceTable.$inferInsert)
+        .onConflictDoNothing()
+        .returning(),
+    );
+    if (!row) {
+      return yield* new InitiativeConflictError({
+        message: "Resource is already linked",
+      });
+    }
+    yield* publishChanged(organizationId);
+    return row;
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export const addInitiativeResource = (input: {

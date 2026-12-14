@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskTemplateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const deleteTaskTemplateEffect = Effect.fn("taskTemplate.delete")(
   function* (organizationId: string, id: string) {

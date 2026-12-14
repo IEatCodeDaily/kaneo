@@ -1,6 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   dataTableTable,
@@ -9,6 +8,7 @@ import {
   projectTableLinkTable,
   repoTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { listAccessibleResourceIds } from "../../resource-access";
 import {
   boardSafeSummary,
@@ -19,9 +19,10 @@ import {
 } from "../project-resource-projection";
 import { listProjectsEffect } from "./list-projects";
 
-export const listProjectSidebarEffect = Effect.fn(
-  "project.sidebar",
-)(function* (organizationId: string, userId: string) {
+export const listProjectSidebarEffect = Effect.fn("project.sidebar")(function* (
+  organizationId: string,
+  userId: string,
+) {
   const projects = yield* listProjectsEffect(organizationId, userId, false);
   const projectIds = projects.map((project) => project.id);
   if (projectIds.length === 0) return [];

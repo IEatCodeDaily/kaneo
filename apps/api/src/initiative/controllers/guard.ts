@@ -1,12 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { initiativeTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
-import {
-  InitiativeConflictError,
-  InitiativeNotFoundError,
-} from "../errors";
+import { InitiativeConflictError, InitiativeNotFoundError } from "../errors";
 
 /**
  * Loads the initiative row and proves the viewer holds `required` on it.
@@ -65,4 +62,7 @@ export const guard = (
   id: string,
   required: "view" | "edit" | "manage",
   allowArchived = false,
-) => Effect.runPromise(guardEffect(organizationId, userId, id, required, allowArchived));
+) =>
+  Effect.runPromise(
+    guardEffect(organizationId, userId, id, required, allowArchived),
+  );

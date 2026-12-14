@@ -1,10 +1,10 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectMilestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { getProjectMilestoneEffect } from "../project-projection";
 import { ProjectNotFoundError } from "../errors";
+import { getProjectMilestoneEffect } from "../project-projection";
 
 /**
  * Explicitly complete an open milestone with server time and the current
@@ -78,7 +78,12 @@ const completeProjectMilestone = (
   userId: string,
 ) =>
   Effect.runPromise(
-    completeProjectMilestoneEffect(organizationId, projectId, milestoneId, userId),
+    completeProjectMilestoneEffect(
+      organizationId,
+      projectId,
+      milestoneId,
+      userId,
+    ),
   );
 
 export default completeProjectMilestone;

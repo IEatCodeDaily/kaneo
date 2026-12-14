@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { RepoOperationError } from "../errors";
 import { getRepoEffect } from "./get-repo";
 

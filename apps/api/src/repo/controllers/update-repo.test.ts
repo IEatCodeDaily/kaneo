@@ -24,7 +24,7 @@ vi.mock("../../database", async (importOriginal) => {
 
 import updateRepo from "./update-repo";
 
-const failureOf = async (run: () => Promise<unknown>) =>
+const _failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
     (error: {

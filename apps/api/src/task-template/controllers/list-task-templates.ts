@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskTemplateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const listTaskTemplatesEffect = Effect.fn("taskTemplate.list")(
   function* (organizationId: string) {

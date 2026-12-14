@@ -1,10 +1,10 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectMilestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { getProjectMilestoneEffect } from "../project-projection";
 import { ProjectNotFoundError } from "../errors";
+import { getProjectMilestoneEffect } from "../project-projection";
 
 /**
  * Reopen a completed milestone by clearing both completion fields. Repeating
@@ -77,7 +77,12 @@ const reopenProjectMilestone = (
   userId: string,
 ) =>
   Effect.runPromise(
-    reopenProjectMilestoneEffect(organizationId, projectId, milestoneId, userId),
+    reopenProjectMilestoneEffect(
+      organizationId,
+      projectId,
+      milestoneId,
+      userId,
+    ),
   );
 
 export default reopenProjectMilestone;

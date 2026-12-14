@@ -28,8 +28,8 @@ vi.mock("../../events", () => ({
 }));
 
 const guards = vi.hoisted(() => ({
-  access: vi.fn(async () => undefined),
-  member: vi.fn(async () => undefined),
+  access: vi.fn(async (..._: unknown[]) => undefined),
+  member: vi.fn(async (..._: unknown[]) => undefined),
 }));
 
 vi.mock("./update-guards", () => ({

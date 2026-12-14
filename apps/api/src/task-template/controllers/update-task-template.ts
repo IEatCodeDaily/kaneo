@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskTemplateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const updateTaskTemplateEffect = Effect.fn("taskTemplate.update")(
   function* (
@@ -14,7 +14,7 @@ export const updateTaskTemplateEffect = Effect.fn("taskTemplate.update")(
     const [updated] = yield* database.query((db) =>
       db
         .update(taskTemplateTable)
-        .set(input)
+        .set(input as Partial<typeof taskTemplateTable.$inferInsert>)
         .where(
           and(
             eq(taskTemplateTable.id, id),

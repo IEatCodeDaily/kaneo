@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -37,15 +37,14 @@ vi.mock("../../../resource-access", async (importOriginal) => {
         (privileges.get(input.resourceId) ?? "none") === input.required ||
         (privileges.get(input.resourceId) ?? "none") === "manage",
     ),
-    listAccessibleResourceIds: vi.fn(
-      async (input: { resourceIds: string[] }) =>
-        input.resourceIds.filter((id) => access.visible.has(id)),
+    listAccessibleResourceIds: vi.fn(async (input: { resourceIds: string[] }) =>
+      input.resourceIds.filter((id) => access.visible.has(id)),
     ),
   };
 });
 
-import { assertProjectPrivilegeEffect } from "./shared";
 import listProjectResources from "./list-project-resources";
+import { assertProjectPrivilegeEffect } from "./shared";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
@@ -70,9 +69,7 @@ describe("listProjectResources parity", () => {
 
   it("404s (no leak) when the project guard denies", async () => {
     privileges.set("p1", "none");
-    const error = await failureOf(() =>
-      listProjectResources("o1", "p1", "u1"),
-    );
+    const error = await failureOf(() => listProjectResources("o1", "p1", "u1"));
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Project not found");
   });
@@ -165,7 +162,10 @@ describe("listProjectResources parity", () => {
   it("typed privilege guard twin resolves on success", async () => {
     await expect(
       Effect.runPromise(
-        assertProjectPrivilegeEffect("o1", "p1", "u1", "view") as Effect.Effect<void, unknown>,
+        assertProjectPrivilegeEffect("o1", "p1", "u1", "view") as Effect.Effect<
+          void,
+          unknown
+        >,
       ),
     ).resolves.toBeUndefined();
   });

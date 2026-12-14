@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { initiativeSlugTable, projectTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { requireResourcePrivilege } from "../../resource-access";
 import {
   InitiativeNotFoundError,
@@ -64,28 +64,30 @@ export const detailEffect = Effect.fn("initiative.detail")(function* (
 export const detail = (organizationId: string, userId: string, id: string) =>
   Effect.runPromise(detailEffect(organizationId, userId, id));
 
-export const resolveSlugEffect = Effect.fn("initiative.resolveSlug")(
-  function* (organizationId: string, userId: string, slug: string) {
-    const database = yield* Database;
-    const [alias] = yield* database.query((db) =>
-      db
-        .select({ id: initiativeSlugTable.initiativeId })
-        .from(initiativeSlugTable)
-        .where(
-          and(
-            eq(initiativeSlugTable.organizationId, organizationId),
-            eq(initiativeSlugTable.slug, slug.toLowerCase()),
-          ),
+export const resolveSlugEffect = Effect.fn("initiative.resolveSlug")(function* (
+  organizationId: string,
+  userId: string,
+  slug: string,
+) {
+  const database = yield* Database;
+  const [alias] = yield* database.query((db) =>
+    db
+      .select({ id: initiativeSlugTable.initiativeId })
+      .from(initiativeSlugTable)
+      .where(
+        and(
+          eq(initiativeSlugTable.organizationId, organizationId),
+          eq(initiativeSlugTable.slug, slug.toLowerCase()),
         ),
-    );
-    if (!alias) {
-      return yield* new InitiativeNotFoundError({
-        message: "Initiative not found",
-      });
-    }
-    return yield* detailEffect(organizationId, userId, alias.id);
-  },
-);
+      ),
+  );
+  if (!alias) {
+    return yield* new InitiativeNotFoundError({
+      message: "Initiative not found",
+    });
+  }
+  return yield* detailEffect(organizationId, userId, alias.id);
+});
 
 /** Promise boundary (same signature as before the migration). */
 export const resolveSlug = (

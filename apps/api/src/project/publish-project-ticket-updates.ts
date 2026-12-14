@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../database/service";
 import { projectTable, projectTicketTable } from "../database/schema";
+import { Database } from "../database/service";
 import { publishEvent } from "../events";
 
 /** Projects that have scoped the given task, with their organization. */
@@ -16,7 +16,10 @@ export const getProjectTicketMembershipsEffect = Effect.fn(
         organizationId: projectTable.organizationId,
       })
       .from(projectTicketTable)
-      .innerJoin(projectTable, eq(projectTicketTable.projectId, projectTable.id))
+      .innerJoin(
+        projectTable,
+        eq(projectTicketTable.projectId, projectTable.id),
+      )
       .where(eq(projectTicketTable.taskId, taskId)),
   );
   return memberships;

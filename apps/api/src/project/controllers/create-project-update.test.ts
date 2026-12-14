@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -24,12 +24,12 @@ vi.mock("../../database", async (importOriginal) => {
 });
 
 vi.mock("../../events", () => ({
-  publishEvent: vi.fn(async () => undefined),
+  publishEvent: vi.fn(async (..._: unknown[]) => undefined),
 }));
 
 const guards = vi.hoisted(() => ({
-  access: vi.fn(async () => undefined),
-  member: vi.fn(async () => undefined),
+  access: vi.fn(async (..._: unknown[]) => undefined),
+  member: vi.fn(async (..._: unknown[]) => undefined),
 }));
 
 vi.mock("./update-guards", () => ({

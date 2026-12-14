@@ -4,7 +4,6 @@ import { publishEvent } from "../../../events";
 import { requireResourcePrivilege } from "../../../resource-access";
 import {
   ProjectConflictError,
-  ProjectNotFoundError,
   ProjectOperationError,
   ProjectResourceNotFoundError,
 } from "../../errors";
@@ -81,9 +80,9 @@ export const createProjectResourceLinkEffect = Effect.fn(
   const idColumn = RESOURCE_ID_COLUMN[input.resourceType];
 
   const database = yield* Database;
-  const [link] = yield* database
-    .query((db) =>
-      db
+  const outcome = yield* database.query(async (db) => {
+    try {
+      const [row] = await db
         .insert(table)
         .values({
           organizationId: input.organizationId,
@@ -95,17 +94,22 @@ export const createProjectResourceLinkEffect = Effect.fn(
           rank: input.rank ?? 0,
           createdBy: input.userId,
         })
-        .returning(),
-    )
-    .pipe(
-      Effect.catch((error) =>
-        isUniqueViolation(error.cause)
-          ? Effect.fail(
-              new ProjectConflictError({ message: "Resource already linked" }),
-            )
-          : Effect.fail(error),
-      ),
-    );
+        .returning();
+      return { conflict: false as const, row };
+    } catch (error) {
+      // The composite FK re-enforces identity for races; a unique-violation
+      // maps to the typed 409, everything else rides out as a DatabaseError.
+      if (isUniqueViolation(error)) return { conflict: true as const, row: null };
+      throw error;
+    }
+  });
+
+  if (outcome.conflict) {
+    return yield* new ProjectConflictError({
+      message: "Resource already linked",
+    });
+  }
+  const link = outcome.row;
 
   if (!link) {
     return yield* new ProjectOperationError({

@@ -61,7 +61,9 @@ describe("deleteProjectMilestone parity", () => {
         returningRows: [[]],
       }),
     );
-    expect(await deleteProjectMilestone("o1", "p1", "m1")).toEqual({ ok: true });
+    expect(await deleteProjectMilestone("o1", "p1", "m1")).toEqual({
+      ok: true,
+    });
     expect(publishEvent).toHaveBeenCalledWith("project.updated", {
       organizationId: "o1",
       projectId: "p1",

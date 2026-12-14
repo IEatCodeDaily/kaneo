@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectUpdateTable } from "../../database/schema";
-import { requireAccessibleProjectEffect } from "./update-guards";
-import { listProjectUpdatesEffect } from "../project-update-projection";
+import { Database } from "../../database/service";
 import { ProjectNotFoundError } from "../errors";
+import { listProjectUpdatesEffect } from "../project-update-projection";
+import { requireAccessibleProjectEffect } from "./update-guards";
 
 /**
  * List a Project's Updates, newest first. A Project with zero updates returns

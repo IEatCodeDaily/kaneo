@@ -1,12 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import db from "../database";
-import { Database } from "../database/service";
 import {
   projectTable,
   projectUpdateTable,
   userTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 
 /**
  * Canonical ProjectUpdateRow shape for the web client. Author display name is
@@ -39,28 +39,28 @@ export type ProjectUpdateRow = {
   updatedAt: Date | string;
 };
 
-export const listProjectUpdatesEffect = Effect.fn(
-  "project.listUpdates",
-)(function* (organizationId: string, projectId: string) {
-  const database = yield* Database;
-  return yield* database.query((db) =>
-    db
-      .select(projectUpdateSelection)
-      .from(projectUpdateTable)
-      .leftJoin(userTable, eq(projectUpdateTable.authorId, userTable.id))
-      .where(
-        and(
-          eq(projectUpdateTable.organizationId, organizationId),
-          eq(projectUpdateTable.projectId, projectId),
+export const listProjectUpdatesEffect = Effect.fn("project.listUpdates")(
+  function* (organizationId: string, projectId: string) {
+    const database = yield* Database;
+    return yield* database.query((db) =>
+      db
+        .select(projectUpdateSelection)
+        .from(projectUpdateTable)
+        .leftJoin(userTable, eq(projectUpdateTable.authorId, userTable.id))
+        .where(
+          and(
+            eq(projectUpdateTable.organizationId, organizationId),
+            eq(projectUpdateTable.projectId, projectId),
+          ),
+        )
+        // Newest first. `id` breaks equal-timestamp ties stably.
+        .orderBy(
+          desc(projectUpdateTable.createdAt),
+          desc(projectUpdateTable.id),
         ),
-      )
-      // Newest first. `id` breaks equal-timestamp ties stably.
-      .orderBy(
-        desc(projectUpdateTable.createdAt),
-        desc(projectUpdateTable.id),
-      ),
-  );
-});
+    );
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export function listProjectUpdates(organizationId: string, projectId: string) {

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { uniqueResourceSlug } from "../../utils/slug";
 import { RepoConflictError, RepoOperationError } from "../errors";
 
@@ -38,15 +38,15 @@ export const createRepoEffect = Effect.fn("repo.create")(function* (
   options: CreateRepoOptions,
 ) {
   const database = yield* Database;
-  const [createdRepo] = yield* database
-    .query(async (db) => {
-      const slug = await uniqueResourceSlug(
-        db,
-        repoTable,
-        options.organizationId,
-        options.name,
-      );
-      return db
+  const outcome = yield* database.query(async (db) => {
+    const slug = await uniqueResourceSlug(
+      db,
+      repoTable,
+      options.organizationId,
+      options.name,
+    );
+    try {
+      const [row] = await db
         .insert(repoTable)
         .values({
           organizationId: options.organizationId,
@@ -62,18 +62,21 @@ export const createRepoEffect = Effect.fn("repo.create")(function* (
           config: options.config,
         })
         .returning();
-    })
-    .pipe(
-      Effect.catch((error) =>
-        isUniqueViolation(error.cause)
-          ? Effect.fail(
-              new RepoConflictError({
-                message: `${options.owner}/${options.name} is already connected to this organization`,
-              }),
-            )
-          : Effect.fail(error),
-      ),
-    );
+      return { conflict: false as const, row };
+    } catch (error) {
+      // repo_org_provider_owner_name_unique: the repo is already connected
+      // to this organization (the constraint is the source of truth).
+      if (isUniqueViolation(error)) return { conflict: true as const, row: null };
+      throw error;
+    }
+  });
+
+  if (outcome.conflict) {
+    return yield* new RepoConflictError({
+      message: `${options.owner}/${options.name} is already connected to this organization`,
+    });
+  }
+  const createdRepo = outcome.row;
   if (!createdRepo) {
     return yield* new RepoOperationError({
       message: "Failed to create repo",

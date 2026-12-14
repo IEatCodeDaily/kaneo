@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -24,11 +24,11 @@ vi.mock("../../database", async (importOriginal) => {
 });
 
 vi.mock("../../events", () => ({
-  publishEvent: vi.fn(async () => undefined),
+  publishEvent: vi.fn(async (..._: unknown[]) => undefined),
 }));
 
 const privileges = vi.hoisted(() => new Map<string, string>());
-const findProjectTicket = vi.hoisted(() => vi.fn(async () => null as unknown));
+const findProjectTicket = vi.hoisted(() => vi.fn(async (..._: unknown[]) => null as unknown));
 
 vi.mock("../../resource-access", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -103,7 +103,13 @@ describe("addProjectTicket parity", () => {
   it("404s when the project is missing", async () => {
     txState({ project: [] });
     const error = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Project not found");
@@ -116,7 +122,13 @@ describe("addProjectTicket parity", () => {
       task: [],
     });
     const error = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Task not found");
@@ -129,7 +141,13 @@ describe("addProjectTicket parity", () => {
       task: [{ boardId: "b1", boardOrganizationId: "o1" }],
     });
     const denied = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(denied?.status ?? denied?.constructor?.status).toBe(404);
     expect(denied?.message).toBe("Task not found");
@@ -140,7 +158,13 @@ describe("addProjectTicket parity", () => {
       task: [{ boardId: "b1", boardOrganizationId: "o2" }],
     });
     const cross = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(cross?.status ?? cross?.constructor?.status).toBe(404);
   });
@@ -152,7 +176,13 @@ describe("addProjectTicket parity", () => {
       existing: [{ id: "pt1" }],
     });
     const error = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
     expect(error?.message).toBe("Ticket is already scoped to a Project");
@@ -166,7 +196,13 @@ describe("addProjectTicket parity", () => {
       milestone: [],
     });
     const error = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: 2, projectMilestoneId: "m1", userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: 2,
+        projectMilestoneId: "m1",
+        userId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Project not found");
@@ -182,7 +218,13 @@ describe("addProjectTicket parity", () => {
     });
     findProjectTicket.mockResolvedValue(ticket);
     expect(
-      await addProjectTicket({ projectId: "p1", taskId: "t1", rank: 2, projectMilestoneId: "m1", userId: "u1" }),
+      await addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: 2,
+        projectMilestoneId: "m1",
+        userId: "u1",
+      }),
     ).toEqual(ticket);
     expect(publishEvent).toHaveBeenCalledWith("project.updated", {
       organizationId: "o1",
@@ -197,7 +239,13 @@ describe("addProjectTicket parity", () => {
       task: [{ boardId: "b1", boardOrganizationId: "o1" }],
     });
     const insert = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(insert?.status ?? insert?.constructor?.status).toBe(500);
     expect(insert?.message).toBe("Failed to scope ticket");
@@ -208,7 +256,13 @@ describe("addProjectTicket parity", () => {
       returningRows: [{ id: "pt1" }],
     });
     const reload = await failureOf(() =>
-      addProjectTicket({ projectId: "p1", taskId: "t1", rank: undefined, projectMilestoneId: null, userId: "u1" }),
+      addProjectTicket({
+        projectId: "p1",
+        taskId: "t1",
+        rank: undefined,
+        projectMilestoneId: null,
+        userId: "u1",
+      }),
     );
     expect(reload?.status ?? reload?.constructor?.status).toBe(500);
     expect(reload?.message).toBe("Failed to load scoped ticket");

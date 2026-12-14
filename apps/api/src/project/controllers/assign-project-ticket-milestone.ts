@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   projectMilestoneTable,
@@ -8,6 +7,7 @@ import {
   projectTicketTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
 import {

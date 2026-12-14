@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { getRepoEffect } from "./get-repo";
 
 type UpdateRepoOptions = {
@@ -42,11 +42,7 @@ export const updateRepoEffect = Effect.fn("repo.update")(function* (
 
   const database = yield* Database;
   const [updatedRepo] = yield* database.query((db) =>
-    db
-      .update(repoTable)
-      .set(values)
-      .where(eq(repoTable.id, id))
-      .returning(),
+    db.update(repoTable).set(values).where(eq(repoTable.id, id)).returning(),
   );
 
   return updatedRepo;

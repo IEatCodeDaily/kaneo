@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
 
@@ -41,7 +42,9 @@ describe("project-update-projection parity", () => {
     ];
     state.set(fakeDb({ selectQueue: [rows] }));
     expect(await listProjectUpdates("o1", "p1")).toEqual(rows);
-    expect(await listProjectUpdatesEffect("o1", "p1")).toEqual(rows);
+    expect(
+      await Effect.runPromise(listProjectUpdatesEffect("o1", "p1")),
+    ).toEqual(rows);
   });
 
   it("returns [] for a project with zero updates", async () => {

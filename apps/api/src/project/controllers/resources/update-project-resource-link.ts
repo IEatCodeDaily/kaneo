@@ -1,17 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../../database/service";
 import {
   projectBoardTable,
   projectRepoTable,
   projectTableLinkTable,
 } from "../../../database/schema";
+import { Database } from "../../../database/service";
 import { publishEvent } from "../../../events";
 import { requireResourcePrivilege } from "../../../resource-access";
-import {
-  ProjectResourceLinkNotFoundError,
-  ProjectResourceNotFoundError,
-} from "../../errors";
+import { ProjectResourceLinkNotFoundError } from "../../errors";
 import {
   type ProjectResourceRelationship,
   safeSummaryFor,
@@ -112,11 +109,7 @@ export const updateProjectResourceLinkEffect = Effect.fn(
   }
 
   const [link] = yield* database.query((db) =>
-    db
-      .select()
-      .from(table)
-      .where(eq(table.id, input.linkId))
-      .limit(1),
+    db.select().from(table).where(eq(table.id, input.linkId)).limit(1),
   );
   if (!link) {
     return yield* new ProjectResourceLinkNotFoundError({

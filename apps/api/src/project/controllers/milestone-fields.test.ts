@@ -1,5 +1,5 @@
 import { Cause, Effect, Exit } from "effect";
-import { HTTPException } from "hono/http-exception";
+import type { HTTPException } from "hono/http-exception";
 import { describe, expect, it } from "vitest";
 import {
   parseMilestoneDescription,
@@ -65,9 +65,7 @@ describe("milestone-fields parity", () => {
     ).toBeNull();
     expectSameFailure(
       syncFailureOf(() => parseMilestoneDescription("x".repeat(65536))),
-      await effectFailureOf(
-        parseMilestoneDescriptionEffect("x".repeat(65536)),
-      ),
+      await effectFailureOf(parseMilestoneDescriptionEffect("x".repeat(65536))),
     );
     expect(
       await Effect.runPromise(parseMilestoneDescriptionEffect(" body ")),

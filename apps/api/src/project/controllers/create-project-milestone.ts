@@ -1,9 +1,9 @@
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectMilestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { getProjectMilestoneEffect } from "../project-projection";
 import { ProjectOperationError } from "../errors";
+import { getProjectMilestoneEffect } from "../project-projection";
 import {
   parseMilestoneDescriptionEffect,
   parseMilestoneNameEffect,

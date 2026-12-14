@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { areTablesEnabled } from "../data-table/require-tables-enabled";
-import { Database } from "../database/service";
 import {
   initiativeProjectTable,
   initiativeResourceTable,
@@ -12,6 +11,7 @@ import {
   teamTable,
   userTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 import { RESOURCE_TABLE } from "../project/controllers/resources/shared";
 import {
   addProgress,
@@ -363,8 +363,8 @@ export const projectInitiative = (
   projectId: string,
   userId: string,
 ) =>
-  projectInitiatives(organizationId, [projectId], userId).then((map) =>
-    map.get(projectId) ?? null,
+  projectInitiatives(organizationId, [projectId], userId).then(
+    (map) => map.get(projectId) ?? null,
   );
 
 export const initiativeResourcesEffect = Effect.fn("initiative.resources")(

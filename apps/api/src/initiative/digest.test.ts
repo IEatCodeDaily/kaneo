@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
 
 const state = vi.hoisted(() => {
@@ -120,7 +120,10 @@ describe("workDigest parity", () => {
             },
           ],
         ],
-      ]),
+      ]) as unknown as Map<
+        string,
+        import("../project/project-projection").ProjectMilestone[]
+      >,
     );
 
     const digest = await workDigest("o1", "u1");
@@ -134,7 +137,11 @@ describe("workDigest parity", () => {
       projectName?: string | null;
       initiative?: string | null;
     }>;
-    expect(i1).toMatchObject({ id: "i1", kind: "initiative", reasons: ["no-update"] });
+    expect(i1).toMatchObject({
+      id: "i1",
+      kind: "initiative",
+      reasons: ["no-update"],
+    });
     expect(p1).toMatchObject({
       id: "p1",
       kind: "project",

@@ -141,7 +141,10 @@ describe("initiativeSummaries parity", () => {
       atRisk: 1,
       milestones: { completed: 0, total: 0 },
     });
-    expect(summary.projects[0]).toMatchObject({ id: "pj1", viewerPrivilege: "view" });
+    expect(summary.projects[0]).toMatchObject({
+      id: "pj1",
+      viewerPrivilege: "view",
+    });
     expect(summary.projects[1]).toMatchObject({
       id: "pj2",
       health: "at-risk",

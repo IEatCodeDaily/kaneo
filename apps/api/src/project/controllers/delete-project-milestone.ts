@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   projectMilestoneTable,
   projectTicketTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { ProjectNotFoundError } from "../errors";
 
@@ -17,11 +17,7 @@ import { ProjectNotFoundError } from "../errors";
  */
 export const deleteProjectMilestoneEffect = Effect.fn(
   "project.deleteMilestone",
-)(function* (
-  organizationId: string,
-  projectId: string,
-  milestoneId: string,
-) {
+)(function* (organizationId: string, projectId: string, milestoneId: string) {
   const database = yield* Database;
   const result = yield* database.query((db) =>
     db.transaction(async (tx): Promise<{ found: boolean }> => {

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../database/service";
 import { organizationMemberTable, teamTable } from "../database/schema";
+import { Database } from "../database/service";
 import { ProjectValidationError } from "./errors";
 
 /**
@@ -10,52 +10,53 @@ import { ProjectValidationError } from "./errors";
  * proves the row exists somewhere. Controllers must call this before every
  * create/update that sets leadUserId/leadTeamId.
  */
-export const validateProjectLeadsEffect = Effect.fn(
-  "project.validateLeads",
-)(function* (input: {
-  organizationId: string;
-  leadUserId: string;
-  leadTeamId?: string | null;
-}) {
-  const database = yield* Database;
-  const [membership] = yield* database.query((db) =>
-    db
-      .select({ id: organizationMemberTable.id })
-      .from(organizationMemberTable)
-      .where(
-        and(
-          eq(organizationMemberTable.organizationId, input.organizationId),
-          eq(organizationMemberTable.userId, input.leadUserId),
-        ),
-      )
-      .limit(1),
-  );
-  if (!membership) {
-    return yield* new ProjectValidationError({
-      message: "Project lead must be an active member of the organization",
-    });
-  }
-
-  if (input.leadTeamId) {
-    const [team] = yield* database.query((db) =>
+export const validateProjectLeadsEffect = Effect.fn("project.validateLeads")(
+  function* (input: {
+    organizationId: string;
+    leadUserId: string;
+    leadTeamId?: string | null;
+  }) {
+    const database = yield* Database;
+    const [membership] = yield* database.query((db) =>
       db
-        .select({ id: teamTable.id })
-        .from(teamTable)
+        .select({ id: organizationMemberTable.id })
+        .from(organizationMemberTable)
         .where(
           and(
-            eq(teamTable.id, input.leadTeamId),
-            eq(teamTable.organizationId, input.organizationId),
+            eq(organizationMemberTable.organizationId, input.organizationId),
+            eq(organizationMemberTable.userId, input.leadUserId),
           ),
         )
         .limit(1),
     );
-    if (!team) {
+    if (!membership) {
       return yield* new ProjectValidationError({
-        message: "Project lead team must belong to the organization",
+        message: "Project lead must be an active member of the organization",
       });
     }
-  }
-});
+
+    const leadTeamId = input.leadTeamId;
+    if (leadTeamId) {
+      const [team] = yield* database.query((db) =>
+        db
+          .select({ id: teamTable.id })
+          .from(teamTable)
+          .where(
+            and(
+              eq(teamTable.id, leadTeamId),
+              eq(teamTable.organizationId, input.organizationId),
+            ),
+          )
+          .limit(1),
+      );
+      if (!team) {
+        return yield* new ProjectValidationError({
+          message: "Project lead team must belong to the organization",
+        });
+      }
+    }
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export const validateProjectLeads = (input: {

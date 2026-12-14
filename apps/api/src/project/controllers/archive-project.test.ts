@@ -26,9 +26,7 @@ vi.mock("../../events", () => ({
   publishEvent: vi.fn(async () => undefined),
 }));
 
-const findProjectById = vi.hoisted(() =>
-  vi.fn(async () => null as unknown),
-);
+const findProjectById = vi.hoisted(() => vi.fn(async () => null as unknown));
 
 vi.mock("../project-projection", () => ({ findProjectById }));
 

@@ -1,10 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { organizationMemberTable, projectTable } from "../../database/schema";
 import { Database } from "../../database/service";
-import {
-  organizationMemberTable,
-  projectTable,
-} from "../../database/schema";
 import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
 import { ProjectNotFoundError } from "../errors";
 
@@ -69,10 +66,7 @@ export const requireCurrentOrganizationMemberEffect = Effect.fn(
       .from(organizationMemberTable)
       .where(
         and(
-          eq(
-            organizationMemberTable.organizationId,
-            options.organizationId,
-          ),
+          eq(organizationMemberTable.organizationId, options.organizationId),
           eq(organizationMemberTable.userId, options.userId),
         ),
       )

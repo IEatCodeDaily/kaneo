@@ -6,9 +6,7 @@ import { Data } from "effect";
  * HTTPException carried so route responses stay byte-identical.
  */
 
-export class RepoNotFoundError extends Data.TaggedError(
-  "RepoNotFoundError",
-)<{
+export class RepoNotFoundError extends Data.TaggedError("RepoNotFoundError")<{
   readonly message: string;
 }> {
   static status = 404;
@@ -22,26 +20,20 @@ export class RepoValidationError extends Data.TaggedError(
   static status = 400;
 }
 
-export class RepoOperationError extends Data.TaggedError(
-  "RepoOperationError",
-)<{
+export class RepoOperationError extends Data.TaggedError("RepoOperationError")<{
   readonly message: string;
 }> {
   static status = 500;
 }
 
-export class RepoConflictError extends Data.TaggedError(
-  "RepoConflictError",
-)<{
+export class RepoConflictError extends Data.TaggedError("RepoConflictError")<{
   readonly message: string;
 }> {
   static status = 409;
 }
 
 /** The organization-level Repos product is turned off (404, no leak). */
-export class ReposDisabledError extends Data.TaggedError(
-  "ReposDisabledError",
-)<{
+export class ReposDisabledError extends Data.TaggedError("ReposDisabledError")<{
   readonly message: string;
 }> {
   static status = 404;

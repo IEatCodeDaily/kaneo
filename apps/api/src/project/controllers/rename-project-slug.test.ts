@@ -27,9 +27,7 @@ vi.mock("../../events", () => ({
 }));
 
 const renameProjectSlug = vi.hoisted(() => vi.fn(async () => undefined));
-const findProjectById = vi.hoisted(() =>
-  vi.fn(async () => null as unknown),
-);
+const findProjectById = vi.hoisted(() => vi.fn(async () => null as unknown));
 
 vi.mock("../../identity/rename-identity", () => ({ renameProjectSlug }));
 vi.mock("../project-projection", () => ({ findProjectById }));
@@ -47,7 +45,9 @@ describe("renameProjectSlug parity", () => {
   it("renames, publishes and returns the reloaded project", async () => {
     const project = { id: "p1", slug: "new-slug" };
     findProjectById.mockResolvedValue(project);
-    expect(await renameProjectSlugController("p1", "o1", "new-slug", "u1")).toEqual(project);
+    expect(
+      await renameProjectSlugController("p1", "o1", "new-slug", "u1"),
+    ).toEqual(project);
     expect(renameProjectSlug).toHaveBeenCalledWith("p1", "o1", "new-slug");
     expect(publishEvent).toHaveBeenCalledWith("project.updated", {
       organizationId: "o1",

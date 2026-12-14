@@ -1,6 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../database/service";
 import {
   initiativeTable,
   initiativeUpdateTable,
@@ -8,6 +7,7 @@ import {
   projectUpdateTable,
   userTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 import { listProjectMilestonesMap } from "../project/project-projection";
 import { listAccessibleResourceIds } from "../resource-access";
 import { projectInitiativesEffect } from "./projection";
@@ -167,10 +167,7 @@ export const workDigestEffect = Effect.fn("initiative.workDigest")(function* (
     loadWorkEffect(organizationId, userId, "initiative", since),
     loadWorkEffect(organizationId, userId, "project", since),
   ]);
-  const withReasons = ({
-    work,
-    latest,
-  }: (typeof results)[number]) => {
+  const withReasons = ({ work, latest }: (typeof results)[number]) => {
     const byId = new Map(latest.map((row) => [row.parentId, row]));
     return work.flatMap((row) => {
       if (row.status !== "active" && row.status !== "started") return [];

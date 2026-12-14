@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -24,10 +24,12 @@ vi.mock("../../database", async (importOriginal) => {
 });
 
 vi.mock("../../events", () => ({
-  publishEvent: vi.fn(async () => undefined),
+  publishEvent: vi.fn(async (..._: unknown[]) => undefined),
 }));
 
-const getProjectMilestone = vi.hoisted(() => vi.fn(async () => null as unknown));
+const getProjectMilestone = vi.hoisted(() =>
+  vi.fn(async (..._: unknown[]) => null as unknown),
+);
 
 vi.mock("../project-projection", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -87,19 +89,14 @@ describe("createProjectMilestone parity", () => {
   it("create: publishes project.updated and returns the reloaded milestone", async () => {
     state.set(fakeDb({ returningRows: [{ id: "m1" }] }));
     getProjectMilestone.mockResolvedValue(milestone);
-    expect(await createProjectMilestone("o1", "p1", "u1", { name: "M1" })).toEqual(
-      milestone,
-    );
+    expect(
+      await createProjectMilestone("o1", "p1", "u1", { name: "M1" }),
+    ).toEqual(milestone);
     expect(publishEvent).toHaveBeenCalledWith("project.updated", {
       organizationId: "o1",
       projectId: "p1",
     });
-    expect(getProjectMilestone).toHaveBeenCalledWith(
-      "o1",
-      "p1",
-      "m1",
-      "u1",
-    );
+    expect(getProjectMilestone).toHaveBeenCalledWith("o1", "p1", "m1", "u1");
   });
 
   it("create: 500 when the reload misses", async () => {

@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { findProjectById } from "../project-projection";
 import { ProjectNotFoundError, ProjectOperationError } from "../errors";
+import { findProjectById } from "../project-projection";
 
 /**
  * Archive is orthogonal to lifecycle `status`: this touches ONLY

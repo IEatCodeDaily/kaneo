@@ -2,7 +2,6 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
 import type { DatabaseInstance } from "../database";
-import { Database } from "../database/service";
 import {
   boardTable,
   projectMilestoneTable,
@@ -12,6 +11,7 @@ import {
   teamTable,
   userTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 import {
   getResourcePrivilege,
   listAccessibleResourceIds,
@@ -123,65 +123,65 @@ export function projectSelectQuery(db: DatabaseInstance) {
  * One set-based query for the membership rows of one or many projects, joined
  * through Task to Board so progress and the ticket list share the same source.
  */
-const loadMembershipRowsEffect = Effect.fn(
-  "project.loadMembershipRows",
-)(function* (projectIds: string[]) {
-  if (projectIds.length === 0) return [] as MembershipRow[];
-  const database = yield* Database;
-  return yield* database.query((db) =>
-    db
-      .select({
-        projectId: projectTicketTable.projectId,
-        taskId: taskTable.id,
-        boardId: taskTable.boardId,
-        boardSlug: boardTable.slug,
-        boardName: boardTable.name,
-        number: taskTable.number,
-        title: taskTable.title,
-        status: taskTable.status,
-        priority: taskTable.priority,
-        archivedAt: taskTable.archivedAt,
-        startDate: taskTable.startDate,
-        dueDate: taskTable.dueDate,
-        deletedAt: taskTable.deletedAt,
-        rank: projectTicketTable.rank,
-        addedAt: projectTicketTable.addedAt,
-        addedBy: projectTicketTable.addedBy,
-        projectMilestoneId: projectTicketTable.projectMilestoneId,
-      })
-      .from(projectTicketTable)
-      .innerJoin(taskTable, eq(projectTicketTable.taskId, taskTable.id))
-      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .where(inArray(projectTicketTable.projectId, projectIds)),
-  );
-});
+const loadMembershipRowsEffect = Effect.fn("project.loadMembershipRows")(
+  function* (projectIds: string[]) {
+    if (projectIds.length === 0) return [] as MembershipRow[];
+    const database = yield* Database;
+    return yield* database.query((db) =>
+      db
+        .select({
+          projectId: projectTicketTable.projectId,
+          taskId: taskTable.id,
+          boardId: taskTable.boardId,
+          boardSlug: boardTable.slug,
+          boardName: boardTable.name,
+          number: taskTable.number,
+          title: taskTable.title,
+          status: taskTable.status,
+          priority: taskTable.priority,
+          archivedAt: taskTable.archivedAt,
+          startDate: taskTable.startDate,
+          dueDate: taskTable.dueDate,
+          deletedAt: taskTable.deletedAt,
+          rank: projectTicketTable.rank,
+          addedAt: projectTicketTable.addedAt,
+          addedBy: projectTicketTable.addedBy,
+          projectMilestoneId: projectTicketTable.projectMilestoneId,
+        })
+        .from(projectTicketTable)
+        .innerJoin(taskTable, eq(projectTicketTable.taskId, taskTable.id))
+        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .where(inArray(projectTicketTable.projectId, projectIds)),
+    );
+  },
+);
 
 /**
  * Intersect the membership rows with the Board IDs the requester can actually
  * view. A Project grant never grants Board/Ticket access, so an invisible
  * board must not leak its tickets nor contribute to the aggregate.
  */
-const filterVisibleRowsEffect = Effect.fn(
-  "project.filterVisibleRows",
-)(function* (
-  organizationId: string,
-  userId: string,
-  rows: MembershipRow[],
-): Effect.Effect<MembershipRow[]> {
-  if (rows.length === 0) return [];
-  const boardIds = [...new Set(rows.map((row) => row.boardId))];
-  const visibleBoardIds = new Set(
-    yield* Effect.promise(() =>
-      listAccessibleResourceIds({
-        organizationId,
-        resourceType: "board",
-        userId,
-        resourceIds: boardIds,
-      }),
-    ),
-  );
-  return rows.filter((row) => visibleBoardIds.has(row.boardId));
-});
+const filterVisibleRowsEffect = Effect.fn("project.filterVisibleRows")(
+  function* (
+    organizationId: string,
+    userId: string,
+    rows: MembershipRow[],
+  ) {
+    if (rows.length === 0) return [];
+    const boardIds = [...new Set(rows.map((row) => row.boardId))];
+    const visibleBoardIds = new Set(
+      yield* Effect.promise(() =>
+        listAccessibleResourceIds({
+          organizationId,
+          resourceType: "board",
+          userId,
+          resourceIds: boardIds,
+        }),
+      ),
+    );
+    return rows.filter((row) => visibleBoardIds.has(row.boardId));
+  },
+);
 
 /**
  * Eligible = visible tickets that are neither deleted nor archived nor in a
@@ -245,49 +245,48 @@ export function toProjectTicket(row: MembershipRow): ProjectTicket {
   };
 }
 
-export const listProjectTicketsEffect = Effect.fn(
-  "project.listTickets",
-)(function* (
-  organizationId: string,
-  projectId: string,
-  userId: string,
-): Effect.Effect<
-  { tickets: ProjectTicket[]; progress: ProjectProgress },
-  never
-> {
-  const rows = yield* filterVisibleRowsEffect(
-    organizationId,
-    userId,
-    yield* loadMembershipRowsEffect([projectId]),
-  );
-  const orderedRows = [...rows].sort(
-    (left, right) =>
-      left.rank - right.rank ||
-      left.addedAt.getTime() - right.addedAt.getTime() ||
-      left.taskId.localeCompare(right.taskId),
-  );
-  return {
-    tickets: orderedRows.map(toProjectTicket),
-    progress: deriveProjectProgress(rows),
-  };
-});
+export const listProjectTicketsEffect = Effect.fn("project.listTickets")(
+  function* (
+    organizationId: string,
+    projectId: string,
+    userId: string,
+  ) {
+    const rows = yield* filterVisibleRowsEffect(
+      organizationId,
+      userId,
+      yield* loadMembershipRowsEffect([projectId]),
+    );
+    const orderedRows = [...rows].sort(
+      (left, right) =>
+        left.rank - right.rank ||
+        left.addedAt.getTime() - right.addedAt.getTime() ||
+        left.taskId.localeCompare(right.taskId),
+    );
+    return {
+      tickets: orderedRows.map(toProjectTicket),
+      progress: deriveProjectProgress(rows),
+    };
+  },
+);
 
 /**
  * Ordered, requester-filtered Project Milestones of one project; see `listProjectMilestonesMap`.
  */
-export const listProjectMilestonesEffect = Effect.fn(
-  "project.listMilestones",
-)(function* (
-  organizationId: string,
-  projectId: string,
-  userId: string,
-): Effect.Effect<ProjectMilestone[], never> {
-  return (
-    (yield* listProjectMilestonesMapEffect(organizationId, [projectId], userId)).get(
-      projectId,
-    ) ?? []
-  );
-});
+export const listProjectMilestonesEffect = Effect.fn("project.listMilestones")(
+  function* (
+    organizationId: string,
+    projectId: string,
+    userId: string,
+  ) {
+    return (
+      (yield* listProjectMilestonesMapEffect(
+        organizationId,
+        [projectId],
+        userId,
+      )).get(projectId) ?? []
+    );
+  },
+);
 
 /**
  * Ordered, requester-filtered Project Milestones for many projects, keyed by project: every
@@ -301,7 +300,7 @@ export const listProjectMilestonesMapEffect = Effect.fn(
   organizationId: string,
   projectIds: string[],
   userId: string,
-): Effect.Effect<Map<string, ProjectMilestone[]>, never> {
+) {
   const byProject = new Map<string, ProjectMilestone[]>();
   for (const projectId of projectIds) byProject.set(projectId, []);
   if (!projectIds.length) return byProject;
@@ -360,80 +359,80 @@ export const listProjectMilestonesMapEffect = Effect.fn(
 });
 
 /** Single authorization-safe Project Milestone projection (or null). */
-export const getProjectMilestoneEffect = Effect.fn(
-  "project.getMilestone",
-)(function* (
-  organizationId: string,
-  projectId: string,
-  milestoneId: string,
-  userId: string,
-): Effect.Effect<ProjectMilestone | null, never> {
-  const milestones = yield* listProjectMilestonesEffect(
-    organizationId,
-    projectId,
-    userId,
-  );
-  return milestones.find((milestone) => milestone.id === milestoneId) ?? null;
-});
+export const getProjectMilestoneEffect = Effect.fn("project.getMilestone")(
+  function* (
+    organizationId: string,
+    projectId: string,
+    milestoneId: string,
+    userId: string,
+  ) {
+    const milestones = yield* listProjectMilestonesEffect(
+      organizationId,
+      projectId,
+      userId,
+    );
+    return milestones.find((milestone) => milestone.id === milestoneId) ?? null;
+  },
+);
 
 /** Single authorization-safe ticket projection for a scoped ticket. */
-export const findProjectTicketEffect = Effect.fn(
-  "project.findTicket",
-)(function* (
-  organizationId: string,
-  projectId: string,
-  taskId: string,
-  userId: string,
-): Effect.Effect<ProjectTicket | null, never> {
-  const { tickets } = yield* listProjectTicketsEffect(
-    organizationId,
-    projectId,
-    userId,
-  );
-  return tickets.find((ticket) => ticket.id === taskId) ?? null;
-});
+export const findProjectTicketEffect = Effect.fn("project.findTicket")(
+  function* (
+    organizationId: string,
+    projectId: string,
+    taskId: string,
+    userId: string,
+  ) {
+    const { tickets } = yield* listProjectTicketsEffect(
+      organizationId,
+      projectId,
+      userId,
+    );
+    return tickets.find((ticket) => ticket.id === taskId) ?? null;
+  },
+);
 
-export const getProjectProgressEffect = Effect.fn(
-  "project.getProgress",
-)(function* (
-  organizationId: string,
-  projectId: string,
-  userId: string,
-): Effect.Effect<ProjectProgress, never> {
-  const rows = yield* filterVisibleRowsEffect(
-    organizationId,
-    userId,
-    yield* loadMembershipRowsEffect([projectId]),
-  );
-  return deriveProjectProgress(rows);
-});
+export const getProjectProgressEffect = Effect.fn("project.getProgress")(
+  function* (
+    organizationId: string,
+    projectId: string,
+    userId: string,
+  ) {
+    const rows = yield* filterVisibleRowsEffect(
+      organizationId,
+      userId,
+      yield* loadMembershipRowsEffect([projectId]),
+    );
+    return deriveProjectProgress(rows);
+  },
+);
 
 /** Batch progress for many projects sharing one visible-board computation. */
-export const getProjectsProgressMapEffect = Effect.fn(
-  "project.getProgressMap",
-)(function* (
-  organizationId: string,
-  projectIds: string[],
-  userId: string,
-): Effect.Effect<Map<string, ProjectProgress>, never> {
-  const rows = yield* filterVisibleRowsEffect(
-    organizationId,
-    userId,
-    yield* loadMembershipRowsEffect(projectIds),
-  );
-  const map = new Map<string, ProjectProgress>();
-  for (const projectId of projectIds) {
-    map.set(
-      projectId,
-      deriveProjectProgress(rows.filter((row) => row.projectId === projectId)),
+export const getProjectsProgressMapEffect = Effect.fn("project.getProgressMap")(
+  function* (
+    organizationId: string,
+    projectIds: string[],
+    userId: string,
+  ) {
+    const rows = yield* filterVisibleRowsEffect(
+      organizationId,
+      userId,
+      yield* loadMembershipRowsEffect(projectIds),
     );
-  }
-  return map;
-});
+    const map = new Map<string, ProjectProgress>();
+    for (const projectId of projectIds) {
+      map.set(
+        projectId,
+        deriveProjectProgress(
+          rows.filter((row) => row.projectId === projectId),
+        ),
+      );
+    }
+    return map;
+  },
+);
 
-export const findProjectByIdEffect = Effect.fn(
-  "project.findById",
-)(function* (
+export const findProjectByIdEffect = Effect.fn("project.findById")(function* (
   organizationId: string,
   projectId: string,
   userId: string,
@@ -470,44 +469,32 @@ export const findProjectByIdEffect = Effect.fn(
   };
 });
 
-export const findProjectBySlugEffect = Effect.fn(
-  "project.findBySlug",
-)(function* (
-  organizationId: string,
-  slug: string,
-  userId: string,
-) {
-  const normalized = slug.toLowerCase();
-  const database = yield* Database;
-  const [row] = yield* database.query((db) =>
-    projectSelectQuery(db)
-      .where(
-        and(
-          eq(projectTable.organizationId, organizationId),
-          sql`lower(${projectTable.slug}) = ${normalized}`,
-        ),
-      )
-      .limit(1),
-  );
-  if (!row) return null;
-  return {
-    ...row,
-    progress: yield* getProjectProgressEffect(
-      organizationId,
-      row.id,
-      userId,
-    ),
-    health: null as null,
-  };
-});
+export const findProjectBySlugEffect = Effect.fn("project.findBySlug")(
+  function* (organizationId: string, slug: string, userId: string) {
+    const normalized = slug.toLowerCase();
+    const database = yield* Database;
+    const [row] = yield* database.query((db) =>
+      projectSelectQuery(db)
+        .where(
+          and(
+            eq(projectTable.organizationId, organizationId),
+            sql`lower(${projectTable.slug}) = ${normalized}`,
+          ),
+        )
+        .limit(1),
+    );
+    if (!row) return null;
+    return {
+      ...row,
+      progress: yield* getProjectProgressEffect(organizationId, row.id, userId),
+      health: null as null,
+    };
+  },
+);
 
 export const listProjectsForOrganizationEffect = Effect.fn(
   "project.listForOrganization",
-)(function* (
-  organizationId: string,
-  includeArchived: boolean,
-  userId: string,
-) {
+)(function* (organizationId: string, includeArchived: boolean, userId: string) {
   const database = yield* Database;
   const rows = yield* database.query((db) =>
     projectSelectQuery(db)
@@ -544,7 +531,10 @@ export const listProjectTickets = (
   organizationId: string,
   projectId: string,
   userId: string,
-) => Effect.runPromise(listProjectTicketsEffect(organizationId, projectId, userId));
+) =>
+  Effect.runPromise(
+    listProjectTicketsEffect(organizationId, projectId, userId),
+  );
 
 export const listProjectMilestones = (
   organizationId: string,
@@ -588,7 +578,10 @@ export const getProjectProgress = (
   organizationId: string,
   projectId: string,
   userId: string,
-) => Effect.runPromise(getProjectProgressEffect(organizationId, projectId, userId));
+) =>
+  Effect.runPromise(
+    getProjectProgressEffect(organizationId, projectId, userId),
+  );
 
 export const getProjectsProgressMap = (
   organizationId: string,
@@ -603,7 +596,8 @@ export const findProjectById = (
   organizationId: string,
   projectId: string,
   userId: string,
-) => Effect.runPromise(findProjectByIdEffect(organizationId, projectId, userId));
+) =>
+  Effect.runPromise(findProjectByIdEffect(organizationId, projectId, userId));
 
 export const findProjectBySlug = (
   organizationId: string,

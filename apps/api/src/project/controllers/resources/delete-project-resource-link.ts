@@ -1,11 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../../database/service";
 import {
   projectBoardTable,
   projectRepoTable,
   projectTableLinkTable,
 } from "../../../database/schema";
+import { Database } from "../../../database/service";
 import { publishEvent } from "../../../events";
 import { requireResourcePrivilege } from "../../../resource-access";
 import { ProjectResourceLinkNotFoundError } from "../../errors";
@@ -26,7 +26,9 @@ export type DeleteProjectResourceLinkInput = {
  */
 export const deleteProjectResourceLinkEffect = Effect.fn(
   "project.deleteResourceLink",
-)(function* (input: DeleteProjectResourceLinkInput): Effect.Effect<void, ProjectResourceLinkNotFoundError> {
+)(function* (
+  input: DeleteProjectResourceLinkInput,
+) {
   yield* assertProjectPrivilegeEffect(
     input.organizationId,
     input.projectId,
@@ -46,7 +48,7 @@ export const deleteProjectResourceLinkEffect = Effect.fn(
   const canView = yield* Effect.promise(() =>
     requireResourcePrivilege({
       organizationId: input.organizationId,
-      resourceType: found.resourceType,
+      resourceType: found.resourceType as ProjectResourceType,
       resourceId: found.resourceId,
       userId: input.userId,
       required: "view",
@@ -86,7 +88,7 @@ const findLinkEffect = Effect.fn("project.findResourceLink")(function* (scope: {
   organizationId: string;
   projectId: string;
   linkId: string;
-}): Effect.Effect<FoundLink | null, never> {
+}) {
   const database = yield* Database;
   const [boardLink] = yield* database.query((db) =>
     db

@@ -26,9 +26,7 @@ vi.mock("../../events", () => ({
   publishEvent: vi.fn(async () => undefined),
 }));
 
-const findProjectById = vi.hoisted(() =>
-  vi.fn(async () => null as unknown),
-);
+const findProjectById = vi.hoisted(() => vi.fn(async () => null as unknown));
 
 vi.mock("../project-projection", () => ({ findProjectById }));
 
@@ -54,7 +52,9 @@ describe("unarchiveProject parity", () => {
 
   it("404s when the project is not in the organization", async () => {
     state.set(fakeDb({ selectQueue: [[]] }));
-    const error = await failureOf(() => unarchiveProjectController("p1", "o1", "u1"));
+    const error = await failureOf(() =>
+      unarchiveProjectController("p1", "o1", "u1"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Project not found");
   });
@@ -73,7 +73,9 @@ describe("unarchiveProject parity", () => {
   it("500s when the reloaded project is missing", async () => {
     findProjectById.mockResolvedValue(null);
     state.set(fakeDb({ selectQueue: [[{ id: "p1" }]] }));
-    const error = await failureOf(() => unarchiveProjectController("p1", "o1", "u1"));
+    const error = await failureOf(() =>
+      unarchiveProjectController("p1", "o1", "u1"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to load unarchived project");
   });

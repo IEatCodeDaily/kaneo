@@ -1,17 +1,17 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
-import { Database } from "../../database/service";
 import { projectSlugAliasTable, projectTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { normalizeProjectSlug } from "../../identity/identity";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
-import { findProjectByIdEffect } from "../project-projection";
 import {
   ProjectConflictError,
   ProjectOperationError,
   ProjectValidationError,
 } from "../errors";
+import { findProjectByIdEffect } from "../project-projection";
 import { validateProjectLeadsEffect } from "../validate-project-leads";
 
 export const PROJECT_STATUSES = [
@@ -170,7 +170,7 @@ const createProjectEffect = Effect.fn("project.create")(function* (
             startDate: input.startDate ?? null,
             targetDate: input.targetDate ?? null,
             createdBy: input.createdBy,
-          })
+          } as typeof projectTable.$inferInsert)
           .returning({ id: projectTable.id });
 
         if (!created) {

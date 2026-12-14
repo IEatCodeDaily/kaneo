@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -42,10 +42,8 @@ vi.mock("../../../resource-access", async (importOriginal) => {
 });
 
 import { publishEvent } from "../../../events";
-import {
-  findResourceByTypeEffect,
-} from "./shared";
 import createProjectResourceLink from "./create-project-resource-link";
+import { findResourceByTypeEffect } from "./shared";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
@@ -149,9 +147,7 @@ describe("createProjectResourceLink parity", () => {
   });
 
   it("500s when the insert returns nothing", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "r1" }]], returningRows: [] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "r1" }]], returningRows: [] }));
     const error = await failureOf(() => createProjectResourceLink(input()));
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to create link");
@@ -168,9 +164,7 @@ describe("createProjectResourceLink parity", () => {
       createdBy: "u1",
       createdAt: new Date("2026-01-01T00:00:00Z"),
     };
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "r1" }]], returningRows: [link] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "r1" }]], returningRows: [link] }));
     const result = await createProjectResourceLink(input());
     expect(result).toMatchObject({
       id: "l1",
@@ -183,7 +177,9 @@ describe("createProjectResourceLink parity", () => {
       projectId: "p1",
     });
     // The typed twin face of the shared finder resolves the same row.
-    expect(await Effect.runPromise(findResourceByTypeEffect("o1", "board", "r1"))).toMatchObject({
+    expect(
+      await Effect.runPromise(findResourceByTypeEffect("o1", "board", "r1")),
+    ).toMatchObject({
       id: "r1",
     });
   });

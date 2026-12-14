@@ -1,13 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { ProjectNotFoundError, ProjectOperationError } from "../errors";
 import { findProjectByIdEffect } from "../project-projection";
-import {
-  ProjectNotFoundError,
-  ProjectOperationError,
-} from "../errors";
 import { validateProjectLeadsEffect } from "../validate-project-leads";
 import {
   assertValidProjectPriorityEffect,
@@ -68,7 +65,7 @@ export const updateProjectEffect = Effect.fn("project.update")(function* (
       .set({
         name: input.name,
         summary: input.summary,
-        status: input.status,
+        status: input.status as "planned" | "started" | "completed" | "canceled",
         priority: input.priority,
         icon: input.icon,
         color: input.color,

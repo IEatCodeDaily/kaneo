@@ -6,13 +6,11 @@ import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
 import { organizationMemberTable, projectTable } from "../database/schema";
-import { requireResourcePrivilege } from "../resource-access";
 import { runRoute } from "../effect/route";
+import { requireResourcePrivilege } from "../resource-access";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import {
-  addProjectTicketEffect,
-} from "./controllers/add-project-ticket";
+import { addProjectTicketEffect } from "./controllers/add-project-ticket";
 import { archiveProjectEffect } from "./controllers/archive-project";
 import { assignProjectTicketMilestoneEffect } from "./controllers/assign-project-ticket-milestone";
 import { completeProjectMilestoneEffect } from "./controllers/complete-project-milestone";
@@ -230,8 +228,8 @@ const project = new Hono<{
     async (c) =>
       c.json(
         await runRoute(
-        listProjectSidebarEffect(c.get("organizationId"), c.get("userId")),
-      ),
+          listProjectSidebarEffect(c.get("organizationId"), c.get("userId")),
+        ),
       ),
   )
   .get(
@@ -316,21 +314,21 @@ const project = new Hono<{
       const userId = c.get("userId");
       const created = await runRoute(
         createProjectControllerEffect({
-        organizationId,
-        name: body.name,
-        summary: body.summary,
-        leadUserId: body.leadUserId,
-        leadTeamId: body.leadTeamId,
-        createdBy: userId,
-        slug: body.slug,
-        status: body.status,
-        priority: body.priority,
-        icon: body.icon,
-        color: body.color,
-        description: body.description,
-        successCriteria: body.successCriteria,
-        startDate: body.startDate,
-        targetDate: body.targetDate,
+          organizationId,
+          name: body.name,
+          summary: body.summary,
+          leadUserId: body.leadUserId,
+          leadTeamId: body.leadTeamId,
+          createdBy: userId,
+          slug: body.slug,
+          status: body.status,
+          priority: body.priority,
+          icon: body.icon,
+          color: body.color,
+          description: body.description,
+          successCriteria: body.successCriteria,
+          startDate: body.startDate,
+          targetDate: body.targetDate,
         }),
       );
       return c.json(created);
@@ -481,12 +479,7 @@ const project = new Hono<{
       const organizationId = c.get("organizationId");
       const userId = c.get("userId");
       const updated = await runRoute(
-        renameProjectSlugControllerEffect(
-          id,
-          organizationId,
-          slug,
-          userId,
-        ),
+        renameProjectSlugControllerEffect(id, organizationId, slug, userId),
       );
       return c.json(updated);
     },
@@ -573,7 +566,9 @@ const project = new Hono<{
       const organizationId = c.get("organizationId");
       const userId = c.get("userId");
       return c.json(
-        await runRoute(listProjectTicketsCtrlEffect(organizationId, id, userId)),
+        await runRoute(
+          listProjectTicketsCtrlEffect(organizationId, id, userId),
+        ),
       );
     },
   )
@@ -644,7 +639,9 @@ const project = new Hono<{
     async (c) => {
       const { id, taskId } = c.req.valid("param");
       const userId = c.get("userId");
-      await runRoute(removeProjectTicketEffect({ projectId: id, taskId, userId }));
+      await runRoute(
+        removeProjectTicketEffect({ projectId: id, taskId, userId }),
+      );
       return c.json({ ok: true });
     },
   )
@@ -820,7 +817,9 @@ const project = new Hono<{
       const organizationId = c.get("organizationId");
       const userId = c.get("userId");
       return c.json(
-        await runRoute(listProjectMilestonesCtrlEffect(organizationId, id, userId)),
+        await runRoute(
+          listProjectMilestonesCtrlEffect(organizationId, id, userId),
+        ),
       );
     },
   )
@@ -895,7 +894,13 @@ const project = new Hono<{
       const organizationId = c.get("organizationId");
       const userId = c.get("userId");
       const milestone = await runRoute(
-        updateProjectMilestoneEffect(organizationId, id, milestoneId, userId, body),
+        updateProjectMilestoneEffect(
+          organizationId,
+          id,
+          milestoneId,
+          userId,
+          body,
+        ),
       );
       return c.json(milestone);
     },
@@ -923,7 +928,9 @@ const project = new Hono<{
     async (c) => {
       const { id, milestoneId } = c.req.valid("param");
       const organizationId = c.get("organizationId");
-      await runRoute(deleteProjectMilestoneEffect(organizationId, id, milestoneId));
+      await runRoute(
+        deleteProjectMilestoneEffect(organizationId, id, milestoneId),
+      );
       return c.json({ ok: true });
     },
   )

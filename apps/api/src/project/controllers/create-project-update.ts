@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectUpdateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { ProjectOperationError } from "../errors";
 import {

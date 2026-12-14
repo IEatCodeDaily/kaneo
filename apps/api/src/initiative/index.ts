@@ -1,29 +1,24 @@
 import { Hono } from "hono";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
-import { runRoute } from "../effect/route";
 import { INITIATIVE_STATUSES } from "../database/schema";
+import { runRoute } from "../effect/route";
+import { VALID_PRIORITIES } from "../task/validate-task-fields";
+import { organizationAccess } from "../utils/organization-access-middleware";
+import { requireOrganizationPermission } from "../utils/require-organization-permission";
+import { detail, resolveSlugEffect } from "./controllers/detail";
 import {
-  addInitiativeUpdateEffect,
   addInitiativeResourceEffect,
+  addInitiativeUpdateEffect,
   createInitiativeEffect,
   deleteInitiativeResourceEffect,
   eligibleProjectsEffect,
   linkProjectEffect,
-  updateInitiativeEffect,
   unlinkProjectEffect,
+  updateInitiativeEffect,
 } from "./controllers/mutations";
-import {
-  detail,
-  detailEffect,
-  projectForLinkEffect,
-  resolveSlugEffect,
-} from "./controllers/detail";
-import { initiativeSummaries, resourceTypes } from "./projection";
 import { workDigest } from "./digest";
-import { VALID_PRIORITIES } from "../task/validate-task-fields";
-import { organizationAccess } from "../utils/organization-access-middleware";
-import { requireOrganizationPermission } from "../utils/require-organization-permission";
+import { initiativeSummaries, resourceTypes } from "./projection";
 
 const requiredText = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
@@ -185,25 +180,19 @@ const initiative = new Hono<{
       );
     },
   )
-  .delete(
-    "/:id/projects/:projectId",
-    scope,
-    member,
-    update,
-    async (c) => {
-      const { id, projectId } = c.req.param();
-      return c.json(
-        await runRoute(
-          unlinkProjectEffect({
-            organizationId: c.get("organizationId"),
-            userId: c.get("userId"),
-            initiativeId: id,
-            projectId,
-          }),
-        ),
-      );
-    },
-  )
+  .delete("/:id/projects/:projectId", scope, member, update, async (c) => {
+    const { id, projectId } = c.req.param();
+    return c.json(
+      await runRoute(
+        unlinkProjectEffect({
+          organizationId: c.get("organizationId"),
+          userId: c.get("userId"),
+          initiativeId: id,
+          projectId,
+        }),
+      ),
+    );
+  })
   .post(
     "/:id/updates",
     scope,
@@ -263,24 +252,18 @@ const initiative = new Hono<{
       );
     },
   )
-  .delete(
-    "/:id/resources/:linkId",
-    scope,
-    member,
-    update,
-    async (c) => {
-      const { id, linkId } = c.req.param();
-      return c.json(
-        await runRoute(
-          deleteInitiativeResourceEffect({
-            organizationId: c.get("organizationId"),
-            userId: c.get("userId"),
-            initiativeId: id,
-            linkId,
-          }),
-        ),
-      );
-    },
-  );
+  .delete("/:id/resources/:linkId", scope, member, update, async (c) => {
+    const { id, linkId } = c.req.param();
+    return c.json(
+      await runRoute(
+        deleteInitiativeResourceEffect({
+          organizationId: c.get("organizationId"),
+          userId: c.get("userId"),
+          initiativeId: id,
+          linkId,
+        }),
+      ),
+    );
+  });
 
 export default initiative;

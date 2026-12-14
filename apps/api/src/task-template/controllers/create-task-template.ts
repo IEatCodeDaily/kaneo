@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskTemplateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const createTaskTemplateEffect = Effect.fn("taskTemplate.create")(
   function* (organizationId: string, input: { name: string; data: unknown }) {
@@ -9,7 +9,7 @@ export const createTaskTemplateEffect = Effect.fn("taskTemplate.create")(
     const [created] = yield* database.query((db) =>
       db
         .insert(taskTemplateTable)
-        .values({ organizationId, ...input })
+        .values({ organizationId, ...input } as typeof taskTemplateTable.$inferInsert)
         .returning(),
     );
 

@@ -35,6 +35,9 @@ const listProjects = (
   organizationId: string,
   userId: string,
   includeArchived = false,
-) => Effect.runPromise(listProjectsEffect(organizationId, userId, includeArchived));
+) =>
+  Effect.runPromise(
+    listProjectsEffect(organizationId, userId, includeArchived),
+  );
 
 export default listProjects;

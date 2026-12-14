@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { projectUpdateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { requireAuthoredUpdateEffect } from "./list-project-updates";
 import {
@@ -36,9 +36,7 @@ export const deleteProjectUpdateControllerEffect = Effect.fn(
 
   const database = yield* Database;
   yield* database.query((db) =>
-    db
-      .delete(projectUpdateTable)
-      .where(eq(projectUpdateTable.id, existing.id)),
+    db.delete(projectUpdateTable).where(eq(projectUpdateTable.id, existing.id)),
   );
 
   yield* Effect.promise(() =>

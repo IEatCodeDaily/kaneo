@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -24,7 +24,7 @@ vi.mock("../../database", async (importOriginal) => {
 });
 
 const listProjectTickets = vi.hoisted(() =>
-  vi.fn(async () => ({ tickets: [], progress: {} }) as unknown),
+  vi.fn(async (..._: unknown[]) => ({ tickets: [], progress: {} }) as unknown),
 );
 
 vi.mock("../project-projection", async (importOriginal) => {

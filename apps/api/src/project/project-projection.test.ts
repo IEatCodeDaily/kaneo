@@ -44,8 +44,8 @@ import {
   getProjectsProgressMap,
   listProjectMilestones,
   listProjectMilestonesMap,
-  listProjectTickets,
   listProjectsForOrganization,
+  listProjectTickets,
 } from "./project-projection";
 
 const membershipRow = (overrides: Record<string, unknown> = {}) => ({
@@ -106,11 +106,7 @@ describe("project-projection parity", () => {
       }),
     );
     access.visible = new Set(["b1"]);
-    const { tickets, progress } = await listProjectTickets(
-      "o1",
-      "p1",
-      "u1",
-    );
+    const { tickets, progress } = await listProjectTickets("o1", "p1", "u1");
     expect(tickets.map((ticket) => ticket.id)).toEqual(["t1", "t4", "t2"]);
     expect(tickets[0]?.key).toBe("eng-1");
     expect(progress).toEqual({ completed: 2, eligible: 2, percent: 100 });
@@ -174,27 +170,19 @@ describe("project-projection parity", () => {
   it("listProjectMilestones + getProjectMilestone read the same projection", async () => {
     state.set(
       fakeDb({
-        selectQueue: [
-          [milestoneRow({ id: "m1", rank: 0 })],
-          [],
-        ],
+        selectQueue: [[milestoneRow({ id: "m1", rank: 0 })], []],
       }),
     );
     expect((await listProjectMilestones("o1", "p1", "u1"))[0]?.id).toBe("m1");
     state.set(
       fakeDb({
-        selectQueue: [
-          [milestoneRow({ id: "m2", rank: 1 })],
-          [],
-        ],
+        selectQueue: [[milestoneRow({ id: "m2", rank: 1 })], []],
       }),
     );
     expect(await getProjectMilestone("o1", "p1", "m2", "u1")).toMatchObject({
       id: "m2",
     });
-    expect(
-      await getProjectMilestone("o1", "p1", "missing", "u1"),
-    ).toBeNull();
+    expect(await getProjectMilestone("o1", "p1", "missing", "u1")).toBeNull();
   });
 
   it("listProjectMilestonesMap: empty request → empty map, milestone-less project → []", async () => {

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { RepoNotFoundError } from "../errors";
 
 export const getRepoEffect = Effect.fn("repo.get")(function* (

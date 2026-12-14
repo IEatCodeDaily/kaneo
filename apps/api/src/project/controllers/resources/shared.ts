@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
-import { Database } from "../../../database/service";
 import {
   boardTable,
   dataTableTable,
@@ -10,6 +9,7 @@ import {
   projectTableLinkTable,
   repoTable,
 } from "../../../database/schema";
+import { Database } from "../../../database/service";
 import { requireResourcePrivilege } from "../../../resource-access";
 import { ProjectNotFoundError } from "../../errors";
 import type { ProjectResourceType } from "../../project-resource-projection";
@@ -34,26 +34,29 @@ export const RESOURCE_TABLE = {
 } as const;
 
 /** Same-organization existence check; returns the typed Resource row or null. */
-export const findResourceByTypeEffect = Effect.fn(
-  "project.findResourceByType",
-)(function* (
-  organizationId: string,
-  resourceType: ProjectResourceType,
-  resourceId: string,
-) {
-  const table = RESOURCE_TABLE[resourceType];
-  const database = yield* Database;
-  const [row] = yield* database.query((db) =>
-    db
-      .select()
-      .from(table)
-      .where(
-        and(eq(table.id, resourceId), eq(table.organizationId, organizationId)),
-      )
-      .limit(1),
-  );
-  return row ?? null;
-});
+export const findResourceByTypeEffect = Effect.fn("project.findResourceByType")(
+  function* (
+    organizationId: string,
+    resourceType: ProjectResourceType,
+    resourceId: string,
+  ) {
+    const table = RESOURCE_TABLE[resourceType];
+    const database = yield* Database;
+    const [row] = yield* database.query((db) =>
+      db
+        .select()
+        .from(table)
+        .where(
+          and(
+            eq(table.id, resourceId),
+            eq(table.organizationId, organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    return row ?? null;
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export async function findResourceByType(
@@ -97,7 +100,7 @@ export const assertProjectPrivilegeEffect = Effect.fn(
   projectId: string,
   userId: string,
   required: "view" | "edit",
-): Effect.Effect<void, ProjectNotFoundError> {
+) {
   const allowed = yield* Effect.promise(() =>
     requireResourcePrivilege({
       organizationId,

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -24,11 +24,11 @@ vi.mock("../../database", async (importOriginal) => {
 });
 
 vi.mock("../../events", () => ({
-  publishEvent: vi.fn(async () => undefined),
+  publishEvent: vi.fn(async (..._: unknown[]) => undefined),
 }));
 
 const projection = vi.hoisted(() => ({
-  findProjectById: vi.fn(async () => null as unknown),
+  findProjectById: vi.fn(async (..._: unknown[]) => null as unknown),
 }));
 
 vi.mock("../project-projection", async (importOriginal) => {
@@ -78,7 +78,8 @@ describe("createProjectController parity", () => {
 
   it("400s on invalid status / priority before any write", async () => {
     const status = await failureOf(
-      () => createProjectController(input({ status: "warp" })) as Promise<unknown>,
+      () =>
+        createProjectController(input({ status: "warp" })) as Promise<unknown>,
     );
     expect(status?.status ?? status?.constructor?.status).toBe(400);
     expect(status?.message).toBe(
@@ -108,12 +109,9 @@ describe("createProjectController parity", () => {
   });
 
   it("409s when the canonical slug is reserved", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "m1" }], [{ id: "existing" }]] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "m1" }], [{ id: "existing" }]] }));
     const error = await failureOf(
-      () =>
-        createProjectController(input()) as Promise<unknown>,
+      () => createProjectController(input()) as Promise<unknown>,
     );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
     expect(error?.message).toBe("Project slug is already reserved");
@@ -126,8 +124,7 @@ describe("createProjectController parity", () => {
       }),
     );
     const error = await failureOf(
-      () =>
-        createProjectController(input()) as Promise<unknown>,
+      () => createProjectController(input()) as Promise<unknown>,
     );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
     expect(error?.message).toBe("Project slug is already reserved");
@@ -141,8 +138,7 @@ describe("createProjectController parity", () => {
       }),
     );
     const error = await failureOf(
-      () =>
-        createProjectController(input()) as Promise<unknown>,
+      () => createProjectController(input()) as Promise<unknown>,
     );
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to create project");
@@ -156,8 +152,7 @@ describe("createProjectController parity", () => {
       }),
     );
     const error = await failureOf(
-      () =>
-        createProjectController(input()) as Promise<unknown>,
+      () => createProjectController(input()) as Promise<unknown>,
     );
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to load created project");

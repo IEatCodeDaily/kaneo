@@ -22,10 +22,7 @@ vi.mock("../database", async (importOriginal) => {
   };
 });
 
-import {
-  areReposEnabled,
-  assertReposEnabled,
-} from "./require-repos-enabled";
+import { areReposEnabled, assertReposEnabled } from "./require-repos-enabled";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(

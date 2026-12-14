@@ -54,9 +54,20 @@ const failureOf = async (run: () => Promise<unknown>) =>
   );
 
 /** Effect face: returns the typed failure, or null on success. */
-const effectFailureOf = async (program: Effect.Effect<unknown, unknown>) => {
+const effectFailureOf = async (
+  program: Effect.Effect<unknown, unknown>,
+): Promise<
+  | null
+  | { status?: number; constructor?: { status?: number }; message?: string }
+> => {
   const exit = await Effect.runPromiseExit(program);
-  return Exit.isFailure(exit) ? Cause.squash(exit.cause) : null;
+  return Exit.isFailure(exit)
+    ? (Cause.squash(exit.cause) as {
+        status?: number;
+        constructor?: { status?: number };
+        message?: string;
+      })
+    : null;
 };
 
 describe("update-guards parity", () => {
@@ -77,12 +88,13 @@ describe("update-guards parity", () => {
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Project not found");
+    state.set(fakeDb({ selectQueue: [[]] }));
     const typed = await effectFailureOf(
       requireAccessibleProjectEffect({
         organizationId: "o1",
         projectId: "p1",
         userId: "u1",
-      }) as Effect.Effect<unknown, unknown>,
+      }),
     );
     expect(typed?.status ?? typed?.constructor?.status).toBe(404);
   });
@@ -153,11 +165,12 @@ describe("update-guards parity", () => {
         userId: "u1",
       }),
     ).resolves.toBeUndefined();
+    state.set(fakeDb({ selectQueue: [[]] }));
     const typed = await effectFailureOf(
       requireCurrentOrganizationMemberEffect({
         organizationId: "o1",
         userId: "u9",
-      }) as Effect.Effect<unknown, unknown>,
+      }),
     );
     expect(typed?.status ?? typed?.constructor?.status).toBe(404);
   });
