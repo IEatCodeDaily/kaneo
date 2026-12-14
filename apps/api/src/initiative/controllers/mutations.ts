@@ -27,6 +27,7 @@ import {
   InitiativeResourceNotFoundError,
 } from "../errors";
 import { resourceColumns } from "../projection";
+import { validateProjectLeadsEffect } from "../validate-project-leads";
 import { guardEffect } from "./guard";
 import { projectForLink, projectForLinkEffect } from "./detail";
 
@@ -56,13 +57,11 @@ export const createInitiativeEffect = Effect.fn("initiative.create")(
     requested?: string;
   }) {
     const database = yield* Database;
-    yield* Effect.promise(() =>
-      validateProjectLeads({
-        organizationId,
-        leadUserId: body.ownerId,
-        leadTeamId: (body.leadTeamId as string | null | undefined) ?? null,
-      }),
-    );
+    yield* validateProjectLeadsEffect({
+      organizationId,
+      leadUserId: body.ownerId,
+      leadTeamId: (body.leadTeamId as string | null | undefined) ?? null,
+    });
     const base =
       slugifyResourceName(String(body.name)).slice(0, 59).replace(/-+$/, "") ||
       "initiative";
@@ -143,13 +142,11 @@ export const updateInitiativeEffect = Effect.fn("initiative.update")(
       archived === false,
     );
     if (body.ownerId !== undefined || body.leadTeamId) {
-      yield* Effect.promise(() =>
-        validateProjectLeads({
-          organizationId,
-          leadUserId: (body.ownerId as string | undefined) ?? row.ownerId ?? userId,
-          leadTeamId: (body.leadTeamId as string | null | undefined) ?? null,
-        }),
-      );
+      yield* validateProjectLeadsEffect({
+        organizationId,
+        leadUserId: (body.ownerId as string | undefined) ?? row.ownerId ?? userId,
+        leadTeamId: (body.leadTeamId as string | null | undefined) ?? null,
+      });
     }
     // The slug conflict must abort the write without failing the transaction
     // callback: a typed error thrown inside it would surface as a
