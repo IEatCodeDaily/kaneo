@@ -75,6 +75,13 @@ export class RepoItemLinkNotFoundError extends Data.TaggedError(
   static status = 404;
 }
 
+/** The remote item was created but the local mirror/link follow-up failed (502). */
+export class RepoSyncError extends Data.TaggedError("RepoSyncError")<{
+  readonly message: string;
+}> {
+  static status = 502;
+}
+
 /** The instance's GitHub App is missing or not installed on the owner (422). */
 export class GitHubAppError extends Data.TaggedError("GitHubAppError")<{
   readonly message: string;
