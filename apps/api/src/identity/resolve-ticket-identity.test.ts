@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
 
 const state = vi.hoisted(() => {
@@ -54,7 +54,9 @@ describe("resolveTicketIdentityEffect parity", () => {
   it("resolves a canonical ticket key over the Database seam", async () => {
     state.set(resolvedDb());
     expect(
-      await Effect.runPromise(resolveTicketIdentityEffect("NevrLabs", "kfl-270")),
+      await Effect.runPromise(
+        resolveTicketIdentityEffect("NevrLabs", "kfl-270"),
+      ),
     ).toEqual({
       ticketId: "t-1",
       ticketKey: "KFL-270",

@@ -103,8 +103,6 @@ export const decodeAvatarUploadEffect = (input: {
     catch: (error) =>
       new UserAvatarValidationError({
         message:
-          error instanceof Error
-            ? error.message
-            : "Invalid avatar upload",
+          error instanceof Error ? error.message : "Invalid avatar upload",
       }),
   });

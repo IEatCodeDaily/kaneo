@@ -3,10 +3,7 @@ import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { schema } from "../database";
 import { Database } from "../database/service";
-import {
-  decodeAvatarUploadEffect,
-  MAX_AVATAR_BYTES,
-} from "../user/avatar";
+import { decodeAvatarUploadEffect, MAX_AVATAR_BYTES } from "../user/avatar";
 
 export { MAX_AVATAR_BYTES };
 
@@ -65,27 +62,27 @@ export const saveOrganizationAvatar = (args: {
   data: string;
 }) => Effect.runPromise(saveOrganizationAvatarEffect(args));
 
-export const getOrganizationAvatarEffect = Effect.fn(
-  "organization.getAvatar",
-)(function* (organizationId: string) {
-  const database = yield* Database;
-  const [organization] = yield* database.query((db) =>
-    db
-      .select({ logo: schema.organizationTable.logo })
-      .from(schema.organizationTable)
-      .where(eq(schema.organizationTable.id, organizationId))
-      .limit(1),
-  );
+export const getOrganizationAvatarEffect = Effect.fn("organization.getAvatar")(
+  function* (organizationId: string) {
+    const database = yield* Database;
+    const [organization] = yield* database.query((db) =>
+      db
+        .select({ logo: schema.organizationTable.logo })
+        .from(schema.organizationTable)
+        .where(eq(schema.organizationTable.id, organizationId))
+        .limit(1),
+    );
 
-  if (!organization?.logo) return null;
+    if (!organization?.logo) return null;
 
-  const match = DATA_URL_PATTERN.exec(organization.logo);
-  if (!match) return null;
+    const match = DATA_URL_PATTERN.exec(organization.logo);
+    if (!match) return null;
 
-  const bytes = Buffer.from(match[2], "base64");
-  const etag = `"${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}"`;
-  return { mimeType: match[1], bytes, etag };
-});
+    const bytes = Buffer.from(match[2], "base64");
+    const etag = `"${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}"`;
+    return { mimeType: match[1], bytes, etag };
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export const getOrganizationAvatar = (organizationId: string) =>

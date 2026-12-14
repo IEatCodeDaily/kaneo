@@ -1,5 +1,4 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";

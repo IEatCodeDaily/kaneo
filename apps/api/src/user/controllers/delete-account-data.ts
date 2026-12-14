@@ -120,75 +120,75 @@ async function findRetainedProjectNames(tx: Tx, userId: string) {
   return rows.map((row) => row.name);
 }
 
-export const deleteAccountDataEffect = Effect.fn(
-  "user.deleteAccountData",
-)(function* (userId: string) {
-  const database = yield* Database;
+export const deleteAccountDataEffect = Effect.fn("user.deleteAccountData")(
+  function* (userId: string) {
+    const database = yield* Database;
 
-  // Result flags, not throws: a typed error raised inside the drizzle
-  // transaction callback would abort the tx and resurface as a DatabaseError.
-  let blockedNames: string[] = [];
-  let retainedNames: string[] = [];
+    // Result flags, not throws: a typed error raised inside the drizzle
+    // transaction callback would abort the tx and resurface as a DatabaseError.
+    let blockedNames: string[] = [];
+    let retainedNames: string[] = [];
 
-  const plan = yield* database.query((tx) =>
-    tx.transaction(async (inner) => {
-      const memberships = await collectMemberships(inner, userId);
-      const deletionPlan = planAccountDeletion(memberships);
+    const plan = yield* database.query((tx) =>
+      tx.transaction(async (inner) => {
+        const memberships = await collectMemberships(inner, userId);
+        const deletionPlan = planAccountDeletion(memberships);
 
-      if (deletionPlan.blockedOrganizationNames.length > 0) {
-        blockedNames = deletionPlan.blockedOrganizationNames;
-        return null;
-      }
+        if (deletionPlan.blockedOrganizationNames.length > 0) {
+          blockedNames = deletionPlan.blockedOrganizationNames;
+          return null;
+        }
 
-      if (deletionPlan.organizationIdsToDelete.length > 0) {
-        await inner
-          .delete(organizationTable)
-          .where(
-            inArray(
-              organizationTable.id,
-              deletionPlan.organizationIdsToDelete,
-            ),
-          );
-      }
-
-      if (deletionPlan.organizationIdsToLeave.length > 0) {
-        await inner
-          .delete(organizationMemberTable)
-          .where(
-            and(
-              eq(organizationMemberTable.userId, userId),
+        if (deletionPlan.organizationIdsToDelete.length > 0) {
+          await inner
+            .delete(organizationTable)
+            .where(
               inArray(
-                organizationMemberTable.organizationId,
-                deletionPlan.organizationIdsToLeave,
+                organizationTable.id,
+                deletionPlan.organizationIdsToDelete,
               ),
-            ),
-          );
-      }
+            );
+        }
 
-      const retained = await findRetainedProjectNames(inner, userId);
-      if (retained.length > 0) {
-        retainedNames = retained;
-        return null;
-      }
+        if (deletionPlan.organizationIdsToLeave.length > 0) {
+          await inner
+            .delete(organizationMemberTable)
+            .where(
+              and(
+                eq(organizationMemberTable.userId, userId),
+                inArray(
+                  organizationMemberTable.organizationId,
+                  deletionPlan.organizationIdsToLeave,
+                ),
+              ),
+            );
+        }
 
-      return deletionPlan;
-    }),
-  );
+        const retained = await findRetainedProjectNames(inner, userId);
+        if (retained.length > 0) {
+          retainedNames = retained;
+          return null;
+        }
 
-  if (blockedNames.length > 0) {
-    return yield* new UserAccountDeletionConflictError({
-      message: formatBlockedOrganizationsMessage(blockedNames),
-    });
-  }
-  if (retainedNames.length > 0) {
-    const list = retainedNames.map((name) => `"${name}"`).join(", ");
-    return yield* new UserAccountDeletionConflictError({
-      message: `You still lead or authored records in ${list}. Reassign the project lead or ask an admin to archive ${retainedNames.length === 1 ? "it" : "them"} before deleting your account.`,
-    });
-  }
+        return deletionPlan;
+      }),
+    );
 
-  return plan;
-});
+    if (blockedNames.length > 0) {
+      return yield* new UserAccountDeletionConflictError({
+        message: formatBlockedOrganizationsMessage(blockedNames),
+      });
+    }
+    if (retainedNames.length > 0) {
+      const list = retainedNames.map((name) => `"${name}"`).join(", ");
+      return yield* new UserAccountDeletionConflictError({
+        message: `You still lead or authored records in ${list}. Reassign the project lead or ask an admin to archive ${retainedNames.length === 1 ? "it" : "them"} before deleting your account.`,
+      });
+    }
+
+    return plan;
+  },
+);
 
 /**
  * Promise boundary (same signature as before the migration). Better Auth's
@@ -196,7 +196,7 @@ export const deleteAccountDataEffect = Effect.fn(
  * back to the APIError("CONFLICT") the hook contract expects; any other
  * failure keeps its raw face.
  */
-const deleteAccountData = async (userId: string) => {
+export const deleteAccountData = async (userId: string) => {
   const exit = await Effect.runPromiseExit(deleteAccountDataEffect(userId));
   if (Exit.isFailure(exit)) {
     const error = Cause.squash(exit.cause);

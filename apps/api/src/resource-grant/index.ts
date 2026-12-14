@@ -63,9 +63,7 @@ function resourceTable(resourceType: ResourceParams["resourceType"]) {
    below are the ONE sanctioned sync-throw family (see effect/README.md
    pattern 4): they pass through the bridge byte-identically. */
 
-class ResourceNotFoundError extends Data.TaggedError(
-  "ResourceNotFoundError",
-)<{
+class ResourceNotFoundError extends Data.TaggedError("ResourceNotFoundError")<{
   readonly message: string;
 }> {
   static status = 404;
@@ -93,73 +91,72 @@ class GrantNotFoundError extends Data.TaggedError("GrantNotFoundError")<{
   static status = 404;
 }
 
-const validateResourceEffect = Effect.fn(
-  "resourceGrant.validateResource",
-)(function* (params: ResourceParams) {
-  const table = resourceTable(params.resourceType);
-  const database = yield* Database;
-  const [resource] = yield* database.query((db) =>
-    db
-      .select({ id: table.id })
-      .from(table)
-      .where(
-        and(
-          eq(table.id, params.resourceId),
-          eq(table.organizationId, params.organizationId),
-        ),
-      )
-      .limit(1),
-  );
-  if (!resource) {
-    return yield* new ResourceNotFoundError({ message: "Resource not found" });
-  }
-});
-
-const validatePrincipalEffect = Effect.fn(
-  "resourceGrant.validatePrincipal",
-)(function* (organizationId: string, body: GrantBody) {
-  const database = yield* Database;
-  if (body.principalType === "user") {
-    const [member] = yield* database.query((db) =>
+const validateResourceEffect = Effect.fn("resourceGrant.validateResource")(
+  function* (params: ResourceParams) {
+    const table = resourceTable(params.resourceType);
+    const database = yield* Database;
+    const [resource] = yield* database.query((db) =>
       db
-        .select({ id: schema.organizationMemberTable.id })
-        .from(schema.organizationMemberTable)
+        .select({ id: table.id })
+        .from(table)
         .where(
           and(
-            eq(
-              schema.organizationMemberTable.organizationId,
-              organizationId,
-            ),
-            eq(schema.organizationMemberTable.userId, body.principalId),
+            eq(table.id, params.resourceId),
+            eq(table.organizationId, params.organizationId),
           ),
         )
         .limit(1),
     );
-    if (!member) {
-      return yield* new PrincipalNotMemberError({
-        message: "User is not an organization member",
+    if (!resource) {
+      return yield* new ResourceNotFoundError({
+        message: "Resource not found",
       });
     }
-    return;
-  }
-  const [team] = yield* database.query((db) =>
-    db
-      .select({ id: schema.teamTable.id })
-      .from(schema.teamTable)
-      .where(
-        and(
-          eq(schema.teamTable.organizationId, organizationId),
-          eq(schema.teamTable.id, body.principalId),
-        ),
-      )
-      .limit(1),
-  );
-  if (!team) {
-    return yield* new PrincipalTeamMismatchError({
-      message: "Team does not belong to the organization",
-    });
-  }
-});
+  },
+);
+
+const validatePrincipalEffect = Effect.fn("resourceGrant.validatePrincipal")(
+  function* (organizationId: string, body: GrantBody) {
+    const database = yield* Database;
+    if (body.principalType === "user") {
+      const [member] = yield* database.query((db) =>
+        db
+          .select({ id: schema.organizationMemberTable.id })
+          .from(schema.organizationMemberTable)
+          .where(
+            and(
+              eq(schema.organizationMemberTable.organizationId, organizationId),
+              eq(schema.organizationMemberTable.userId, body.principalId),
+            ),
+          )
+          .limit(1),
+      );
+      if (!member) {
+        return yield* new PrincipalNotMemberError({
+          message: "User is not an organization member",
+        });
+      }
+      return;
+    }
+    const [team] = yield* database.query((db) =>
+      db
+        .select({ id: schema.teamTable.id })
+        .from(schema.teamTable)
+        .where(
+          and(
+            eq(schema.teamTable.organizationId, organizationId),
+            eq(schema.teamTable.id, body.principalId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!team) {
+      return yield* new PrincipalTeamMismatchError({
+        message: "Team does not belong to the organization",
+      });
+    }
+  },
+);
 
 const listGrantsEffect = Effect.fn("resourceGrant.list")(function* (
   params: ResourceParams,
@@ -179,61 +176,65 @@ const listGrantsEffect = Effect.fn("resourceGrant.list")(function* (
   );
 });
 
-const getOrgPrivilegeEffect = Effect.fn(
-  "resourceGrant.getOrgPrivilege",
-)(function* (params: ResourceParams) {
-  const table = resourceTable(params.resourceType);
-  const database = yield* Database;
-  const [resource] = yield* database.query((db) =>
-    db
-      .select({ orgPrivilege: table.orgPrivilege })
-      .from(table)
-      .where(
-        and(
-          eq(table.id, params.resourceId),
-          eq(table.organizationId, params.organizationId),
-        ),
-      )
-      .limit(1),
-  );
-  if (!resource) {
-    return yield* new ResourceNotFoundError({ message: "Resource not found" });
-  }
-  return { orgPrivilege: resource.orgPrivilege ?? null };
-});
+const getOrgPrivilegeEffect = Effect.fn("resourceGrant.getOrgPrivilege")(
+  function* (params: ResourceParams) {
+    const table = resourceTable(params.resourceType);
+    const database = yield* Database;
+    const [resource] = yield* database.query((db) =>
+      db
+        .select({ orgPrivilege: table.orgPrivilege })
+        .from(table)
+        .where(
+          and(
+            eq(table.id, params.resourceId),
+            eq(table.organizationId, params.organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!resource) {
+      return yield* new ResourceNotFoundError({
+        message: "Resource not found",
+      });
+    }
+    return { orgPrivilege: resource.orgPrivilege ?? null };
+  },
+);
 
-const setOrgPrivilegeEffect = Effect.fn(
-  "resourceGrant.setOrgPrivilege",
-)(function* (
-  params: ResourceParams,
-  orgPrivilege: v.InferOutput<typeof orgPrivilegeSchema>,
-) {
-  const table = resourceTable(params.resourceType);
-  const database = yield* Database;
-  const [updated] = yield* database.query((db) =>
-    db
-      .update(table)
-      .set({ orgPrivilege })
-      .where(
-        and(
-          eq(table.id, params.resourceId),
-          eq(table.organizationId, params.organizationId),
-        ),
-      )
-      .returning({ orgPrivilege: table.orgPrivilege }),
-  );
-  if (!updated) {
-    return yield* new ResourceNotFoundError({ message: "Resource not found" });
-  }
-  yield* Effect.promise(() =>
-    Promise.resolve(
-      publishEvent("resource-access.changed", {
-        organizationId: params.organizationId,
-      }),
-    ),
-  );
-  return { orgPrivilege: updated.orgPrivilege ?? null };
-});
+const setOrgPrivilegeEffect = Effect.fn("resourceGrant.setOrgPrivilege")(
+  function* (
+    params: ResourceParams,
+    orgPrivilege: v.InferOutput<typeof orgPrivilegeSchema>,
+  ) {
+    const table = resourceTable(params.resourceType);
+    const database = yield* Database;
+    const [updated] = yield* database.query((db) =>
+      db
+        .update(table)
+        .set({ orgPrivilege })
+        .where(
+          and(
+            eq(table.id, params.resourceId),
+            eq(table.organizationId, params.organizationId),
+          ),
+        )
+        .returning({ orgPrivilege: table.orgPrivilege }),
+    );
+    if (!updated) {
+      return yield* new ResourceNotFoundError({
+        message: "Resource not found",
+      });
+    }
+    yield* Effect.promise(() =>
+      Promise.resolve(
+        publishEvent("resource-access.changed", {
+          organizationId: params.organizationId,
+        }),
+      ),
+    );
+    return { orgPrivilege: updated.orgPrivilege ?? null };
+  },
+);
 
 const putGrantEffect = Effect.fn("resourceGrant.putGrant")(function* (
   params: ResourceParams,
@@ -354,7 +355,9 @@ const resourceGrant = new Hono<{
     async (c) => {
       const params = c.req.valid("param");
       const { orgPrivilege } = c.req.valid("json");
-      return c.json(await runRoute(setOrgPrivilegeEffect(params, orgPrivilege)));
+      return c.json(
+        await runRoute(setOrgPrivilegeEffect(params, orgPrivilege)),
+      );
     },
   )
   .put(

@@ -53,7 +53,11 @@ describe("renameProjectSlug parity", () => {
     expect(
       await renameProjectSlugController("p1", "o1", "new-slug", "u1"),
     ).toEqual(project);
-    expect(renameProjectSlugEffect).toHaveBeenCalledWith("p1", "o1", "new-slug");
+    expect(renameProjectSlugEffect).toHaveBeenCalledWith(
+      "p1",
+      "o1",
+      "new-slug",
+    );
     expect(publishEvent).toHaveBeenCalledWith("project.updated", {
       organizationId: "o1",
       projectId: "p1",

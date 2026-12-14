@@ -54,57 +54,57 @@ export const composeIdentityAliasInventory = (
     .sort((a, b) => a.boardName.localeCompare(b.boardName)),
 });
 
-export const listIdentityAliasesEffect = Effect.fn(
-  "identity.listAliases",
-)(function* (organizationId: string) {
-  const database = yield* Database;
-  const [organization] = yield* database.query((db) =>
-    db
-      .select({ id: organizationTable.id, slug: organizationTable.slug })
-      .from(organizationTable)
-      .where(eq(organizationTable.id, organizationId))
-      .limit(1),
-  );
-  if (!organization) return null;
+export const listIdentityAliasesEffect = Effect.fn("identity.listAliases")(
+  function* (organizationId: string) {
+    const database = yield* Database;
+    const [organization] = yield* database.query((db) =>
+      db
+        .select({ id: organizationTable.id, slug: organizationTable.slug })
+        .from(organizationTable)
+        .where(eq(organizationTable.id, organizationId))
+        .limit(1),
+    );
+    if (!organization) return null;
 
-  const [aliases, boards, boardAliases] = yield* Effect.all([
-    database.query((db) =>
-      db
-        .select({ slug: organizationSlugAliasTable.slug })
-        .from(organizationSlugAliasTable)
-        .where(eq(organizationSlugAliasTable.organizationId, organization.id))
-        .orderBy(asc(organizationSlugAliasTable.slug)),
-    ),
-    database.query((db) =>
-      db
-        .select({
-          id: boardTable.id,
-          name: boardTable.name,
-          key: boardTable.slug,
-        })
-        .from(boardTable)
-        .where(eq(boardTable.organizationId, organization.id))
-        .orderBy(asc(boardTable.name)),
-    ),
-    database.query((db) =>
-      db
-        .select({
-          boardId: boardKeyAliasTable.boardId,
-          key: boardKeyAliasTable.key,
-        })
-        .from(boardKeyAliasTable)
-        .where(eq(boardKeyAliasTable.organizationId, organization.id))
-        .orderBy(asc(boardKeyAliasTable.key)),
-    ),
-  ]);
+    const [aliases, boards, boardAliases] = yield* Effect.all([
+      database.query((db) =>
+        db
+          .select({ slug: organizationSlugAliasTable.slug })
+          .from(organizationSlugAliasTable)
+          .where(eq(organizationSlugAliasTable.organizationId, organization.id))
+          .orderBy(asc(organizationSlugAliasTable.slug)),
+      ),
+      database.query((db) =>
+        db
+          .select({
+            id: boardTable.id,
+            name: boardTable.name,
+            key: boardTable.slug,
+          })
+          .from(boardTable)
+          .where(eq(boardTable.organizationId, organization.id))
+          .orderBy(asc(boardTable.name)),
+      ),
+      database.query((db) =>
+        db
+          .select({
+            boardId: boardKeyAliasTable.boardId,
+            key: boardKeyAliasTable.key,
+          })
+          .from(boardKeyAliasTable)
+          .where(eq(boardKeyAliasTable.organizationId, organization.id))
+          .orderBy(asc(boardKeyAliasTable.key)),
+      ),
+    ]);
 
-  return composeIdentityAliasInventory(
-    organization,
-    aliases.map((row) => row.slug),
-    boards,
-    boardAliases,
-  );
-});
+    return composeIdentityAliasInventory(
+      organization,
+      aliases.map((row) => row.slug),
+      boards,
+      boardAliases,
+    );
+  },
+);
 
 export async function listIdentityAliases(
   organizationId: string,

@@ -49,9 +49,7 @@ const listOidcTeamSyncEffect = Effect.fn("oidcTeamSync.list")(function* () {
   return { configs, teams };
 });
 
-const saveOidcTeamSyncEffect = Effect.fn(
-  "oidcTeamSync.save",
-)(function* (body: {
+const saveOidcTeamSyncEffect = Effect.fn("oidcTeamSync.save")(function* (body: {
   organizationId: string;
   claimPath: string;
   roleMappings: Array<{ role: string; teamId: string }>;

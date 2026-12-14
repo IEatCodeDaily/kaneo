@@ -23,7 +23,9 @@ vi.mock("../../../apps/api/src/database", () => {
     from: () => ({ where: () => Promise.resolve(mocks.rows.agent) }),
   };
   const memberChain = {
-    from: () => ({ innerJoin: () => ({ where: () => Promise.resolve(mocks.rows.member) }) }),
+    from: () => ({
+      innerJoin: () => ({ where: () => Promise.resolve(mocks.rows.member) }),
+    }),
   };
   return {
     default: {

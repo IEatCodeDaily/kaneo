@@ -76,7 +76,9 @@ describe("renameOrganizationSlug parity", () => {
         ],
       }),
     );
-    const error = await failureOf(() => renameOrganizationSlug("org-1", "taken"));
+    const error = await failureOf(() =>
+      renameOrganizationSlug("org-1", "taken"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
     expect(error?.message).toBe("Organization slug is already reserved");
   });
@@ -91,7 +93,9 @@ describe("renameOrganizationSlug parity", () => {
         ],
       }),
     );
-    const error = await failureOf(() => renameOrganizationSlug("org-1", "aliased"));
+    const error = await failureOf(() =>
+      renameOrganizationSlug("org-1", "aliased"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
     expect(error?.message).toBe("Organization slug is already reserved");
   });
@@ -125,7 +129,9 @@ describe("renameBoardKey parity", () => {
 
   it("404s when the board does not exist in the organization", async () => {
     state.set(fakeDb({ selectQueue: [[]] }));
-    const error = await failureOf(() => renameBoardKey("b1", "org-1", "NEWKEY"));
+    const error = await failureOf(() =>
+      renameBoardKey("b1", "org-1", "NEWKEY"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Board not found");
   });
@@ -141,11 +147,7 @@ describe("renameBoardKey parity", () => {
   it("409s when another board owns the key", async () => {
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "b1", slug: "OLDK" }],
-          [{ id: "b2" }],
-          [],
-        ],
+        selectQueue: [[{ id: "b1", slug: "OLDK" }], [{ id: "b2" }], []],
       }),
     );
     const error = await failureOf(() => renameBoardKey("b1", "org-1", "TAKEN"));
@@ -157,11 +159,7 @@ describe("renameBoardKey parity", () => {
     const updated = { id: "b1", key: "NEWK" };
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "b1", slug: "OLDK" }],
-          [],
-          [{ boardId: "b1" }],
-        ],
+        selectQueue: [[{ id: "b1", slug: "OLDK" }], [], [{ boardId: "b1" }]],
         returningRows: [updated],
       }),
     );
@@ -200,14 +198,12 @@ describe("renameProjectSlug parity", () => {
   it("409s when another project owns the slug", async () => {
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "p1", slug: "old" }],
-          [{ id: "p2" }],
-          [],
-        ],
+        selectQueue: [[{ id: "p1", slug: "old" }], [{ id: "p2" }], []],
       }),
     );
-    const error = await failureOf(() => renameProjectSlug("p1", "org-1", "new"));
+    const error = await failureOf(() =>
+      renameProjectSlug("p1", "org-1", "new"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(409);
     expect(error?.message).toBe("Project slug is already reserved");
   });
@@ -216,11 +212,7 @@ describe("renameProjectSlug parity", () => {
     const updated = { id: "p1", slug: "new" };
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "p1", slug: "old" }],
-          [],
-          [{ projectId: "p1" }],
-        ],
+        selectQueue: [[{ id: "p1", slug: "old" }], [], [{ projectId: "p1" }]],
         returningRows: [updated],
       }),
     );

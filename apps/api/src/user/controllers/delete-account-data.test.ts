@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { APIError } from "better-auth/api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -145,7 +145,12 @@ describe("deleteAccountData parity", () => {
             },
           ],
           [{ id: "p1" }],
-          [], [], [], [], [], [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
           [{ name: "Proj" }],
         ],
       }),

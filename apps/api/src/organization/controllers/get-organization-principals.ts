@@ -1,9 +1,6 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import {
-  organizationMemberTable,
-  userTable,
-} from "../../database/schema";
+import { organizationMemberTable, userTable } from "../../database/schema";
 import { Database } from "../../database/service";
 
 export type PrincipalKind = "user" | "agent";

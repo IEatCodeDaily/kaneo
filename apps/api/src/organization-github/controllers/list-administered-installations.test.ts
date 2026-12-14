@@ -1,24 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => {
-  const holder = { current: {} as unknown };
-  return {
-    get: () => holder.current,
-    set: (value: unknown) => {
-      holder.current = value;
-    },
-  };
-});
-
 const getUsableDelegatedToken = vi.hoisted(() =>
   vi.fn(async (_userId: string) => null as string | null),
 );
 
 vi.mock("../../github-delegation", () => ({ getUsableDelegatedToken }));
 
-const paginate = vi.hoisted(() =>
-  vi.fn(async () => [] as unknown[]),
-);
+const paginate = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 
 vi.mock("octokit", () => ({
   Octokit: class {

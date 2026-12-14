@@ -1,5 +1,5 @@
-import { Octokit } from "octokit";
 import { Effect } from "effect";
+import { Octokit } from "octokit";
 import { getUsableDelegatedToken } from "../../github-delegation";
 import { GithubInstallationListError } from "../errors";
 
@@ -36,7 +36,9 @@ export const listAdministeredInstallationsEffect = Effect.fn(
     catch: (cause) =>
       new GithubInstallationListError({
         message:
-          cause instanceof Error ? cause.message : "Failed to list installations",
+          cause instanceof Error
+            ? cause.message
+            : "Failed to list installations",
         cause,
       }),
   });

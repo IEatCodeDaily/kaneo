@@ -8,16 +8,16 @@ import { organizationGithubInstallationTable } from "../database/schema";
 import { Database } from "../database/service";
 import { runRoute } from "../effect/route";
 import { getGithubApp } from "../plugins/github/utils/github-app";
-import {
-  GithubAppNotConfiguredError,
-  GithubInstallationForbiddenError,
-} from "./errors";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import {
   listAdministeredInstallationsEffect,
   toInstallationResponse,
 } from "./controllers/list-administered-installations";
+import {
+  GithubAppNotConfiguredError,
+  GithubInstallationForbiddenError,
+} from "./errors";
 import {
   buildOrganizationGithubInstallUrl,
   saveOrganizationInstallationEffect,
@@ -40,9 +40,8 @@ const listOrganizationInstallationsEffect = Effect.fn(
 const listInstallationRepositoriesEffect = Effect.fn(
   "organizationGithub.listRepositories",
 )(function* (organizationId: string) {
-  const installations = yield* listOrganizationInstallationsEffect(
-    organizationId,
-  );
+  const installations =
+    yield* listOrganizationInstallationsEffect(organizationId);
   const app = getGithubApp();
   if (!app) {
     return yield* new GithubAppNotConfiguredError({
@@ -92,7 +91,10 @@ const deleteOrganizationInstallationEffect = Effect.fn(
       .delete(organizationGithubInstallationTable)
       .where(
         and(
-          eq(organizationGithubInstallationTable.organizationId, organizationId),
+          eq(
+            organizationGithubInstallationTable.organizationId,
+            organizationId,
+          ),
           eq(
             organizationGithubInstallationTable.installationId,
             installationId,

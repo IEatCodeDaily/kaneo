@@ -6,8 +6,8 @@ import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { schema } from "../database";
 import { Database } from "../database/service";
-import { publishEvent } from "../events";
 import { runRoute } from "../effect/route";
+import { publishEvent } from "../events";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import {
   deleteTeamAvatarEffect,
@@ -15,14 +15,14 @@ import {
   saveTeamAvatarEffect,
 } from "./avatar";
 import {
+  getEffectiveTeamMembersEffect,
+  wouldCreateTeamCycleEffect,
+} from "./effective-membership";
+import {
   TeamCycleError,
   TeamNotFoundError,
   TeamParentNotFoundError,
 } from "./errors";
-import {
-  getEffectiveTeamMembersEffect,
-  wouldCreateTeamCycleEffect,
-} from "./effective-membership";
 
 const httpErrorSchema = v.object({ message: v.string() });
 
@@ -91,7 +91,9 @@ const setTeamParentEffect = Effect.fn("team.setParent")(function* (
       }),
   );
   yield* Effect.promise(() =>
-    Promise.resolve(publishEvent("resource-access.changed", { organizationId })),
+    Promise.resolve(
+      publishEvent("resource-access.changed", { organizationId }),
+    ),
   );
   return updated;
 });
@@ -111,31 +113,31 @@ const listTeamHierarchyEffect = Effect.fn("team.hierarchy")(function* (
   );
 });
 
-const getTeamEffectiveMembersEffect = Effect.fn(
-  "team.effectiveMembers",
-)(function* (teamId: string, organizationId: string) {
-  const target = yield* findTeamInOrganizationEffect(teamId, organizationId);
-  if (!target) {
-    return yield* new TeamNotFoundError({ message: "Team not found" });
-  }
-  return yield* getEffectiveTeamMembersEffect(teamId);
-});
+const getTeamEffectiveMembersEffect = Effect.fn("team.effectiveMembers")(
+  function* (teamId: string, organizationId: string) {
+    const target = yield* findTeamInOrganizationEffect(teamId, organizationId);
+    if (!target) {
+      return yield* new TeamNotFoundError({ message: "Team not found" });
+    }
+    return yield* getEffectiveTeamMembersEffect(teamId);
+  },
+);
 
-const deleteTeamAvatarRouteEffect = Effect.fn(
-  "team.deleteAvatarRoute",
-)(function* (teamId: string) {
-  const database = yield* Database;
-  const [team] = yield* database.query((db) =>
-    db
-      .select({ image: schema.teamTable.image })
-      .from(schema.teamTable)
-      .where(eq(schema.teamTable.id, teamId))
-      .limit(1),
-  );
-  const avatarId = team?.image?.split("/").pop();
-  if (!avatarId) return { deleted: false };
-  return yield* deleteTeamAvatarEffect(avatarId);
-});
+const deleteTeamAvatarRouteEffect = Effect.fn("team.deleteAvatarRoute")(
+  function* (teamId: string) {
+    const database = yield* Database;
+    const [team] = yield* database.query((db) =>
+      db
+        .select({ image: schema.teamTable.image })
+        .from(schema.teamTable)
+        .where(eq(schema.teamTable.id, teamId))
+        .limit(1),
+    );
+    const avatarId = team?.image?.split("/").pop();
+    if (!avatarId) return { deleted: false };
+    return yield* deleteTeamAvatarEffect(avatarId);
+  },
+);
 
 /**
  * Sub-team endpoints. Team CRUD itself lives in Better Auth's organization
@@ -257,9 +259,7 @@ const team = new Hono<{
       const { teamId } = c.req.valid("param");
       const organizationId = c.get("organizationId");
       return c.json(
-        await runRoute(
-          getTeamEffectiveMembersEffect(teamId, organizationId),
-        ),
+        await runRoute(getTeamEffectiveMembersEffect(teamId, organizationId)),
       );
     },
   )

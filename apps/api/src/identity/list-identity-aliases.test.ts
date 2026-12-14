@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
 
 const state = vi.hoisted(() => {
@@ -76,9 +76,9 @@ describe("listIdentityAliasesEffect parity", () => {
 
   it("returns the grouped inventory over the Database seam", async () => {
     state.set(aliasDb());
-    expect(
-      await Effect.runPromise(listIdentityAliasesEffect("org-1")),
-    ).toEqual(inventory);
+    expect(await Effect.runPromise(listIdentityAliasesEffect("org-1"))).toEqual(
+      inventory,
+    );
   });
 });
 

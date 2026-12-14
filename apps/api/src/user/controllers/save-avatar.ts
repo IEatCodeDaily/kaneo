@@ -52,7 +52,10 @@ export const saveAvatarEffect = Effect.fn("user.saveAvatar")(function* ({
 });
 
 /** Promise boundary (same signature as before the migration). */
-const saveAvatar = (args: { userId: string; contentType: string; data: string }) =>
-  Effect.runPromise(saveAvatarEffect(args));
+const saveAvatar = (args: {
+  userId: string;
+  contentType: string;
+  data: string;
+}) => Effect.runPromise(saveAvatarEffect(args));
 
 export default saveAvatar;

@@ -120,106 +120,107 @@ export const renameOrganizationSlugEffect = Effect.fn(
 export const renameOrganizationSlug = (
   organizationId: string,
   requestedSlug: string,
-) => Effect.runPromise(renameOrganizationSlugEffect(organizationId, requestedSlug));
-
-export const renameBoardKeyEffect = Effect.fn(
-  "identity.renameBoardKey",
-)(function* (
-  boardId: string,
-  organizationId: string,
-  requestedKey: string,
-) {
-  const key = normalizeBoardKey(requestedKey);
-  if (key.length < 2 || key.length > 20 || !BOARD_KEY.test(key)) {
-    return yield* new IdentityValidationError({ message: "Invalid board key" });
-  }
-  const database = yield* Database;
-
-  let missing = false;
-  let conflict = false;
-  let unchanged: { id: string; key: string } | null = null;
-
-  const updated = yield* database.query((tx) =>
-    tx.transaction(async () => {
-      const [board] = await tx
-        .select({ id: boardTable.id, slug: boardTable.slug })
-        .from(boardTable)
-        .where(
-          and(
-            eq(boardTable.id, boardId),
-            eq(boardTable.organizationId, organizationId),
-          ),
-        )
-        .for("update")
-        .limit(1);
-      if (!board) {
-        missing = true;
-        return null;
-      }
-      if (normalizeBoardKey(board.slug) === key) {
-        unchanged = { id: board.id, key };
-        return null;
-      }
-
-      const normalized = key.toLowerCase();
-      const [currentOwner] = await tx
-        .select({ id: boardTable.id })
-        .from(boardTable)
-        .where(
-          and(
-            eq(boardTable.organizationId, organizationId),
-            sql`lower(${boardTable.slug}) = ${normalized}`,
-            ne(boardTable.id, boardId),
-          ),
-        )
-        .limit(1);
-      const [aliasOwner] = await tx
-        .select({ boardId: boardKeyAliasTable.boardId })
-        .from(boardKeyAliasTable)
-        .where(
-          and(
-            eq(boardKeyAliasTable.organizationId, organizationId),
-            sql`lower(${boardKeyAliasTable.key}) = ${normalized}`,
-          ),
-        )
-        .limit(1);
-      if (currentOwner || (aliasOwner && aliasOwner.boardId !== boardId)) {
-        conflict = true;
-        return null;
-      }
-
-      await tx
-        .insert(boardKeyAliasTable)
-        .values({ organizationId, boardId, key: board.slug })
-        .onConflictDoNothing();
-      await tx
-        .delete(boardKeyAliasTable)
-        .where(
-          and(
-            eq(boardKeyAliasTable.boardId, boardId),
-            sql`lower(${boardKeyAliasTable.key}) = ${normalized}`,
-          ),
-        );
-      const [renamed] = await tx
-        .update(boardTable)
-        .set({ slug: key })
-        .where(eq(boardTable.id, boardId))
-        .returning({ id: boardTable.id, key: boardTable.slug });
-      return renamed;
-    }),
+) =>
+  Effect.runPromise(
+    renameOrganizationSlugEffect(organizationId, requestedSlug),
   );
 
-  if (missing) {
-    return yield* new IdentityNotFoundError({ message: "Board not found" });
-  }
-  if (conflict) {
-    return yield* new IdentityConflictError({
-      message: "Board key is already reserved",
-    });
-  }
-  if (unchanged) return unchanged;
-  return updated;
-});
+export const renameBoardKeyEffect = Effect.fn("identity.renameBoardKey")(
+  function* (boardId: string, organizationId: string, requestedKey: string) {
+    const key = normalizeBoardKey(requestedKey);
+    if (key.length < 2 || key.length > 20 || !BOARD_KEY.test(key)) {
+      return yield* new IdentityValidationError({
+        message: "Invalid board key",
+      });
+    }
+    const database = yield* Database;
+
+    let missing = false;
+    let conflict = false;
+    let unchanged: { id: string; key: string } | null = null;
+
+    const updated = yield* database.query((tx) =>
+      tx.transaction(async () => {
+        const [board] = await tx
+          .select({ id: boardTable.id, slug: boardTable.slug })
+          .from(boardTable)
+          .where(
+            and(
+              eq(boardTable.id, boardId),
+              eq(boardTable.organizationId, organizationId),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!board) {
+          missing = true;
+          return null;
+        }
+        if (normalizeBoardKey(board.slug) === key) {
+          unchanged = { id: board.id, key };
+          return null;
+        }
+
+        const normalized = key.toLowerCase();
+        const [currentOwner] = await tx
+          .select({ id: boardTable.id })
+          .from(boardTable)
+          .where(
+            and(
+              eq(boardTable.organizationId, organizationId),
+              sql`lower(${boardTable.slug}) = ${normalized}`,
+              ne(boardTable.id, boardId),
+            ),
+          )
+          .limit(1);
+        const [aliasOwner] = await tx
+          .select({ boardId: boardKeyAliasTable.boardId })
+          .from(boardKeyAliasTable)
+          .where(
+            and(
+              eq(boardKeyAliasTable.organizationId, organizationId),
+              sql`lower(${boardKeyAliasTable.key}) = ${normalized}`,
+            ),
+          )
+          .limit(1);
+        if (currentOwner || (aliasOwner && aliasOwner.boardId !== boardId)) {
+          conflict = true;
+          return null;
+        }
+
+        await tx
+          .insert(boardKeyAliasTable)
+          .values({ organizationId, boardId, key: board.slug })
+          .onConflictDoNothing();
+        await tx
+          .delete(boardKeyAliasTable)
+          .where(
+            and(
+              eq(boardKeyAliasTable.boardId, boardId),
+              sql`lower(${boardKeyAliasTable.key}) = ${normalized}`,
+            ),
+          );
+        const [renamed] = await tx
+          .update(boardTable)
+          .set({ slug: key })
+          .where(eq(boardTable.id, boardId))
+          .returning({ id: boardTable.id, key: boardTable.slug });
+        return renamed;
+      }),
+    );
+
+    if (missing) {
+      return yield* new IdentityNotFoundError({ message: "Board not found" });
+    }
+    if (conflict) {
+      return yield* new IdentityConflictError({
+        message: "Board key is already reserved",
+      });
+    }
+    if (unchanged) return unchanged;
+    return updated;
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export const renameBoardKey = (
@@ -231,105 +232,104 @@ export const renameBoardKey = (
     renameBoardKeyEffect(boardId, organizationId, requestedKey),
   );
 
-export const renameProjectSlugEffect = Effect.fn(
-  "identity.renameProjectSlug",
-)(function* (
-  projectId: string,
-  organizationId: string,
-  requestedSlug: string,
-) {
-  const slug = normalizeProjectSlug(requestedSlug);
-  if (slug.length < 2 || slug.length > 63 || !PROJECT_SLUG.test(slug)) {
-    return yield* new IdentityValidationError({
-      message: "Invalid project slug",
-    });
-  }
-  const database = yield* Database;
+export const renameProjectSlugEffect = Effect.fn("identity.renameProjectSlug")(
+  function* (projectId: string, organizationId: string, requestedSlug: string) {
+    const slug = normalizeProjectSlug(requestedSlug);
+    if (slug.length < 2 || slug.length > 63 || !PROJECT_SLUG.test(slug)) {
+      return yield* new IdentityValidationError({
+        message: "Invalid project slug",
+      });
+    }
+    const database = yield* Database;
 
-  let missing = false;
-  let conflict = false;
-  let unchanged: { id: string; slug: string } | null = null;
+    let missing = false;
+    let conflict = false;
+    let unchanged: { id: string; slug: string } | null = null;
 
-  const updated = yield* database.query((tx) =>
-    tx.transaction(async () => {
-      const [project] = await tx
-        .select({ id: projectTable.id, slug: projectTable.slug })
-        .from(projectTable)
-        .where(
-          and(
-            eq(projectTable.id, projectId),
-            eq(projectTable.organizationId, organizationId),
-          ),
-        )
-        .for("update")
-        .limit(1);
-      if (!project) {
-        missing = true;
-        return null;
-      }
-      if (normalizeProjectSlug(project.slug) === slug) {
-        unchanged = { id: project.id, slug };
-        return null;
-      }
+    const updated = yield* database.query((tx) =>
+      tx.transaction(async () => {
+        const [project] = await tx
+          .select({ id: projectTable.id, slug: projectTable.slug })
+          .from(projectTable)
+          .where(
+            and(
+              eq(projectTable.id, projectId),
+              eq(projectTable.organizationId, organizationId),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!project) {
+          missing = true;
+          return null;
+        }
+        if (normalizeProjectSlug(project.slug) === slug) {
+          unchanged = { id: project.id, slug };
+          return null;
+        }
 
-      const [currentOwner] = await tx
-        .select({ id: projectTable.id })
-        .from(projectTable)
-        .where(
-          and(
-            eq(projectTable.organizationId, organizationId),
-            sql`lower(${projectTable.slug}) = ${slug}`,
-            ne(projectTable.id, projectId),
-          ),
-        )
-        .limit(1);
-      const [aliasOwner] = await tx
-        .select({ projectId: projectSlugAliasTable.projectId })
-        .from(projectSlugAliasTable)
-        .where(
-          and(
-            eq(projectSlugAliasTable.organizationId, organizationId),
-            sql`lower(${projectSlugAliasTable.slug}) = ${slug}`,
-          ),
-        )
-        .limit(1);
-      if (currentOwner || (aliasOwner && aliasOwner.projectId !== projectId)) {
-        conflict = true;
-        return null;
-      }
+        const [currentOwner] = await tx
+          .select({ id: projectTable.id })
+          .from(projectTable)
+          .where(
+            and(
+              eq(projectTable.organizationId, organizationId),
+              sql`lower(${projectTable.slug}) = ${slug}`,
+              ne(projectTable.id, projectId),
+            ),
+          )
+          .limit(1);
+        const [aliasOwner] = await tx
+          .select({ projectId: projectSlugAliasTable.projectId })
+          .from(projectSlugAliasTable)
+          .where(
+            and(
+              eq(projectSlugAliasTable.organizationId, organizationId),
+              sql`lower(${projectSlugAliasTable.slug}) = ${slug}`,
+            ),
+          )
+          .limit(1);
+        if (
+          currentOwner ||
+          (aliasOwner && aliasOwner.projectId !== projectId)
+        ) {
+          conflict = true;
+          return null;
+        }
 
-      await tx
-        .insert(projectSlugAliasTable)
-        .values({ organizationId, projectId, slug: project.slug })
-        .onConflictDoNothing();
-      await tx
-        .delete(projectSlugAliasTable)
-        .where(
-          and(
-            eq(projectSlugAliasTable.projectId, projectId),
-            sql`lower(${projectSlugAliasTable.slug}) = ${slug}`,
-          ),
-        );
-      const [renamed] = await tx
-        .update(projectTable)
-        .set({ slug })
-        .where(eq(projectTable.id, projectId))
-        .returning({ id: projectTable.id, slug: projectTable.slug });
-      return renamed;
-    }),
-  );
+        await tx
+          .insert(projectSlugAliasTable)
+          .values({ organizationId, projectId, slug: project.slug })
+          .onConflictDoNothing();
+        await tx
+          .delete(projectSlugAliasTable)
+          .where(
+            and(
+              eq(projectSlugAliasTable.projectId, projectId),
+              sql`lower(${projectSlugAliasTable.slug}) = ${slug}`,
+            ),
+          );
+        const [renamed] = await tx
+          .update(projectTable)
+          .set({ slug })
+          .where(eq(projectTable.id, projectId))
+          .returning({ id: projectTable.id, slug: projectTable.slug });
+        return renamed;
+      }),
+    );
 
-  if (missing) {
-    return yield* new IdentityNotFoundError({ message: "Project not found" });
-  }
-  if (conflict) {
-    return yield* new IdentityConflictError({
-      message: "Project slug is already reserved",
-    });
-  }
-  if (unchanged) return unchanged;
-  return updated;
-});
+    if (missing) {
+      return yield* new IdentityNotFoundError({ message: "Project not found" });
+    }
+    if (conflict) {
+      return yield* new IdentityConflictError({
+        message: "Project slug is already reserved",
+      });
+    }
+    if (unchanged) return unchanged;
+    return updated;
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export const renameProjectSlug = (

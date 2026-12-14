@@ -129,9 +129,7 @@ export const resolveTicketIdentityEffect = Effect.fn(
         .limit(1),
     );
     const ticket =
-      ticketRow?.number == null
-        ? null
-        : (ticketRow as TicketIdentity);
+      ticketRow?.number == null ? null : (ticketRow as TicketIdentity);
     if (!ticket) return null;
     return shapeResolvedIdentity(organization, board, ticket, false);
   }

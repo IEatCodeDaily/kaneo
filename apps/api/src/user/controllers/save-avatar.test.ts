@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -77,7 +77,11 @@ describe("saveAvatar parity", () => {
     state.set(fakeDb({ returningRows: [{ id: "av-2" }] }));
     expect(
       await Effect.runPromise(
-        saveAvatarEffect({ userId: "u-1", contentType: "image/png", data: PNG }),
+        saveAvatarEffect({
+          userId: "u-1",
+          contentType: "image/png",
+          data: PNG,
+        }),
       ),
     ).toEqual({ id: "av-2", url: "/api/user/avatar/av-2", size: 70 });
   });

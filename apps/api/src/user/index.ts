@@ -58,9 +58,7 @@ const user = new Hono<{
       const userId = c.get("userId");
       const { contentType, data } = c.req.valid("json");
       return c.json(
-        await runRoute(
-          saveAvatarEffect({ userId, contentType, data }),
-        ),
+        await runRoute(saveAvatarEffect({ userId, contentType, data })),
       );
     },
   )

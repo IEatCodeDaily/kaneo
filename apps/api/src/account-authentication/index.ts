@@ -73,9 +73,7 @@ const accountAuthentication = new Hono<{
     responses: { 200: { description: "Linked sign-in identities" } },
   }),
   async (c) => {
-    const result = await runRoute(
-      listLinkedIdentitiesEffect(c.get("userId")),
-    );
+    const result = await runRoute(listLinkedIdentitiesEffect(c.get("userId")));
     return c.json(result);
   },
 );

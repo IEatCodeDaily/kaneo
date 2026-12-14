@@ -3,8 +3,8 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import { publishEvent } from "../events";
 import { runRoute } from "../effect/route";
+import { publishEvent } from "../events";
 import { IdentityNotFoundError } from "../identity/errors";
 import { listIdentityAliasesEffect } from "../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../identity/rename-identity";
@@ -14,7 +14,6 @@ import { isInstanceAdmin } from "../utils/is-instance-admin";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { validateOrganizationAccess } from "../utils/validate-organization-access";
-import { OrganizationNotFoundError } from "./errors";
 import {
   deleteOrganizationAvatarEffect,
   MAX_AVATAR_BYTES,
@@ -28,6 +27,7 @@ import {
   updateVisibilityDefaultsEffect,
   visibilityDefaultsBodySchema,
 } from "./controllers/visibility-defaults";
+import { OrganizationNotFoundError } from "./errors";
 
 const httpErrorSchema = v.object({ message: v.string() });
 
@@ -55,7 +55,11 @@ const resolveAccessibleTicketIdentityEffect = Effect.fn(
   }
   yield* Effect.tryPromise({
     try: async () => {
-      await validateOrganizationAccess(userId, identity.organization.id, apiKeyId);
+      await validateOrganizationAccess(
+        userId,
+        identity.organization.id,
+        apiKeyId,
+      );
       const privilege = await getResourcePrivilege({
         organizationId: identity.organization.id,
         resourceType: "board",
@@ -65,8 +69,7 @@ const resolveAccessibleTicketIdentityEffect = Effect.fn(
       if (!privilegeAllows(privilege, "view")) throw new Error("denied");
       return true;
     },
-    catch: () =>
-      new IdentityNotFoundError({ message: "Ticket not found" }),
+    catch: () => new IdentityNotFoundError({ message: "Ticket not found" }),
   });
   return identity;
 });
@@ -121,7 +124,10 @@ const organization = new Hono<{
       const inventory = await runRoute(
         Effect.mapError(
           listIdentityAliasesEffect(c.get("organizationId")),
-          () => new OrganizationNotFoundError({ message: "Organization not found" }),
+          () =>
+            new OrganizationNotFoundError({
+              message: "Organization not found",
+            }),
         ),
       );
       return c.json(inventory);
@@ -272,9 +278,7 @@ const organization = new Hono<{
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) =>
       c.json(
-        await runRoute(
-          getVisibilityDefaultsEffect(c.get("organizationId")),
-        ),
+        await runRoute(getVisibilityDefaultsEffect(c.get("organizationId"))),
       ),
   )
   .put(
@@ -377,9 +381,7 @@ const organization = new Hono<{
     async (c) =>
       c.json(
         await runRoute(
-          deleteOrganizationAvatarEffect(
-            c.req.valid("param").organizationId,
-          ),
+          deleteOrganizationAvatarEffect(c.req.valid("param").organizationId),
         ),
       ),
   );

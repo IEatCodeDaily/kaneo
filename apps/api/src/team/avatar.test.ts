@@ -45,7 +45,11 @@ describe("team avatar parity", () => {
   it("saveTeamAvatar stores the avatar and sets the team image", async () => {
     state.set(fakeDb({ returningRows: [{ id: "ta-1" }] }));
     expect(
-      await saveTeamAvatar({ teamId: "t-1", contentType: "image/png", data: PNG }),
+      await saveTeamAvatar({
+        teamId: "t-1",
+        contentType: "image/png",
+        data: PNG,
+      }),
     ).toEqual({ id: "ta-1", url: "/api/team/avatar/ta-1", size: 70 });
   });
 

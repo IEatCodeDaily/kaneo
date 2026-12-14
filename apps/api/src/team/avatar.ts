@@ -3,10 +3,7 @@ import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { schema } from "../database";
 import { Database } from "../database/service";
-import {
-  decodeAvatarUploadEffect,
-  MAX_AVATAR_BYTES,
-} from "../user/avatar";
+import { decodeAvatarUploadEffect, MAX_AVATAR_BYTES } from "../user/avatar";
 
 export { MAX_AVATAR_BYTES };
 
