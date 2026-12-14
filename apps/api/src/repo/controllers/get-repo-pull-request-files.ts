@@ -1,4 +1,6 @@
-import { getGitHubRepoClient } from "./manage-github-repo";
+import { Effect } from "effect";
+import { RepoOperationError } from "../errors";
+import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
 export type GitHubPullRequestFile = {
   filename: string;
@@ -28,19 +30,19 @@ export type GitHubPullRequestFiles = {
  * Paginated because GitHub returns at most 100 files per page (and caps a PR's
  * file list at 300 overall) — a single request would silently truncate wide PRs.
  */
-export async function getRepoPullRequestFiles({
-  repoId,
-  number,
-}: {
-  repoId: string;
-  number: number;
-}): Promise<GitHubPullRequestFiles> {
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const files = await octokit.paginate(octokit.rest.pulls.listFiles, {
-    owner: repo.owner,
-    repo: repo.name,
-    pull_number: number,
-    per_page: 100,
+export const getRepoPullRequestFilesEffect = Effect.fn(
+  "repo.getRepoPullRequestFiles",
+)(function* ({ repoId, number }: { repoId: string; number: number }) {
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const files = yield* Effect.tryPromise({
+    try: () =>
+      octokit.paginate(octokit.rest.pulls.listFiles, {
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: number,
+        per_page: 100,
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
 
   const mapped = files.map((file) => ({
@@ -62,6 +64,11 @@ export async function getRepoPullRequestFiles({
       changedFiles: mapped.length,
     },
   };
-}
+});
 
+/** Promise boundary (same signature as before the migration). */
+const getRepoPullRequestFiles = (args: { repoId: string; number: number }) =>
+  Effect.runPromise(getRepoPullRequestFilesEffect(args));
+
+export { getRepoPullRequestFiles };
 export default getRepoPullRequestFiles;
