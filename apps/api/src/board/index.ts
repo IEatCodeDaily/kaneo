@@ -1,17 +1,18 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { renameBoardKey } from "../identity/rename-identity";
 import { boardSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import archiveBoardCtrl from "./controllers/archive-board";
-import createBoardCtrl from "./controllers/create-board";
-import deleteBoardCtrl from "./controllers/delete-board";
-import getBoardCtrl from "./controllers/get-board";
-import getBoardsCtrl from "./controllers/get-boards";
-import unarchiveBoardCtrl from "./controllers/unarchive-board";
-import updateBoardCtrl from "./controllers/update-board";
+import { archiveBoardEffect } from "./controllers/archive-board";
+import { createBoardEffect } from "./controllers/create-board";
+import { deleteBoardEffect } from "./controllers/delete-board";
+import { getBoardEffect } from "./controllers/get-board";
+import { getBoardsEffect } from "./controllers/get-boards";
+import { unarchiveBoardEffect } from "./controllers/unarchive-board";
+import { updateBoardEffect } from "./controllers/update-board";
 
 const board = new Hono<{
   Variables: {
@@ -47,11 +48,13 @@ const board = new Hono<{
       const organizationId = c.get("organizationId");
       const userId = c.get("userId");
       const { includeArchived, teamId } = c.req.valid("query");
-      const boards = await getBoardsCtrl(
-        organizationId,
-        userId,
-        includeArchived === "true",
-        teamId,
+      const boards = await runRoute(
+        getBoardsEffect(
+          organizationId,
+          userId,
+          includeArchived === "true",
+          teamId,
+        ),
       );
       return c.json(boards);
     },
@@ -85,7 +88,9 @@ const board = new Hono<{
     async (c) => {
       const { name, icon, slug } = c.req.valid("json");
       const organizationId = c.get("organizationId");
-      const newBoard = await createBoardCtrl(organizationId, name, icon, slug);
+      const newBoard = await runRoute(
+        createBoardEffect(organizationId, name, icon, slug),
+      );
       return c.json(newBoard);
     },
   )
@@ -124,7 +129,7 @@ const board = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const organizationId = c.get("organizationId");
-      const boardData = await getBoardCtrl(id, organizationId);
+      const boardData = await runRoute(getBoardEffect(id, organizationId));
       return c.json(boardData);
     },
   )
@@ -181,17 +186,19 @@ const board = new Hono<{
         defaultAssigneeTeamId,
       } = c.req.valid("json");
       const organizationId = c.get("organizationId");
-      const updatedBoard = await updateBoardCtrl(
-        id,
-        name,
-        icon,
-        slug,
-        description,
-        isPublic,
-        organizationId,
-        subtaskDepthLimit,
-        defaultAssigneeId,
-        defaultAssigneeTeamId,
+      const updatedBoard = await runRoute(
+        updateBoardEffect(
+          id,
+          name,
+          icon,
+          slug,
+          description,
+          isPublic,
+          organizationId,
+          subtaskDepthLimit,
+          defaultAssigneeId,
+          defaultAssigneeTeamId,
+        ),
       );
       return c.json(updatedBoard);
     },
@@ -217,7 +224,9 @@ const board = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const organizationId = c.get("organizationId");
-      const deletedBoard = await deleteBoardCtrl(id, organizationId);
+      const deletedBoard = await runRoute(
+        deleteBoardEffect(id, organizationId),
+      );
       return c.json(deletedBoard);
     },
   )
@@ -242,7 +251,9 @@ const board = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const organizationId = c.get("organizationId");
-      const archivedBoard = await archiveBoardCtrl(id, organizationId);
+      const archivedBoard = await runRoute(
+        archiveBoardEffect(id, organizationId),
+      );
       return c.json(archivedBoard);
     },
   )
@@ -267,7 +278,9 @@ const board = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const organizationId = c.get("organizationId");
-      const unarchivedBoard = await unarchiveBoardCtrl(id, organizationId);
+      const unarchivedBoard = await runRoute(
+        unarchiveBoardEffect(id, organizationId),
+      );
       return c.json(unarchivedBoard);
     },
   );
