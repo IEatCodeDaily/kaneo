@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, or } from "drizzle-orm";
-import db from "../../database";
 import {
   boardTable,
   taskRelationTable,
   taskTable,
 } from "../../database/schema";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { listAccessibleResourceIds } from "../../resource-access";
 
 type Edge = {
@@ -53,15 +54,17 @@ export function selectBoardEdges<T extends Edge>(
  * work spilling outward), and each local task keeps at most one foreign parent
  * so the timeline never sprouts a second ancestry column.
  */
-async function getBoardTaskRelations(
-  boardId: string,
-  organizationId: string,
-  userId: string,
-) {
-  const localTasks = await db
-    .select({ id: taskTable.id })
-    .from(taskTable)
-    .where(eq(taskTable.boardId, boardId));
+export const getBoardTaskRelationsEffect = Effect.fn(
+  "task-relation.getBoardTaskRelations",
+)(function* (boardId: string, organizationId: string, userId: string) {
+  const database = yield* Database;
+
+  const localTasks = yield* database.query((db) =>
+    db
+      .select({ id: taskTable.id })
+      .from(taskTable)
+      .where(eq(taskTable.boardId, boardId)),
+  );
 
   if (localTasks.length === 0) {
     return { relations: [], foreignTasks: [] };
@@ -70,21 +73,23 @@ async function getBoardTaskRelations(
   const localIds = new Set(localTasks.map((task) => task.id));
   const isLocal = (id: string) => localIds.has(id);
 
-  const edges = await db
-    .select({
-      id: taskRelationTable.id,
-      sourceTaskId: taskRelationTable.sourceTaskId,
-      targetTaskId: taskRelationTable.targetTaskId,
-      relationType: taskRelationTable.relationType,
-    })
-    .from(taskRelationTable)
-    .where(
-      or(
-        inArray(taskRelationTable.sourceTaskId, [...localIds]),
-        inArray(taskRelationTable.targetTaskId, [...localIds]),
-      ),
-    )
-    .orderBy(asc(taskRelationTable.createdAt));
+  const edges = yield* database.query((db) =>
+    db
+      .select({
+        id: taskRelationTable.id,
+        sourceTaskId: taskRelationTable.sourceTaskId,
+        targetTaskId: taskRelationTable.targetTaskId,
+        relationType: taskRelationTable.relationType,
+      })
+      .from(taskRelationTable)
+      .where(
+        or(
+          inArray(taskRelationTable.sourceTaskId, [...localIds]),
+          inArray(taskRelationTable.targetTaskId, [...localIds]),
+        ),
+      )
+      .orderBy(asc(taskRelationTable.createdAt)),
+  );
 
   const kept = selectBoardEdges(edges, localIds);
 
@@ -100,36 +105,40 @@ async function getBoardTaskRelations(
     return { relations: kept, foreignTasks: [] };
   }
 
-  const foreignRows = await db
-    .select({
-      id: taskTable.id,
-      title: taskTable.title,
-      number: taskTable.number,
-      status: taskTable.status,
-      priority: taskTable.priority,
-      startDate: taskTable.startDate,
-      dueDate: taskTable.dueDate,
-      boardId: taskTable.boardId,
-      boardName: boardTable.name,
-      boardSlug: boardTable.slug,
-    })
-    .from(taskTable)
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .where(
-      and(
-        inArray(taskTable.id, foreignIds),
-        eq(boardTable.organizationId, organizationId),
+  const foreignRows = yield* database.query((db) =>
+    db
+      .select({
+        id: taskTable.id,
+        title: taskTable.title,
+        number: taskTable.number,
+        status: taskTable.status,
+        priority: taskTable.priority,
+        startDate: taskTable.startDate,
+        dueDate: taskTable.dueDate,
+        boardId: taskTable.boardId,
+        boardName: boardTable.name,
+        boardSlug: boardTable.slug,
+      })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(
+        and(
+          inArray(taskTable.id, foreignIds),
+          eq(boardTable.organizationId, organizationId),
+        ),
       ),
-    );
+  );
 
   // A relation must never leak a task from a board the viewer cannot see.
   const visibleBoardIds = new Set(
-    await listAccessibleResourceIds({
-      organizationId,
-      resourceType: "board",
-      userId,
-      resourceIds: [...new Set(foreignRows.map((row) => row.boardId))],
-    }),
+    yield* Effect.promise(() =>
+      listAccessibleResourceIds({
+        organizationId,
+        resourceType: "board",
+        userId,
+        resourceIds: [...new Set(foreignRows.map((row) => row.boardId))],
+      }),
+    ),
   );
 
   const foreignTasks = foreignRows.filter((row) =>
@@ -147,6 +156,13 @@ async function getBoardTaskRelations(
     ),
     foreignTasks,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getBoardTaskRelations = (
+  boardId: string,
+  organizationId: string,
+  userId: string,
+) => Effect.runPromise(getBoardTaskRelationsEffect(boardId, organizationId, userId));
 
 export default getBoardTaskRelations;
