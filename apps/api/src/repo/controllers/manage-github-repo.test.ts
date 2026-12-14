@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
+import { repoTable } from "../../database/schema";
 
 const mocks = vi.hoisted(() => ({
   getGithubApp: vi.fn(),
@@ -97,7 +98,7 @@ const githubRepo = {
   name: "app",
   config: { installationId: 42 },
   organizationId: "o1",
-};
+} as unknown as typeof repoTable.$inferSelect;
 
 beforeEach(() => {
   vi.clearAllMocks();

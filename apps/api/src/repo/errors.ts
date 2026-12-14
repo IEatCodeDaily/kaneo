@@ -21,7 +21,9 @@ export class RepoValidationError extends Data.TaggedError(
 }
 
 export class RepoOperationError extends Data.TaggedError("RepoOperationError")<{
-  readonly message: string;
+  readonly message?: string;
+  /** Wrapped lower-level failure (octokit/driver rejections), for callers. */
+  readonly cause?: unknown;
 }> {
   static status = 500;
 }

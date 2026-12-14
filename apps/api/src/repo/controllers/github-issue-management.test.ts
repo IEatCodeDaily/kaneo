@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getRepoIssue: vi.fn(),
   syncGitHubRepo: vi.fn(),
   update: vi.fn(),
+  getGitHubRepoClient: vi.fn(),
 }));
 
 vi.mock("../services/sync-github-repo", () => ({

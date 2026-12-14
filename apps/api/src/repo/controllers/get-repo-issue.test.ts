@@ -156,7 +156,7 @@ describe("getRepoIssue parity", () => {
         },
       }),
     );
-    const result = (await getRepoIssue("r1", 7, "o1")) as {
+    const result = (await getRepoIssue("r1", 7, "o1")) as unknown as {
       github: Record<string, unknown>;
     };
     expect(result.github.comments).toEqual([{ id: 1, body: "c" }]);
