@@ -1,21 +1,32 @@
-import { HTTPException } from "hono/http-exception";
+import { Effect } from "effect";
 import { projectInitiative } from "../../initiative/projection";
-import { findProjectById } from "../project-projection";
+import { findProjectByIdEffect } from "../project-projection";
+import { ProjectNotFoundError } from "../errors";
 
-async function getProject(
+export const getProjectEffect = Effect.fn("project.get")(function* (
   organizationId: string,
   projectId: string,
   userId: string,
 ) {
-  const project = await findProjectById(organizationId, projectId, userId);
+  const project = yield* findProjectByIdEffect(
+    organizationId,
+    projectId,
+    userId,
+  );
   if (!project) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
   // the initiative the project belongs to is the page header's path; null when there is none, or it is not visible
   return {
     ...project,
-    initiative: await projectInitiative(organizationId, projectId, userId),
+    initiative: yield* Effect.promise(() =>
+      projectInitiative(organizationId, projectId, userId),
+    ),
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getProject = (organizationId: string, projectId: string, userId: string) =>
+  Effect.runPromise(getProjectEffect(organizationId, projectId, userId));
 
 export default getProject;
