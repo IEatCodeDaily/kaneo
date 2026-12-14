@@ -1,5 +1,7 @@
 import { Octokit } from "octokit";
+import { Effect } from "effect";
 import { getUsableDelegatedToken } from "../../github-delegation";
+import { GithubInstallationListError } from "../errors";
 
 type Installation = {
   id: number;
@@ -14,21 +16,40 @@ type Installation = {
 };
 
 /** List only GitHub App installations visible to the acting GitHub user. */
+export const listAdministeredInstallationsEffect = Effect.fn(
+  "organizationGithub.listAdministeredInstallations",
+)(function* ({ userId }: { organizationId: string; userId: string }) {
+  const accessToken = yield* Effect.promise(() =>
+    getUsableDelegatedToken(userId),
+  );
+  if (!accessToken) return [];
+
+  return yield* Effect.tryPromise({
+    try: async () => {
+      const octokit = new Octokit({ auth: accessToken });
+      const installations = await octokit.paginate(
+        octokit.rest.apps.listInstallationsForAuthenticatedUser,
+        { per_page: 100 },
+      );
+      return installations as Installation[];
+    },
+    catch: (cause) =>
+      new GithubInstallationListError({
+        message:
+          cause instanceof Error ? cause.message : "Failed to list installations",
+        cause,
+      }),
+  });
+});
+
+/** Promise boundary (same signature as before the migration). */
 export async function listAdministeredInstallations({
   userId,
 }: {
   organizationId: string;
   userId: string;
 }) {
-  const accessToken = await getUsableDelegatedToken(userId);
-  if (!accessToken) return [];
-
-  const octokit = new Octokit({ auth: accessToken });
-  const installations = await octokit.paginate(
-    octokit.rest.apps.listInstallationsForAuthenticatedUser,
-    { per_page: 100 },
-  );
-  return installations as Installation[];
+  return Effect.runPromise(listAdministeredInstallationsEffect({ userId }));
 }
 
 export function toInstallationResponse(installation: Installation) {
