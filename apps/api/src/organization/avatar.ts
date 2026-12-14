@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import db, { schema } from "../database";
-import { decodeAvatarUpload, MAX_AVATAR_BYTES } from "../user/avatar";
+import { Effect } from "effect";
+import { schema } from "../database";
+import { Database } from "../database/service";
+import {
+  decodeAvatarUploadEffect,
+  MAX_AVATAR_BYTES,
+} from "../user/avatar";
 
 export { MAX_AVATAR_BYTES };
 
@@ -22,7 +27,9 @@ function toDataUrl(mimeType: string, bytes: Buffer) {
 const DATA_URL_PATTERN =
   /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
 
-export async function saveOrganizationAvatar({
+export const saveOrganizationAvatarEffect = Effect.fn(
+  "organization.saveAvatar",
+)(function* ({
   organizationId,
   contentType,
   data,
@@ -31,26 +38,44 @@ export async function saveOrganizationAvatar({
   contentType: string;
   data: string;
 }) {
-  const { mimeType, bytes } = decodeAvatarUpload({ contentType, data });
+  const { mimeType, bytes } = yield* decodeAvatarUploadEffect({
+    contentType,
+    data,
+  });
 
-  const [saved] = await db
-    .update(schema.organizationTable)
-    .set({ logo: toDataUrl(mimeType, bytes) })
-    .where(eq(schema.organizationTable.id, organizationId))
-    .returning({ id: schema.organizationTable.id });
+  const database = yield* Database;
+  const [saved] = yield* database.query((db) =>
+    db
+      .update(schema.organizationTable)
+      .set({ logo: toDataUrl(mimeType, bytes) })
+      .where(eq(schema.organizationTable.id, organizationId))
+      .returning({ id: schema.organizationTable.id }),
+  );
 
   if (!saved) return null;
 
   const url = buildOrganizationAvatarUrl(saved.id);
   return { id: saved.id, url, size: bytes.length };
-}
+});
 
-export async function getOrganizationAvatar(organizationId: string) {
-  const [organization] = await db
-    .select({ logo: schema.organizationTable.logo })
-    .from(schema.organizationTable)
-    .where(eq(schema.organizationTable.id, organizationId))
-    .limit(1);
+/** Promise boundary (same signature as before the migration). */
+export const saveOrganizationAvatar = (args: {
+  organizationId: string;
+  contentType: string;
+  data: string;
+}) => Effect.runPromise(saveOrganizationAvatarEffect(args));
+
+export const getOrganizationAvatarEffect = Effect.fn(
+  "organization.getAvatar",
+)(function* (organizationId: string) {
+  const database = yield* Database;
+  const [organization] = yield* database.query((db) =>
+    db
+      .select({ logo: schema.organizationTable.logo })
+      .from(schema.organizationTable)
+      .where(eq(schema.organizationTable.id, organizationId))
+      .limit(1),
+  );
 
   if (!organization?.logo) return null;
 
@@ -60,14 +85,27 @@ export async function getOrganizationAvatar(organizationId: string) {
   const bytes = Buffer.from(match[2], "base64");
   const etag = `"${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}"`;
   return { mimeType: match[1], bytes, etag };
-}
+});
 
-export async function deleteOrganizationAvatar(organizationId: string) {
-  const [deleted] = await db
-    .update(schema.organizationTable)
-    .set({ logo: null })
-    .where(eq(schema.organizationTable.id, organizationId))
-    .returning({ id: schema.organizationTable.id });
+/** Promise boundary (same signature as before the migration). */
+export const getOrganizationAvatar = (organizationId: string) =>
+  Effect.runPromise(getOrganizationAvatarEffect(organizationId));
+
+export const deleteOrganizationAvatarEffect = Effect.fn(
+  "organization.deleteAvatar",
+)(function* (organizationId: string) {
+  const database = yield* Database;
+  const [deleted] = yield* database.query((db) =>
+    db
+      .update(schema.organizationTable)
+      .set({ logo: null })
+      .where(eq(schema.organizationTable.id, organizationId))
+      .returning({ id: schema.organizationTable.id }),
+  );
 
   return { deleted: Boolean(deleted) };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const deleteOrganizationAvatar = (organizationId: string) =>
+  Effect.runPromise(deleteOrganizationAvatarEffect(organizationId));
