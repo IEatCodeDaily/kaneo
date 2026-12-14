@@ -6,14 +6,33 @@ const mocks = vi.hoisted(() => ({
   listProjectMilestonesMap: vi.fn(),
 }));
 
-vi.mock("./list-projects", () => ({ default: mocks.listProjects }));
+vi.mock("./list-projects", () => ({
+  default: mocks.listProjects,
+  listProjectsEffect: (...args: unknown[]) =>
+    Effect.tryPromise({
+      try: () =>
+        mocks.listProjects(
+          ...(args as [string, string, boolean]),
+        ) as Promise<unknown>,
+      catch: (error) => error,
+    }),
+}));
 vi.mock("../../initiative/projection", () => ({
   projectInitiatives: mocks.projectInitiatives,
 }));
 vi.mock("../project-projection", () => ({
   listProjectMilestonesMap: mocks.listProjectMilestonesMap,
+  listProjectMilestonesMapEffect: (...args: unknown[]) =>
+    Effect.tryPromise({
+      try: () =>
+        mocks.listProjectMilestonesMap(
+          ...(args as [string, string[], string]),
+        ) as Promise<unknown>,
+      catch: (error) => error,
+    }),
 }));
 
+import { Effect } from "effect";
 import listProjectLedger from "./list-project-ledger";
 
 const share = (completed: number, eligible: number) => ({
