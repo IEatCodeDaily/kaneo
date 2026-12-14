@@ -67,6 +67,7 @@ describe("listAdministeredInstallations parity", () => {
     });
     expect(installations).toHaveLength(1);
     const [first] = installations;
+    if (!first) throw new Error("expected one installation");
     expect(toInstallationResponse(first)).toEqual({
       installationId: 42,
       accountId: 7,
