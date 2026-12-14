@@ -19,6 +19,8 @@ import {
   privilegeAllows,
   requireResourcePrivilege,
 } from "../../resource-access";
+import { areTablesEnabledEffectExport as areTablesEnabledEffect } from "../../data-table/require-tables-enabled";
+import { areReposEnabledEffect } from "../../repo/require-repos-enabled";
 import { slugifyResourceName } from "../../utils/slug";
 import {
   InitiativeConflictError,
@@ -417,19 +419,30 @@ export const addInitiativeResourceEffect = Effect.fn("initiative.addResource")(
   }) {
     const database = yield* Database;
     yield* guardEffect(organizationId, userId, initiativeId, "edit");
-    const found = yield* Effect.promise(() =>
-      findResourceByType(organizationId, resourceType, resourceId),
-    );
-    const privileged = yield* Effect.promise(() =>
-      requireResourcePrivilege({
-        organizationId,
-        userId,
-        resourceType,
-        resourceId,
-        required: "view",
-      }),
-    );
-    if (!found || !privileged) {
+    // The org-level resource gate is async (repo twin; table/board sync).
+    const orgEnabled =
+      resourceType === "repo"
+        ? yield* areReposEnabledEffect(organizationId)
+        : resourceType === "table"
+          ? yield* areTablesEnabledEffect(organizationId)
+          : true;
+    const found =
+      orgEnabled &&
+      (yield* Effect.promise(() =>
+        findResourceByType(organizationId, resourceType, resourceId),
+      ));
+    const privileged =
+      found &&
+      (yield* Effect.promise(() =>
+        requireResourcePrivilege({
+          organizationId,
+          userId,
+          resourceType,
+          resourceId,
+          required: "view",
+        }),
+      ));
+    if (!privileged) {
       return yield* new InitiativeResourceNotFoundError({
         message: "Resource not found",
       });

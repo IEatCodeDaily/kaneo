@@ -19,7 +19,8 @@ import {
   getProjectsProgressMap,
   listProjectMilestonesMap,
 } from "../project/project-projection";
-import { areReposEnabled } from "../repo/require-repos-enabled";
+import { areTablesEnabledEffectExport as areTablesEnabledEffect } from "../data-table/require-tables-enabled";
+import { areReposEnabledEffect } from "../repo/require-repos-enabled";
 import {
   getResourcePrivileges,
   listAccessibleResourceIds,
@@ -27,11 +28,16 @@ import {
 } from "../resource-access";
 
 export const resourceTypes = ["board", "repo", "table"] as const;
+/**
+ * Board is always on; the table gate is a sync env/DB flag; the REPO gate is
+ * async (moved to the `areReposEnabledEffect` twin at call sites — returning
+ * the Promise here made the filter permanently truthy).
+ */
 export function initiativeResourceEnabled(
   organizationId: string,
   type: (typeof resourceTypes)[number],
 ) {
-  if (type === "repo") return areReposEnabled(organizationId);
+  if (type === "repo") return true; // superseded by areReposEnabledEffect
   if (type === "table") return areTablesEnabled(organizationId);
   return true;
 }
@@ -384,11 +390,15 @@ export const initiativeResourcesEffect = Effect.fn("initiative.resources")(
           const ids = links.flatMap((row) =>
             row[column] ? [row[column]] : [],
           );
-          if (
-            !ids.length ||
-            !initiativeResourceEnabled(organizationId, resourceType)
-          )
-            return [];
+          // The org-level Repos gate is async (typed twin); a plain call
+          // here would return a Promise and never filter.
+          const orgEnabled =
+            resourceType === "repo"
+              ? yield* areReposEnabledEffect(organizationId)
+              : resourceType === "table"
+                ? yield* areTablesEnabledEffect(organizationId)
+                : true;
+          if (!ids.length || !orgEnabled) return [];
           const visible = yield* Effect.promise(() =>
             listAccessibleResourceIds({
               organizationId,

@@ -1,16 +1,30 @@
+import { Effect } from "effect";
+import { Database } from "../database/service";
 import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
 
-export async function areTablesEnabled(organizationId: string) {
-  const [organization] = await db
-    .select({ tablesEnabled: organizationTable.tablesEnabled })
-    .from(organizationTable)
-    .where(eq(organizationTable.id, organizationId))
-    .limit(1);
+const areTablesEnabledEffect = Effect.fn("data-table.areEnabled")(function* (
+  organizationId: string,
+): Effect.Effect<boolean, never> {
+  const database = yield* Database;
+  const [organization] = yield* database.query((db) =>
+    db
+      .select({ tablesEnabled: organizationTable.tablesEnabled })
+      .from(organizationTable)
+      .where(eq(organizationTable.id, organizationId))
+      .limit(1),
+  );
 
   return Boolean(organization?.tablesEnabled);
+});
+
+export const areTablesEnabledEffectExport = areTablesEnabledEffect;
+
+/** Promise boundary (same signature as before the migration). */
+export async function areTablesEnabled(organizationId: string) {
+  return Effect.runPromise(areTablesEnabledEffect(organizationId));
 }
 
 export async function assertTablesEnabled(organizationId: string) {
