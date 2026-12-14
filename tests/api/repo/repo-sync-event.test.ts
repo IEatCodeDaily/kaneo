@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -33,10 +34,11 @@ vi.mock("../../../apps/api/src/plugins/github/utils/github-app", () => ({
 // database schema; stub the only symbol syncGitHubRepo needs from it.
 vi.mock("../../../apps/api/src/repo/controllers/manage-github-repo", () => ({
   resolveInstallationId: vi.fn(async () => 7),
+  resolveInstallationIdEffect: () => Effect.succeed(7),
 }));
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const dbMock = {
     query: {
       repoTable: { findFirst: vi.fn(async () => mocks.repoRow) },
     },
@@ -44,8 +46,9 @@ vi.mock("../../../apps/api/src/database", () => ({
     insert: () => ({
       values: () => ({ onConflictDoUpdate: vi.fn(async () => {}) }),
     }),
-  },
-}));
+  };
+  return { default: dbMock, getDatabase: () => dbMock };
+});
 
 import { subscribeToEvent } from "../../../apps/api/src/events";
 import { syncGitHubRepo } from "../../../apps/api/src/repo/services/sync-github-repo";

@@ -18,8 +18,8 @@ const mockUpdate = vi.fn();
 const mockPublishEvent = vi.fn();
 const mockResolveTargetStatus = vi.fn();
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const dbMock = {
     select: (...args: unknown[]) => mockSelect(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
     query: {
@@ -27,8 +27,9 @@ vi.mock("../../../apps/api/src/database", () => ({
         findFirst: async () => ({ id: "col-done" }),
       },
     },
-  },
-}));
+  };
+  return { default: dbMock, getDatabase: () => dbMock };
+});
 
 vi.mock("../../../apps/api/src/events", () => ({
   publishEvent: (...args: unknown[]) => mockPublishEvent(...args),

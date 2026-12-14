@@ -39,9 +39,8 @@ function makeChain(rows: Row[]) {
   return chain;
 }
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
-    select: () => ({
+const dbMock = {
+  select: () => ({
       from: (table: { _?: { name?: string } } | unknown) => {
         const name =
           (table as { _?: { name?: string } })?._?.name ?? String(table);
@@ -53,13 +52,17 @@ vi.mock("../../../apps/api/src/database", () => ({
         );
       },
     }),
-    query: {
-      repoIssueTable: {
-        findFirst: async () =>
-          state.issueUrl ? { url: state.issueUrl } : undefined,
-      },
+  query: {
+    repoIssueTable: {
+      findFirst: async () =>
+        state.issueUrl ? { url: state.issueUrl } : undefined,
     },
   },
+};
+
+vi.mock("../../../apps/api/src/database", () => ({
+  default: dbMock,
+  getDatabase: () => dbMock,
 }));
 
 vi.mock("../../../apps/api/src/database/schema", () => {

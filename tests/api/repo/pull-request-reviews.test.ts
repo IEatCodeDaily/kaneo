@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -6,6 +7,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../../apps/api/src/repo/controllers/manage-github-repo", () => ({
   getActingOctokit: mocks.getActingOctokit,
+  getActingOctokitEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getActingOctokit(...args)),
 }));
 
 const { createGitHubPullRequestReview, listGitHubPullRequestReviews } =
