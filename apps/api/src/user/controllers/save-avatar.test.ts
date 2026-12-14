@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -22,7 +23,7 @@ vi.mock("../../database", async (importOriginal) => {
   };
 });
 
-import saveAvatar from "./save-avatar";
+import saveAvatar, { saveAvatarEffect } from "./save-avatar";
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -58,6 +59,7 @@ describe("saveAvatar parity", () => {
     const error = await failureOf(() =>
       saveAvatar({ userId: "u-1", contentType: "image/png", data: PNG }),
     );
+    expect(error?.status ?? error?.constructor?.status).toBe(400);
     expect(error?.message).toBe("Failed to store avatar");
   });
 
@@ -65,8 +67,18 @@ describe("saveAvatar parity", () => {
     const error = await failureOf(() =>
       saveAvatar({ userId: "u-1", contentType: "image/gif", data: PNG }),
     );
+    expect(error?.status ?? error?.constructor?.status).toBe(400);
     expect(error?.message).toBe(
       "Unsupported image type. Upload a PNG, JPEG, or WebP image.",
     );
+  });
+
+  it("saveAvatarEffect mirrors the boundary over the Database seam", async () => {
+    state.set(fakeDb({ returningRows: [{ id: "av-2" }] }));
+    expect(
+      await Effect.runPromise(
+        saveAvatarEffect({ userId: "u-1", contentType: "image/png", data: PNG }),
+      ),
+    ).toEqual({ id: "av-2", url: "/api/user/avatar/av-2", size: 70 });
   });
 });
