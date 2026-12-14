@@ -28,34 +28,36 @@ import getComments from "./get-comments";
 
 describe("getComments parity", () => {
   beforeEach(() => {
-    state.set(fakeDb({
-      select: [
-        {
-          id: "c1",
-          taskId: "t1",
-          userId: "u1",
-          content: "hello",
-          createdAt: "2026-01-01T00:00:00Z",
-          updatedAt: "2026-01-02T00:00:00Z",
-          userName: "Ada",
-          userImage: "a.png",
-          externalUserName: "ext",
-          externalUserAvatar: "e.png",
-        },
-        {
-          id: "c2",
-          taskId: "t1",
-          userId: null,
-          content: "from outside",
-          createdAt: "2026-01-03T00:00:00Z",
-          updatedAt: "2026-01-03T00:00:00Z",
-          userName: null,
-          userImage: null,
-          externalUserName: "Grace",
-          externalUserAvatar: "g.png",
-        },
-      ],
-    }));
+    state.set(
+      fakeDb({
+        select: [
+          {
+            id: "c1",
+            taskId: "t1",
+            userId: "u1",
+            content: "hello",
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-02T00:00:00Z",
+            userName: "Ada",
+            userImage: "a.png",
+            externalUserName: "ext",
+            externalUserAvatar: "e.png",
+          },
+          {
+            id: "c2",
+            taskId: "t1",
+            userId: null,
+            content: "from outside",
+            createdAt: "2026-01-03T00:00:00Z",
+            updatedAt: "2026-01-03T00:00:00Z",
+            userName: null,
+            userImage: null,
+            externalUserName: "Grace",
+            externalUserAvatar: "g.png",
+          },
+        ],
+      }),
+    );
   });
 
   it("maps activity rows into the comment shape with user fallbacks", async () => {

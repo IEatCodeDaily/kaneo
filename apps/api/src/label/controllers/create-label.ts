@@ -1,11 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable, labelTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { TaskNotFoundError } from "../../task/errors";
 import { syncLabelToGitea } from "../../plugins/gitea/utils/sync-label-to-gitea";
 import { syncLabelToGitHub } from "../../plugins/github/utils/sync-label-to-github";
+import { TaskNotFoundError } from "../../task/errors";
 import { LabelResolutionError } from "../errors";
 
 export const createLabelEffect = Effect.fn("label.createLabel")(function* (
@@ -72,12 +72,14 @@ export const createLabelEffect = Effect.fn("label.createLabel")(function* (
       });
 
       yield* Effect.promise(() =>
-        Promise.resolve(publishEvent("task.label_created", {
-          boardId: task.boardId,
-          taskId: task.id,
-          userId: userId,
-          type: "label_created",
-        })),
+        Promise.resolve(
+          publishEvent("task.label_created", {
+            boardId: task.boardId,
+            taskId: task.id,
+            userId: userId,
+            type: "label_created",
+          }),
+        ),
       );
     }
     return label;
@@ -122,6 +124,9 @@ const createLabel = (
   taskId: string | undefined,
   organizationId: string,
   userId: string,
-) => Effect.runPromise(createLabelEffect(name, color, taskId, organizationId, userId));
+) =>
+  Effect.runPromise(
+    createLabelEffect(name, color, taskId, organizationId, userId),
+  );
 
 export default createLabel;

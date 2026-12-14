@@ -32,7 +32,11 @@ import deleteTaskRelation from "./delete-task-relation";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("deleteTaskRelation parity", () => {

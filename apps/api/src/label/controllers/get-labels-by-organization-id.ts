@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { labelTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const getLabelsByOrganizationIdEffect = Effect.fn(
   "label.getLabelsByOrganizationId",

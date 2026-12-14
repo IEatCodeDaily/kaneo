@@ -43,7 +43,11 @@ import assignLabelToTask from "./assign-label-to-task";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("assignLabelToTask parity", () => {
@@ -54,7 +58,9 @@ describe("assignLabelToTask parity", () => {
 
   it("404s when the label does not exist", async () => {
     state.set(fakeDb({ query: { labelTable: { first: undefined } } }));
-    const error = await failureOf(() => assignLabelToTask("missing", "t1", "u1"));
+    const error = await failureOf(() =>
+      assignLabelToTask("missing", "t1", "u1"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Label not found");
   });
@@ -66,7 +72,9 @@ describe("assignLabelToTask parity", () => {
         selectQueue: [[]],
       }),
     );
-    const error = await failureOf(() => assignLabelToTask("label-1", "missing", "u1"));
+    const error = await failureOf(() =>
+      assignLabelToTask("label-1", "missing", "u1"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Task not found");
   });
@@ -80,7 +88,9 @@ describe("assignLabelToTask parity", () => {
         selectQueue: [[{ id: "t1", boardId: "b1", organizationId: "other" }]],
       }),
     );
-    const error = await failureOf(() => assignLabelToTask("label-1", "t1", "u1"));
+    const error = await failureOf(() =>
+      assignLabelToTask("label-1", "t1", "u1"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(400);
     expect(error?.message).toBe(
       "Label and task must belong to the same organization",
@@ -95,13 +105,20 @@ describe("assignLabelToTask parity", () => {
         returningRows: [],
       }),
     );
-    const error = await failureOf(() => assignLabelToTask("label-1", "t1", "u1"));
+    const error = await failureOf(() =>
+      assignLabelToTask("label-1", "t1", "u1"),
+    );
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to attach label to task");
   });
 
   it("attaches, cleans up the old task's providers, syncs the new one, publishes", async () => {
-    const updatedLabel = { id: "label-1", taskId: "t2", name: "bug", color: "#f00" };
+    const updatedLabel = {
+      id: "label-1",
+      taskId: "t2",
+      name: "bug",
+      color: "#f00",
+    };
     state.set(
       fakeDb({
         query: {

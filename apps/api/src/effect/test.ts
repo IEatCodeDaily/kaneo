@@ -70,8 +70,9 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.select = () => {
     if (result.selectQueue) {
       pendingRows =
-        result.selectQueue[Math.min(queueIndex, result.selectQueue.length - 1)] ??
-        [];
+        result.selectQueue[
+          Math.min(queueIndex, result.selectQueue.length - 1)
+        ] ?? [];
       queueIndex += 1;
     } else {
       pendingRows = result.select ?? [];

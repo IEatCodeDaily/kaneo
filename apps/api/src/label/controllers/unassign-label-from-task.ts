@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable, labelTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { TaskNotFoundError } from "../../task/errors";
 import { removeLabelFromGitHub } from "../../plugins/github/utils/sync-label-to-github";
+import { TaskNotFoundError } from "../../task/errors";
 import {
   LabelNotFoundError,
   LabelOperationError,
@@ -70,14 +70,16 @@ export const unassignLabelFromTaskEffect = Effect.fn(
   }
 
   yield* Effect.promise(() =>
-    Promise.resolve(publishEvent("task.label_unassigned", {
-      label: updatedLabel,
-      task,
-      boardId: task.boardId,
-      taskId: label.taskId,
-      userId,
-      type: "label_unassigned",
-    })),
+    Promise.resolve(
+      publishEvent("task.label_unassigned", {
+        label: updatedLabel,
+        task,
+        boardId: task.boardId,
+        taskId: label.taskId,
+        userId,
+        type: "label_unassigned",
+      }),
+    ),
   );
 
   return updatedLabel;

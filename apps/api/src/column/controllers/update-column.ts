@@ -1,7 +1,7 @@
 import { and, count, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { columnTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   isClosedStatusType,
   isStatusType,
@@ -21,11 +21,7 @@ import {
  */
 export const assertNotLastOfTypeEffect = Effect.fn(
   "column.assertNotLastOfType",
-)(function* (column: {
-  boardId: string;
-  statusType: string;
-  name: string;
-}) {
+)(function* (column: { boardId: string; statusType: string; name: string }) {
   const database = yield* Database;
   const [row] = yield* database.query((db) =>
     db
@@ -102,7 +98,9 @@ export const updateColumnEffect = Effect.fn("column.updateColumn")(function* (
         ...(data.name !== undefined && { name: data.name }),
         ...(data.icon !== undefined && { icon: data.icon }),
         ...(data.color !== undefined && { color: data.color }),
-        ...(data.showOnBoard !== undefined && { showOnBoard: data.showOnBoard }),
+        ...(data.showOnBoard !== undefined && {
+          showOnBoard: data.showOnBoard,
+        }),
         ...(retype && {
           statusType: data.statusType,
           isFinal: isClosedStatusType(data.statusType ?? null),

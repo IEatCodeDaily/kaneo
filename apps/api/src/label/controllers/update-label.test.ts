@@ -27,7 +27,11 @@ import updateLabel from "./update-label";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("updateLabel parity", () => {
@@ -36,9 +40,7 @@ describe("updateLabel parity", () => {
   });
 
   it("404s when the label does not exist", async () => {
-    state.set(
-      fakeDb({ query: { labelTable: { first: undefined } } }),
-    );
+    state.set(fakeDb({ query: { labelTable: { first: undefined } } }));
     const error = await failureOf(() => updateLabel("missing", "n", "#000"));
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Label not found");
@@ -60,7 +62,9 @@ describe("updateLabel parity", () => {
     state.set(
       fakeDb({
         query: {
-          labelTable: { first: { id: "label-1", taskId: null, organizationId: "o1" } },
+          labelTable: {
+            first: { id: "label-1", taskId: null, organizationId: "o1" },
+          },
         },
         returningRows: [updated],
       }),

@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { columnTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { StatusValidationError } from "../errors";
 import { getColumnsEffect } from "./get-columns";
 

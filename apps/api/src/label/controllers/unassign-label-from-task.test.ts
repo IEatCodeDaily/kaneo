@@ -38,7 +38,11 @@ import unassignLabelFromTask from "./unassign-label-from-task";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("unassignLabelFromTask parity", () => {
@@ -56,7 +60,9 @@ describe("unassignLabelFromTask parity", () => {
 
   it("400s when the label is not assigned to a task", async () => {
     state.set(
-      fakeDb({ query: { labelTable: { first: { id: "label-1", taskId: null } } } }),
+      fakeDb({
+        query: { labelTable: { first: { id: "label-1", taskId: null } } },
+      }),
     );
     const error = await failureOf(() => unassignLabelFromTask("label-1", "u1"));
     expect(error?.status ?? error?.constructor?.status).toBe(400);

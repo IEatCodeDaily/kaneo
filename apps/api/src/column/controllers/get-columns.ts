@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { columnTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { compareStatuses } from "../../task/status-taxonomy";
 
 /** A board's statuses in display order: type rank, then position in type. */

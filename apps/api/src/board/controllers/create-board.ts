@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable, columnTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   DEFAULT_STATUSES,
   isClosedStatusType,

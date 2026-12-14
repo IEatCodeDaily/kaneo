@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { listAccessibleResourceIds } from "../../resource-access";
 
 export const getBoardsEffect = Effect.fn("board.getBoards")(function* (
@@ -13,38 +13,40 @@ export const getBoardsEffect = Effect.fn("board.getBoards")(function* (
   const database = yield* Database;
   const boards = yield* database.query((db) =>
     db.query.boardTable.findMany({
-    where: includeArchived
-      ? eq(boardTable.organizationId, organizationId)
-      : and(
-          eq(boardTable.organizationId, organizationId),
-          isNull(boardTable.archivedAt),
-        ),
-    /*
+      where: includeArchived
+        ? eq(boardTable.organizationId, organizationId)
+        : and(
+            eq(boardTable.organizationId, organizationId),
+            isNull(boardTable.archivedAt),
+          ),
+      /*
       KFL-190: archived boards rank LAST. `(archived_at is not null)` sorts
       false (active) before true (archived) ascending, so archiving a board
       demotes it without hiding it, and `createdAt` keeps a stable order
       within each group.
     */
-    orderBy: [
-      sql`(${boardTable.archivedAt} is not null)`,
-      asc(boardTable.createdAt),
-    ],
-    with: {
-      tasks: true,
-      columns: { columns: { slug: true, isFinal: true } },
-    },
+      orderBy: [
+        sql`(${boardTable.archivedAt} is not null)`,
+        asc(boardTable.createdAt),
+      ],
+      with: {
+        tasks: true,
+        columns: { columns: { slug: true, isFinal: true } },
+      },
     }),
   );
 
   const accessibleIds = new Set(
     yield* Effect.promise(() =>
-      Promise.resolve(listAccessibleResourceIds({
-        organizationId,
-        resourceType: "board",
-        userId,
-        resourceIds: boards.map((board) => board.id),
-        teamId,
-      })),
+      Promise.resolve(
+        listAccessibleResourceIds({
+          organizationId,
+          resourceType: "board",
+          userId,
+          resourceIds: boards.map((board) => board.id),
+          teamId,
+        }),
+      ),
     ),
   );
 
@@ -122,6 +124,9 @@ const getBoards = (
   userId: string,
   includeArchived = false,
   teamId?: string | null,
-) => Effect.runPromise(getBoardsEffect(organizationId, userId, includeArchived, teamId));
+) =>
+  Effect.runPromise(
+    getBoardsEffect(organizationId, userId, includeArchived, teamId),
+  );
 
 export default getBoards;

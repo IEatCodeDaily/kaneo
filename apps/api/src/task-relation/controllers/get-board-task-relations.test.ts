@@ -49,9 +49,7 @@ describe("getBoardTaskRelations parity", () => {
       targetTaskId: "l2",
       relationType: "blocks",
     };
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "l1" }, { id: "l2" }], [edge]] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "l1" }, { id: "l2" }], [edge]] }));
     expect(await getBoardTaskRelations("b1", "o1", "u1")).toEqual({
       relations: [edge],
       foreignTasks: [],
@@ -107,9 +105,7 @@ describe("getBoardTaskRelations parity", () => {
       boardName: "Hidden",
       boardSlug: "hidden",
     };
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "l1" }], [edge], [foreignRow]] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "l1" }], [edge], [foreignRow]] }));
     expect(await getBoardTaskRelations("b1", "o1", "u1")).toEqual({
       relations: [],
       foreignTasks: [],

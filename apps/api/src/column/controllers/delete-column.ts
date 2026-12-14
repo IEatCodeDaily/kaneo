@@ -1,11 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { columnTable, taskTable } from "../../database/schema";
-import {
-  StatusConflictError,
-  StatusNotFoundError,
-} from "../errors";
+import { Database } from "../../database/service";
+import { StatusConflictError, StatusNotFoundError } from "../errors";
 import { assertNotLastOfTypeEffect } from "./update-column";
 
 export const deleteColumnEffect = Effect.fn("column.deleteColumn")(function* (

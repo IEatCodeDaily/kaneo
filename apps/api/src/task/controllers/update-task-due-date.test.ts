@@ -32,7 +32,11 @@ import updateTaskDueDate from "./update-task-due-date";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("updateTaskDueDate parity", () => {

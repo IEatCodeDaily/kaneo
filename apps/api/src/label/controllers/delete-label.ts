@@ -1,11 +1,11 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable, labelTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { TaskNotFoundError } from "../../task/errors";
 import { removeLabelFromGitea } from "../../plugins/gitea/utils/sync-label-to-gitea";
 import { removeLabelFromGitHub } from "../../plugins/github/utils/sync-label-to-github";
+import { TaskNotFoundError } from "../../task/errors";
 import { LabelNotFoundError, LabelValidationError } from "../errors";
 
 export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
@@ -44,10 +44,7 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
     }
 
     const [deletedLabel] = yield* database.query((db) =>
-      db
-        .delete(labelTable)
-        .where(eq(labelTable.id, id))
-        .returning(),
+      db.delete(labelTable).where(eq(labelTable.id, id)).returning(),
     );
 
     if (!deletedLabel) {
@@ -63,14 +60,16 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
     }
 
     yield* Effect.promise(() =>
-      Promise.resolve(publishEvent("task.label_deleted", {
-        label: deletedLabel,
-        task,
-        boardId: task.boardId,
-        taskId: task.id,
-        userId,
-        type: "label_deleted",
-      })),
+      Promise.resolve(
+        publishEvent("task.label_deleted", {
+          label: deletedLabel,
+          task,
+          boardId: task.boardId,
+          taskId: task.id,
+          userId,
+          type: "label_deleted",
+        }),
+      ),
     );
 
     return deletedLabel;
@@ -84,10 +83,7 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
 
   // Organization-level label: delete the label and cascade to all task-level copies
   const [deletedLabel] = yield* database.query((db) =>
-    db
-      .delete(labelTable)
-      .where(eq(labelTable.id, id))
-      .returning(),
+    db.delete(labelTable).where(eq(labelTable.id, id)).returning(),
   );
 
   if (!deletedLabel) {
@@ -141,14 +137,16 @@ export const deleteLabelEffect = Effect.fn("label.deleteLabel")(function* (
     }
 
     yield* Effect.promise(() =>
-      Promise.resolve(publishEvent("task.label_deleted", {
-        label: l,
-        task: { id: taskId, boardId },
-        boardId,
-        taskId,
-        userId,
-        type: "label_deleted",
-      })),
+      Promise.resolve(
+        publishEvent("task.label_deleted", {
+          label: l,
+          task: { id: taskId, boardId },
+          boardId,
+          taskId,
+          userId,
+          type: "label_deleted",
+        }),
+      ),
     );
   }
 

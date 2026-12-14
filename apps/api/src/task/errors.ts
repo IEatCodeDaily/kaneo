@@ -12,13 +12,17 @@ export class TaskNotFoundError extends Data.TaggedError("TaskNotFoundError")<{
   static status = 404;
 }
 
-export class TaskValidationError extends Data.TaggedError("TaskValidationError")<{
+export class TaskValidationError extends Data.TaggedError(
+  "TaskValidationError",
+)<{
   readonly message: string;
 }> {
   static status = 400;
 }
 
-export class TaskPermissionError extends Data.TaggedError("TaskPermissionError")<{
+export class TaskPermissionError extends Data.TaggedError(
+  "TaskPermissionError",
+)<{
   readonly message: string;
 }> {
   static status = 403;

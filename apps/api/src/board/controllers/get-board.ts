@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { BoardNotFoundError } from "../errors";
 
 export const getBoardEffect = Effect.fn("board.getBoard")(function* (

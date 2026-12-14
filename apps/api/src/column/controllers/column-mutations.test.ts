@@ -30,7 +30,11 @@ import updateColumn from "./update-column";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("column mutations parity", () => {
@@ -48,7 +52,16 @@ describe("column mutations parity", () => {
   it("delete 409s when the status still has tickets", async () => {
     state.set(
       fakeDb({
-        query: { columnTable: { first: { id: "col-1", boardId: "b1", statusType: "done", name: "Done" } } },
+        query: {
+          columnTable: {
+            first: {
+              id: "col-1",
+              boardId: "b1",
+              statusType: "done",
+              name: "Done",
+            },
+          },
+        },
         selectQueue: [[{ n: 3 }], [{ count: 5 }]],
       }),
     );
@@ -60,7 +73,12 @@ describe("column mutations parity", () => {
   });
 
   it("delete returns the existing row after a successful delete", async () => {
-    const existing = { id: "col-1", boardId: "b1", statusType: "done", name: "Done" };
+    const existing = {
+      id: "col-1",
+      boardId: "b1",
+      statusType: "done",
+      name: "Done",
+    };
     state.set(
       fakeDb({
         query: { columnTable: { first: existing } },
@@ -75,9 +93,7 @@ describe("column mutations parity", () => {
     const started = { id: "s", statusType: "started", position: 1 };
     const completed = { id: "c", statusType: "completed", position: 0 };
     const backlog = { id: "b", statusType: "backlog", position: 0 };
-    state.set(
-      fakeDb({ select: [completed, started, backlog] }),
-    );
+    state.set(fakeDb({ select: [completed, started, backlog] }));
     const columns = await getColumns("b1");
     expect(columns.map((col) => col.id)).toEqual(["b", "s", "c"]);
   });
@@ -119,7 +135,9 @@ describe("column mutations parity", () => {
       ]),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(400);
-    expect(error?.message).toBe("Statuses can only be reordered within one type");
+    expect(error?.message).toBe(
+      "Statuses can only be reordered within one type",
+    );
   });
 
   it("update 404s when the status does not exist", async () => {
@@ -132,7 +150,16 @@ describe("column mutations parity", () => {
   it("update 400s on an invalid statusType", async () => {
     state.set(
       fakeDb({
-        query: { columnTable: { first: { id: "col-1", statusType: "started", boardId: "b1", name: "S" } } },
+        query: {
+          columnTable: {
+            first: {
+              id: "col-1",
+              statusType: "started",
+              boardId: "b1",
+              name: "S",
+            },
+          },
+        },
       }),
     );
     const error = await failureOf(() =>
@@ -147,7 +174,16 @@ describe("column mutations parity", () => {
   it("update 409s when re-typing the last status of its type", async () => {
     state.set(
       fakeDb({
-        query: { columnTable: { first: { id: "col-1", statusType: "done-ish", boardId: "b1", name: "S" } } },
+        query: {
+          columnTable: {
+            first: {
+              id: "col-1",
+              statusType: "done-ish",
+              boardId: "b1",
+              name: "S",
+            },
+          },
+        },
         selectQueue: [[{ n: 1 }]],
       }),
     );
@@ -165,7 +201,14 @@ describe("column mutations parity", () => {
     state.set(
       fakeDb({
         query: {
-          columnTable: { first: { id: "col-1", statusType: "started", boardId: "b1", name: "S" } },
+          columnTable: {
+            first: {
+              id: "col-1",
+              statusType: "started",
+              boardId: "b1",
+              name: "S",
+            },
+          },
         },
         returningRows: [updated],
       }),

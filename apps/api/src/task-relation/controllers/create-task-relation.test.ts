@@ -33,7 +33,11 @@ import createTaskRelation from "./create-task-relation";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("createTaskRelation parity", () => {
@@ -74,9 +78,7 @@ describe("createTaskRelation parity", () => {
   });
 
   it("404s when the target task is missing", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "t1", boardId: "b1" }], []] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "t1", boardId: "b1" }], []] }));
     const error = await failureOf(() =>
       createTaskRelation({
         sourceTaskId: "t1",

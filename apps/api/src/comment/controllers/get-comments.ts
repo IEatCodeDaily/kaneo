@@ -1,7 +1,7 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { activityTable, userTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 /**
  * Comments for one task, oldest first. DB access runs through the Database

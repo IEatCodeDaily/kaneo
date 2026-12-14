@@ -1,7 +1,7 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskRelationTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { publishProjectTicketUpdates } from "../../project/publish-project-ticket-updates";
 import { TaskNotFoundError } from "../errors";

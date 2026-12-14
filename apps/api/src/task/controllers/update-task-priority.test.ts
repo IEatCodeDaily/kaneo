@@ -32,7 +32,11 @@ import updateTaskPriority from "./update-task-priority";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("updateTaskPriority parity", () => {
@@ -44,7 +48,11 @@ describe("updateTaskPriority parity", () => {
   it("404s when the task does not exist", async () => {
     state.set(fakeDb({ query: { taskTable: { first: undefined } } }));
     const error = await failureOf(() =>
-      updateTaskPriority({ id: "missing", priority: "high", currentUserId: "u1" }),
+      updateTaskPriority({
+        id: "missing",
+        priority: "high",
+        currentUserId: "u1",
+      }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Task not found");
@@ -73,7 +81,11 @@ describe("updateTaskPriority parity", () => {
       }),
     );
     expect(
-      await updateTaskPriority({ id: "t1", priority: "high", currentUserId: "u1" }),
+      await updateTaskPriority({
+        id: "t1",
+        priority: "high",
+        currentUserId: "u1",
+      }),
     ).toEqual(updated);
     expect(publishEvent).toHaveBeenCalledWith(
       "task.priority_changed",

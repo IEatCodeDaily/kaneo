@@ -1,12 +1,12 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   taskRelationTable,
   taskTable,
   userTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const getTaskRelationsEffect = Effect.fn(
   "task-relation.getTaskRelations",

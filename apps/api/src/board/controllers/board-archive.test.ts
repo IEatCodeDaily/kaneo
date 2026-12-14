@@ -28,7 +28,11 @@ import unarchiveBoard from "./unarchive-board";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("board archive parity", () => {
@@ -54,9 +58,7 @@ describe("board archive parity", () => {
   });
 
   it("archive 500s when the update affects no rows", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "b1" }]], returningRows: [] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "b1" }]], returningRows: [] }));
     const error = await failureOf(() => archiveBoard("b1", "o1"));
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("Failed to archive board");
@@ -74,9 +76,7 @@ describe("board archive parity", () => {
     state.set(fakeDb({ selectQueue: [[]] }));
     const missing = await failureOf(() => unarchiveBoard("missing", "o1"));
     expect(missing?.status ?? missing?.constructor?.status).toBe(404);
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "b1" }]], returningRows: [] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "b1" }]], returningRows: [] }));
     const failed = await failureOf(() => unarchiveBoard("b1", "o1"));
     expect(failed?.status ?? failed?.constructor?.status).toBe(500);
     expect(failed?.message).toBe("Failed to unarchive board");

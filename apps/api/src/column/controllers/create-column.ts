@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { columnTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   BACKLOG_STATUS_TYPES,
   isClosedStatusType,

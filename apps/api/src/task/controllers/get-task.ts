@@ -1,13 +1,13 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   taskTable,
   teamTable,
   userTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { TaskNotFoundError } from "../errors";
 
 // The archiver is a second join against user, separate from the assignee join.

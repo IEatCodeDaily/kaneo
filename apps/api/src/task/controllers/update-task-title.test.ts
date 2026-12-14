@@ -32,7 +32,11 @@ import updateTaskTitle from "./update-task-title";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("updateTaskTitle parity", () => {
@@ -62,7 +66,9 @@ describe("updateTaskTitle parity", () => {
   it("500s when the transactional update affects no rows", async () => {
     state.set(
       fakeDb({
-        query: { taskTable: { first: { id: "t1", title: "Old", boardId: "b1" } } },
+        query: {
+          taskTable: { first: { id: "t1", title: "Old", boardId: "b1" } },
+        },
         returningRows: [],
       }),
     );
@@ -77,7 +83,9 @@ describe("updateTaskTitle parity", () => {
     const updated = { id: "t1", title: "New", boardId: "b1" };
     state.set(
       fakeDb({
-        query: { taskTable: { first: { id: "t1", title: "Old", boardId: "b1" } } },
+        query: {
+          taskTable: { first: { id: "t1", title: "Old", boardId: "b1" } },
+        },
         returningRows: [updated],
       }),
     );

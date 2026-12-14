@@ -1,14 +1,5 @@
-import {
-  and,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   activityTable,
   boardTable,
@@ -22,6 +13,7 @@ import {
   taskTable,
   userTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { getEffectiveTeamIdsForUser } from "../../team/effective-membership";
 
 export type MyTasksRelation =

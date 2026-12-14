@@ -40,7 +40,11 @@ import getBoards from "./get-boards";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("board reads/delete parity", () => {
@@ -66,7 +70,10 @@ describe("board reads/delete parity", () => {
   it("deleteBoard returns the fetched board and 500s when the delete misses", async () => {
     const existing = { id: "b1", tasks: [] };
     state.set(
-      fakeDb({ query: { boardTable: { first: existing } }, returningRows: [{ id: "b1" }] }),
+      fakeDb({
+        query: { boardTable: { first: existing } },
+        returningRows: [{ id: "b1" }],
+      }),
     );
     expect(await deleteBoard("b1", "o1")).toEqual(existing);
     state.set(
@@ -109,7 +116,13 @@ describe("board reads/delete parity", () => {
           { slug: "to-do", isFinal: false },
         ],
       },
-      { id: "b-hidden", createdAt: new Date(), archivedAt: null, tasks: [], columns: [] },
+      {
+        id: "b-hidden",
+        createdAt: new Date(),
+        archivedAt: null,
+        tasks: [],
+        columns: [],
+      },
     ];
     state.set(fakeDb({ query: { boardTable: { many: boards } } }));
     const result = await getBoards("o1", "u1");

@@ -1,10 +1,10 @@
 import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { Effect } from "effect";
 import {
   boardTable,
   taskRelationTable,
   taskTable,
 } from "../../database/schema";
-import { Effect } from "effect";
 import { Database } from "../../database/service";
 import { listAccessibleResourceIds } from "../../resource-access";
 
@@ -132,12 +132,14 @@ export const getBoardTaskRelationsEffect = Effect.fn(
   // A relation must never leak a task from a board the viewer cannot see.
   const visibleBoardIds = new Set(
     yield* Effect.promise(() =>
-      Promise.resolve(listAccessibleResourceIds({
-        organizationId,
-        resourceType: "board",
-        userId,
-        resourceIds: [...new Set(foreignRows.map((row) => row.boardId))],
-      })),
+      Promise.resolve(
+        listAccessibleResourceIds({
+          organizationId,
+          resourceType: "board",
+          userId,
+          resourceIds: [...new Set(foreignRows.map((row) => row.boardId))],
+        }),
+      ),
     ),
   );
 
@@ -163,6 +165,9 @@ const getBoardTaskRelations = (
   boardId: string,
   organizationId: string,
   userId: string,
-) => Effect.runPromise(getBoardTaskRelationsEffect(boardId, organizationId, userId));
+) =>
+  Effect.runPromise(
+    getBoardTaskRelationsEffect(boardId, organizationId, userId),
+  );
 
 export default getBoardTaskRelations;

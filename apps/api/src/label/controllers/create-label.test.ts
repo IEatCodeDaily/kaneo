@@ -42,7 +42,11 @@ import createLabel from "./create-label";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 const labelRow = { id: "label-1", name: "bug", color: "#f00", taskId: "t1" };

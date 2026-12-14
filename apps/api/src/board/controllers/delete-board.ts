@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { BoardOperationError } from "../errors";
 import { getBoardEffect } from "./get-board";
 
@@ -13,10 +13,7 @@ export const deleteBoardEffect = Effect.fn("board.deleteBoard")(function* (
   const existingBoard = yield* getBoardEffect(id, organizationId);
 
   const [deletedBoard] = yield* database.query((db) =>
-    db
-      .delete(boardTable)
-      .where(eq(boardTable.id, id))
-      .returning(),
+    db.delete(boardTable).where(eq(boardTable.id, id)).returning(),
   );
 
   if (!deletedBoard) {

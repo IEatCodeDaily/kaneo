@@ -1,11 +1,11 @@
 import { and, eq, or } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import {
   boardTable,
   taskRelationTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { TaskNotFoundError } from "../../task/errors";
 import {
@@ -170,12 +170,14 @@ export const createTaskRelationEffect = Effect.fn(
   }
 
   yield* Effect.promise(() =>
-    Promise.resolve(publishEvent("task-relation.created", {
-      ...relation,
-      taskId: sourceTaskId,
-      boardId: sourceTask.boardId,
-      userId,
-    })),
+    Promise.resolve(
+      publishEvent("task-relation.created", {
+        ...relation,
+        taskId: sourceTaskId,
+        boardId: sourceTask.boardId,
+        userId,
+      }),
+    ),
   );
 
   return relation;

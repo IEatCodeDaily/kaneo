@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable, taskTable, userTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 type GetTrashedTasksOptions = {
   boardId?: string;

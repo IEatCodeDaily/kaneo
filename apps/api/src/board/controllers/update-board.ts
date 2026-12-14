@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { BoardNotFoundError } from "../errors";
 
 export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
@@ -23,7 +23,10 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
       .select()
       .from(boardTable)
       .where(
-        and(eq(boardTable.id, id), eq(boardTable.organizationId, organizationId)),
+        and(
+          eq(boardTable.id, id),
+          eq(boardTable.organizationId, organizationId),
+        ),
       ),
   );
 

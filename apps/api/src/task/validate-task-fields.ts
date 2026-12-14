@@ -1,14 +1,14 @@
 import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
-import { Database } from "../database/service";
 import { columnTable } from "../database/schema";
+import { Database } from "../database/service";
+import { TaskValidationError } from "./errors";
 import {
   compareStatuses,
   pickStatusByType,
   type StatusType,
 } from "./status-taxonomy";
-import { TaskValidationError } from "./errors";
 
 export const VALID_PRIORITIES = [
   "no-priority",
@@ -32,15 +32,15 @@ export function assertValidPriority(priority: string): void {
  * it is a pure validator whose HTTPException survives the runRoute bridge
  * byte-identically (toHttpException passes HTTPException through).
  */
-export const assertValidPriorityEffect = Effect.fn(
-  "task.assertValidPriority",
-)(function* (priority: string) {
-  if (!(VALID_PRIORITIES as readonly string[]).includes(priority)) {
-    return yield* new TaskValidationError({
-      message: `Invalid priority "${priority}". Valid values: ${VALID_PRIORITIES.join(", ")}`,
-    });
-  }
-});
+export const assertValidPriorityEffect = Effect.fn("task.assertValidPriority")(
+  function* (priority: string) {
+    if (!(VALID_PRIORITIES as readonly string[]).includes(priority)) {
+      return yield* new TaskValidationError({
+        message: `Invalid priority "${priority}". Valid values: ${VALID_PRIORITIES.join(", ")}`,
+      });
+    }
+  },
+);
 
 /** A board's statuses in display order (type rank, then position). */
 export const getBoardStatusesEffect = Effect.fn("task.getBoardStatuses")(
@@ -107,12 +107,12 @@ export async function assertValidTaskStatus(
  * keeps ≥1 row per type (delete/re-type guards), so this only misses on a
  * board created outside the API; callers fall back to their old literal then.
  */
-export const resolveStatusByTypeEffect = Effect.fn(
-  "task.resolveStatusByType",
-)(function* (boardId: string, statusType: StatusType) {
-  const statuses = yield* getBoardStatusesEffect(boardId);
-  return pickStatusByType(statuses, statusType)?.slug;
-});
+export const resolveStatusByTypeEffect = Effect.fn("task.resolveStatusByType")(
+  function* (boardId: string, statusType: StatusType) {
+    const statuses = yield* getBoardStatusesEffect(boardId);
+    return pickStatusByType(statuses, statusType)?.slug;
+  },
+);
 
 /** Promise boundary for unmigrated callers (same signature as before). */
 export async function resolveStatusByType(

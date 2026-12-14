@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskRelationTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { TaskRelationNotFoundError } from "../errors";
 
@@ -50,14 +50,16 @@ export const deleteTaskRelationEffect = Effect.fn(
 
   if (task) {
     yield* Effect.promise(() =>
-      Promise.resolve(publishEvent("task-relation.deleted", {
-        ...relation,
-        taskId: rel.sourceTaskId,
-        sourceTaskId: rel.sourceTaskId,
-        targetTaskId: rel.targetTaskId,
-        boardId: task.boardId,
-        userId,
-      })),
+      Promise.resolve(
+        publishEvent("task-relation.deleted", {
+          ...relation,
+          taskId: rel.sourceTaskId,
+          sourceTaskId: rel.sourceTaskId,
+          targetTaskId: rel.targetTaskId,
+          boardId: task.boardId,
+          userId,
+        }),
+      ),
     );
   }
 

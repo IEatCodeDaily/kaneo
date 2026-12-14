@@ -1,7 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { labelTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { LabelNotFoundError } from "../errors";
 
 export const updateLabelEffect = Effect.fn("label.updateLabel")(function* (

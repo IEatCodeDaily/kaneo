@@ -27,7 +27,11 @@ import createColumn, { toSlug } from "./create-column";
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("createColumn parity", () => {
@@ -95,15 +99,17 @@ describe("createColumn parity", () => {
       }),
     );
     expect(
-      await createColumn({ boardId: "b1", name: "Done", statusType: "completed" }),
+      await createColumn({
+        boardId: "b1",
+        name: "Done",
+        statusType: "completed",
+      }),
     ).toEqual(created);
   });
 
   it("derives the statusType from a seeded slug", async () => {
     const created = { id: "col-3", slug: "triage", statusType: "triage" };
-    state.set(
-      fakeDb({ selectQueue: [[], []], returningRows: [created] }),
-    );
+    state.set(fakeDb({ selectQueue: [[], []], returningRows: [created] }));
     expect(await createColumn({ boardId: "b1", name: "Triage" })).toEqual(
       created,
     );

@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { activityTable, taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { TaskNotFoundError, TaskOperationError } from "../errors";
 import { decideTitleActivity } from "../title-activity-coalesce";
@@ -80,7 +80,9 @@ export const updateTaskTitleEffect = Effect.fn("task.updateTaskTitle")(
             .update(activityTable)
             // Keep the run's original title as the starting point so the collapsed
             // entry reads "A → final", never "second-to-last → final".
-            .set({ eventData: { oldTitle: decision.oldTitle, newTitle: title } })
+            .set({
+              eventData: { oldTitle: decision.oldTitle, newTitle: title },
+            })
             .where(eq(activityTable.id, decision.activityId));
         } else {
           await tx.insert(activityTable).values({

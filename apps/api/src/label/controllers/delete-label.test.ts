@@ -37,14 +37,18 @@ vi.mock("../../plugins/gitea/utils/sync-label-to-gitea", () => ({
 }));
 
 import { publishEvent } from "../../events";
-import { removeLabelFromGitHub } from "../../plugins/github/utils/sync-label-to-github";
 import { removeLabelFromGitea } from "../../plugins/gitea/utils/sync-label-to-gitea";
+import { removeLabelFromGitHub } from "../../plugins/github/utils/sync-label-to-github";
 import deleteLabel from "./delete-label";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 describe("deleteLabel parity", () => {
@@ -93,7 +97,11 @@ describe("deleteLabel parity", () => {
   it("400s when an org-level label has no organizationId", async () => {
     state.set(
       fakeDb({
-        query: { labelTable: { first: { id: "label-1", taskId: null, organizationId: null } } },
+        query: {
+          labelTable: {
+            first: { id: "label-1", taskId: null, organizationId: null },
+          },
+        },
       }),
     );
     const error = await failureOf(() => deleteLabel("label-1", "u1"));
@@ -102,14 +110,33 @@ describe("deleteLabel parity", () => {
   });
 
   it("cascades an org-level delete to task-level copies and publishes per affected task", async () => {
-    const deletedLabel = { id: "label-1", taskId: null, name: "bug", organizationId: "o1" };
+    const deletedLabel = {
+      id: "label-1",
+      taskId: null,
+      name: "bug",
+      organizationId: "o1",
+    };
     const affected = [
-      { label: { id: "l2", taskId: "t1", name: "bug" }, taskId: "t1", boardId: "b1", organizationId: "o1" },
-      { label: { id: "l3", taskId: "t2", name: "bug" }, taskId: "t2", boardId: "b2", organizationId: "o1" },
+      {
+        label: { id: "l2", taskId: "t1", name: "bug" },
+        taskId: "t1",
+        boardId: "b1",
+        organizationId: "o1",
+      },
+      {
+        label: { id: "l3", taskId: "t2", name: "bug" },
+        taskId: "t2",
+        boardId: "b2",
+        organizationId: "o1",
+      },
     ];
     state.set(
       fakeDb({
-        query: { labelTable: { first: { id: "label-1", taskId: null, organizationId: "o1" } } },
+        query: {
+          labelTable: {
+            first: { id: "label-1", taskId: null, organizationId: "o1" },
+          },
+        },
         returningRows: [deletedLabel],
         selectQueue: [affected],
       }),

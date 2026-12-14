@@ -24,29 +24,51 @@ vi.mock("../database", async (importOriginal) => {
 
 import {
   assertValidPriority,
-  assertValidTaskStatus,
-  getBoardStatuses,
-  isStatusClosed,
-  resolveStatusByType,
   assertValidPriorityEffect,
+  assertValidTaskStatus,
   assertValidTaskStatusEffect,
-  getBoardStatusesEffect,
-  isStatusClosedEffect,
-  resolveStatusByTypeEffect,
   coercePriority,
   coerceStatus,
+  getBoardStatuses,
+  getBoardStatusesEffect,
+  isStatusClosed,
+  isStatusClosedEffect,
+  resolveStatusByType,
+  resolveStatusByTypeEffect,
 } from "./validate-task-fields";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
     () => null,
-    (error: { status?: number; constructor?: { status?: number }; message?: string }) => error,
+    (error: {
+      status?: number;
+      constructor?: { status?: number };
+      message?: string;
+    }) => error,
   );
 
 const rows = [
-  { id: "c1", slug: "to-do", statusType: "unstarted", position: 0, isFinal: false },
-  { id: "c2", slug: "in-progress", statusType: "started", position: 0, isFinal: false },
-  { id: "c3", slug: "done", statusType: "completed", position: 0, isFinal: true },
+  {
+    id: "c1",
+    slug: "to-do",
+    statusType: "unstarted",
+    position: 0,
+    isFinal: false,
+  },
+  {
+    id: "c2",
+    slug: "in-progress",
+    statusType: "started",
+    position: 0,
+    isFinal: false,
+  },
+  {
+    id: "c3",
+    slug: "done",
+    statusType: "completed",
+    position: 0,
+    isFinal: true,
+  },
 ];
 
 describe("validate-task-fields parity", () => {

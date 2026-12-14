@@ -1,7 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { getProjectTicketMemberships } from "../../project/publish-project-ticket-updates";
 import { deleteS3Keys, getTaskAssetKeys } from "../../storage/cleanup-assets";
