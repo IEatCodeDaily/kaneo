@@ -1,54 +1,71 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { taskRelationTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { TaskRelationNotFoundError } from "../errors";
 
-async function deleteTaskRelation(id: string, userId: string) {
-  const [rel] = await db
-    .select({
-      sourceTaskId: taskRelationTable.sourceTaskId,
-      targetTaskId: taskRelationTable.targetTaskId,
-    })
-    .from(taskRelationTable)
-    .where(eq(taskRelationTable.id, id))
-    .limit(1);
+export const deleteTaskRelationEffect = Effect.fn(
+  "task-relation.deleteTaskRelation",
+)(function* (id: string, userId: string) {
+  const database = yield* Database;
+
+  const [rel] = yield* database.query((db) =>
+    db
+      .select({
+        sourceTaskId: taskRelationTable.sourceTaskId,
+        targetTaskId: taskRelationTable.targetTaskId,
+      })
+      .from(taskRelationTable)
+      .where(eq(taskRelationTable.id, id))
+      .limit(1),
+  );
 
   if (!rel) {
-    throw new HTTPException(404, {
+    return yield* new TaskRelationNotFoundError({
       message: "Task relation not found",
     });
   }
 
-  const [task] = await db
-    .select({ boardId: taskTable.boardId })
-    .from(taskTable)
-    .where(eq(taskTable.id, rel.sourceTaskId))
-    .limit(1);
+  const [task] = yield* database.query((db) =>
+    db
+      .select({ boardId: taskTable.boardId })
+      .from(taskTable)
+      .where(eq(taskTable.id, rel.sourceTaskId))
+      .limit(1),
+  );
 
-  const [relation] = await db
-    .delete(taskRelationTable)
-    .where(eq(taskRelationTable.id, id))
-    .returning();
+  const [relation] = yield* database.query((db) =>
+    db
+      .delete(taskRelationTable)
+      .where(eq(taskRelationTable.id, id))
+      .returning(),
+  );
 
   if (!relation) {
-    throw new HTTPException(404, {
+    return yield* new TaskRelationNotFoundError({
       message: "Task relation not found",
     });
   }
 
   if (task) {
-    await publishEvent("task-relation.deleted", {
-      ...relation,
-      taskId: rel.sourceTaskId,
-      sourceTaskId: rel.sourceTaskId,
-      targetTaskId: rel.targetTaskId,
-      boardId: task.boardId,
-      userId,
-    });
+    yield* Effect.promise(() =>
+      publishEvent("task-relation.deleted", {
+        ...relation,
+        taskId: rel.sourceTaskId,
+        sourceTaskId: rel.sourceTaskId,
+        targetTaskId: rel.targetTaskId,
+        boardId: task.boardId,
+        userId,
+      }),
+    );
   }
 
   return relation;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const deleteTaskRelation = (id: string, userId: string) =>
+  Effect.runPromise(deleteTaskRelationEffect(id, userId));
 
 export default deleteTaskRelation;
