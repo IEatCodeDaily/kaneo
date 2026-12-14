@@ -124,6 +124,10 @@ describe("updateProjectUpdateController parity", () => {
     requireAuthoredUpdate.mockResolvedValue(row);
     state.set(fakeDb({ returningRows: [] }));
     const error = await failureOf(() => run("new"));
-    expect(error?.status ?? error?.constructor?.status).toBe(500);
+    // Pre-migration this is a naked Error (Hono maps it to 500); the parity
+    // contract is the exact message, post-migration also status 500.
+    expect(error?.message).toBe("Failed to update update");
+    const status = (error as { status?: number })?.status;
+    if (status !== undefined) expect(status).toBe(500);
   });
 });
