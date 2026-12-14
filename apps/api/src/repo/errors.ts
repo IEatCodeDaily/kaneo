@@ -39,6 +39,24 @@ export class ReposDisabledError extends Data.TaggedError("ReposDisabledError")<{
   static status = 404;
 }
 
+/** The mirrored issue/pull-request row addressed by repo + number is missing (404). */
+export class RepoItemNotFoundError extends Data.TaggedError(
+  "RepoItemNotFoundError",
+)<{
+  readonly message: string;
+}> {
+  static status = 404;
+}
+
+/** The task↔repo-item link addressed by the request is missing (404). */
+export class RepoItemLinkNotFoundError extends Data.TaggedError(
+  "RepoItemLinkNotFoundError",
+)<{
+  readonly message: string;
+}> {
+  static status = 404;
+}
+
 /** The instance's GitHub App is missing or not installed on the owner (422). */
 export class GitHubAppError extends Data.TaggedError("GitHubAppError")<{
   readonly message: string;
