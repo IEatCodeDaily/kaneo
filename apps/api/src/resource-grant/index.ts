@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { Data, Effect } from "effect";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
 import { schema } from "../database";

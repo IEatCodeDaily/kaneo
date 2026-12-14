@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { Effect } from "effect";
-import db from "../database";
 import { Database } from "../database/service";
 
 /**
