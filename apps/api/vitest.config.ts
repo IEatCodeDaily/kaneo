@@ -12,13 +12,15 @@ export default defineConfig({
       // Regression floor, not a target. E0 (KFL-429) raised it from
       // 40/30/30/40 to ~46.5/~40.6; E1 raised it to 53/45/49/54; E2 raised
       // it again with the project/repo migration suites (measured 64.19
-      // stmts / 53.86 branch / 60.3 funcs / 64.66 lines). Ratchet UP as
-      // coverage grows; never down.
+      // stmts / 53.86 branch / 60.3 funcs / 64.66 lines); the E2-final repo
+      // continuation raised it to 68/58/62/68 (measured 69.2 stmts / 59.86
+      // branch / 63.35 funcs / 69.65 lines). Ratchet UP as coverage grows;
+      // never down.
       thresholds: {
-        statements: 63,
-        branches: 53,
-        functions: 59,
-        lines: 64,
+        statements: 68,
+        branches: 58,
+        functions: 62,
+        lines: 68,
       },
     },
   },
