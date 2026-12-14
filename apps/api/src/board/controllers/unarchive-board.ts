@@ -1,36 +1,50 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
+import { BoardNotFoundError, BoardOperationError } from "../errors";
 
-async function unarchiveBoard(id: string, organizationId: string) {
-  const [existingBoard] = await db
-    .select()
-    .from(boardTable)
-    .where(
-      and(eq(boardTable.id, id), eq(boardTable.organizationId, organizationId)),
-    );
+export const unarchiveBoardEffect = Effect.fn("board.unarchiveBoard")(function* (
+  id: string,
+  organizationId: string,
+) {
+  const database = yield* Database;
+
+  const [existingBoard] = yield* database.query((db) =>
+    db
+      .select()
+      .from(boardTable)
+      .where(
+        and(eq(boardTable.id, id), eq(boardTable.organizationId, organizationId)),
+      ),
+  );
 
   if (!existingBoard) {
-    throw new HTTPException(404, {
+    return yield* new BoardNotFoundError({
       message:
         "Board doesn't exist or doesn't belong to the specified organization",
     });
   }
 
-  const [unarchivedBoard] = await db
-    .update(boardTable)
-    .set({ archivedAt: null })
-    .where(eq(boardTable.id, id))
-    .returning();
+  const [unarchivedBoard] = yield* database.query((db) =>
+    db
+      .update(boardTable)
+      .set({ archivedAt: null })
+      .where(eq(boardTable.id, id))
+      .returning(),
+  );
 
   if (!unarchivedBoard) {
-    throw new HTTPException(500, {
+    return yield* new BoardOperationError({
       message: "Failed to unarchive board",
     });
   }
 
   return unarchivedBoard;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const unarchiveBoard = (id: string, organizationId: string) =>
+  Effect.runPromise(unarchiveBoardEffect(id, organizationId));
 
 export default unarchiveBoard;
