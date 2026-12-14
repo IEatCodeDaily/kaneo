@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
 import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
@@ -22,7 +23,7 @@ vi.mock("../../database", async (importOriginal) => {
   };
 });
 
-import getIdToken from "./get-id-token";
+import getIdToken, { getIdTokenEffect } from "./get-id-token";
 
 describe("getIdToken parity", () => {
   beforeEach(() => {
@@ -36,5 +37,12 @@ describe("getIdToken parity", () => {
 
   it("returns a null id_token when no custom account exists", async () => {
     expect(await getIdToken("u-1")).toEqual({ idToken: null });
+  });
+
+  it("getIdTokenEffect mirrors the boundary over the Database seam", async () => {
+    state.set(fakeDb({ selectQueue: [[{ idToken: "jwt.payload.sig" }]] }));
+    expect(await Effect.runPromise(getIdTokenEffect("u-1"))).toEqual({
+      idToken: "jwt.payload.sig",
+    });
   });
 });
