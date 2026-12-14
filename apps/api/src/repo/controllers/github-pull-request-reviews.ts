@@ -1,6 +1,7 @@
-import { HTTPException } from "hono/http-exception";
+import { Effect } from "effect";
+import { RepoOperationError, RepoPermissionError, RepoValidationError } from "../errors";
 import { formatGitHubCommentBody } from "./github-comment-author-policy";
-import { getActingOctokit } from "./manage-github-repo";
+import { getActingOctokitEffect } from "./manage-github-repo";
 
 export const REVIEW_EVENTS = ["APPROVE", "REQUEST_CHANGES", "COMMENT"] as const;
 export type ReviewEvent = (typeof REVIEW_EVENTS)[number];
@@ -34,7 +35,9 @@ export type RepoPullRequestReviewComment = {
  * Reviews live only on GitHub — Kaneo mirrors pull requests but not review
  * threads — so this reads through, mirroring how checks/commits/files behave.
  */
-export async function listGitHubPullRequestReviews({
+export const listGitHubPullRequestReviewsEffect = Effect.fn(
+  "repo.listGitHubPullRequestReviews",
+)(function* ({
   repoId,
   number,
   userId,
@@ -42,26 +45,27 @@ export async function listGitHubPullRequestReviews({
   repoId: string;
   number: number;
   userId?: string;
-}): Promise<{
-  reviews: RepoPullRequestReview[];
-  comments: RepoPullRequestReviewComment[];
-}> {
-  const { repo, octokit } = await getActingOctokit(repoId, userId);
+}) {
+  const { repo, octokit } = yield* getActingOctokitEffect(repoId, userId);
 
-  const [reviews, comments] = await Promise.all([
-    octokit.rest.pulls.listReviews({
-      owner: repo.owner,
-      repo: repo.name,
-      pull_number: number,
-      per_page: 100,
-    }),
-    octokit.rest.pulls.listReviewComments({
-      owner: repo.owner,
-      repo: repo.name,
-      pull_number: number,
-      per_page: 100,
-    }),
-  ]);
+  const [reviews, comments] = yield* Effect.tryPromise({
+    try: () =>
+      Promise.all([
+        octokit.rest.pulls.listReviews({
+          owner: repo.owner,
+          repo: repo.name,
+          pull_number: number,
+          per_page: 100,
+        }),
+        octokit.rest.pulls.listReviewComments({
+          owner: repo.owner,
+          repo: repo.name,
+          pull_number: number,
+          per_page: 100,
+        }),
+      ]),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
 
   return {
     reviews: reviews.data
@@ -90,7 +94,14 @@ export async function listGitHubPullRequestReviews({
       inReplyToId: comment.in_reply_to_id ?? null,
     })),
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listGitHubPullRequestReviews = (args: {
+  repoId: string;
+  number: number;
+  userId?: string;
+}) => Effect.runPromise(listGitHubPullRequestReviewsEffect(args));
 
 /**
  * Submit a review as the acting member.
@@ -99,7 +110,9 @@ export async function listGitHubPullRequestReviews({
  * GitHub rejects self-approval, and an App-authored approval would silently
  * satisfy branch protection on behalf of a human who never approved.
  */
-export async function createGitHubPullRequestReview({
+export const createGitHubPullRequestReviewEffect = Effect.fn(
+  "repo.createGitHubPullRequestReview",
+)(function* ({
   repoId,
   number,
   event,
@@ -114,36 +127,55 @@ export async function createGitHubPullRequestReview({
 }) {
   const trimmed = body?.trim() ?? "";
   if (event !== "APPROVE" && !trimmed) {
-    throw new HTTPException(400, {
+    return yield* new RepoValidationError({
       message: "A comment is required unless you are approving.",
     });
   }
 
-  const { repo, octokit, actedAsUser } = await getActingOctokit(repoId, userId);
+  const { repo, octokit, actedAsUser } = yield* getActingOctokitEffect(
+    repoId,
+    userId,
+  );
   if (!actedAsUser) {
-    throw new HTTPException(403, {
+    return yield* new RepoPermissionError({
       message:
         "Connect your GitHub account before submitting reviews so the review is attributed to you.",
     });
   }
 
-  const { data } = await octokit.rest.pulls.createReview({
-    owner: repo.owner,
-    repo: repo.name,
-    pull_number: number,
-    event,
-    ...(trimmed ? { body: formatGitHubCommentBody(trimmed, undefined) } : {}),
+  const review = yield* Effect.tryPromise({
+    try: () =>
+      octokit.rest.pulls.createReview({
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: number,
+        event,
+        ...(trimmed ? { body: formatGitHubCommentBody(trimmed, undefined) } : {}),
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
+  const { data } = review;
 
   return {
     id: data.id,
     state: data.state,
     url: data.html_url ?? null,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const createGitHubPullRequestReview = (args: {
+  repoId: string;
+  number: number;
+  event: ReviewEvent;
+  body?: string;
+  userId: string;
+}) => Effect.runPromise(createGitHubPullRequestReviewEffect(args));
 
 /** Reply to an existing inline review comment thread. */
-export async function replyToGitHubReviewComment({
+export const replyToGitHubReviewCommentEffect = Effect.fn(
+  "repo.replyToGitHubReviewComment",
+)(function* ({
   repoId,
   number,
   commentId,
@@ -156,14 +188,37 @@ export async function replyToGitHubReviewComment({
   body: string;
   userId: string;
 }) {
-  const { repo, octokit, actedAsUser } = await getActingOctokit(repoId, userId);
-  const { data } = await octokit.rest.pulls.createReplyForReviewComment({
-    owner: repo.owner,
-    repo: repo.name,
-    pull_number: number,
-    comment_id: commentId,
-    body: actedAsUser ? body : formatGitHubCommentBody(body, undefined),
+  const { repo, octokit, actedAsUser } = yield* getActingOctokitEffect(
+    repoId,
+    userId,
+  );
+  const reply = yield* Effect.tryPromise({
+    try: () =>
+      octokit.rest.pulls.createReplyForReviewComment({
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: number,
+        comment_id: commentId,
+        body: actedAsUser ? body : formatGitHubCommentBody(body, undefined),
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
+  const { data } = reply;
 
   return { id: data.id, url: data.html_url ?? null };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const replyToGitHubReviewComment = (args: {
+  repoId: string;
+  number: number;
+  commentId: number;
+  body: string;
+  userId: string;
+}) => Effect.runPromise(replyToGitHubReviewCommentEffect(args));
+
+export {
+  listGitHubPullRequestReviews,
+  createGitHubPullRequestReview,
+  replyToGitHubReviewComment,
+};
