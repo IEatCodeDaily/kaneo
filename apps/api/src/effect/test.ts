@@ -25,19 +25,6 @@ export function itEffect<A, E>(
 }
 
 /**
- * vi.mock factory for the legacy database face: swaps the `db` default export
- * and `getDatabase()` for a fake while keeping every other export (schema,
- * tables) — so both pre- and post-migration call paths (direct `db` and the
- * `Database` service's live default) hit the same fake in one test file.
- */
-export function mockDatabaseModule(fake: unknown) {
-  return async (importOriginal: () => Promise<Record<string, unknown>>) => {
-    const actual = await importOriginal();
-    return { ...actual, default: fake, getDatabase: () => fake };
-  };
-}
-
-/**
  * Asserts a program fails with the named `_tag` and returns the error.
  */
 export async function expectEffectFailure<E>(
@@ -77,6 +64,7 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.select = self;
   chain.from = self;
   chain.innerJoin = self;
+  chain.leftJoin = self;
   chain.where = self;
   chain.set = self;
   const resolveRows = () => Promise.resolve(result.returningRows ?? result.select ?? []);
