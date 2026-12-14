@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import db from "../../../database";
+import { Effect } from "effect";
+import { Database } from "../../../database/service";
 import {
   boardTable,
   dataTableTable,
@@ -16,7 +17,7 @@ import {
   repoSafeSummary,
   tableSafeSummary,
 } from "../../project-resource-projection";
-import { assertProjectPrivilege } from "./shared";
+import { assertProjectPrivilegeEffect } from "./shared";
 
 function compareLinks(a: ProjectResourceLink, b: ProjectResourceLink): number {
   return (
@@ -31,14 +32,22 @@ function compareLinks(a: ProjectResourceLink, b: ProjectResourceLink): number {
  * order, applying target `view` filtering per type BEFORE projection so an
  * inaccessible linked Resource is omitted with no metadata or count leakage.
  */
-async function listProjectResources(
+export const listProjectResourcesEffect = Effect.fn(
+  "project.listResources",
+)(function* (
   organizationId: string,
   projectId: string,
   userId: string,
-): Promise<ProjectResourceLink[]> {
-  await assertProjectPrivilege(organizationId, projectId, userId, "view");
+): Effect.Effect<ProjectResourceLink[], never> {
+  yield* assertProjectPrivilegeEffect(
+    organizationId,
+    projectId,
+    userId,
+    "view",
+  );
 
-  const [boardLinks, repoLinks, tableLinks] = await Promise.all([
+  const database = yield* Database;
+  const boardLinks = yield* database.query((db) =>
     db
       .select()
       .from(projectBoardTable)
@@ -48,6 +57,8 @@ async function listProjectResources(
           eq(projectBoardTable.organizationId, organizationId),
         ),
       ),
+  );
+  const repoLinks = yield* database.query((db) =>
     db
       .select()
       .from(projectRepoTable)
@@ -57,6 +68,8 @@ async function listProjectResources(
           eq(projectRepoTable.organizationId, organizationId),
         ),
       ),
+  );
+  const tableLinks = yield* database.query((db) =>
     db
       .select()
       .from(projectTableLinkTable)
@@ -66,32 +79,36 @@ async function listProjectResources(
           eq(projectTableLinkTable.organizationId, organizationId),
         ),
       ),
-  ]);
+  );
 
-  const [visibleBoardIds, visibleRepoIds, visibleTableIds] = await Promise.all([
+  const visibleBoardIds = yield* Effect.promise(() =>
     listAccessibleResourceIds({
       organizationId,
       resourceType: "board",
       userId,
       resourceIds: boardLinks.map((link) => link.boardId),
     }),
+  );
+  const visibleRepoIds = yield* Effect.promise(() =>
     listAccessibleResourceIds({
       organizationId,
       resourceType: "repo",
       userId,
       resourceIds: repoLinks.map((link) => link.repoId),
     }),
+  );
+  const visibleTableIds = yield* Effect.promise(() =>
     listAccessibleResourceIds({
       organizationId,
       resourceType: "table",
       userId,
       resourceIds: tableLinks.map((link) => link.tableId),
     }),
-  ]);
+  );
 
-  const [boards, repos, tables] = await Promise.all([
-    visibleBoardIds.length > 0
-      ? db
+  const boards = visibleBoardIds.length
+    ? yield* database.query((db) =>
+        db
           .select()
           .from(boardTable)
           .where(
@@ -99,10 +116,12 @@ async function listProjectResources(
               eq(boardTable.organizationId, organizationId),
               inArray(boardTable.id, visibleBoardIds),
             ),
-          )
-      : Promise.resolve([]),
-    visibleRepoIds.length > 0
-      ? db
+          ),
+      )
+    : [];
+  const repos = visibleRepoIds.length
+    ? yield* database.query((db) =>
+        db
           .select()
           .from(repoTable)
           .where(
@@ -110,10 +129,12 @@ async function listProjectResources(
               eq(repoTable.organizationId, organizationId),
               inArray(repoTable.id, visibleRepoIds),
             ),
-          )
-      : Promise.resolve([]),
-    visibleTableIds.length > 0
-      ? db
+          ),
+      )
+    : [];
+  const tables = visibleTableIds.length
+    ? yield* database.query((db) =>
+        db
           .select()
           .from(dataTableTable)
           .where(
@@ -123,9 +144,9 @@ async function listProjectResources(
               // Soft-deleted tables live in the trash, not in project links.
               isNull(dataTableTable.deletedAt),
             ),
-          )
-      : Promise.resolve([]),
-  ]);
+          ),
+      )
+    : [];
 
   const boardById = new Map(boards.map((board) => [board.id, board]));
   const repoById = new Map(repos.map((repo) => [repo.id, repo]));
@@ -188,6 +209,14 @@ async function listProjectResources(
   }
 
   return links.sort(compareLinks);
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listProjectResources = (
+  organizationId: string,
+  projectId: string,
+  userId: string,
+) =>
+  Effect.runPromise(listProjectResourcesEffect(organizationId, projectId, userId));
 
 export default listProjectResources;
