@@ -16,7 +16,12 @@ vi.mock("./manage-github-repo", () => ({
 vi.mock("../services/sync-github-repo", () => ({
   syncGitHubIssue: mocks.syncGitHubIssue,
   syncGitHubIssueEffect: (...args: unknown[]) =>
-    Effect.promise(() => mocks.syncGitHubIssue(...args)),
+    Effect.tryPromise({
+      try: () => mocks.syncGitHubIssue(...args),
+      // Surface the raw rejection as a typed failure, mirroring the real
+      // syncGitHubIssueEffect's DatabaseError failure channel.
+      catch: (cause) => cause,
+    }),
 }));
 
 const state = vi.hoisted(() => {
