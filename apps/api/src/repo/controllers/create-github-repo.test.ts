@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
+import { Effect } from "effect";
 
 const mocks = vi.hoisted(() => ({
   getInstallationOctokit: vi.fn(),
@@ -12,6 +13,8 @@ vi.mock("../../plugins/github/utils/github-app", () => ({
 
 vi.mock("./create-repo", () => ({
   default: mocks.createRepo,
+  createRepoEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.createRepo(...args)),
 }));
 
 const state = vi.hoisted(() => {
