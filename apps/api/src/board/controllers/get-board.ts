@@ -1,26 +1,35 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { boardTable } from "../../database/schema";
+import { BoardNotFoundError } from "../errors";
 
-async function getBoard(id: string, organizationId: string) {
-  const board = await db.query.boardTable.findFirst({
-    where: and(
-      eq(boardTable.id, id),
-      eq(boardTable.organizationId, organizationId),
-    ),
-    with: {
-      tasks: true,
-    },
-  });
+export const getBoardEffect = Effect.fn("board.getBoard")(function* (
+  id: string,
+  organizationId: string,
+) {
+  const database = yield* Database;
+  const board = yield* database.query((db) =>
+    db.query.boardTable.findFirst({
+      where: and(
+        eq(boardTable.id, id),
+        eq(boardTable.organizationId, organizationId),
+      ),
+      with: {
+        tasks: true,
+      },
+    }),
+  );
 
   if (!board) {
-    throw new HTTPException(404, {
-      message: "Board not found",
-    });
+    return yield* new BoardNotFoundError({ message: "Board not found" });
   }
 
   return board;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getBoard = (id: string, organizationId: string) =>
+  Effect.runPromise(getBoardEffect(id, organizationId));
 
 export default getBoard;
