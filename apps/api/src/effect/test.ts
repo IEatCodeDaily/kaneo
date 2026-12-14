@@ -104,7 +104,14 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     // E2: aggregations (`.groupBy(...)`) are chain-transparent.
     builder.groupBy = self;
     builder.returning = resolveReturning;
-    builder.limit = () => Promise.resolve(rows);
+    builder.limit = () => {
+      const p = Promise.resolve(rows) as Promise<unknown[]> & {
+        offset: () => Promise<unknown[]>;
+      };
+      // E2-final: `.limit(n).offset(m)` chains resolve the same rows.
+      p.offset = () => p;
+      return p;
+    };
     builder.execute = () => {
       // The driver `.rows` rides on the resolved array itself (an array is
       // the query-builder face; `.rows` is the raw driver face).
