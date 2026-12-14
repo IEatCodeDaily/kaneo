@@ -63,8 +63,11 @@ describe("workDigest parity", () => {
     accessIds.queue = [["i1"], ["p1", "p2"]];
     state.set(
       fakeDb({
-        // Effect.all runs sequentially: initiative loadWork completes
-        // (candidates, latest, activity) before the project's does.
+        // The two loadWork fibers run unbounded-concurrent: builders are
+        // created in fork order per slot — initiative candidates (q0), then
+        // project candidates (q1); the access-check mock resolves in call
+        // order, so initiative latest/activity (q2, q3) precede the
+        // project's (q4, q5).
         selectQueue: [
           [
             {
@@ -75,8 +78,6 @@ describe("workDigest parity", () => {
               targetDate: null,
             },
           ],
-          [],
-          [],
           [
             {
               id: "p1",
@@ -93,6 +94,9 @@ describe("workDigest parity", () => {
               targetDate: null,
             },
           ],
+          // initiative latest: none, activity: none
+          [],
+          [],
           // project latest: p1 has a stale update
           [
             {
@@ -163,6 +167,9 @@ describe("workDigest parity", () => {
     accessIds.queue = [["i1"], []];
     state.set(
       fakeDb({
+        // Concurrent loadWork fibers: initiative candidates (q0), project
+        // candidates (q1 — empty, its access gate early-returns), then
+        // initiative latest (q2) and activity (q3).
         selectQueue: [
           [
             {
@@ -173,6 +180,7 @@ describe("workDigest parity", () => {
               targetDate: null,
             },
           ],
+          [],
           // initiative latest: at-risk, fresh
           [
             {
@@ -181,7 +189,6 @@ describe("workDigest parity", () => {
               createdAt: new Date(now.getTime() - 1 * day),
             },
           ],
-          [],
           [],
         ],
       }),

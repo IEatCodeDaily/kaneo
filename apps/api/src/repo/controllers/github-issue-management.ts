@@ -154,10 +154,13 @@ export const addGitHubSubIssueEffect = Effect.fn("repo.addGitHubSubIssue")(
         message: "An issue cannot be its own sub-issue",
       });
     }
-    const [parent, child] = yield* Effect.all([
-      getIssueIdEffect(repoId, number),
-      getIssueIdEffect(repoId, subIssueNumber),
-    ]);
+    const [parent, child] = yield* Effect.all(
+      [
+        getIssueIdEffect(repoId, number),
+        getIssueIdEffect(repoId, subIssueNumber),
+      ],
+      { concurrency: "unbounded" },
+    );
     const linked = yield* Effect.result(
       Effect.tryPromise({
         try: () =>
@@ -206,10 +209,13 @@ export const removeGitHubSubIssueEffect = Effect.fn(
   number: number;
   subIssueNumber: number;
 }) {
-  const [parent, child] = yield* Effect.all([
-    getIssueIdEffect(repoId, number),
-    getIssueIdEffect(repoId, subIssueNumber),
-  ]);
+  const [parent, child] = yield* Effect.all(
+    [
+      getIssueIdEffect(repoId, number),
+      getIssueIdEffect(repoId, subIssueNumber),
+    ],
+    { concurrency: "unbounded" },
+  );
   yield* Effect.tryPromise({
     try: () =>
       parent.octokit.request(
@@ -250,10 +256,13 @@ export const markGitHubIssueDuplicateEffect = Effect.fn(
       message: "An issue cannot duplicate itself",
     });
   }
-  const [duplicate, canonical] = yield* Effect.all([
-    getIssueNodeIdEffect(repoId, number),
-    getIssueNodeIdEffect(repoId, canonicalNumber),
-  ]);
+  const [duplicate, canonical] = yield* Effect.all(
+    [
+      getIssueNodeIdEffect(repoId, number),
+      getIssueNodeIdEffect(repoId, canonicalNumber),
+    ],
+    { concurrency: "unbounded" },
+  );
   yield* Effect.tryPromise({
     try: () =>
       duplicate.octokit.graphql(

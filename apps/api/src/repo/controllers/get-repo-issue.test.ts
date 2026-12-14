@@ -199,4 +199,61 @@ describe("getRepoIssue parity", () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
+
+  // SF1 pin: the four enrichment fetches are independent GitHub round trips
+  // that ran under Promise.all pre-migration. `Effect.all` is sequential by
+  // default in effect 4.1.7, so without `{ concurrency: "unbounded" }` they
+  // serialize (~4x latency). The latch only opens once every branch has
+  // STARTED; a sequential run stalls until the fail-fast timer rejects.
+  it("fetches the four enrichment sources concurrently", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.getRepoItemTaskLinks.mockResolvedValue([]);
+    let arrivals = 0;
+    const allStarted = Promise.withResolvers<void>();
+    const gated = <T>(value: T): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        arrivals += 1;
+        if (arrivals >= 4) allStarted.resolve();
+        const timer = setTimeout(
+          () => reject(new Error("enrichment branches ran sequentially")),
+          500,
+        );
+        allStarted.promise.then(() => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+      });
+    const octokit = {
+      paginate: vi
+        .fn()
+        .mockImplementation((route: string) =>
+          route.includes("/comments")
+            ? gated([{ id: 1, body: "c" }])
+            : gated([]),
+        ),
+      request: vi.fn().mockImplementation(() => gated({ data: {} })),
+      rest: {
+        issues: { get: vi.fn().mockImplementation(() => gated({ data: {} })) },
+      },
+    };
+    mocks.getGitHubRepoClient.mockResolvedValue({ octokit });
+    state.set(
+      fakeDb({
+        query: {
+          repoIssueTable: { first: issue },
+          repoTable: {
+            first: { id: "r1", provider: "github", owner: "acme", name: "app" },
+          },
+        },
+      }),
+    );
+    const result = (await getRepoIssue("r1", 7, "o1")) as unknown as {
+      github?: Record<string, unknown>;
+    };
+    expect(arrivals).toBeGreaterThanOrEqual(4);
+    expect(result.github).toBeDefined();
+    expect(result.github?.comments).toEqual([{ id: 1, body: "c" }]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 });

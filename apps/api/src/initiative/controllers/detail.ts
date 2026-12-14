@@ -21,11 +21,14 @@ export const detailEffect = Effect.fn("initiative.detail")(function* (
   id: string,
 ) {
   const { privilege } = yield* guardEffect(organizationId, userId, id, "view");
-  const [[summary], own, resources] = yield* Effect.all([
-    initiativeSummariesEffect(organizationId, userId, true, id),
-    initiativeUpdatesEffect([id]),
-    initiativeResourcesEffect(organizationId, userId, id),
-  ]);
+  const [[summary], own, resources] = yield* Effect.all(
+    [
+      initiativeSummariesEffect(organizationId, userId, true, id),
+      initiativeUpdatesEffect([id]),
+      initiativeResourcesEffect(organizationId, userId, id),
+    ],
+    { concurrency: "unbounded" },
+  );
   if (!summary) {
     return yield* new InitiativeNotFoundError({
       message: "Initiative not found",

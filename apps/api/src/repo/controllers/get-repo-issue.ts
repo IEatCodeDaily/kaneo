@@ -146,39 +146,44 @@ export const getRepoIssueEffect = Effect.fn("repo.getRepoIssue")(function* (
   */
   const enriched = yield* Effect.result(
     Effect.gen(function* () {
-      const [comments, timeline, relations, detail] = yield* Effect.all([
-        Effect.tryPromise({
-          try: () =>
-            octokit.paginate(
-              "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
-              request,
-            ),
-          catch: (cause) => new RepoOperationError({ cause }),
-        }),
-        Effect.tryPromise({
-          try: () =>
-            octokit.paginate(
-              "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline",
-              request,
-            ),
-          catch: (cause) => new RepoOperationError({ cause }),
-        }),
-        Effect.tryPromise({
-          // The mirror has no milestone column, so read the current assignment
-          // live rather than letting the UI assume "no milestone".
-          try: () => getGitHubIssueRelations(octokit, request),
-          catch: (cause) => new RepoOperationError({ cause }),
-        }),
-        Effect.tryPromise({
-          try: () =>
-            octokit.rest.issues.get({
-              owner: (repo as { owner: string }).owner,
-              repo: (repo as { name: string }).name,
-              issue_number: number,
-            }),
-          catch: (cause) => new RepoOperationError({ cause }),
-        }),
-      ]);
+      const [comments, timeline, relations, detail] = yield* Effect.all(
+        [
+          Effect.tryPromise({
+            try: () =>
+              octokit.paginate(
+                "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
+                request,
+              ),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+          Effect.tryPromise({
+            try: () =>
+              octokit.paginate(
+                "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline",
+                request,
+              ),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+          Effect.tryPromise({
+            // The mirror has no milestone column, so read the current assignment
+            // live rather than letting the UI assume "no milestone".
+            try: () => getGitHubIssueRelations(octokit, request),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+          Effect.tryPromise({
+            try: () =>
+              octokit.rest.issues.get({
+                owner: (repo as { owner: string }).owner,
+                repo: (repo as { name: string }).name,
+                issue_number: number,
+              }),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+        ],
+        // Pre-migration fan-out was Promise.all (concurrent); Effect.all is
+        // sequential by default in 4.1.7.
+        { concurrency: "unbounded" },
+      );
 
       // GitHub represents development relationships as cross-reference timeline
       // events. Expose linked PRs separately while retaining raw timeline data.

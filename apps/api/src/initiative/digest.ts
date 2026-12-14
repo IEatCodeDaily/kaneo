@@ -60,34 +60,37 @@ const loadWorkEffect = Effect.fn("initiative.loadWork")(function* (
   );
   if (!ids.length) return { work: [] as WorkRow[], activity: [], latest: [] };
   const visible = new Set(ids);
-  const [latest, activity] = yield* Effect.all([
-    database.query((db) =>
-      db
-        .selectDistinctOn([parentId], {
-          parentId,
-          health: updates.health,
-          createdAt: updates.createdAt,
-        })
-        .from(updates)
-        .where(inArray(parentId, ids))
-        .orderBy(parentId, desc(updates.createdAt), desc(updates.id)),
-    ),
-    database.query((db) =>
-      db
-        .select({
-          parentId,
-          updateId: updates.id,
-          health: updates.health,
-          createdAt: updates.createdAt,
-          content: updates.content,
-          authorName: userTable.name,
-        })
-        .from(updates)
-        .leftJoin(userTable, eq(updates.authorId, userTable.id))
-        .where(and(inArray(parentId, ids), gte(updates.createdAt, since)))
-        .orderBy(desc(updates.createdAt), desc(updates.id)),
-    ),
-  ]);
+  const [latest, activity] = yield* Effect.all(
+    [
+      database.query((db) =>
+        db
+          .selectDistinctOn([parentId], {
+            parentId,
+            health: updates.health,
+            createdAt: updates.createdAt,
+          })
+          .from(updates)
+          .where(inArray(parentId, ids))
+          .orderBy(parentId, desc(updates.createdAt), desc(updates.id)),
+      ),
+      database.query((db) =>
+        db
+          .select({
+            parentId,
+            updateId: updates.id,
+            health: updates.health,
+            createdAt: updates.createdAt,
+            content: updates.content,
+            authorName: userTable.name,
+          })
+          .from(updates)
+          .leftJoin(userTable, eq(updates.authorId, userTable.id))
+          .where(and(inArray(parentId, ids), gte(updates.createdAt, since)))
+          .orderBy(desc(updates.createdAt), desc(updates.id)),
+      ),
+    ],
+    { concurrency: "unbounded" },
+  );
   return {
     work: candidates
       .filter(({ id }) => visible.has(id))
@@ -163,10 +166,13 @@ export const workDigestEffect = Effect.fn("initiative.workDigest")(function* (
   const since = new Date(now.getTime() - 7 * day);
   const today = now.toISOString().slice(0, 10);
   const until = new Date(now.getTime() + 7 * day).toISOString().slice(0, 10);
-  const results = yield* Effect.all([
-    loadWorkEffect(organizationId, userId, "initiative", since),
-    loadWorkEffect(organizationId, userId, "project", since),
-  ]);
+  const results = yield* Effect.all(
+    [
+      loadWorkEffect(organizationId, userId, "initiative", since),
+      loadWorkEffect(organizationId, userId, "project", since),
+    ],
+    { concurrency: "unbounded" },
+  );
   const withReasons = ({ work, latest }: (typeof results)[number]) => {
     const byId = new Map(latest.map((row) => [row.parentId, row]));
     return work.flatMap((row) => {

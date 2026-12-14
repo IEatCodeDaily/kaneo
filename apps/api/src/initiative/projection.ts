@@ -162,47 +162,50 @@ export const initiativeSummariesEffect = Effect.fn("initiative.summaries")(
     );
     if (!visible.size) return [];
     const ids = [...visible];
-    const [memberships, updates] = yield* Effect.all([
-      database.query((db) =>
-        db
-          .select({
-            initiativeId: initiativeProjectTable.initiativeId,
-            id: projectTable.id,
-            name: projectTable.name,
-            slug: projectTable.slug,
-            summary: projectTable.summary,
-            status: projectTable.status,
-            priority: projectTable.priority,
-            startDate: projectTable.startDate,
-            targetDate: projectTable.targetDate,
-            leadUserName: userTable.name,
-            archivedAt: projectTable.archivedAt,
-          })
-          .from(initiativeProjectTable)
-          .innerJoin(
-            projectTable,
-            eq(initiativeProjectTable.projectId, projectTable.id),
-          )
-          .leftJoin(userTable, eq(projectTable.leadUserId, userTable.id))
-          .where(inArray(initiativeProjectTable.initiativeId, ids))
-          .orderBy(asc(projectTable.name)),
-      ),
-      database.query((db) =>
-        db
-          .selectDistinctOn([initiativeUpdateTable.initiativeId], {
-            initiativeId: initiativeUpdateTable.initiativeId,
-            health: initiativeUpdateTable.health,
-            createdAt: initiativeUpdateTable.createdAt,
-          })
-          .from(initiativeUpdateTable)
-          .where(inArray(initiativeUpdateTable.initiativeId, ids))
-          .orderBy(
-            initiativeUpdateTable.initiativeId,
-            desc(initiativeUpdateTable.createdAt),
-            desc(initiativeUpdateTable.id),
-          ),
-      ),
-    ]);
+    const [memberships, updates] = yield* Effect.all(
+      [
+        database.query((db) =>
+          db
+            .select({
+              initiativeId: initiativeProjectTable.initiativeId,
+              id: projectTable.id,
+              name: projectTable.name,
+              slug: projectTable.slug,
+              summary: projectTable.summary,
+              status: projectTable.status,
+              priority: projectTable.priority,
+              startDate: projectTable.startDate,
+              targetDate: projectTable.targetDate,
+              leadUserName: userTable.name,
+              archivedAt: projectTable.archivedAt,
+            })
+            .from(initiativeProjectTable)
+            .innerJoin(
+              projectTable,
+              eq(initiativeProjectTable.projectId, projectTable.id),
+            )
+            .leftJoin(userTable, eq(projectTable.leadUserId, userTable.id))
+            .where(inArray(initiativeProjectTable.initiativeId, ids))
+            .orderBy(asc(projectTable.name)),
+        ),
+        database.query((db) =>
+          db
+            .selectDistinctOn([initiativeUpdateTable.initiativeId], {
+              initiativeId: initiativeUpdateTable.initiativeId,
+              health: initiativeUpdateTable.health,
+              createdAt: initiativeUpdateTable.createdAt,
+            })
+            .from(initiativeUpdateTable)
+            .where(inArray(initiativeUpdateTable.initiativeId, ids))
+            .orderBy(
+              initiativeUpdateTable.initiativeId,
+              desc(initiativeUpdateTable.createdAt),
+              desc(initiativeUpdateTable.id),
+            ),
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
     const projectPrivileges = yield* Effect.promise(() =>
       getResourcePrivileges({
         organizationId,
@@ -443,6 +446,7 @@ export const initiativeResourcesEffect = Effect.fn("initiative.resources")(
           );
         }),
       ),
+      { concurrency: "unbounded" },
     );
     return perType.flat();
   },
