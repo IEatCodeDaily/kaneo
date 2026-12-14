@@ -2,7 +2,6 @@ import { Effect, Result } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
 import { assetTable } from "../database/schema";
 import { Database } from "../database/service";
 import { runRoute } from "../effect/route";
