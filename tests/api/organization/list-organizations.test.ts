@@ -20,16 +20,21 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("../../../apps/api/src/database", () => {
   const agentChain = {
-    from: () => ({ where: () => mocks.rows.agent }),
+    from: () => ({ where: () => Promise.resolve(mocks.rows.agent) }),
   };
   const memberChain = {
-    from: () => ({ innerJoin: () => ({ where: () => mocks.rows.member }) }),
+    from: () => ({ innerJoin: () => ({ where: () => Promise.resolve(mocks.rows.member) }) }),
   };
   return {
     default: {
       select: (projection: Record<string, unknown>) =>
         "role" in projection ? memberChain : agentChain,
     },
+    // The Effect Database seam resolves the same mocked instance.
+    getDatabase: () => ({
+      select: (projection: Record<string, unknown>) =>
+        "role" in projection ? memberChain : agentChain,
+    }),
     schema: {
       organizationTable: {
         id: "id",

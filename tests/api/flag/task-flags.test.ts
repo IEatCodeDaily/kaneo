@@ -17,6 +17,14 @@ vi.mock("../../../apps/api/src/database", () => ({
     // CTE through db.execute before the selects these tests assert on.
     execute: (...args: unknown[]) => mockExecute(...args),
   },
+  // The Effect Database seam resolves the same mocked instance.
+  getDatabase: () => ({
+    select: (...args: unknown[]) => mockSelect(...args),
+    insert: (...args: unknown[]) => mockInsert(...args),
+    update: (...args: unknown[]) => mockUpdate(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
+    execute: (...args: unknown[]) => mockExecute(...args),
+  }),
 }));
 
 vi.mock("../../../apps/api/src/events", () => ({
