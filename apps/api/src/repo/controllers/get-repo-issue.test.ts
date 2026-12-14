@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
+import { deferred } from "../../utils/deferred";
 
 const mocks = vi.hoisted(() => ({
   getRepoItemTaskLinks: vi.fn(),
@@ -209,7 +210,8 @@ describe("getRepoIssue parity", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     mocks.getRepoItemTaskLinks.mockResolvedValue([]);
     let arrivals = 0;
-    const allStarted = Promise.withResolvers<void>();
+    // Node 20 (CI unit runtime) has no Promise.withResolvers — use the shared helper.
+    const allStarted = deferred<void>();
     const gated = <T>(value: T): Promise<T> =>
       new Promise<T>((resolve, reject) => {
         arrivals += 1;
