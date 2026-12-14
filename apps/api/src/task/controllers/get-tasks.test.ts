@@ -90,7 +90,11 @@ const dbFor = ({
     selectQueue: [
       [{ count: 1 }],
       [task],
-      [],
+      // Pre-migration the three link selects share one pendingRows slot (last
+      // write wins); post-migration they run sequentially. Label rows in BOTH
+      // slots keep either execution order correct: the repo-link map skips
+      // rows without issue/PR numbers.
+      parallelRows,
       [],
       parallelRows,
       [column],
