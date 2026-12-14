@@ -61,7 +61,8 @@ export const saveTeamAvatarEffect = Effect.fn("team.saveAvatar")(function* ({
       .where(eq(schema.teamTable.id, teamId)),
   );
 
-  return { id: saved.id, url, size: bytes.length };
+  const savedId = (saved as { id: string }).id;
+  return { id: savedId, url, size: bytes.length };
 });
 
 /** Promise boundary (same signature as before the migration). */
