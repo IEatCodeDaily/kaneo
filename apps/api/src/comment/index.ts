@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { commentSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import createComment from "./controllers/create-comment";
 import deleteComment from "./controllers/delete-comment";
-import getComments from "./controllers/get-comments";
+import { getCommentsEffect } from "./controllers/get-comments";
 import updateComment from "./controllers/update-comment";
 
 const comment = new Hono<{
@@ -35,7 +36,7 @@ const comment = new Hono<{
     organizationAccess.fromTaskId(),
     async (c) => {
       const { taskId } = c.req.valid("param");
-      const comments = await getComments(taskId);
+      const comments = await runRoute(getCommentsEffect(taskId));
       return c.json(comments);
     },
   )
