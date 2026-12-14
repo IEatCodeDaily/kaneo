@@ -12,6 +12,13 @@ export class TaskNotFoundError extends Data.TaggedError("TaskNotFoundError")<{
   static status = 404;
 }
 
+/** A task-module controller addressed a board that does not exist (404). */
+export class BoardNotFoundError extends Data.TaggedError("BoardNotFoundError")<{
+  readonly message: string;
+}> {
+  static status = 404;
+}
+
 export class TaskValidationError extends Data.TaggedError(
   "TaskValidationError",
 )<{
