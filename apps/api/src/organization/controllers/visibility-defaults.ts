@@ -1,13 +1,14 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { Effect } from "effect";
 import * as v from "valibot";
-import db from "../../database";
 import { organizationTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   RESOURCE_PRIVILEGES,
   RESOURCE_TYPES,
   type ResourcePrivilege,
 } from "../../resource-access";
+import { OrganizationNotFoundError } from "../errors";
 
 const privilegeSchema = v.picklist(RESOURCE_PRIVILEGES);
 
@@ -25,35 +26,56 @@ export type VisibilityDefaultsBody = v.InferOutput<
   typeof visibilityDefaultsBodySchema
 >;
 
-export async function getVisibilityDefaults(organizationId: string) {
-  const [organization] = await db
-    .select({
-      defaultResourcePrivilege: organizationTable.defaultResourcePrivilege,
-    })
-    .from(organizationTable)
-    .where(eq(organizationTable.id, organizationId))
-    .limit(1);
+export const getVisibilityDefaultsEffect = Effect.fn(
+  "organization.getVisibilityDefaults",
+)(function* (organizationId: string) {
+  const database = yield* Database;
+  const [organization] = yield* database.query((db) =>
+    db
+      .select({
+        defaultResourcePrivilege: organizationTable.defaultResourcePrivilege,
+      })
+      .from(organizationTable)
+      .where(eq(organizationTable.id, organizationId))
+      .limit(1),
+  );
   if (!organization) {
-    throw new HTTPException(404, { message: "Organization not found" });
+    return yield* new OrganizationNotFoundError({
+      message: "Organization not found",
+    });
   }
   return {
     defaultResourcePrivilege:
       organization.defaultResourcePrivilege as ResourcePrivilege,
     resourceTypes: RESOURCE_TYPES,
   };
-}
+});
 
-export async function updateVisibilityDefaults(
+/** Promise boundary (same signature as before the migration). */
+export const getVisibilityDefaults = (organizationId: string) =>
+  Effect.runPromise(getVisibilityDefaultsEffect(organizationId));
+
+export const updateVisibilityDefaultsEffect = Effect.fn(
+  "organization.updateVisibilityDefaults",
+)(function* (organizationId: string, body: VisibilityDefaultsBody) {
+  const database = yield* Database;
+  const [updated] = yield* database.query((db) =>
+    db
+      .update(organizationTable)
+      .set({ defaultResourcePrivilege: body.defaultResourcePrivilege })
+      .where(eq(organizationTable.id, organizationId))
+      .returning({ id: organizationTable.id }),
+  );
+  if (!updated) {
+    return yield* new OrganizationNotFoundError({
+      message: "Organization not found",
+    });
+  }
+  return yield* getVisibilityDefaultsEffect(organizationId);
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const updateVisibilityDefaults = (
   organizationId: string,
   body: VisibilityDefaultsBody,
-) {
-  const [updated] = await db
-    .update(organizationTable)
-    .set({ defaultResourcePrivilege: body.defaultResourcePrivilege })
-    .where(eq(organizationTable.id, organizationId))
-    .returning({ id: organizationTable.id });
-  if (!updated) {
-    throw new HTTPException(404, { message: "Organization not found" });
-  }
-  return getVisibilityDefaults(organizationId);
-}
+) => Effect.runPromise(updateVisibilityDefaultsEffect(organizationId, body));
