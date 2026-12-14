@@ -83,9 +83,10 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.leftJoin = self;
   chain.where = self;
   chain.set = self;
-  const resolveRows = () =>
+  const resolveRows = () => Promise.resolve(pendingRows);
+  const resolveReturning = () =>
     Promise.resolve(result.returningRows ?? pendingRows);
-  chain.returning = resolveRows;
+  chain.returning = resolveReturning;
   chain.limit = () => Promise.resolve(resolveRows());
   chain.orderBy = () => Promise.resolve(resolveRows());
   chain.execute = () => Promise.resolve({ rows: result.rows ?? [] });
@@ -95,7 +96,7 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   // insert(...).values(...) stays thenable to `{}` (E0 pin) while exposing
   // `.returning()` for the insert-...-returning call sites.
   chain.values = () => ({
-    returning: resolveRows,
+    returning: resolveReturning,
     // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
     then: (
       onFulfilled: (value: unknown) => unknown,
