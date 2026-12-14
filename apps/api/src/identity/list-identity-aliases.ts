@@ -66,36 +66,42 @@ export const listIdentityAliasesEffect = Effect.fn("identity.listAliases")(
     );
     if (!organization) return null;
 
-    const [aliases, boards, boardAliases] = yield* Effect.all([
-      database.query((db) =>
-        db
-          .select({ slug: organizationSlugAliasTable.slug })
-          .from(organizationSlugAliasTable)
-          .where(eq(organizationSlugAliasTable.organizationId, organization.id))
-          .orderBy(asc(organizationSlugAliasTable.slug)),
-      ),
-      database.query((db) =>
-        db
-          .select({
-            id: boardTable.id,
-            name: boardTable.name,
-            key: boardTable.slug,
-          })
-          .from(boardTable)
-          .where(eq(boardTable.organizationId, organization.id))
-          .orderBy(asc(boardTable.name)),
-      ),
-      database.query((db) =>
-        db
-          .select({
-            boardId: boardKeyAliasTable.boardId,
-            key: boardKeyAliasTable.key,
-          })
-          .from(boardKeyAliasTable)
-          .where(eq(boardKeyAliasTable.organizationId, organization.id))
-          .orderBy(asc(boardKeyAliasTable.key)),
-      ),
-    ]);
+    // Pre-migration this was a concurrent Promise.all (README pattern 9).
+    const [aliases, boards, boardAliases] = yield* Effect.all(
+      [
+        database.query((db) =>
+          db
+            .select({ slug: organizationSlugAliasTable.slug })
+            .from(organizationSlugAliasTable)
+            .where(
+              eq(organizationSlugAliasTable.organizationId, organization.id),
+            )
+            .orderBy(asc(organizationSlugAliasTable.slug)),
+        ),
+        database.query((db) =>
+          db
+            .select({
+              id: boardTable.id,
+              name: boardTable.name,
+              key: boardTable.slug,
+            })
+            .from(boardTable)
+            .where(eq(boardTable.organizationId, organization.id))
+            .orderBy(asc(boardTable.name)),
+        ),
+        database.query((db) =>
+          db
+            .select({
+              boardId: boardKeyAliasTable.boardId,
+              key: boardKeyAliasTable.key,
+            })
+            .from(boardKeyAliasTable)
+            .where(eq(boardKeyAliasTable.organizationId, organization.id))
+            .orderBy(asc(boardKeyAliasTable.key)),
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
 
     return composeIdentityAliasInventory(
       organization,

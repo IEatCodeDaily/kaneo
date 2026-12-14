@@ -239,8 +239,14 @@ const putGrantEffect = Effect.fn("resourceGrant.putGrant")(function* (
   params: ResourceParams,
   body: GrantBody,
 ) {
-  yield* validateResourceEffect(params);
-  yield* validatePrincipalEffect(params.organizationId, body);
+  // Pre-migration this was a concurrent Promise.all (README pattern 9).
+  yield* Effect.all(
+    [
+      validateResourceEffect(params),
+      validatePrincipalEffect(params.organizationId, body),
+    ],
+    { concurrency: "unbounded" },
+  );
   const database = yield* Database;
   const principalCondition =
     body.principalType === "user"

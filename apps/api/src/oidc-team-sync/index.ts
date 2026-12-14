@@ -28,24 +28,28 @@ const bodySchema = v.object({
 
 const listOidcTeamSyncEffect = Effect.fn("oidcTeamSync.list")(function* () {
   const database = yield* Database;
-  const [configs, teams] = yield* Effect.all([
-    database.query((db) => db.select().from(schema.oidcTeamSyncConfigTable)),
-    database.query((db) =>
-      db
-        .select({
-          id: schema.teamTable.id,
-          name: schema.teamTable.name,
-          source: schema.teamTable.source,
-          organizationId: schema.teamTable.organizationId,
-          organizationName: schema.organizationTable.name,
-        })
-        .from(schema.teamTable)
-        .innerJoin(
-          schema.organizationTable,
-          eq(schema.teamTable.organizationId, schema.organizationTable.id),
-        ),
-    ),
-  ]);
+  // Pre-migration this was a concurrent Promise.all (README pattern 9).
+  const [configs, teams] = yield* Effect.all(
+    [
+      database.query((db) => db.select().from(schema.oidcTeamSyncConfigTable)),
+      database.query((db) =>
+        db
+          .select({
+            id: schema.teamTable.id,
+            name: schema.teamTable.name,
+            source: schema.teamTable.source,
+            organizationId: schema.teamTable.organizationId,
+            organizationName: schema.organizationTable.name,
+          })
+          .from(schema.teamTable)
+          .innerJoin(
+            schema.organizationTable,
+            eq(schema.teamTable.organizationId, schema.organizationTable.id),
+          ),
+      ),
+    ],
+    { concurrency: "unbounded" },
+  );
   return { configs, teams };
 });
 
