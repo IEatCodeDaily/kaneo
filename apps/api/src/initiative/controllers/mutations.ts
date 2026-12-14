@@ -91,7 +91,7 @@ export const createInitiativeEffect = Effect.fn("initiative.create")(
           }),
         )
         .pipe(
-          Effect.catchAll((error) =>
+          Effect.catch((error) =>
             isUniqueViolation(error.cause)
               ? Effect.succeed(null)
               : Effect.fail(error),
