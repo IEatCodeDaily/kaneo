@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
@@ -7,6 +8,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./repo-task-links", () => ({
   getRepoItemTaskLinks: mocks.getRepoItemTaskLinks,
+  getRepoItemTaskLinksEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getRepoItemTaskLinks(...args)),
 }));
 
 const state = vi.hoisted(() => {
@@ -51,7 +54,9 @@ describe("getRepoPullRequest parity", () => {
   });
 
   it("404s when the mirrored pull request is missing", async () => {
-    state.set(fakeDb({ query: { repoPullRequestTable: { first: undefined } } }));
+    state.set(
+      fakeDb({ query: { repoPullRequestTable: { first: undefined } } }),
+    );
     const error = await failureOf(() => getRepoPullRequest("r1", 9, "o1"));
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Pull request not found");
@@ -60,7 +65,9 @@ describe("getRepoPullRequest parity", () => {
   it("attaches task links when an organization context is present", async () => {
     const links = [{ id: "l1", taskId: "t1" }];
     mocks.getRepoItemTaskLinks.mockResolvedValue(links);
-    state.set(fakeDb({ query: { repoPullRequestTable: { first: pullRequest } } }));
+    state.set(
+      fakeDb({ query: { repoPullRequestTable: { first: pullRequest } } }),
+    );
     const result = await getRepoPullRequest("r1", 9, "o1");
     expect(result).toEqual({ ...pullRequest, taskLinks: links });
     expect(mocks.getRepoItemTaskLinks).toHaveBeenCalledWith(
@@ -72,7 +79,9 @@ describe("getRepoPullRequest parity", () => {
   });
 
   it("returns empty task links without an organization context", async () => {
-    state.set(fakeDb({ query: { repoPullRequestTable: { first: pullRequest } } }));
+    state.set(
+      fakeDb({ query: { repoPullRequestTable: { first: pullRequest } } }),
+    );
     const result = await getRepoPullRequest("r1", 9);
     expect(result).toEqual({ ...pullRequest, taskLinks: [] });
     expect(mocks.getRepoItemTaskLinks).not.toHaveBeenCalled();

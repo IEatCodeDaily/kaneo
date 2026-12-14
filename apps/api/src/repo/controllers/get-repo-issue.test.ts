@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../../effect/test";
 
@@ -8,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./repo-task-links", () => ({
   getRepoItemTaskLinks: mocks.getRepoItemTaskLinks,
+  getRepoItemTaskLinksEffect: (...args: unknown[]) =>
+    Effect.promise(() => mocks.getRepoItemTaskLinks(...args)),
 }));
 
 vi.mock("./manage-github-repo", () => ({
@@ -93,7 +96,9 @@ describe("getRepoIssue parity", () => {
       fakeDb({
         query: {
           repoIssueTable: { first: issue },
-          repoTable: { first: { id: "r1", provider: "github", owner: "acme", name: "app" } },
+          repoTable: {
+            first: { id: "r1", provider: "github", owner: "acme", name: "app" },
+          },
         },
       }),
     );
@@ -117,17 +122,15 @@ describe("getRepoIssue parity", () => {
       },
     };
     const octokit = {
-      paginate: vi
-        .fn()
-        .mockImplementation((route: string) => {
-          if (route.includes("/comments"))
-            return Promise.resolve([{ id: 1, body: "c" }]);
-          if (route.includes("sub_issues"))
-            return Promise.reject(
-              Object.assign(new Error("gone"), { status: 404 }),
-            );
-          return Promise.resolve([timelineEvent]);
-        }),
+      paginate: vi.fn().mockImplementation((route: string) => {
+        if (route.includes("/comments"))
+          return Promise.resolve([{ id: 1, body: "c" }]);
+        if (route.includes("sub_issues"))
+          return Promise.reject(
+            Object.assign(new Error("gone"), { status: 404 }),
+          );
+        return Promise.resolve([timelineEvent]);
+      }),
       request: vi
         .fn()
         .mockRejectedValue(Object.assign(new Error("gone"), { status: 404 })),
@@ -147,7 +150,9 @@ describe("getRepoIssue parity", () => {
       fakeDb({
         query: {
           repoIssueTable: { first: issue },
-          repoTable: { first: { id: "r1", provider: "github", owner: "acme", name: "app" } },
+          repoTable: {
+            first: { id: "r1", provider: "github", owner: "acme", name: "app" },
+          },
         },
       }),
     );
@@ -183,7 +188,9 @@ describe("getRepoIssue parity", () => {
       fakeDb({
         query: {
           repoIssueTable: { first: issue },
-          repoTable: { first: { id: "r1", provider: "github", owner: "acme", name: "app" } },
+          repoTable: {
+            first: { id: "r1", provider: "github", owner: "acme", name: "app" },
+          },
         },
       }),
     );
