@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import {
   areTablesEnabled,
-  areTablesEnabledEffectExport as areTablesEnabledEffect,
+  areTablesEnabledEffect,
 } from "../data-table/require-tables-enabled";
 import {
   initiativeProjectTable,

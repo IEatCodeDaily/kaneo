@@ -3,24 +3,22 @@ import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
-import { Database } from "../database/service";
+import { Database, type DatabaseError } from "../database/service";
 
-const areTablesEnabledEffect = Effect.fn("data-table.areEnabled")(function* (
-  organizationId: string,
-): Effect.Effect<boolean, never> {
-  const database = yield* Database;
-  const [organization] = yield* database.query((db) =>
-    db
-      .select({ tablesEnabled: organizationTable.tablesEnabled })
-      .from(organizationTable)
-      .where(eq(organizationTable.id, organizationId))
-      .limit(1),
-  );
+export const areTablesEnabledEffect = Effect.fn("data-table.areEnabled")(
+  function* (organizationId: string): Effect.Effect<boolean, DatabaseError> {
+    const database = yield* Database;
+    const [organization] = yield* database.query((db) =>
+      db
+        .select({ tablesEnabled: organizationTable.tablesEnabled })
+        .from(organizationTable)
+        .where(eq(organizationTable.id, organizationId))
+        .limit(1),
+    );
 
-  return Boolean(organization?.tablesEnabled);
-});
-
-export const areTablesEnabledEffectExport = areTablesEnabledEffect;
+    return Boolean(organization?.tablesEnabled);
+  },
+);
 
 /** Promise boundary (same signature as before the migration). */
 export async function areTablesEnabled(organizationId: string) {

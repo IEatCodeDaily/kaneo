@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, notExists } from "drizzle-orm";
 import { Effect } from "effect";
-import { areTablesEnabledEffectExport as areTablesEnabledEffect } from "../../data-table/require-tables-enabled";
+import { areTablesEnabledEffect } from "../../data-table/require-tables-enabled";
 import {
   initiativeProjectTable,
   initiativeResourceTable,
