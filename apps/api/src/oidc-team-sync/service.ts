@@ -1,6 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
 import { and, eq, inArray } from "drizzle-orm";
-import db, { schema } from "../database";
+import { Effect } from "effect";
+import { schema } from "../database";
+import { Database } from "../database/service";
 import getSettings from "../utils/get-settings";
 
 export type OidcRoleMapping = { role: string; teamId: string };
@@ -56,81 +58,99 @@ export function decodeJwtPayload(
   }
 }
 
-export async function syncOidcTeams(userId: string, claims: unknown) {
+export const syncOidcTeamsEffect = Effect.fn("oidcTeamSync.sync")(function* (
+  userId: string,
+  claims: unknown,
+) {
   // Claim mapping is a single-org-mode capability. With multiple organizations
   // a claim has no unambiguous target, so the feature is off rather than
   // guessing which organization an IdP claim was meant for.
   if (!getSettings().singleOrgMode) return;
-  const memberships = await db
-    .select({ organizationId: schema.organizationMemberTable.organizationId })
-    .from(schema.organizationMemberTable)
-    .where(eq(schema.organizationMemberTable.userId, userId));
+  const database = yield* Database;
+  const memberships = yield* database.query((db) =>
+    db
+      .select({ organizationId: schema.organizationMemberTable.organizationId })
+      .from(schema.organizationMemberTable)
+      .where(eq(schema.organizationMemberTable.userId, userId)),
+  );
   if (!memberships.length) return;
-  const configs = await db
-    .select()
-    .from(schema.oidcTeamSyncConfigTable)
-    .where(
-      inArray(
-        schema.oidcTeamSyncConfigTable.organizationId,
-        memberships.map((item) => item.organizationId),
+  const configs = yield* database.query((db) =>
+    db
+      .select()
+      .from(schema.oidcTeamSyncConfigTable)
+      .where(
+        inArray(
+          schema.oidcTeamSyncConfigTable.organizationId,
+          memberships.map((item) => item.organizationId),
+        ),
       ),
-    );
-  await db.transaction(async (tx) => {
-    for (const config of configs) {
-      const roles = normalizeRoles(getClaimAtPath(claims, config.claimPath));
-      const requested = Array.from(
-        new Set(config.roleMappings.map((item) => item.teamId)),
-      );
-      if (!requested.length) continue;
-      const eligible = await tx
-        .select({ id: schema.teamTable.id })
-        .from(schema.teamTable)
-        .where(
-          and(
-            eq(schema.teamTable.organizationId, config.organizationId),
-            eq(schema.teamTable.source, "oidc"),
-            inArray(schema.teamTable.id, requested),
-          ),
+  );
+  yield* database.query((db) =>
+    db.transaction(async (tx) => {
+      for (const config of configs) {
+        const roles = normalizeRoles(getClaimAtPath(claims, config.claimPath));
+        const requested = Array.from(
+          new Set(config.roleMappings.map((item) => item.teamId)),
         );
-      const authoritative = eligible.map((team) => team.id);
-      if (!authoritative.length) continue;
-      const current = await tx
-        .select({ teamId: schema.teamMemberTable.teamId })
-        .from(schema.teamMemberTable)
-        .where(
-          and(
-            eq(schema.teamMemberTable.userId, userId),
-            inArray(schema.teamMemberTable.teamId, authoritative),
-          ),
-        );
-      const desired = config.roleMappings
-        .filter(
-          (item) => roles.has(item.role) && authoritative.includes(item.teamId),
-        )
-        .map((item) => item.teamId);
-      const changes = reconcileMappedTeamIds(
-        current.map((item) => item.teamId),
-        authoritative,
-        desired,
-      );
-      if (changes.remove.length)
-        await tx
-          .delete(schema.teamMemberTable)
+        if (!requested.length) continue;
+        const eligible = await tx
+          .select({ id: schema.teamTable.id })
+          .from(schema.teamTable)
+          .where(
+            and(
+              eq(schema.teamTable.organizationId, config.organizationId),
+              eq(schema.teamTable.source, "oidc"),
+              inArray(schema.teamTable.id, requested),
+            ),
+          );
+        const authoritative = eligible.map((team) => team.id);
+        if (!authoritative.length) continue;
+        const current = await tx
+          .select({ teamId: schema.teamMemberTable.teamId })
+          .from(schema.teamMemberTable)
           .where(
             and(
               eq(schema.teamMemberTable.userId, userId),
-              inArray(schema.teamMemberTable.teamId, changes.remove),
+              inArray(schema.teamMemberTable.teamId, authoritative),
             ),
           );
-      if (changes.add.length)
-        await tx.insert(schema.teamMemberTable).values(
-          changes.add.map((teamId) => ({
-            id: createId(),
-            teamId,
-            userId,
-            createdAt: new Date(),
-          })),
+        const desired = config.roleMappings
+          .filter(
+            (item) =>
+              roles.has(item.role) && authoritative.includes(item.teamId),
+          )
+          .map((item) => item.teamId);
+        const changes = reconcileMappedTeamIds(
+          current.map((item) => item.teamId),
+          authoritative,
+          desired,
         );
-    }
-  });
-}
+        if (changes.remove.length)
+          await tx
+            .delete(schema.teamMemberTable)
+            .where(
+              and(
+                eq(schema.teamMemberTable.userId, userId),
+                inArray(schema.teamMemberTable.teamId, changes.remove),
+              ),
+            );
+        if (changes.add.length)
+          await tx.insert(schema.teamMemberTable).values(
+            changes.add.map((teamId) => ({
+              id: createId(),
+              teamId,
+              userId,
+              createdAt: new Date(),
+            })),
+          );
+      }
+    }),
+  );
+});
+
+/**
+ * Promise boundary (same signature as before the migration). Consumed by the
+ * Better Auth session flow in auth.ts — the name/signature contract holds.
+ */
+export const syncOidcTeams = (userId: string, claims: unknown) =>
+  Effect.runPromise(syncOidcTeamsEffect(userId, claims));
