@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
 import { fakeDb } from "../effect/test";
 
 const state = vi.hoisted(() => {
@@ -24,8 +25,11 @@ vi.mock("../database", async (importOriginal) => {
 
 import {
   getEffectiveTeamIdsForUser,
+  getEffectiveTeamIdsForUserEffect,
   getEffectiveTeamMembers,
+  getEffectiveTeamMembersEffect,
   wouldCreateTeamCycle,
+  wouldCreateTeamCycleEffect,
 } from "./effective-membership";
 
 describe("effective-membership parity", () => {
@@ -68,5 +72,46 @@ describe("effective-membership parity", () => {
 
   it("wouldCreateTeamCycle is false with no descendant match", async () => {
     expect(await wouldCreateTeamCycle("t-1", "t-9")).toBe(false);
+  });
+});
+
+describe("effective-membership Effect cores parity", () => {
+  beforeEach(() => {
+    state.set(fakeDb({}));
+  });
+
+  it("getEffectiveTeamIdsForUserEffect maps the raw rows to ids", async () => {
+    state.set(fakeDb({ rows: [{ id: "t-1" }, { id: "t-2" }] }));
+    expect(
+      await Effect.runPromise(getEffectiveTeamIdsForUserEffect("u-1")),
+    ).toEqual(["t-1", "t-2"]);
+  });
+
+  it("getEffectiveTeamMembersEffect maps snake_case rows", async () => {
+    state.set(
+      fakeDb({
+        rows: [{ user_id: "u-1", via_team_id: null, via_team_name: null }],
+      }),
+    );
+    expect(
+      await Effect.runPromise(getEffectiveTeamMembersEffect("t-1")),
+    ).toEqual([{ userId: "u-1", viaTeamId: null, viaTeamName: null }]);
+  });
+
+  it("wouldCreateTeamCycleEffect short-circuits on self-parenting", async () => {
+    expect(
+      await Effect.runPromise(wouldCreateTeamCycleEffect("t-1", "t-1")),
+    ).toBe(true);
+  });
+
+  it("wouldCreateTeamCycleEffect consults the descendant CTE", async () => {
+    state.set(fakeDb({ rows: [{ "?column?": 1 }] }));
+    expect(
+      await Effect.runPromise(wouldCreateTeamCycleEffect("t-1", "t-9")),
+    ).toBe(true);
+    state.set(fakeDb({ rows: [] }));
+    expect(
+      await Effect.runPromise(wouldCreateTeamCycleEffect("t-1", "t-9")),
+    ).toBe(false);
   });
 });
