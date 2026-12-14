@@ -78,9 +78,7 @@ describe("updateMilestone parity", () => {
         returningRows: [updated],
       }),
     );
-    expect(
-      await updateMilestone("b1", "m1", { name: "New" }),
-    ).toEqual(updated);
+    expect(await updateMilestone("b1", "m1", { name: "New" })).toEqual(updated);
   });
 
   it("404s when the update affects no rows", async () => {
@@ -104,7 +102,9 @@ describe("updateMilestone parity", () => {
     const updated = { id: "m1", boardId: "b1", name: "Same" };
     state.set(
       fakeDb({
-        selectQueue: [[{ id: "m1", boardId: "b1", name: "Same", status: "open" }]],
+        selectQueue: [
+          [{ id: "m1", boardId: "b1", name: "Same", status: "open" }],
+        ],
         returningRows: [updated],
       }),
     );

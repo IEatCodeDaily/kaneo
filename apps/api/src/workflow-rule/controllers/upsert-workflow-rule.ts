@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { columnTable, workflowRuleTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   WorkflowRuleOperationError,
   WorkflowRuleValidationError,
@@ -23,7 +23,10 @@ export const upsertWorkflowRuleEffect = Effect.fn("workflowRule.upsert")(
 
     const targetColumn = yield* database.query((db) =>
       db.query.columnTable.findFirst({
-        where: and(eq(columnTable.id, columnId), eq(columnTable.boardId, boardId)),
+        where: and(
+          eq(columnTable.id, columnId),
+          eq(columnTable.boardId, boardId),
+        ),
       }),
     );
 

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { externalLinkTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 /**
  * #265: a resource is literally a link to wherever something already lives.

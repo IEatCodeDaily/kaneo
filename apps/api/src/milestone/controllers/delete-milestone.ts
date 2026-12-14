@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { milestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { MilestoneNotFoundError } from "../errors";
 
 export const deleteMilestoneEffect = Effect.fn("milestone.delete")(function* (
@@ -16,7 +16,9 @@ export const deleteMilestoneEffect = Effect.fn("milestone.delete")(function* (
   const [milestone] = yield* database.query((db) =>
     db
       .delete(milestoneTable)
-      .where(and(eq(milestoneTable.id, id), eq(milestoneTable.boardId, boardId)))
+      .where(
+        and(eq(milestoneTable.id, id), eq(milestoneTable.boardId, boardId)),
+      )
       .returning(),
   );
 

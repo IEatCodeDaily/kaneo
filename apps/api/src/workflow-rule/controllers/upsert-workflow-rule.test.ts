@@ -51,9 +51,7 @@ describe("upsertWorkflowRule parity", () => {
     state.set(fakeDb({ query: { columnTable: { first: undefined } } }));
     const error = await failureOf(() => upsertWorkflowRule(input));
     expect(error?.status ?? error?.constructor?.status).toBe(400);
-    expect(error?.message).toBe(
-      "Column does not belong to the provided board",
-    );
+    expect(error?.message).toBe("Column does not belong to the provided board");
   });
 
   it("updates the existing rule for the board", async () => {

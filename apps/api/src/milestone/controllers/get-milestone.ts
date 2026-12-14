@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { milestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { MilestoneNotFoundError } from "../errors";
 
 export const getMilestoneEffect = Effect.fn("milestone.get")(function* (
@@ -14,7 +14,9 @@ export const getMilestoneEffect = Effect.fn("milestone.get")(function* (
     db
       .select()
       .from(milestoneTable)
-      .where(and(eq(milestoneTable.id, id), eq(milestoneTable.boardId, boardId)))
+      .where(
+        and(eq(milestoneTable.id, id), eq(milestoneTable.boardId, boardId)),
+      )
       .limit(1),
   );
 

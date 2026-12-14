@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { workflowRuleTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { WorkflowRuleNotFoundError } from "../errors";
 
 export const deleteWorkflowRuleEffect = Effect.fn("workflowRule.delete")(

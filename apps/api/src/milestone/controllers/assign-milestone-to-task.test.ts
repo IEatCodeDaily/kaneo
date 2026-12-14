@@ -89,9 +89,7 @@ describe("assignMilestoneToTask parity", () => {
   });
 
   it("404s when the task lives on another board", async () => {
-    state.set(
-      fakeDb({ selectQueue: [[{ id: "t1", boardId: "b2" }]] }),
-    );
+    state.set(fakeDb({ selectQueue: [[{ id: "t1", boardId: "b2" }]] }));
     const error = await failureOf(() =>
       assignMilestoneToTask("b1", "t1", null),
     );
@@ -102,10 +100,7 @@ describe("assignMilestoneToTask parity", () => {
   it("404s when the milestone does not exist", async () => {
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "t1", boardId: "b1" }],
-          [],
-        ],
+        selectQueue: [[{ id: "t1", boardId: "b1" }], []],
       }),
     );
     const error = await failureOf(() =>
@@ -128,17 +123,16 @@ describe("assignMilestoneToTask parity", () => {
       assignMilestoneToTask("b1", "t1", "m1"),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(400);
-    expect(error?.message).toBe("Milestone does not belong to the task's board");
+    expect(error?.message).toBe(
+      "Milestone does not belong to the task's board",
+    );
   });
 
   it("clears the milestone and returns the root task", async () => {
     const root = { id: "t1", boardId: "b1", milestoneId: null };
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "t1", boardId: "b1" }],
-          [],
-        ],
+        selectQueue: [[{ id: "t1", boardId: "b1" }], []],
         returningRows: [root],
       }),
     );
@@ -148,10 +142,7 @@ describe("assignMilestoneToTask parity", () => {
   it("404s when the transaction loses the root task", async () => {
     state.set(
       fakeDb({
-        selectQueue: [
-          [{ id: "t1", boardId: "b1" }],
-          [],
-        ],
+        selectQueue: [[{ id: "t1", boardId: "b1" }], []],
         returningRows: [{ id: "t9", boardId: "b1" }],
       }),
     );

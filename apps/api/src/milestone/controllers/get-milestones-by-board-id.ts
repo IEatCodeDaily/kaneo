@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { milestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 /**
  * Milestones are BOARD-SCOPED. The boardId filter below is the scoping

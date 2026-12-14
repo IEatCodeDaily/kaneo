@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { externalLinkTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export const listTaskLinksEffect = Effect.fn("externalLink.listByTask")(
   function* (taskId: string) {

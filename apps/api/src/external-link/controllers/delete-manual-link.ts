@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { Database } from "../../database/service";
 import { externalLinkTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   ExternalLinkNotFoundError,
   ExternalLinkValidationError,

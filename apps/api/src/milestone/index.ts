@@ -62,9 +62,7 @@ const milestone = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const milestones = await runRoute(
-        getMilestonesByBoardIdEffect(boardId),
-      );
+      const milestones = await runRoute(getMilestonesByBoardIdEffect(boardId));
       return c.json(milestones);
     },
   )
@@ -160,7 +158,9 @@ const milestone = new Hono<{
     async (c) => {
       const { boardId, id } = c.req.valid("param");
       const updates = c.req.valid("json");
-      return c.json(await runRoute(updateMilestoneEffect(boardId, id, updates)));
+      return c.json(
+        await runRoute(updateMilestoneEffect(boardId, id, updates)),
+      );
     },
   )
   .delete(
