@@ -1,24 +1,30 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { taskTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { TaskNotFoundError } from "../errors";
 
-export default async function getPublicTicketEmbed(taskId: string) {
-  const task = await db.query.taskTable.findFirst({
-    where: eq(taskTable.id, taskId),
-    with: {
-      board: {
-        with: {
-          organization: true,
+export const getPublicTicketEmbedEffect = Effect.fn(
+  "task.getPublicTicketEmbed",
+)(function* (taskId: string) {
+  const database = yield* Database;
+  const task = yield* database.query((db) =>
+    db.query.taskTable.findFirst({
+      where: eq(taskTable.id, taskId),
+      with: {
+        board: {
+          with: {
+            organization: true,
+          },
         },
       },
-    },
-  });
+    }),
+  );
 
   // This endpoint is deliberately unauthenticated. Treat a private-board ticket
   // exactly like a missing ticket so its existence is not disclosed.
   if (task?.board.isPublic !== true) {
-    throw new HTTPException(404, { message: "Ticket not found" });
+    return yield* new TaskNotFoundError({ message: "Ticket not found" });
   }
 
   return {
@@ -26,4 +32,10 @@ export default async function getPublicTicketEmbed(taskId: string) {
     title: task.title,
     organizationName: task.board.organization.name,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getPublicTicketEmbed = (taskId: string) =>
+  Effect.runPromise(getPublicTicketEmbedEffect(taskId));
+
+export default getPublicTicketEmbed;
