@@ -25,6 +25,19 @@ export function itEffect<A, E>(
 }
 
 /**
+ * vi.mock factory for the legacy database face: swaps the `db` default export
+ * and `getDatabase()` for a fake while keeping every other export (schema,
+ * tables) — so both pre- and post-migration call paths (direct `db` and the
+ * `Database` service's live default) hit the same fake in one test file.
+ */
+export function mockDatabaseModule(fake: unknown) {
+  return async (importOriginal: () => Promise<Record<string, unknown>>) => {
+    const actual = await importOriginal();
+    return { ...actual, default: fake, getDatabase: () => fake };
+  };
+}
+
+/**
  * Asserts a program fails with the named `_tag` and returns the error.
  */
 export async function expectEffectFailure<E>(
@@ -48,7 +61,14 @@ export async function expectEffectFailure<E>(
  * returned through any select chain; `execute` resolves `{ rows }`;
  * `insert().values()` resolves without touching anything.
  */
-export type FakeDbResult = { select?: unknown[]; rows?: unknown[] };
+export type FakeDbResult = {
+  select?: unknown[];
+  rows?: unknown[];
+  /** Rows resolved by insert/update/delete `.returning()` chains. */
+  returningRows?: unknown[];
+  /** Relational-API canned results, keyed by table name: `{ first, many }`. */
+  query?: Record<string, { first?: unknown; many?: unknown[] }>;
+};
 
 export function fakeDb(result: FakeDbResult = {}): unknown {
   const rows = result.select ?? [];
@@ -59,19 +79,40 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.innerJoin = self;
   chain.where = self;
   chain.set = self;
-  chain.limit = () => Promise.resolve(rows);
-  chain.orderBy = () => Promise.resolve(rows);
+  const resolveRows = () => Promise.resolve(result.returningRows ?? result.select ?? []);
+  chain.returning = resolveRows;
+  chain.limit = () => Promise.resolve(resolveRows());
+  chain.orderBy = () => Promise.resolve(resolveRows());
   chain.execute = () => Promise.resolve({ rows: result.rows ?? [] });
   chain.insert = self;
   chain.update = self;
   chain.delete = self;
-  chain.values = () => Promise.resolve({});
-  chain.returning = self;
+  // insert(...).values(...) stays thenable to `{}` (E0 pin) while exposing
+  // `.returning()` for the insert-...-returning call sites.
+  chain.values = () => ({
+    returning: resolveRows,
+    // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
+    then: (
+      onFulfilled: (value: unknown) => unknown,
+      onRejected: (reason: unknown) => unknown,
+    ) => Promise.resolve({}).then(onFulfilled, onRejected),
+  });
+  const tables = result.query ?? {};
+  chain.query = new Proxy(
+    {},
+    {
+      get: (_t, table) => ({
+        findFirst: () => Promise.resolve(tables[table as string]?.first),
+        findMany: () => Promise.resolve(tables[table as string]?.many ?? []),
+      }),
+    },
+  );
+  chain.transaction = (run: (tx: unknown) => unknown) => run(chain);
   // A bare `await db.select()...` (no terminal builder) resolves the rows.
   // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
   chain.then = (
     onFulfilled: (value: unknown[]) => unknown,
     onRejected: (reason: unknown) => unknown,
-  ) => Promise.resolve(rows).then(onFulfilled, onRejected);
+  ) => resolveRows().then(onFulfilled, onRejected);
   return chain;
 }
