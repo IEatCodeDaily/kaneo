@@ -95,14 +95,19 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.delete = self;
   // insert(...).values(...) stays thenable to `{}` (E0 pin) while exposing
   // `.returning()` for the insert-...-returning call sites.
-  chain.values = () => ({
-    returning: resolveReturning,
-    // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
-    then: (
-      onFulfilled: (value: unknown) => unknown,
-      onRejected: (reason: unknown) => unknown,
-    ) => Promise.resolve({}).then(onFulfilled, onRejected),
-  });
+  chain.values = () => {
+    const insertChain: Record<string, unknown> = {
+      returning: resolveReturning,
+      onConflictDoNothing: () => insertChain,
+      onConflictDoUpdate: () => insertChain,
+      // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
+      then: (
+        onFulfilled: (value: unknown) => unknown,
+        onRejected: (reason: unknown) => unknown,
+      ) => Promise.resolve({}).then(onFulfilled, onRejected),
+    };
+    return insertChain;
+  };
   const tables = result.query ?? {};
   chain.query = new Proxy(
     {},
