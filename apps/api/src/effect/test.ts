@@ -61,34 +61,76 @@ export type FakeDbResult = {
 
 export function fakeDb(result: FakeDbResult = {}): unknown {
   const chain: Record<string, unknown> = {};
-  const self = () => chain;
   // Each `db.select(...)` call (one per query builder) consumes the next
   // queue entry when `selectQueue` is canned, so multi-query controllers get
   // per-query rows in call order.
   let queueIndex = 0;
-  let pendingRows: unknown[] = [];
-  chain.select = () => {
+  let lastRows: unknown[] = [];
+  const takeSelectRows = () => {
     if (result.selectQueue) {
-      pendingRows =
+      const rows =
         result.selectQueue[
           Math.min(queueIndex, result.selectQueue.length - 1)
         ] ?? [];
       queueIndex += 1;
-    } else {
-      pendingRows = result.select ?? [];
+      return rows;
     }
-    return chain;
+    return result.select ?? [];
   };
-  chain.from = self;
-  chain.innerJoin = self;
-  chain.leftJoin = self;
-  chain.where = self;
-  chain.set = self;
-  const resolveRows = () => Promise.resolve(pendingRows);
+  // E2: builders are per-call objects with their own row snapshot, so two
+  // in-flight selects (a `Promise.all` over two queries) resolve their own
+  // rows instead of racing on one shared slot.
+  const makeBuilder = (rows: unknown[]) => {
+    const resolveReturning = () => {
+      const out = Promise.resolve(result.returningRows ?? rows);
+      // Query builders expose `.execute()` after `.returning()`; it resolves
+      // the same rows (drizzle semantics — NOT the raw `db.execute` shape).
+      const builder = out as Promise<unknown[]> & {
+        execute: () => Promise<unknown[]>;
+      };
+      builder.execute = () => out;
+      return builder;
+    };
+    const builder: Record<string, unknown> = {};
+    const self = () => builder;
+    builder.from = self;
+    builder.innerJoin = self;
+    builder.leftJoin = self;
+    builder.where = self;
+    builder.set = self;
+    builder.orderBy = self;
+    builder.returning = resolveReturning;
+    builder.limit = () => Promise.resolve(rows);
+    builder.execute = () => {
+      // The driver `.rows` rides on the resolved array itself (an array is
+      // the query-builder face; `.rows` is the raw driver face).
+      const arr = Object.assign([...rows], {
+        rows: result.rows ?? [],
+      }) as unknown[] & { rows: unknown[] };
+      const p = Promise.resolve(arr) as Promise<typeof arr> & {
+        execute: () => Promise<typeof arr>;
+      };
+      p.execute = () => p;
+      return p;
+    };
+    // Await strips promise-level props, so a bare `await db.select()...`
+    // (no terminal builder) resolves the builder's own rows.
+    // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
+    builder.then = (
+      onFulfilled: (value: unknown[]) => unknown,
+      onRejected: (reason: unknown) => unknown,
+    ) => Promise.resolve(rows).then(onFulfilled, onRejected);
+    return builder;
+  };
+  chain.select = () => {
+    lastRows = takeSelectRows();
+    return makeBuilder(lastRows);
+  };
+  // E2: Postgres-only `selectDistinctOn` shares the select path (same
+  // queue-consumption and per-builder rows as `select`).
+  chain.selectDistinctOn = chain.select;
   const resolveReturning = () => {
-    const rows = Promise.resolve(result.returningRows ?? pendingRows);
-    // Query builders expose `.execute()` after `.returning()`; it resolves the
-    // same rows (drizzle semantics — NOT the raw `db.execute` driver shape).
+    const rows = Promise.resolve(result.returningRows ?? lastRows);
     const builder = rows as Promise<unknown[]> & {
       execute: () => Promise<unknown[]>;
     };
@@ -96,15 +138,8 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     return builder;
   };
   chain.returning = resolveReturning;
-  chain.limit = () => Promise.resolve(resolveRows());
-  // The chain itself is thenable, so returning it keeps `await ...orderBy()`
-  // working while letting drizzle continue with `.limit()`/`.execute()`.
-  chain.orderBy = self;
-  const executeRows = () => {
-    // Await strips promise-level props, so the driver `.rows` rides on the
-    // resolved array itself (an array is the query-builder face; `.rows` is
-    // the raw driver face).
-    const arr = Object.assign([...pendingRows], {
+  chain.execute = () => {
+    const arr = Object.assign([...lastRows], {
       rows: result.rows ?? [],
     }) as unknown[] & { rows: unknown[] };
     const p = Promise.resolve(arr) as Promise<typeof arr> & {
@@ -113,10 +148,17 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     p.execute = () => p;
     return p;
   };
-  chain.execute = executeRows;
-  chain.insert = self;
-  chain.update = self;
-  chain.delete = self;
+  const chainSelf = () => chain;
+  // The insert/update/delete face still chains on the shared chain object;
+  // only the select path moved to per-call builders.
+  chain.from = chainSelf;
+  chain.where = chainSelf;
+  chain.set = chainSelf;
+  chain.orderBy = chainSelf;
+  chain.limit = () => Promise.resolve(lastRows);
+  chain.insert = chainSelf;
+  chain.update = chainSelf;
+  chain.delete = chainSelf;
   // insert(...).values(...) stays thenable to `{}` (E0 pin) while exposing
   // `.returning()` for the insert-...-returning call sites.
   chain.values = () => {
@@ -143,11 +185,11 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     },
   );
   chain.transaction = (run: (tx: unknown) => unknown) => run(chain);
-  // A bare `await db.select()...` (no terminal builder) resolves the rows.
+  // `await db` (no builder) resolves the last select's rows.
   // biome-ignore lint/suspicious/noThenProperty: drizzle builders are thenable; the fake must be too
   chain.then = (
     onFulfilled: (value: unknown[]) => unknown,
     onRejected: (reason: unknown) => unknown,
-  ) => resolveRows().then(onFulfilled, onRejected);
+  ) => Promise.resolve(lastRows).then(onFulfilled, onRejected);
   return chain;
 }
