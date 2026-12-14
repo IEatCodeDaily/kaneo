@@ -57,7 +57,7 @@ describe("avatar decode parity", () => {
     const failure = await Effect.runPromiseExit(
       decodeAvatarUploadEffect({ contentType: "image/gif", data: PNG_BASE64 }),
     );
-    expect(Exit.isFailure(failure)).toBe(true);
+    if (!Exit.isFailure(failure)) throw new Error("expected decode failure");
     const error = Cause.squash(failure.cause) as {
       _tag?: string;
       message?: string;
