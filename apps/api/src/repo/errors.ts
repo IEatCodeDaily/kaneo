@@ -48,6 +48,24 @@ export class RepoItemNotFoundError extends Data.TaggedError(
   static status = 404;
 }
 
+/** A repo file exceeds the display size cap (413). */
+export class RepoContentTooLargeError extends Data.TaggedError(
+  "RepoContentTooLargeError",
+)<{
+  readonly message: string;
+}> {
+  static status = 413;
+}
+
+/** The member lacks the GitHub identity/permission the action needs (403). */
+export class RepoPermissionError extends Data.TaggedError(
+  "RepoPermissionError",
+)<{
+  readonly message: string;
+}> {
+  static status = 403;
+}
+
 /** The task↔repo-item link addressed by the request is missing (404). */
 export class RepoItemLinkNotFoundError extends Data.TaggedError(
   "RepoItemLinkNotFoundError",

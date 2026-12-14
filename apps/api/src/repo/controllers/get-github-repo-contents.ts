@@ -1,5 +1,6 @@
-import { HTTPException } from "hono/http-exception";
-import { getGitHubRepoClient } from "./manage-github-repo";
+import { Effect } from "effect";
+import { RepoContentTooLargeError, RepoOperationError } from "../errors";
+import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
 const MAX_FILE_SIZE = 1_000_000;
 
@@ -51,7 +52,9 @@ function toEntry(content: {
 }
 
 /** Read a GitHub repository directory or a single UTF-8 file through its installation. */
-export async function getGitHubRepoContents({
+export const getGitHubRepoContentsEffect = Effect.fn(
+  "repo.getGitHubRepoContents",
+)(function* ({
   repoId,
   path,
   ref,
@@ -59,20 +62,25 @@ export async function getGitHubRepoContents({
   repoId: string;
   path: string;
   ref?: string;
-}): Promise<GitHubRepoContents> {
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const { data } = await octokit.rest.repos.getContent({
-    owner: repo.owner,
-    repo: repo.name,
-    path,
-    ...(ref ? { ref } : {}),
+}) {
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const response = yield* Effect.tryPromise({
+    try: () =>
+      octokit.rest.repos.getContent({
+        owner: repo.owner,
+        repo: repo.name,
+        path,
+        ...(ref ? { ref } : {}),
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
+  const { data } = response;
 
   if (Array.isArray(data)) {
     return {
       path,
       ref: ref ?? null,
-      type: "directory",
+      type: "directory" as const,
       entries: data.map(toEntry).sort((a, b) => {
         if (a.type === "dir" && b.type !== "dir") return -1;
         if (a.type !== "dir" && b.type === "dir") return 1;
@@ -87,14 +95,14 @@ export async function getGitHubRepoContents({
     return {
       path,
       ref: ref ?? null,
-      type: entry.type === "dir" ? "directory" : entry.type,
+      type: entry.type === "dir" ? ("directory" as const) : entry.type,
       entries: [],
       file: null,
     };
   }
 
   if (entry.size > MAX_FILE_SIZE) {
-    throw new HTTPException(413, {
+    return yield* new RepoContentTooLargeError({
       message: `Files larger than ${MAX_FILE_SIZE} bytes cannot be displayed`,
     });
   }
@@ -107,7 +115,7 @@ export async function getGitHubRepoContents({
   return {
     path,
     ref: ref ?? null,
-    type: "file",
+    type: "file" as const,
     entries: [],
     file: {
       ...entry,
@@ -115,6 +123,14 @@ export async function getGitHubRepoContents({
       isBinary: isBinary(buffer),
     },
   };
-}
+});
 
+/** Promise boundary (same signature as before the migration). */
+const getGitHubRepoContents = (args: {
+  repoId: string;
+  path: string;
+  ref?: string;
+}) => Effect.runPromise(getGitHubRepoContentsEffect(args));
+
+export { getGitHubRepoContents };
 export default getGitHubRepoContents;
