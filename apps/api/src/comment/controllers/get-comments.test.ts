@@ -101,7 +101,9 @@ describe("getComments parity", () => {
         ],
       }),
     );
-    const [only] = await getComments("t1");
+    const comments = await getComments("t1");
+    const only = comments[0];
+    if (!only) throw new Error("expected one comment");
     expect(only.user.name).toBe("Unknown");
     expect(only.user.image).toBeNull();
   });
