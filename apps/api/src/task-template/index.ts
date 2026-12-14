@@ -1,11 +1,12 @@
-import { and, asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
-import { taskTemplateTable } from "../database/schema";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
+import { createTaskTemplate } from "./controllers/create-task-template";
+import { deleteTaskTemplate } from "./controllers/delete-task-template";
+import { listTaskTemplates } from "./controllers/list-task-templates";
+import { updateTaskTemplate } from "./controllers/update-task-template";
 
 const offsetSchema = v.nullable(
   v.pipe(
@@ -40,13 +41,7 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     organizationAccess.fromParam("organizationId"),
     async (c) => {
       const { organizationId } = c.req.valid("param");
-      return c.json(
-        await db
-          .select()
-          .from(taskTemplateTable)
-          .where(eq(taskTemplateTable.organizationId, organizationId))
-          .orderBy(asc(taskTemplateTable.name)),
-      );
+      return c.json(await listTaskTemplates(organizationId));
     },
   )
   .post(
@@ -63,11 +58,9 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { organizationId } = c.req.valid("param");
-      const [created] = await db
-        .insert(taskTemplateTable)
-        .values({ organizationId, ...c.req.valid("json") })
-        .returning();
-      return c.json(created);
+      return c.json(
+        await createTaskTemplate(organizationId, c.req.valid("json")),
+      );
     },
   )
   .put(
@@ -87,17 +80,9 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { organizationId, id } = c.req.valid("param");
-      const [updated] = await db
-        .update(taskTemplateTable)
-        .set(c.req.valid("json"))
-        .where(
-          and(
-            eq(taskTemplateTable.id, id),
-            eq(taskTemplateTable.organizationId, organizationId),
-          ),
-        )
-        .returning();
-      return c.json(updated);
+      return c.json(
+        await updateTaskTemplate(organizationId, id, c.req.valid("json")),
+      );
     },
   )
   .delete(
@@ -110,16 +95,7 @@ const taskTemplate = new Hono<{ Variables: { userId: string } }>()
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { organizationId, id } = c.req.valid("param");
-      const [deleted] = await db
-        .delete(taskTemplateTable)
-        .where(
-          and(
-            eq(taskTemplateTable.id, id),
-            eq(taskTemplateTable.organizationId, organizationId),
-          ),
-        )
-        .returning();
-      return c.json(deleted);
+      return c.json(await deleteTaskTemplate(organizationId, id));
     },
   );
 
