@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import db from "../database";
 import {
   boardKeyAliasTable,
@@ -7,6 +8,7 @@ import {
   organizationTable,
   taskTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 import {
   normalizeBoardKey,
   normalizeOrganizationSlug,
@@ -49,6 +51,124 @@ export type TicketIdentityRepository = {
   ): Promise<(TicketIdentity & { boardSlug: string }) | null>;
 };
 
+/** Pure shaping shared by the Promise boundary and the Effect core. */
+const shapeResolvedIdentity = (
+  organization: { id: string; slug: string; alias: boolean },
+  board: { id: string; slug: string; alias?: boolean },
+  ticket: TicketIdentity,
+  usedLegacyId: boolean,
+): ResolvedTicketIdentity => ({
+  ticketId: ticket.id,
+  ticketKey: `${normalizeBoardKey(board.slug)}-${ticket.number}`,
+  number: ticket.number,
+  title: ticket.title,
+  organization: { id: organization.id, slug: organization.slug },
+  board: { id: board.id, key: normalizeBoardKey(board.slug) },
+  resolution: {
+    usedOrganizationAlias: organization.alias,
+    usedBoardAlias: usedLegacyId ? false : Boolean(board.alias),
+    usedLegacyId,
+  },
+});
+
+export const resolveTicketIdentityEffect = Effect.fn(
+  "identity.resolveTicketIdentity",
+)(function* (organizationIdentifier: string, ticketIdentifier: string) {
+  const database = yield* Database;
+  const normalized = normalizeOrganizationSlug(organizationIdentifier);
+  const [current] = yield* database.query((db) =>
+    db
+      .select({ id: organizationTable.id, slug: organizationTable.slug })
+      .from(organizationTable)
+      .where(
+        sql`lower(${organizationTable.slug}) = ${normalized} OR ${organizationTable.id} = ${organizationIdentifier}`,
+      )
+      .limit(1),
+  );
+  const organization: OrganizationIdentity | null = current
+    ? { ...current, alias: false }
+    : null;
+  if (!organization) return null;
+
+  const parsed = parseTicketKey(ticketIdentifier);
+  if (parsed) {
+    const boardKey = normalizeBoardKey(parsed.boardKey);
+    const boardNormalized = boardKey.toLowerCase();
+    const [boardCurrent] = yield* database.query((db) =>
+      db
+        .select({ id: boardTable.id, slug: boardTable.slug })
+        .from(boardTable)
+        .where(
+          and(
+            eq(boardTable.organizationId, organization.id),
+            sql`lower(${boardTable.slug}) = ${boardNormalized}`,
+          ),
+        )
+        .limit(1),
+    );
+    const board: BoardIdentity | null = boardCurrent
+      ? { ...boardCurrent, alias: false }
+      : null;
+    if (!board) return null;
+    const [ticketRow] = yield* database.query((db) =>
+      db
+        .select({
+          id: taskTable.id,
+          title: taskTable.title,
+          number: taskTable.number,
+          boardId: taskTable.boardId,
+        })
+        .from(taskTable)
+        .where(
+          and(
+            eq(taskTable.boardId, board.id),
+            eq(taskTable.number, parsed.number),
+            isNull(taskTable.deletedAt),
+          ),
+        )
+        .limit(1),
+    );
+    const ticket =
+      ticketRow?.number == null
+        ? null
+        : (ticketRow as TicketIdentity);
+    if (!ticket) return null;
+    return shapeResolvedIdentity(organization, board, ticket, false);
+  }
+
+  const [legacyRow] = yield* database.query((db) =>
+    db
+      .select({
+        id: taskTable.id,
+        title: taskTable.title,
+        number: taskTable.number,
+        boardId: taskTable.boardId,
+        boardSlug: boardTable.slug,
+      })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(
+        and(
+          eq(taskTable.id, ticketIdentifier),
+          eq(boardTable.organizationId, organization.id),
+          isNull(taskTable.deletedAt),
+        ),
+      )
+      .limit(1),
+  );
+  const legacy =
+    legacyRow?.number == null
+      ? null
+      : (legacyRow as TicketIdentity & { boardSlug: string });
+  if (!legacy) return null;
+  return shapeResolvedIdentity(
+    organization,
+    { id: legacy.boardId, slug: legacy.boardSlug },
+    legacy,
+    true,
+  );
+});
+
 export async function resolveTicketIdentity(
   organizationIdentifier: string,
   ticketIdentifier: string,
@@ -68,19 +188,7 @@ export async function resolveTicketIdentity(
     if (!board) return null;
     const ticket = await repository.findTicketByNumber(board.id, parsed.number);
     if (!ticket) return null;
-    return {
-      ticketId: ticket.id,
-      ticketKey: `${normalizeBoardKey(board.slug)}-${ticket.number}`,
-      number: ticket.number,
-      title: ticket.title,
-      organization: { id: organization.id, slug: organization.slug },
-      board: { id: board.id, key: normalizeBoardKey(board.slug) },
-      resolution: {
-        usedOrganizationAlias: organization.alias,
-        usedBoardAlias: board.alias,
-        usedLegacyId: false,
-      },
-    };
+    return shapeResolvedIdentity(organization, board, ticket, false);
   }
 
   const ticket = await repository.findTicketById(
@@ -88,19 +196,12 @@ export async function resolveTicketIdentity(
     ticketIdentifier,
   );
   if (!ticket) return null;
-  return {
-    ticketId: ticket.id,
-    ticketKey: `${normalizeBoardKey(ticket.boardSlug)}-${ticket.number}`,
-    number: ticket.number,
-    title: ticket.title,
-    organization: { id: organization.id, slug: organization.slug },
-    board: { id: ticket.boardId, key: normalizeBoardKey(ticket.boardSlug) },
-    resolution: {
-      usedOrganizationAlias: organization.alias,
-      usedBoardAlias: false,
-      usedLegacyId: true,
-    },
-  };
+  return shapeResolvedIdentity(
+    organization,
+    { id: ticket.boardId, slug: ticket.boardSlug },
+    ticket,
+    true,
+  );
 }
 
 export const databaseTicketIdentityRepository: TicketIdentityRepository = {
