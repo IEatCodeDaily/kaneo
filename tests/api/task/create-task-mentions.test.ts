@@ -62,6 +62,7 @@ describe("mentions in a description at creation time", () => {
 describe("createTask notification wiring", () => {
   it("calls createNotification for each mentioned user", async () => {
     const createNotification = vi.fn();
+    const { Effect } = await import("effect");
 
     vi.resetModules();
     vi.doMock(
@@ -70,7 +71,11 @@ describe("createTask notification wiring", () => {
     );
     vi.doMock(
       "../../../apps/api/src/task/controllers/ensure-task-followers",
-      () => ({ default: vi.fn() }),
+      () => ({
+        default: vi.fn(),
+        // The migrated notify core composes the Effect twin, not the boundary.
+        ensureTaskFollowersEffect: () => Effect.void,
+      }),
     );
 
     const { notifyDescriptionMentions } = await import(

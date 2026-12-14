@@ -7,9 +7,15 @@ const mocks = vi.hoisted(() => {
   return { onConflictDoNothing, values, insert };
 });
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: { insert: mocks.insert },
-}));
+vi.mock("../../../apps/api/src/database", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    default: { insert: mocks.insert },
+    // The migrated follower core reaches the db through the Effect service.
+    getDatabase: () => ({ insert: mocks.insert }),
+  };
+});
 
 import ensureTaskFollowers from "../../../apps/api/src/task/controllers/ensure-task-followers";
 
