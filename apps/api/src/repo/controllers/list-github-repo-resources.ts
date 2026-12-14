@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect, Result } from "effect";
+import { Database } from "../../database/service";
 import { repoTable } from "../../database/schema";
-import { getGitHubRepoClient } from "./manage-github-repo";
+import { RepoNotFoundError, RepoOperationError } from "../errors";
+import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
 export type GitHubRelease = {
   id: number;
@@ -56,28 +57,21 @@ function toPackage(pkg: {
   };
 }
 
-async function isGitHubRepo(repoId: string) {
-  const [repo] = await db
-    .select({ provider: repoTable.provider })
-    .from(repoTable)
-    .where(eq(repoTable.id, repoId))
-    .limit(1);
-
-  if (!repo) throw new HTTPException(404, { message: "Repo not found" });
-  return repo.provider === "github";
-}
-
 /** Lists live GitHub releases. Non-GitHub repositories return an empty list. */
-export async function listGitHubRepoReleases(
-  repoId: string,
-): Promise<GitHubRelease[]> {
-  if (!(await isGitHubRepo(repoId))) return [];
+export const listGitHubRepoReleasesEffect = Effect.fn(
+  "repo.listGitHubRepoReleases",
+)(function* (repoId: string) {
+  if (!(yield* isGitHubRepoEffect(repoId))) return [];
 
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const releases = await octokit.paginate(octokit.rest.repos.listReleases, {
-    owner: repo.owner,
-    repo: repo.name,
-    per_page: 100,
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const releases = yield* Effect.tryPromise({
+    try: () =>
+      octokit.paginate(octokit.rest.repos.listReleases, {
+        owner: repo.owner,
+        repo: repo.name,
+        per_page: 100,
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
 
   return releases.map((release) => ({
@@ -98,43 +92,79 @@ export async function listGitHubRepoReleases(
       downloadCount: asset.download_count,
     })),
   }));
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listGitHubRepoReleases = (repoId: string) =>
+  Effect.runPromise(listGitHubRepoReleasesEffect(repoId));
 
 /**
  * Lists container packages owned by the repository owner. GitHub packages are
  * owner-scoped rather than repo-scoped, and GitHub Apps may not have Packages
  * permission. A missing/inaccessible endpoint is deliberately an empty list.
  */
-export async function listGitHubRepoPackages(
-  repoId: string,
-): Promise<GitHubPackage[]> {
-  if (!(await isGitHubRepo(repoId))) return [];
+export const listGitHubRepoPackagesEffect = Effect.fn(
+  "repo.listGitHubRepoPackages",
+)(function* (repoId: string) {
+  if (!(yield* isGitHubRepoEffect(repoId))) return [];
 
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
   const parameters = {
     username: repo.owner,
     package_type: "container" as const,
     per_page: 100,
   };
 
-  try {
-    const packages = await octokit.paginate(
-      "GET /users/{username}/packages",
-      parameters,
-    );
-    return packages.map(toPackage);
-  } catch {
-    try {
-      const packages = await octokit.paginate("GET /orgs/{org}/packages", {
-        org: repo.owner,
-        package_type: "container",
-        per_page: 100,
-      });
-      return packages.map(toPackage);
-    } catch {
-      // The GitHub Packages API returns 404 when Packages permission is absent
-      // or when the owner type does not match. Do not expose provider details.
-      return [];
-    }
+  const userPackages = yield* Effect.result(
+    Effect.tryPromise({
+      try: () =>
+        octokit.paginate("GET /users/{username}/packages", parameters),
+      catch: (cause) => new RepoOperationError({ cause }),
+    }),
+  );
+  if (Result.isSuccess(userPackages)) {
+    return userPackages.success.map(toPackage);
   }
+
+  const orgPackages = yield* Effect.result(
+    Effect.tryPromise({
+      try: () =>
+        octokit.paginate("GET /orgs/{org}/packages", {
+          org: repo.owner,
+          package_type: "container",
+          per_page: 100,
+        }),
+      catch: (cause) => new RepoOperationError({ cause }),
+    }),
+  );
+  if (Result.isSuccess(orgPackages)) {
+    return orgPackages.success.map(toPackage);
+  }
+  // The GitHub Packages API returns 404 when Packages permission is absent
+  // or when the owner type does not match. Do not expose provider details.
+  return [];
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listGitHubRepoPackages = (repoId: string) =>
+  Effect.runPromise(listGitHubRepoPackagesEffect(repoId));
+
+function isGitHubRepoEffect(repoId: string) {
+  return Effect.gen(function* () {
+    const database = yield* Database;
+    const [repo] = yield* database.query((db) =>
+      db
+        .select({ provider: repoTable.provider })
+        .from(repoTable)
+        .where(eq(repoTable.id, repoId))
+        .limit(1),
+    );
+
+    if (!repo) {
+      return yield* new RepoNotFoundError({ message: "Repo not found" });
+    }
+    return (repo as { provider: string }).provider === "github";
+  });
 }
+
+export { listGitHubRepoReleases, listGitHubRepoPackages };
