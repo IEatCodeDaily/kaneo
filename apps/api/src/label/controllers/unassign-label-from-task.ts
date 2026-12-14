@@ -1,52 +1,64 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { Database } from "../../database/service";
 import { boardTable, labelTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { TaskNotFoundError } from "../../task/errors";
 import { removeLabelFromGitHub } from "../../plugins/github/utils/sync-label-to-github";
+import {
+  LabelNotFoundError,
+  LabelOperationError,
+  LabelValidationError,
+} from "../errors";
 
-async function unassignLabelFromTask(id: string, userId: string) {
-  const label = await db.query.labelTable.findFirst({
-    where: (label, { eq }) => eq(label.id, id),
-  });
+export const unassignLabelFromTaskEffect = Effect.fn(
+  "label.unassignLabelFromTask",
+)(function* (id: string, userId: string) {
+  const database = yield* Database;
+
+  const label = yield* database.query((db) =>
+    db.query.labelTable.findFirst({
+      where: (row, { eq: eqCol }) => eqCol(row.id, id),
+    }),
+  );
 
   if (!label) {
-    throw new HTTPException(404, {
-      message: "Label not found",
-    });
+    return yield* new LabelNotFoundError({ message: "Label not found" });
   }
 
   if (!label.taskId) {
-    throw new HTTPException(400, {
+    return yield* new LabelValidationError({
       message: "Label is not assigned to a task",
     });
   }
 
-  const [task] = await db
-    .select({
-      id: taskTable.id,
-      boardId: taskTable.boardId,
-      organizationId: boardTable.organizationId,
-    })
-    .from(taskTable)
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .where(eq(taskTable.id, label.taskId))
-    .limit(1);
+  const [task] = yield* database.query((db) =>
+    db
+      .select({
+        id: taskTable.id,
+        boardId: taskTable.boardId,
+        organizationId: boardTable.organizationId,
+      })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(eq(taskTable.id, label.taskId))
+      .limit(1),
+  );
 
   if (!task) {
-    throw new HTTPException(404, {
-      message: "Task not found",
-    });
+    return yield* new TaskNotFoundError({ message: "Task not found" });
   }
 
-  const [updatedLabel] = await db
-    .update(labelTable)
-    .set({ taskId: null })
-    .where(eq(labelTable.id, id))
-    .returning();
+  const [updatedLabel] = yield* database.query((db) =>
+    db
+      .update(labelTable)
+      .set({ taskId: null })
+      .where(eq(labelTable.id, id))
+      .returning(),
+  );
 
   if (!updatedLabel) {
-    throw new HTTPException(500, {
+    return yield* new LabelOperationError({
       message: "Failed to detach label from task",
     });
   }
@@ -57,16 +69,22 @@ async function unassignLabelFromTask(id: string, userId: string) {
     });
   }
 
-  await publishEvent("task.label_unassigned", {
-    label: updatedLabel,
-    task,
-    boardId: task.boardId,
-    taskId: label.taskId,
-    userId,
-    type: "label_unassigned",
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(publishEvent("task.label_unassigned", {
+      label: updatedLabel,
+      task,
+      boardId: task.boardId,
+      taskId: label.taskId,
+      userId,
+      type: "label_unassigned",
+    })),
+  );
 
   return updatedLabel;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const unassignLabelFromTask = (id: string, userId: string) =>
+  Effect.runPromise(unassignLabelFromTaskEffect(id, userId));
 
 export default unassignLabelFromTask;

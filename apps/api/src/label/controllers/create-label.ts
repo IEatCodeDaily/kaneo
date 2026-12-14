@@ -72,12 +72,12 @@ export const createLabelEffect = Effect.fn("label.createLabel")(function* (
       });
 
       yield* Effect.promise(() =>
-        publishEvent("task.label_created", {
+        Promise.resolve(publishEvent("task.label_created", {
           boardId: task.boardId,
           taskId: task.id,
           userId: userId,
           type: "label_created",
-        }),
+        })),
       );
     }
     return label;

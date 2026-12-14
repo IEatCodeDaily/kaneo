@@ -170,12 +170,12 @@ export const createTaskRelationEffect = Effect.fn(
   }
 
   yield* Effect.promise(() =>
-    publishEvent("task-relation.created", {
+    Promise.resolve(publishEvent("task-relation.created", {
       ...relation,
       taskId: sourceTaskId,
       boardId: sourceTask.boardId,
       userId,
-    }),
+    })),
   );
 
   return relation;

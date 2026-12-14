@@ -1,17 +1,18 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { labelSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import assignLabelToTask from "./controllers/assign-label-to-task";
-import createLabel from "./controllers/create-label";
-import deleteLabel from "./controllers/delete-label";
-import getLabel from "./controllers/get-label";
-import getLabelsByOrganizationId from "./controllers/get-labels-by-organization-id";
-import getLabelsByTaskId from "./controllers/get-labels-by-task-id";
-import unassignLabelFromTask from "./controllers/unassign-label-from-task";
-import updateLabel from "./controllers/update-label";
+import { assignLabelToTaskEffect } from "./controllers/assign-label-to-task";
+import { createLabelEffect } from "./controllers/create-label";
+import { deleteLabelEffect } from "./controllers/delete-label";
+import { getLabelEffect } from "./controllers/get-label";
+import { getLabelsByOrganizationIdEffect } from "./controllers/get-labels-by-organization-id";
+import { getLabelsByTaskIdEffect } from "./controllers/get-labels-by-task-id";
+import { unassignLabelFromTaskEffect } from "./controllers/unassign-label-from-task";
+import { updateLabelEffect } from "./controllers/update-label";
 
 const label = new Hono<{
   Variables: {
@@ -37,7 +38,7 @@ const label = new Hono<{
     organizationAccess.fromTaskId(),
     async (c) => {
       const { taskId } = c.req.valid("param");
-      const labels = await getLabelsByTaskId(taskId);
+      const labels = await runRoute(getLabelsByTaskIdEffect(taskId));
       return c.json(labels);
     },
   )
@@ -60,7 +61,9 @@ const label = new Hono<{
     organizationAccess.fromParam(),
     async (c) => {
       const { organizationId } = c.req.valid("param");
-      const labels = await getLabelsByOrganizationId(organizationId);
+      const labels = await runRoute(
+        getLabelsByOrganizationIdEffect(organizationId),
+      );
       return c.json(labels);
     },
   )
@@ -93,12 +96,8 @@ const label = new Hono<{
     async (c) => {
       const { name, color, organizationId, taskId } = c.req.valid("json");
       const userId = c.get("userId");
-      const label = await createLabel(
-        name,
-        color,
-        taskId,
-        organizationId,
-        userId,
+      const label = await runRoute(
+        createLabelEffect(name, color, taskId, organizationId, userId),
       );
       return c.json(label);
     },
@@ -122,7 +121,7 @@ const label = new Hono<{
     organizationAccess.fromLabel(),
     async (c) => {
       const { id } = c.req.valid("param");
-      const label = await getLabel(id);
+      const label = await runRoute(getLabelEffect(id));
       return c.json(label);
     },
   )
@@ -149,7 +148,7 @@ const label = new Hono<{
       const { id } = c.req.valid("param");
       const { taskId } = c.req.valid("json");
       const userId = c.get("userId");
-      const label = await assignLabelToTask(id, taskId, userId);
+      const label = await runRoute(assignLabelToTaskEffect(id, taskId, userId));
       return c.json(label);
     },
   )
@@ -174,7 +173,7 @@ const label = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = c.get("userId");
-      const label = await unassignLabelFromTask(id, userId);
+      const label = await runRoute(unassignLabelFromTaskEffect(id, userId));
       return c.json(label);
     },
   )
@@ -206,7 +205,7 @@ const label = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const { name, color } = c.req.valid("json");
-      const label = await updateLabel(id, name, color);
+      const label = await runRoute(updateLabelEffect(id, name, color));
       return c.json(label);
     },
   )
@@ -231,7 +230,7 @@ const label = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = c.get("userId");
-      const label = await deleteLabel(id, userId);
+      const label = await runRoute(deleteLabelEffect(id, userId));
       return c.json(label);
     },
   );

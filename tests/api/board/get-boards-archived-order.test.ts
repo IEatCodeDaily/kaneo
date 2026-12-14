@@ -40,8 +40,8 @@ const ARCHIVED_BOARD = {
   tasks: [],
 };
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     query: {
       boardTable: {
         findMany: (config: Record<string, unknown>) => {
@@ -50,8 +50,9 @@ vi.mock("../../../apps/api/src/database", () => ({
         },
       },
     },
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 // Access filtering is a separate concern with its own tests; let every board
 // through so ordering is the only thing under test.

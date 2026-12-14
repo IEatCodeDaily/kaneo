@@ -132,12 +132,12 @@ export const getBoardTaskRelationsEffect = Effect.fn(
   // A relation must never leak a task from a board the viewer cannot see.
   const visibleBoardIds = new Set(
     yield* Effect.promise(() =>
-      listAccessibleResourceIds({
+      Promise.resolve(listAccessibleResourceIds({
         organizationId,
         resourceType: "board",
         userId,
         resourceIds: [...new Set(foreignRows.map((row) => row.boardId))],
-      }),
+      })),
     ),
   );
 

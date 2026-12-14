@@ -20,8 +20,8 @@ export const createBoardEffect = Effect.fn("board.createBoard")(function* (
 ) {
   const database = yield* Database;
 
-  return yield* database.query((tx) =>
-    tx.transaction(async () => {
+  return yield* database.query((db) =>
+    db.transaction(async (tx) => {
       /*
         No `position` here on purpose. Upstream's reordering commit (207504dc)
         added `position: maxPosition === null ? 0 : maxPosition + 1` plus a `max`

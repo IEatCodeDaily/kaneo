@@ -38,13 +38,13 @@ export const getBoardsEffect = Effect.fn("board.getBoards")(function* (
 
   const accessibleIds = new Set(
     yield* Effect.promise(() =>
-      listAccessibleResourceIds({
+      Promise.resolve(listAccessibleResourceIds({
         organizationId,
         resourceType: "board",
         userId,
         resourceIds: boards.map((board) => board.id),
         teamId,
-      }),
+      })),
     ),
   );
 

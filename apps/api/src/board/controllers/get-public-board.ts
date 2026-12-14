@@ -4,7 +4,7 @@ import { BoardNotFoundError, BoardNotPublicError } from "../errors";
 
 export const getPublicBoardEffect = Effect.fn("board.getPublicBoard")(
   function* (id: string) {
-    const result = yield* Effect.promise(() => getTasks(id));
+    const result = yield* Effect.promise(() => Promise.resolve(getTasks(id)));
 
     if (!result.data) {
       return yield* new BoardNotFoundError({ message: "Board not found" });

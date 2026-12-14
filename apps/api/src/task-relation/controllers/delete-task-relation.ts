@@ -50,14 +50,14 @@ export const deleteTaskRelationEffect = Effect.fn(
 
   if (task) {
     yield* Effect.promise(() =>
-      publishEvent("task-relation.deleted", {
+      Promise.resolve(publishEvent("task-relation.deleted", {
         ...relation,
         taskId: rel.sourceTaskId,
         sourceTaskId: rel.sourceTaskId,
         targetTaskId: rel.targetTaskId,
         boardId: task.boardId,
         userId,
-      }),
+      })),
     );
   }
 
