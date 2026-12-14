@@ -9,19 +9,22 @@ import { isInstanceAdmin } from "../utils/is-instance-admin";
 
 const adminStatusEffect = Effect.fn("admin.status")(function* () {
   const database = yield* Database;
-  const [userCount, organizationCount, installationCount] = yield* Effect.all([
-    database.query((db) =>
-      db.select({ value: count() }).from(schema.userTable),
-    ),
-    database.query((db) =>
-      db.select({ value: count() }).from(schema.organizationTable),
-    ),
-    database.query((db) =>
-      db
-        .select({ value: count() })
-        .from(schema.organizationGithubInstallationTable),
-    ),
-  ]);
+  const [userCount, organizationCount, installationCount] = yield* Effect.all(
+    [
+      database.query((db) =>
+        db.select({ value: count() }).from(schema.userTable),
+      ),
+      database.query((db) =>
+        db.select({ value: count() }).from(schema.organizationTable),
+      ),
+      database.query((db) =>
+        db
+          .select({ value: count() })
+          .from(schema.organizationGithubInstallationTable),
+      ),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   const githubApp = {
     configured: Boolean(
