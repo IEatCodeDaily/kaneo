@@ -1,7 +1,6 @@
 import { Effect, Result } from "effect";
 import { syncGitHubRepoEffect } from "../services/sync-github-repo";
 import {
-  RepoNotFoundError,
   RepoOperationError,
   RepoValidationError,
   GitHubAppError,
