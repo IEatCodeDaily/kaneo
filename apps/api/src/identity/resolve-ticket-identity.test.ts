@@ -71,6 +71,69 @@ describe("resolveTicketIdentityEffect parity", () => {
       },
     });
   });
+
+  // F1 pins: alias resolution through REAL alias-table rows (canned in
+  // fakeDb's select queue at the position the query pipeline asks for them) —
+  // not through a mock repository face, which is how the fallbacks regressed.
+  it("resolves through a real organization-slug alias row", async () => {
+    state.set(
+      fakeDb({
+        selectQueue: [
+          [], // current slug: no match
+          [{ id: "org-1", slug: "nevrlabs" }], // organization_slug_alias join
+          [{ id: "b-1", slug: "KFL" }],
+          [ticket],
+        ],
+      }),
+    );
+    expect(
+      await Effect.runPromise(
+        resolveTicketIdentityEffect("old-org", "kfl-270"),
+      ),
+    ).toEqual({
+      ticketId: "t-1",
+      ticketKey: "KFL-270",
+      number: 270,
+      title: "Identity",
+      organization: { id: "org-1", slug: "nevrlabs" },
+      board: { id: "b-1", key: "KFL" },
+      resolution: {
+        usedOrganizationAlias: true,
+        usedBoardAlias: false,
+        usedLegacyId: false,
+      },
+    });
+  });
+
+  it("resolves through a real board-key alias row", async () => {
+    state.set(
+      fakeDb({
+        selectQueue: [
+          [{ id: "org-1", slug: "nevrlabs" }],
+          [], // current board key: no match
+          [{ id: "b-1", slug: "KFL" }], // board_key_alias join
+          [ticket],
+        ],
+      }),
+    );
+    expect(
+      await Effect.runPromise(
+        resolveTicketIdentityEffect("NevrLabs", "OLDBOARD-270"),
+      ),
+    ).toEqual({
+      ticketId: "t-1",
+      ticketKey: "KFL-270",
+      number: 270,
+      title: "Identity",
+      organization: { id: "org-1", slug: "nevrlabs" },
+      board: { id: "b-1", key: "KFL" },
+      resolution: {
+        usedOrganizationAlias: false,
+        usedBoardAlias: true,
+        usedLegacyId: false,
+      },
+    });
+  });
 });
 
 describe("resolveTicketIdentity parity (database repository)", () => {
