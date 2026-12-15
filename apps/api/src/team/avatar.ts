@@ -48,8 +48,9 @@ export const saveTeamAvatarEffect = Effect.fn("team.saveAvatar")(function* ({
       .returning({ id: schema.teamAvatarTable.id }),
   );
 
-  // Pre-migration face: an empty returning crashed on saved.id and surfaced
-  // through the route's 400 catch — preserved verbatim.
+  // The crash survives (empty RETURNING can't happen on Postgres) but the
+  // face shifts 400→500: the TypeError is now a defect reaching runRoute
+  // instead of the route's 400 catch (review F5).
   const url = buildTeamAvatarUrl((saved as { id: string }).id);
   yield* database.query((db) =>
     db
