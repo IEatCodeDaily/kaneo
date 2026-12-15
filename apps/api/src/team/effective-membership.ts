@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import { Database } from "../database/service";
 
 /**
  * Transitive team membership (sub-teams).
@@ -16,14 +17,12 @@ import db from "../database";
 
 const MAX_DEPTH = 12;
 
-/**
- * Every team the user effectively belongs to: their direct teams plus all
- * ancestors of those teams.
- */
-export async function getEffectiveTeamIdsForUser(
-  userId: string,
-): Promise<string[]> {
-  const result = await db.execute(sql`
+export const getEffectiveTeamIdsForUserEffect = Effect.fn(
+  "team.getEffectiveTeamIdsForUser",
+)(function* (userId: string) {
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    db.execute(sql`
     WITH RECURSIVE effective_team(id, path, depth) AS (
       SELECT tm.team_id, ARRAY[tm.team_id], 1
         FROM team_member tm
@@ -37,9 +36,14 @@ export async function getEffectiveTeamIdsForUser(
          AND et.depth < ${MAX_DEPTH}
     )
     SELECT DISTINCT id FROM effective_team
-  `);
+  `),
+  );
   return (result.rows as Array<{ id: string }>).map((row) => row.id);
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const getEffectiveTeamIdsForUser = (userId: string): Promise<string[]> =>
+  Effect.runPromise(getEffectiveTeamIdsForUserEffect(userId));
 
 export type EffectiveTeamMember = {
   userId: string;
@@ -53,14 +57,12 @@ export type EffectiveTeamMember = {
   viaTeamName: string | null;
 };
 
-/**
- * Everyone who effectively belongs to a team: its direct members plus every
- * member of its descendant sub-teams, each row carrying provenance.
- */
-export async function getEffectiveTeamMembers(
-  teamId: string,
-): Promise<EffectiveTeamMember[]> {
-  const result = await db.execute(sql`
+export const getEffectiveTeamMembersEffect = Effect.fn(
+  "team.getEffectiveTeamMembers",
+)(function* (teamId: string) {
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    db.execute(sql`
     WITH RECURSIVE descendant_team(id, name, path, depth) AS (
       SELECT t.id, t.name, ARRAY[t.id], 1
         FROM team t
@@ -86,7 +88,8 @@ export async function getEffectiveTeamMembers(
            CASE WHEN is_direct THEN NULL ELSE via_team_name END AS via_team_name
       FROM memberships
      ORDER BY user_id, is_direct DESC
-  `);
+  `),
+  );
   return (
     result.rows as Array<{
       user_id: string;
@@ -98,18 +101,25 @@ export async function getEffectiveTeamMembers(
     viaTeamId: row.via_team_id,
     viaTeamName: row.via_team_name,
   }));
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const getEffectiveTeamMembers = (
+  teamId: string,
+): Promise<EffectiveTeamMember[]> =>
+  Effect.runPromise(getEffectiveTeamMembersEffect(teamId));
 
 /**
  * Would making `parentId` the parent of `teamId` create a cycle? True when
  * `parentId` is `teamId` itself or one of its descendants.
  */
-export async function wouldCreateTeamCycle(
-  teamId: string,
-  parentId: string,
-): Promise<boolean> {
+export const wouldCreateTeamCycleEffect = Effect.fn(
+  "team.wouldCreateTeamCycle",
+)(function* (teamId: string, parentId: string) {
   if (teamId === parentId) return true;
-  const result = await db.execute(sql`
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    db.execute(sql`
     WITH RECURSIVE descendant_team(id, path, depth) AS (
       SELECT t.id, ARRAY[t.id], 1
         FROM team t
@@ -122,6 +132,14 @@ export async function wouldCreateTeamCycle(
          AND dt.depth < ${MAX_DEPTH}
     )
     SELECT 1 FROM descendant_team WHERE id = ${parentId} LIMIT 1
-  `);
+  `),
+  );
   return result.rows.length > 0;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const wouldCreateTeamCycle = (
+  teamId: string,
+  parentId: string,
+): Promise<boolean> =>
+  Effect.runPromise(wouldCreateTeamCycleEffect(teamId, parentId));

@@ -1,5 +1,7 @@
 import { eq } from "drizzle-orm";
-import db, { schema } from "../../database";
+import { Effect } from "effect";
+import { schema } from "../../database";
+import { Database } from "../../database/service";
 
 /**
  * Organizations the authenticated principal can access.
@@ -13,41 +15,51 @@ import db, { schema } from "../../database";
  * - an agent key carries `metadata.organizationId` and sees ONLY that org
  * - otherwise the key acts as its owning user: membership list
  */
-export default async function listOrganizations(
-  userId: string,
-  apiKeyMetadata?: unknown,
-) {
+export const listOrganizationsEffect = Effect.fn(
+  "organization.listOrganizations",
+)(function* (userId: string, apiKeyMetadata?: unknown) {
+  const database = yield* Database;
   const agentOrganizationId = parseAgentOrganizationId(apiKeyMetadata);
   if (agentOrganizationId) {
-    return db
+    return yield* database.query((db) =>
+      db
+        .select({
+          id: schema.organizationTable.id,
+          name: schema.organizationTable.name,
+          slug: schema.organizationTable.slug,
+          logo: schema.organizationTable.logo,
+        })
+        .from(schema.organizationTable)
+        .where(eq(schema.organizationTable.id, agentOrganizationId)),
+    );
+  }
+
+  return yield* database.query((db) =>
+    db
       .select({
         id: schema.organizationTable.id,
         name: schema.organizationTable.name,
         slug: schema.organizationTable.slug,
         logo: schema.organizationTable.logo,
+        role: schema.organizationMemberTable.role,
       })
-      .from(schema.organizationTable)
-      .where(eq(schema.organizationTable.id, agentOrganizationId));
-  }
+      .from(schema.organizationMemberTable)
+      .innerJoin(
+        schema.organizationTable,
+        eq(
+          schema.organizationMemberTable.organizationId,
+          schema.organizationTable.id,
+        ),
+      )
+      .where(eq(schema.organizationMemberTable.userId, userId)),
+  );
+});
 
-  return db
-    .select({
-      id: schema.organizationTable.id,
-      name: schema.organizationTable.name,
-      slug: schema.organizationTable.slug,
-      logo: schema.organizationTable.logo,
-      role: schema.organizationMemberTable.role,
-    })
-    .from(schema.organizationMemberTable)
-    .innerJoin(
-      schema.organizationTable,
-      eq(
-        schema.organizationMemberTable.organizationId,
-        schema.organizationTable.id,
-      ),
-    )
-    .where(eq(schema.organizationMemberTable.userId, userId));
-}
+/** Promise boundary (same signature as before the migration). */
+const listOrganizations = (userId: string, apiKeyMetadata?: unknown) =>
+  Effect.runPromise(listOrganizationsEffect(userId, apiKeyMetadata));
+
+export default listOrganizations;
 
 function parseAgentOrganizationId(metadata?: unknown): string | null {
   if (!metadata) return null;

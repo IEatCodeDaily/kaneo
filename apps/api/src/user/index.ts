@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { MAX_AVATAR_BYTES } from "./avatar";
-import deleteAvatar from "./controllers/delete-avatar";
-import saveAvatar from "./controllers/save-avatar";
+import { deleteAvatarEffect } from "./controllers/delete-avatar";
+import { saveAvatarEffect } from "./controllers/save-avatar";
 
 const httpErrorSchema = v.object({ message: v.string() });
 
@@ -57,15 +57,9 @@ const user = new Hono<{
     async (c) => {
       const userId = c.get("userId");
       const { contentType, data } = c.req.valid("json");
-
-      try {
-        return c.json(await saveAvatar({ userId, contentType, data }));
-      } catch (error) {
-        throw new HTTPException(400, {
-          message:
-            error instanceof Error ? error.message : "Invalid avatar upload",
-        });
-      }
+      return c.json(
+        await runRoute(saveAvatarEffect({ userId, contentType, data })),
+      );
     },
   )
   .delete(
@@ -92,7 +86,7 @@ const user = new Hono<{
       },
     }),
     async (c) => {
-      return c.json(await deleteAvatar(c.get("userId")));
+      return c.json(await runRoute(deleteAvatarEffect(c.get("userId"))));
     },
   );
 

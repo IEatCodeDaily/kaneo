@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
+import db, { type DatabaseInstance } from "../database";
 import {
   boardKeyAliasTable,
   boardTable,
@@ -7,6 +8,7 @@ import {
   organizationTable,
   taskTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 import {
   normalizeBoardKey,
   normalizeOrganizationSlug,
@@ -49,62 +51,37 @@ export type TicketIdentityRepository = {
   ): Promise<(TicketIdentity & { boardSlug: string }) | null>;
 };
 
-export async function resolveTicketIdentity(
-  organizationIdentifier: string,
-  ticketIdentifier: string,
-  repository: TicketIdentityRepository = databaseTicketIdentityRepository,
-): Promise<ResolvedTicketIdentity | null> {
-  const organization = await repository.findOrganization(
-    organizationIdentifier,
-  );
-  if (!organization) return null;
+/** Pure shaping shared by the Promise boundary and the Effect core. */
+const shapeResolvedIdentity = (
+  organization: { id: string; slug: string; alias: boolean },
+  board: { id: string; slug: string; alias?: boolean },
+  ticket: TicketIdentity,
+  usedLegacyId: boolean,
+): ResolvedTicketIdentity => ({
+  ticketId: ticket.id,
+  ticketKey: `${normalizeBoardKey(board.slug)}-${ticket.number}`,
+  number: ticket.number,
+  title: ticket.title,
+  organization: { id: organization.id, slug: organization.slug },
+  board: { id: board.id, key: normalizeBoardKey(board.slug) },
+  resolution: {
+    usedOrganizationAlias: organization.alias,
+    usedBoardAlias: usedLegacyId ? false : Boolean(board.alias),
+    usedLegacyId,
+  },
+});
 
-  const parsed = parseTicketKey(ticketIdentifier);
-  if (parsed) {
-    const board = await repository.findBoard(
-      organization.id,
-      normalizeBoardKey(parsed.boardKey),
-    );
-    if (!board) return null;
-    const ticket = await repository.findTicketByNumber(board.id, parsed.number);
-    if (!ticket) return null;
-    return {
-      ticketId: ticket.id,
-      ticketKey: `${normalizeBoardKey(board.slug)}-${ticket.number}`,
-      number: ticket.number,
-      title: ticket.title,
-      organization: { id: organization.id, slug: organization.slug },
-      board: { id: board.id, key: normalizeBoardKey(board.slug) },
-      resolution: {
-        usedOrganizationAlias: organization.alias,
-        usedBoardAlias: board.alias,
-        usedLegacyId: false,
-      },
-    };
-  }
-
-  const ticket = await repository.findTicketById(
-    organization.id,
-    ticketIdentifier,
-  );
-  if (!ticket) return null;
-  return {
-    ticketId: ticket.id,
-    ticketKey: `${normalizeBoardKey(ticket.boardSlug)}-${ticket.number}`,
-    number: ticket.number,
-    title: ticket.title,
-    organization: { id: organization.id, slug: organization.slug },
-    board: { id: ticket.boardId, key: normalizeBoardKey(ticket.boardSlug) },
-    resolution: {
-      usedOrganizationAlias: organization.alias,
-      usedBoardAlias: false,
-      usedLegacyId: true,
-    },
-  };
-}
-
-export const databaseTicketIdentityRepository: TicketIdentityRepository = {
-  async findOrganization(identifier) {
+/**
+ * Shared ticket-identity queries — the ONE implementation behind both faces
+ * (the Promise repository and the Effect core). The slug-alias fallbacks live
+ * here so neither face can drop them (review F1/F3): renamed organizations
+ * and renamed board keys keep resolving.
+ */
+export const ticketIdentityQueries = {
+  async findOrganization(
+    db: DatabaseInstance,
+    identifier: string,
+  ): Promise<OrganizationIdentity | null> {
     const normalized = normalizeOrganizationSlug(identifier);
     const [current] = await db
       .select({ id: organizationTable.id, slug: organizationTable.slug })
@@ -125,7 +102,11 @@ export const databaseTicketIdentityRepository: TicketIdentityRepository = {
       .limit(1);
     return alias ? { ...alias, alias: true } : null;
   },
-  async findBoard(organizationId, key) {
+  async findBoard(
+    db: DatabaseInstance,
+    organizationId: string,
+    key: string,
+  ): Promise<BoardIdentity | null> {
     const normalized = key.toLowerCase();
     const [current] = await db
       .select({ id: boardTable.id, slug: boardTable.slug })
@@ -151,7 +132,11 @@ export const databaseTicketIdentityRepository: TicketIdentityRepository = {
       .limit(1);
     return alias ? { ...alias, alias: true } : null;
   },
-  async findTicketByNumber(boardId, number) {
+  async findTicketByNumber(
+    db: DatabaseInstance,
+    boardId: string,
+    number: number,
+  ): Promise<TicketIdentity | null> {
     const [ticket] = await db
       .select({
         id: taskTable.id,
@@ -170,7 +155,11 @@ export const databaseTicketIdentityRepository: TicketIdentityRepository = {
       .limit(1);
     return ticket?.number == null ? null : (ticket as TicketIdentity);
   },
-  async findTicketById(organizationId, ticketId) {
+  async findTicketById(
+    db: DatabaseInstance,
+    organizationId: string,
+    ticketId: string,
+  ): Promise<(TicketIdentity & { boardSlug: string }) | null> {
     const [ticket] = await db
       .select({
         id: taskTable.id,
@@ -193,4 +182,88 @@ export const databaseTicketIdentityRepository: TicketIdentityRepository = {
       ? null
       : (ticket as TicketIdentity & { boardSlug: string });
   },
+};
+
+export const resolveTicketIdentityEffect = Effect.fn(
+  "identity.resolveTicketIdentity",
+)(function* (organizationIdentifier: string, ticketIdentifier: string) {
+  const database = yield* Database;
+  const organization = yield* database.query((db) =>
+    ticketIdentityQueries.findOrganization(db, organizationIdentifier),
+  );
+  if (!organization) return null;
+
+  const parsed = parseTicketKey(ticketIdentifier);
+  if (parsed) {
+    const board = yield* database.query((db) =>
+      ticketIdentityQueries.findBoard(
+        db,
+        organization.id,
+        normalizeBoardKey(parsed.boardKey),
+      ),
+    );
+    if (!board) return null;
+    const ticket = yield* database.query((db) =>
+      ticketIdentityQueries.findTicketByNumber(db, board.id, parsed.number),
+    );
+    if (!ticket) return null;
+    return shapeResolvedIdentity(organization, board, ticket, false);
+  }
+
+  const ticket = yield* database.query((db) =>
+    ticketIdentityQueries.findTicketById(db, organization.id, ticketIdentifier),
+  );
+  if (!ticket) return null;
+  return shapeResolvedIdentity(
+    organization,
+    { id: ticket.boardId, slug: ticket.boardSlug },
+    ticket,
+    true,
+  );
+});
+
+export async function resolveTicketIdentity(
+  organizationIdentifier: string,
+  ticketIdentifier: string,
+  repository: TicketIdentityRepository = databaseTicketIdentityRepository,
+): Promise<ResolvedTicketIdentity | null> {
+  const organization = await repository.findOrganization(
+    organizationIdentifier,
+  );
+  if (!organization) return null;
+
+  const parsed = parseTicketKey(ticketIdentifier);
+  if (parsed) {
+    const board = await repository.findBoard(
+      organization.id,
+      normalizeBoardKey(parsed.boardKey),
+    );
+    if (!board) return null;
+    const ticket = await repository.findTicketByNumber(board.id, parsed.number);
+    if (!ticket) return null;
+    return shapeResolvedIdentity(organization, board, ticket, false);
+  }
+
+  const ticket = await repository.findTicketById(
+    organization.id,
+    ticketIdentifier,
+  );
+  if (!ticket) return null;
+  return shapeResolvedIdentity(
+    organization,
+    { id: ticket.boardId, slug: ticket.boardSlug },
+    ticket,
+    true,
+  );
+}
+
+export const databaseTicketIdentityRepository: TicketIdentityRepository = {
+  findOrganization: (identifier) =>
+    ticketIdentityQueries.findOrganization(db, identifier),
+  findBoard: (organizationId, key) =>
+    ticketIdentityQueries.findBoard(db, organizationId, key),
+  findTicketByNumber: (boardId, number) =>
+    ticketIdentityQueries.findTicketByNumber(db, boardId, number),
+  findTicketById: (organizationId, ticketId) =>
+    ticketIdentityQueries.findTicketById(db, organizationId, ticketId),
 };

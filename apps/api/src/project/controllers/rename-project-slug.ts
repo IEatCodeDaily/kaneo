@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { publishEvent } from "../../events";
-import { renameProjectSlug } from "../../identity/rename-identity";
+import { renameProjectSlugEffect } from "../../identity/rename-identity";
 import { findProjectById } from "../project-projection";
 
 export const renameProjectSlugControllerEffect = Effect.fn(
@@ -11,9 +11,10 @@ export const renameProjectSlugControllerEffect = Effect.fn(
   slug: string,
   userId: string,
 ) {
-  yield* Effect.promise(() =>
-    renameProjectSlug(projectId, organizationId, slug),
-  );
+  // Typed twin: the rename core's tagged errors (400/404/409) flow through
+  // the runRoute bridge with their static statuses instead of dying as
+  // defects under Effect.promise.
+  yield* renameProjectSlugEffect(projectId, organizationId, slug);
   yield* Effect.promise(() =>
     Promise.resolve(
       publishEvent("project.updated", { organizationId, projectId }),

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { organizationMemberTable, userTable } from "../../database/schema";
+import { Database } from "../../database/service";
 
 export type PrincipalKind = "user" | "agent";
 
@@ -21,25 +22,32 @@ export type OrganizationPrincipal = {
  * need to tell agents apart from humans (e.g. the assignee picker's
  * Users/Agents/Teams grouping) must use this endpoint instead.
  */
-async function getOrganizationPrincipals(
-  organizationId: string,
-): Promise<OrganizationPrincipal[]> {
-  const rows = await db
-    .select({
-      id: userTable.id,
-      name: userTable.name,
-      email: userTable.email,
-      image: userTable.image,
-      role: userTable.role,
-    })
-    .from(organizationMemberTable)
-    .innerJoin(userTable, eq(organizationMemberTable.userId, userTable.id))
-    .where(eq(organizationMemberTable.organizationId, organizationId));
+export const getOrganizationPrincipalsEffect = Effect.fn(
+  "organization.getPrincipals",
+)(function* (organizationId: string) {
+  const database = yield* Database;
+  const rows = yield* database.query((db) =>
+    db
+      .select({
+        id: userTable.id,
+        name: userTable.name,
+        email: userTable.email,
+        image: userTable.image,
+        role: userTable.role,
+      })
+      .from(organizationMemberTable)
+      .innerJoin(userTable, eq(organizationMemberTable.userId, userTable.id))
+      .where(eq(organizationMemberTable.organizationId, organizationId)),
+  );
 
   return rows.map(({ role, ...user }) => ({
     ...user,
     kind: role === "agent" ? "agent" : "user",
   }));
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const getOrganizationPrincipals = (organizationId: string) =>
+  Effect.runPromise(getOrganizationPrincipalsEffect(organizationId));
 
 export default getOrganizationPrincipals;

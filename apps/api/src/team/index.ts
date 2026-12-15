@@ -1,16 +1,27 @@
 import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db, { schema } from "../database";
+import { schema } from "../database";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 import { publishEvent } from "../events";
 import { organizationAccess } from "../utils/organization-access-middleware";
-import { deleteTeamAvatar, MAX_AVATAR_BYTES, saveTeamAvatar } from "./avatar";
 import {
-  getEffectiveTeamMembers,
-  wouldCreateTeamCycle,
+  deleteTeamAvatarEffect,
+  MAX_AVATAR_BYTES,
+  saveTeamAvatarEffect,
+} from "./avatar";
+import {
+  getEffectiveTeamMembersEffect,
+  wouldCreateTeamCycleEffect,
 } from "./effective-membership";
+import {
+  TeamCycleError,
+  TeamNotFoundError,
+  TeamParentNotFoundError,
+} from "./errors";
 
 const httpErrorSchema = v.object({ message: v.string() });
 
@@ -19,6 +30,113 @@ const avatarResponseSchema = v.object({
   url: v.string(),
   size: v.number(),
 });
+
+const findTeamInOrganizationEffect = Effect.fn("team.findInOrganization")(
+  function* (teamId: string, organizationId: string) {
+    const database = yield* Database;
+    const [target] = yield* database.query((db) =>
+      db
+        .select({ id: schema.teamTable.id })
+        .from(schema.teamTable)
+        .where(
+          and(
+            eq(schema.teamTable.id, teamId),
+            eq(schema.teamTable.organizationId, organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    return target ?? null;
+  },
+);
+
+const setTeamParentEffect = Effect.fn("team.setParent")(function* (
+  teamId: string,
+  organizationId: string,
+  parentTeamId: string | null,
+) {
+  const database = yield* Database;
+  const target = yield* findTeamInOrganizationEffect(teamId, organizationId);
+  if (!target) {
+    return yield* new TeamNotFoundError({ message: "Team not found" });
+  }
+
+  if (parentTeamId !== null) {
+    const parent = yield* findTeamInOrganizationEffect(
+      parentTeamId,
+      organizationId,
+    );
+    if (!parent) {
+      return yield* new TeamParentNotFoundError({
+        message: "Parent team not found",
+      });
+    }
+    if (yield* wouldCreateTeamCycleEffect(teamId, parentTeamId)) {
+      return yield* new TeamCycleError({
+        message:
+          "That parent would create a cycle: a team cannot nest under itself or one of its own sub-teams",
+      });
+    }
+  }
+
+  const [updated] = yield* database.query((db) =>
+    db
+      .update(schema.teamTable)
+      .set({ parentTeamId })
+      .where(eq(schema.teamTable.id, teamId))
+      .returning({
+        id: schema.teamTable.id,
+        parentTeamId: schema.teamTable.parentTeamId,
+      }),
+  );
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("resource-access.changed", { organizationId }),
+    ),
+  );
+  return updated;
+});
+
+const listTeamHierarchyEffect = Effect.fn("team.hierarchy")(function* (
+  organizationId: string,
+) {
+  const database = yield* Database;
+  return yield* database.query((db) =>
+    db
+      .select({
+        id: schema.teamTable.id,
+        parentTeamId: schema.teamTable.parentTeamId,
+      })
+      .from(schema.teamTable)
+      .where(eq(schema.teamTable.organizationId, organizationId)),
+  );
+});
+
+const getTeamEffectiveMembersEffect = Effect.fn("team.effectiveMembers")(
+  function* (teamId: string, organizationId: string) {
+    const target = yield* findTeamInOrganizationEffect(teamId, organizationId);
+    if (!target) {
+      return yield* new TeamNotFoundError({ message: "Team not found" });
+    }
+    return yield* getEffectiveTeamMembersEffect(teamId);
+  },
+);
+
+const deleteTeamAvatarRouteEffect = Effect.fn("team.deleteAvatarRoute")(
+  function* (teamId: string) {
+    const database = yield* Database;
+    const [team] = yield* database.query((db) =>
+      db
+        .select({ image: schema.teamTable.image })
+        .from(schema.teamTable)
+        .where(eq(schema.teamTable.id, teamId))
+        .limit(1),
+    );
+    const avatarId = team?.image?.split("/").pop();
+    if (!avatarId) return { deleted: false };
+    return yield* deleteTeamAvatarEffect(avatarId);
+  },
+);
 
 /**
  * Sub-team endpoints. Team CRUD itself lives in Better Auth's organization
@@ -60,13 +178,7 @@ const team = new Hono<{
     organizationAccess.fromQuery(),
     async (c) => {
       const organizationId = c.get("organizationId");
-      const rows = await db
-        .select({
-          id: schema.teamTable.id,
-          parentTeamId: schema.teamTable.parentTeamId,
-        })
-        .from(schema.teamTable)
-        .where(eq(schema.teamTable.organizationId, organizationId));
+      const rows = await runRoute(listTeamHierarchyEffect(organizationId));
       return c.json(rows);
     },
   )
@@ -106,51 +218,11 @@ const team = new Hono<{
       const { teamId } = c.req.valid("param");
       const { parentTeamId } = c.req.valid("json");
       const organizationId = c.get("organizationId");
-
-      const [target] = await db
-        .select({ id: schema.teamTable.id })
-        .from(schema.teamTable)
-        .where(
-          and(
-            eq(schema.teamTable.id, teamId),
-            eq(schema.teamTable.organizationId, organizationId),
-          ),
-        )
-        .limit(1);
-      if (!target) throw new HTTPException(404, { message: "Team not found" });
-
-      if (parentTeamId !== null) {
-        const [parent] = await db
-          .select({ id: schema.teamTable.id })
-          .from(schema.teamTable)
-          .where(
-            and(
-              eq(schema.teamTable.id, parentTeamId),
-              eq(schema.teamTable.organizationId, organizationId),
-            ),
-          )
-          .limit(1);
-        if (!parent) {
-          throw new HTTPException(404, { message: "Parent team not found" });
-        }
-        if (await wouldCreateTeamCycle(teamId, parentTeamId)) {
-          throw new HTTPException(409, {
-            message:
-              "That parent would create a cycle: a team cannot nest under itself or one of its own sub-teams",
-          });
-        }
-      }
-
-      const [updated] = await db
-        .update(schema.teamTable)
-        .set({ parentTeamId })
-        .where(eq(schema.teamTable.id, teamId))
-        .returning({
-          id: schema.teamTable.id,
-          parentTeamId: schema.teamTable.parentTeamId,
-        });
-      await publishEvent("resource-access.changed", { organizationId });
-      return c.json(updated);
+      return c.json(
+        await runRoute(
+          setTeamParentEffect(teamId, organizationId, parentTeamId),
+        ),
+      );
     },
   )
   .get(
@@ -185,18 +257,9 @@ const team = new Hono<{
     async (c) => {
       const { teamId } = c.req.valid("param");
       const organizationId = c.get("organizationId");
-      const [target] = await db
-        .select({ id: schema.teamTable.id })
-        .from(schema.teamTable)
-        .where(
-          and(
-            eq(schema.teamTable.id, teamId),
-            eq(schema.teamTable.organizationId, organizationId),
-          ),
-        )
-        .limit(1);
-      if (!target) throw new HTTPException(404, { message: "Team not found" });
-      return c.json(await getEffectiveTeamMembers(teamId));
+      return c.json(
+        await runRoute(getTeamEffectiveMembersEffect(teamId, organizationId)),
+      );
     },
   )
   .put(
@@ -231,15 +294,9 @@ const team = new Hono<{
     async (c) => {
       const { teamId } = c.req.valid("param");
       const { contentType, data } = c.req.valid("json");
-
-      try {
-        return c.json(await saveTeamAvatar({ teamId, contentType, data }));
-      } catch (error) {
-        throw new HTTPException(400, {
-          message:
-            error instanceof Error ? error.message : "Invalid avatar upload",
-        });
-      }
+      return c.json(
+        await runRoute(saveTeamAvatarEffect({ teamId, contentType, data })),
+      );
     },
   )
   .delete(
@@ -262,14 +319,7 @@ const team = new Hono<{
     validator("param", v.object({ teamId: v.string() })),
     async (c) => {
       const { teamId } = c.req.valid("param");
-      const [team] = await db
-        .select({ image: schema.teamTable.image })
-        .from(schema.teamTable)
-        .where(eq(schema.teamTable.id, teamId))
-        .limit(1);
-      const avatarId = team?.image?.split("/").pop();
-      if (!avatarId) return c.json({ deleted: false });
-      return c.json(await deleteTeamAvatar(avatarId));
+      return c.json(await runRoute(deleteTeamAvatarRouteEffect(teamId)));
     },
   );
 

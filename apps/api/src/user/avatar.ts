@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { UserAvatarValidationError } from "./errors";
+
 export const MAX_AVATAR_BYTES = 512 * 1024;
 
 const AVATAR_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
@@ -85,3 +88,21 @@ export function decodeAvatarUpload(input: {
 export function buildAvatarUrl(avatarId: string) {
   return `/api/user/avatar/${avatarId}`;
 }
+
+/**
+ * Typed twin of the sync decodeAvatarUpload boundary: same exact messages,
+ * raised as UserAvatarValidationError (400) so Effect cores consume the
+ * typed channel (see src/effect/README.md patterns).
+ */
+export const decodeAvatarUploadEffect = (input: {
+  contentType: string;
+  data: string;
+}) =>
+  Effect.try({
+    try: () => decodeAvatarUpload(input),
+    catch: (error) =>
+      new UserAvatarValidationError({
+        message:
+          error instanceof Error ? error.message : "Invalid avatar upload",
+      }),
+  });

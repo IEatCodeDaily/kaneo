@@ -18,6 +18,8 @@ async function loadService(singleOrgMode: boolean) {
   }));
   vi.doMock("../../apps/api/src/database", () => ({
     default: { select, transaction: vi.fn() },
+    // The Effect Database seam resolves the same mocked instance.
+    getDatabase: () => ({ select, transaction: vi.fn() }),
     schema: {
       organizationMemberTable: { organizationId: {}, userId: {} },
       oidcTeamSyncConfigTable: { organizationId: {} },

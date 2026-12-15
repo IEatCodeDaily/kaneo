@@ -14,13 +14,14 @@ export default defineConfig({
       // it again with the project/repo migration suites (measured 64.19
       // stmts / 53.86 branch / 60.3 funcs / 64.66 lines); the E2-final repo
       // continuation raised it to 68/58/62/68 (measured 69.2 stmts / 59.86
-      // branch / 63.35 funcs / 69.65 lines). Ratchet UP as coverage grows;
-      // never down.
+      // branch / 63.35 funcs / 69.65 lines); E3 raised it with the identity &
+      // access migration suites (measured 71.84 stmts / 61.91 branch / 66.01
+      // funcs / 72.26 lines). Ratchet UP as coverage grows; never down.
       thresholds: {
-        statements: 68,
-        branches: 58,
-        functions: 62,
-        lines: 68,
+        statements: 70,
+        branches: 60,
+        functions: 64,
+        lines: 70,
       },
     },
   },

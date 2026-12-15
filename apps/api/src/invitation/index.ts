@@ -1,7 +1,9 @@
 import type { User } from "better-auth/types";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import getInvitationDetailsController from "./controllers/get-invitation-details";
 import getUserPendingInvitations from "./controllers/get-user-pending-invitations";
 
@@ -49,7 +51,11 @@ const invitation = new Hono<{
       }
 
       const userEmail = c.get("userEmail");
-      const invitations = await getUserPendingInvitations(userEmail);
+      const invitations = await runRoute(
+        Effect.promise(() =>
+          Promise.resolve(getUserPendingInvitations(userEmail)),
+        ),
+      );
       return c.json(invitations);
     },
   )
@@ -89,7 +95,11 @@ const invitation = new Hono<{
     validator("param", v.object({ id: v.string() })),
     async (c) => {
       const { id } = c.req.valid("param");
-      const result = await getInvitationDetailsController(id);
+      const result = await runRoute(
+        Effect.promise(() =>
+          Promise.resolve(getInvitationDetailsController(id)),
+        ),
+      );
       return c.json(result);
     },
   );

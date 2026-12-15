@@ -15,9 +15,19 @@ const mocks = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("../../../apps/api/src/database", () => ({
   default: {
     select: () => ({
-      from: () => ({ innerJoin: () => ({ where: () => mocks.rows }) }),
+      from: () => ({
+        innerJoin: () => ({ where: () => Promise.resolve(mocks.rows) }),
+      }),
     }),
   },
+  // The Effect Database seam resolves the same mocked instance.
+  getDatabase: () => ({
+    select: () => ({
+      from: () => ({
+        innerJoin: () => ({ where: () => Promise.resolve(mocks.rows) }),
+      }),
+    }),
+  }),
   schema: {},
 }));
 

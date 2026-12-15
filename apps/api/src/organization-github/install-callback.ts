@@ -1,10 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { Effect } from "effect";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
-import db from "../database";
 import { organizationGithubInstallationTable } from "../database/schema";
+import { Database } from "../database/service";
 import { getGithubApp } from "../plugins/github/utils/github-app";
+import {
+  GithubAppNotConfiguredError,
+  GithubInstallationNoAccountError,
+} from "./errors";
 
 const MAX_STATE_AGE_MS = 5 * 60 * 1000;
 
@@ -60,55 +65,76 @@ export function parseInstallState(
   return state;
 }
 
-export async function saveOrganizationInstallation(
-  organizationId: string,
-  installationId: number,
-) {
+export const saveOrganizationInstallationEffect = Effect.fn(
+  "organizationGithub.saveInstallation",
+)(function* (organizationId: string, installationId: number) {
   const app = getGithubApp();
-  if (!app)
-    throw new HTTPException(503, { message: "GitHub App is not configured" });
-  const { data: installation } = await app.octokit.rest.apps.getInstallation({
-    installation_id: installationId,
-  });
-  if (!installation.account)
-    throw new HTTPException(400, {
+  if (!app) {
+    return yield* new GithubAppNotConfiguredError({
+      message: "GitHub App is not configured",
+    });
+  }
+  // Declared delta (review F2): an octokit rejection still fails with 500,
+  // but as a defect → runRoute → HTTPException with the message as plain
+  // text — the pre-migration JSON envelope body is gone. The install-callback
+  // redirect flow is unaffected (it catches everything → "failed" redirect).
+  const { data: installation } = yield* Effect.promise(() =>
+    app.octokit.rest.apps.getInstallation({
+      installation_id: installationId,
+    }),
+  );
+  if (!installation.account) {
+    return yield* new GithubInstallationNoAccountError({
       message: "GitHub installation has no account",
     });
+  }
   const account = installation.account as {
     id: number;
     login: string;
     type?: string;
     avatar_url?: string;
   };
-  const [saved] = await db
-    .insert(organizationGithubInstallationTable)
-    .values({
-      organizationId,
-      installationId,
-      accountId: account.id,
-      accountLogin: account.login,
-      accountType: account.type ?? "Unknown",
-      accountAvatarUrl: account.avatar_url ?? null,
-      repositorySelection: installation.repository_selection,
-      permissions: installation.permissions,
-    })
-    .onConflictDoUpdate({
-      target: [
-        organizationGithubInstallationTable.organizationId,
-        organizationGithubInstallationTable.installationId,
-      ],
-      set: {
+  const database = yield* Database;
+  const [saved] = yield* database.query((db) =>
+    db
+      .insert(organizationGithubInstallationTable)
+      .values({
+        organizationId,
+        installationId,
+        accountId: account.id,
         accountLogin: account.login,
         accountType: account.type ?? "Unknown",
         accountAvatarUrl: account.avatar_url ?? null,
         repositorySelection: installation.repository_selection,
         permissions: installation.permissions,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
+      })
+      .onConflictDoUpdate({
+        target: [
+          organizationGithubInstallationTable.organizationId,
+          organizationGithubInstallationTable.installationId,
+        ],
+        set: {
+          accountLogin: account.login,
+          accountType: account.type ?? "Unknown",
+          accountAvatarUrl: account.avatar_url ?? null,
+          repositorySelection: installation.repository_selection,
+          permissions: installation.permissions,
+          updatedAt: new Date(),
+        },
+      })
+      .returning(),
+  );
   return saved;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+export const saveOrganizationInstallation = (
+  organizationId: string,
+  installationId: number,
+) =>
+  Effect.runPromise(
+    saveOrganizationInstallationEffect(organizationId, installationId),
+  );
 
 function connectionsRedirect(
   organizationId: string,
@@ -123,6 +149,8 @@ function connectionsRedirect(
   return Response.redirect(url.toString(), 303);
 }
 
+// The install callback is Better Auth/OAuth flow glue (state token + session
+// check + redirects): it stays untouched per the E3 carve-out.
 export async function handleOrganizationGithubInstallCallback(c: Context) {
   const installationId = Number(c.req.query("installation_id"));
   const stateValue = c.req.query("state");

@@ -1,9 +1,11 @@
 import { and, eq } from "drizzle-orm";
+import { Data, Effect } from "effect";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
-import db, { schema } from "../database";
+import { schema } from "../database";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 import { publishEvent } from "../events";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
@@ -56,55 +58,274 @@ function resourceTable(resourceType: ResourceParams["resourceType"]) {
   }
 }
 
-async function validateResource(params: ResourceParams) {
-  const table = resourceTable(params.resourceType);
-  const [resource] = await db
-    .select({ id: table.id })
-    .from(table)
-    .where(
-      and(
-        eq(table.id, params.resourceId),
-        eq(table.organizationId, params.organizationId),
-      ),
-    )
-    .limit(1);
-  if (!resource)
-    throw new HTTPException(404, { message: "Resource not found" });
+/* Typed cores for the grant flows. The HTTPException-based validation errors
+   below are the ONE sanctioned sync-throw family (see effect/README.md
+   pattern 4): they pass through the bridge byte-identically. */
+
+class ResourceNotFoundError extends Data.TaggedError("ResourceNotFoundError")<{
+  readonly message: string;
+}> {
+  static status = 404;
 }
 
-async function validatePrincipal(organizationId: string, body: GrantBody) {
-  if (body.principalType === "user") {
-    const [member] = await db
-      .select({ id: schema.organizationMemberTable.id })
-      .from(schema.organizationMemberTable)
+class PrincipalNotMemberError extends Data.TaggedError(
+  "PrincipalNotMemberError",
+)<{
+  readonly message: string;
+}> {
+  static status = 400;
+}
+
+class PrincipalTeamMismatchError extends Data.TaggedError(
+  "PrincipalTeamMismatchError",
+)<{
+  readonly message: string;
+}> {
+  static status = 400;
+}
+
+class GrantNotFoundError extends Data.TaggedError("GrantNotFoundError")<{
+  readonly message: string;
+}> {
+  static status = 404;
+}
+
+const validateResourceEffect = Effect.fn("resourceGrant.validateResource")(
+  function* (params: ResourceParams) {
+    const table = resourceTable(params.resourceType);
+    const database = yield* Database;
+    const [resource] = yield* database.query((db) =>
+      db
+        .select({ id: table.id })
+        .from(table)
+        .where(
+          and(
+            eq(table.id, params.resourceId),
+            eq(table.organizationId, params.organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!resource) {
+      return yield* new ResourceNotFoundError({
+        message: "Resource not found",
+      });
+    }
+  },
+);
+
+const validatePrincipalEffect = Effect.fn("resourceGrant.validatePrincipal")(
+  function* (organizationId: string, body: GrantBody) {
+    const database = yield* Database;
+    if (body.principalType === "user") {
+      const [member] = yield* database.query((db) =>
+        db
+          .select({ id: schema.organizationMemberTable.id })
+          .from(schema.organizationMemberTable)
+          .where(
+            and(
+              eq(schema.organizationMemberTable.organizationId, organizationId),
+              eq(schema.organizationMemberTable.userId, body.principalId),
+            ),
+          )
+          .limit(1),
+      );
+      if (!member) {
+        return yield* new PrincipalNotMemberError({
+          message: "User is not an organization member",
+        });
+      }
+      return;
+    }
+    const [team] = yield* database.query((db) =>
+      db
+        .select({ id: schema.teamTable.id })
+        .from(schema.teamTable)
+        .where(
+          and(
+            eq(schema.teamTable.organizationId, organizationId),
+            eq(schema.teamTable.id, body.principalId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!team) {
+      return yield* new PrincipalTeamMismatchError({
+        message: "Team does not belong to the organization",
+      });
+    }
+  },
+);
+
+const listGrantsEffect = Effect.fn("resourceGrant.list")(function* (
+  params: ResourceParams,
+) {
+  const database = yield* Database;
+  return yield* database.query((db) =>
+    db
+      .select()
+      .from(schema.resourceGrantTable)
       .where(
         and(
-          eq(schema.organizationMemberTable.organizationId, organizationId),
-          eq(schema.organizationMemberTable.userId, body.principalId),
+          eq(schema.resourceGrantTable.organizationId, params.organizationId),
+          eq(schema.resourceGrantTable.resourceType, params.resourceType),
+          eq(schema.resourceGrantTable.resourceId, params.resourceId),
+        ),
+      ),
+  );
+});
+
+const getOrgPrivilegeEffect = Effect.fn("resourceGrant.getOrgPrivilege")(
+  function* (params: ResourceParams) {
+    const table = resourceTable(params.resourceType);
+    const database = yield* Database;
+    const [resource] = yield* database.query((db) =>
+      db
+        .select({ orgPrivilege: table.orgPrivilege })
+        .from(table)
+        .where(
+          and(
+            eq(table.id, params.resourceId),
+            eq(table.organizationId, params.organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!resource) {
+      return yield* new ResourceNotFoundError({
+        message: "Resource not found",
+      });
+    }
+    return { orgPrivilege: resource.orgPrivilege ?? null };
+  },
+);
+
+const setOrgPrivilegeEffect = Effect.fn("resourceGrant.setOrgPrivilege")(
+  function* (
+    params: ResourceParams,
+    orgPrivilege: v.InferOutput<typeof orgPrivilegeSchema>,
+  ) {
+    const table = resourceTable(params.resourceType);
+    const database = yield* Database;
+    const [updated] = yield* database.query((db) =>
+      db
+        .update(table)
+        .set({ orgPrivilege })
+        .where(
+          and(
+            eq(table.id, params.resourceId),
+            eq(table.organizationId, params.organizationId),
+          ),
+        )
+        .returning({ orgPrivilege: table.orgPrivilege }),
+    );
+    if (!updated) {
+      return yield* new ResourceNotFoundError({
+        message: "Resource not found",
+      });
+    }
+    yield* Effect.promise(() =>
+      Promise.resolve(
+        publishEvent("resource-access.changed", {
+          organizationId: params.organizationId,
+        }),
+      ),
+    );
+    return { orgPrivilege: updated.orgPrivilege ?? null };
+  },
+);
+
+const putGrantEffect = Effect.fn("resourceGrant.putGrant")(function* (
+  params: ResourceParams,
+  body: GrantBody,
+) {
+  // Pre-migration this was a concurrent Promise.all (README pattern 9).
+  yield* Effect.all(
+    [
+      validateResourceEffect(params),
+      validatePrincipalEffect(params.organizationId, body),
+    ],
+    { concurrency: "unbounded" },
+  );
+  const database = yield* Database;
+  const principalCondition =
+    body.principalType === "user"
+      ? eq(schema.resourceGrantTable.userId, body.principalId)
+      : eq(schema.resourceGrantTable.teamId, body.principalId);
+  const where = and(
+    eq(schema.resourceGrantTable.organizationId, params.organizationId),
+    eq(schema.resourceGrantTable.resourceType, params.resourceType),
+    eq(schema.resourceGrantTable.resourceId, params.resourceId),
+    principalCondition,
+  );
+  const [existing] = yield* database.query((db) =>
+    db
+      .select({ id: schema.resourceGrantTable.id })
+      .from(schema.resourceGrantTable)
+      .where(where)
+      .limit(1),
+  );
+  const [grant] = existing
+    ? yield* database.query((db) =>
+        db
+          .update(schema.resourceGrantTable)
+          .set({ privilege: body.privilege })
+          .where(eq(schema.resourceGrantTable.id, existing.id))
+          .returning(),
+      )
+    : yield* database.query((db) =>
+        db
+          .insert(schema.resourceGrantTable)
+          .values({
+            organizationId: params.organizationId,
+            resourceType: params.resourceType,
+            resourceId: params.resourceId,
+            userId: body.principalType === "user" ? body.principalId : null,
+            teamId: body.principalType === "team" ? body.principalId : null,
+            privilege: body.privilege,
+          })
+          .returning(),
+      );
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("resource-access.changed", {
+        organizationId: params.organizationId,
+      }),
+    ),
+  );
+  return grant;
+});
+
+const deleteGrantEffect = Effect.fn("resourceGrant.deleteGrant")(function* (
+  params: v.InferOutput<typeof grantParamsSchema>,
+) {
+  yield* validateResourceEffect(params);
+  const database = yield* Database;
+  const [deleted] = yield* database.query((db) =>
+    db
+      .delete(schema.resourceGrantTable)
+      .where(
+        and(
+          eq(schema.resourceGrantTable.id, params.grantId),
+          eq(schema.resourceGrantTable.organizationId, params.organizationId),
+          eq(schema.resourceGrantTable.resourceType, params.resourceType),
+          eq(schema.resourceGrantTable.resourceId, params.resourceId),
         ),
       )
-      .limit(1);
-    if (!member)
-      throw new HTTPException(400, {
-        message: "User is not an organization member",
-      });
-    return;
+      .returning({ id: schema.resourceGrantTable.id }),
+  );
+  if (!deleted) {
+    return yield* new GrantNotFoundError({ message: "Grant not found" });
   }
-  const [team] = await db
-    .select({ id: schema.teamTable.id })
-    .from(schema.teamTable)
-    .where(
-      and(
-        eq(schema.teamTable.organizationId, organizationId),
-        eq(schema.teamTable.id, body.principalId),
-      ),
-    )
-    .limit(1);
-  if (!team)
-    throw new HTTPException(400, {
-      message: "Team does not belong to the organization",
-    });
-}
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("resource-access.changed", {
+        organizationId: params.organizationId,
+      }),
+    ),
+  );
+  return deleted;
+});
 
 const resourceGrant = new Hono<{
   Variables: { userId: string; organizationId: string };
@@ -119,17 +340,8 @@ const resourceGrant = new Hono<{
     validator("param", resourceParamsSchema),
     async (c) => {
       const params = c.req.valid("param");
-      await validateResource(params);
-      const grants = await db
-        .select()
-        .from(schema.resourceGrantTable)
-        .where(
-          and(
-            eq(schema.resourceGrantTable.organizationId, params.organizationId),
-            eq(schema.resourceGrantTable.resourceType, params.resourceType),
-            eq(schema.resourceGrantTable.resourceId, params.resourceId),
-          ),
-        );
+      await runRoute(validateResourceEffect(params));
+      const grants = await runRoute(listGrantsEffect(params));
       return c.json(grants);
     },
   )
@@ -138,20 +350,7 @@ const resourceGrant = new Hono<{
     validator("param", resourceParamsSchema),
     async (c) => {
       const params = c.req.valid("param");
-      const table = resourceTable(params.resourceType);
-      const [resource] = await db
-        .select({ orgPrivilege: table.orgPrivilege })
-        .from(table)
-        .where(
-          and(
-            eq(table.id, params.resourceId),
-            eq(table.organizationId, params.organizationId),
-          ),
-        )
-        .limit(1);
-      if (!resource)
-        throw new HTTPException(404, { message: "Resource not found" });
-      return c.json({ orgPrivilege: resource.orgPrivilege ?? null });
+      return c.json(await runRoute(getOrgPrivilegeEffect(params)));
     },
   )
   .put(
@@ -161,23 +360,9 @@ const resourceGrant = new Hono<{
     async (c) => {
       const params = c.req.valid("param");
       const { orgPrivilege } = c.req.valid("json");
-      const table = resourceTable(params.resourceType);
-      const [updated] = await db
-        .update(table)
-        .set({ orgPrivilege })
-        .where(
-          and(
-            eq(table.id, params.resourceId),
-            eq(table.organizationId, params.organizationId),
-          ),
-        )
-        .returning({ orgPrivilege: table.orgPrivilege });
-      if (!updated)
-        throw new HTTPException(404, { message: "Resource not found" });
-      await publishEvent("resource-access.changed", {
-        organizationId: params.organizationId,
-      });
-      return c.json({ orgPrivilege: updated.orgPrivilege ?? null });
+      return c.json(
+        await runRoute(setOrgPrivilegeEffect(params, orgPrivilege)),
+      );
     },
   )
   .put(
@@ -187,46 +372,7 @@ const resourceGrant = new Hono<{
     async (c) => {
       const params = c.req.valid("param");
       const body = c.req.valid("json");
-      await Promise.all([
-        validateResource(params),
-        validatePrincipal(params.organizationId, body),
-      ]);
-      const principalCondition =
-        body.principalType === "user"
-          ? eq(schema.resourceGrantTable.userId, body.principalId)
-          : eq(schema.resourceGrantTable.teamId, body.principalId);
-      const where = and(
-        eq(schema.resourceGrantTable.organizationId, params.organizationId),
-        eq(schema.resourceGrantTable.resourceType, params.resourceType),
-        eq(schema.resourceGrantTable.resourceId, params.resourceId),
-        principalCondition,
-      );
-      const [existing] = await db
-        .select({ id: schema.resourceGrantTable.id })
-        .from(schema.resourceGrantTable)
-        .where(where)
-        .limit(1);
-      const [grant] = existing
-        ? await db
-            .update(schema.resourceGrantTable)
-            .set({ privilege: body.privilege })
-            .where(eq(schema.resourceGrantTable.id, existing.id))
-            .returning()
-        : await db
-            .insert(schema.resourceGrantTable)
-            .values({
-              organizationId: params.organizationId,
-              resourceType: params.resourceType,
-              resourceId: params.resourceId,
-              userId: body.principalType === "user" ? body.principalId : null,
-              teamId: body.principalType === "team" ? body.principalId : null,
-              privilege: body.privilege,
-            })
-            .returning();
-      await publishEvent("resource-access.changed", {
-        organizationId: params.organizationId,
-      });
-      return c.json(grant);
+      return c.json(await runRoute(putGrantEffect(params, body)));
     },
   )
   .delete(
@@ -234,24 +380,7 @@ const resourceGrant = new Hono<{
     validator("param", grantParamsSchema),
     async (c) => {
       const params = c.req.valid("param");
-      await validateResource(params);
-      const [deleted] = await db
-        .delete(schema.resourceGrantTable)
-        .where(
-          and(
-            eq(schema.resourceGrantTable.id, params.grantId),
-            eq(schema.resourceGrantTable.organizationId, params.organizationId),
-            eq(schema.resourceGrantTable.resourceType, params.resourceType),
-            eq(schema.resourceGrantTable.resourceId, params.resourceId),
-          ),
-        )
-        .returning({ id: schema.resourceGrantTable.id });
-      if (!deleted)
-        throw new HTTPException(404, { message: "Grant not found" });
-      await publishEvent("resource-access.changed", {
-        organizationId: params.organizationId,
-      });
-      return c.json(deleted);
+      return c.json(await runRoute(deleteGrantEffect(params)));
     },
   );
 
