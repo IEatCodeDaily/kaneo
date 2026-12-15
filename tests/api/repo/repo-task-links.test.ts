@@ -39,27 +39,30 @@ function makeChain(rows: Row[]) {
   return chain;
 }
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
-    select: () => ({
-      from: (table: { _?: { name?: string } } | unknown) => {
-        const name =
-          (table as { _?: { name?: string } })?._?.name ?? String(table);
-        state.selectedFrom.push(name);
-        return makeChain(
-          name.includes("external_link")
-            ? state.externalRows
-            : state.repoItemRows,
-        );
-      },
-    }),
-    query: {
-      repoIssueTable: {
-        findFirst: async () =>
-          state.issueUrl ? { url: state.issueUrl } : undefined,
-      },
+const dbMock = {
+  select: () => ({
+    from: (table: { _?: { name?: string } } | unknown) => {
+      const name =
+        (table as { _?: { name?: string } })?._?.name ?? String(table);
+      state.selectedFrom.push(name);
+      return makeChain(
+        name.includes("external_link")
+          ? state.externalRows
+          : state.repoItemRows,
+      );
+    },
+  }),
+  query: {
+    repoIssueTable: {
+      findFirst: async () =>
+        state.issueUrl ? { url: state.issueUrl } : undefined,
     },
   },
+};
+
+vi.mock("../../../apps/api/src/database", () => ({
+  default: dbMock,
+  getDatabase: () => dbMock,
 }));
 
 vi.mock("../../../apps/api/src/database/schema", () => {

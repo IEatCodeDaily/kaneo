@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { repoTable } from "../../database/schema";
-import getRepo from "./get-repo";
+import { Database } from "../../database/service";
+import { getRepoEffect } from "./get-repo";
 
 type UpdateRepoOptions = {
   name?: string;
@@ -10,13 +11,13 @@ type UpdateRepoOptions = {
   config?: { icon?: string | null };
 };
 
-async function updateRepo(
+export const updateRepoEffect = Effect.fn("repo.update")(function* (
   id: string,
   organizationId: string,
   updates: UpdateRepoOptions,
 ) {
   // Throws 404 when the repo is missing or belongs to another organization.
-  const existingRepo = await getRepo(id, organizationId);
+  const existingRepo = yield* getRepoEffect(id, organizationId);
 
   // PATCH-style merge: only fields present in the payload are written, and
   // `config` is shallow-merged onto whatever the repo already stores.
@@ -39,13 +40,19 @@ async function updateRepo(
     return existingRepo;
   }
 
-  const [updatedRepo] = await db
-    .update(repoTable)
-    .set(values)
-    .where(eq(repoTable.id, id))
-    .returning();
+  const database = yield* Database;
+  const [updatedRepo] = yield* database.query((db) =>
+    db.update(repoTable).set(values).where(eq(repoTable.id, id)).returning(),
+  );
 
   return updatedRepo;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateRepo = (
+  id: string,
+  organizationId: string,
+  updates: UpdateRepoOptions,
+) => Effect.runPromise(updateRepoEffect(id, organizationId, updates));
 
 export default updateRepo;

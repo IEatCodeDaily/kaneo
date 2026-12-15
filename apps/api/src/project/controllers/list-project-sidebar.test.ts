@@ -16,12 +16,25 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../database", () => ({
   default: { select: mocks.select },
+  db: { select: mocks.select },
+  getDatabase: () => ({ select: mocks.select }),
 }));
 vi.mock("../../resource-access", () => ({
   listAccessibleResourceIds: mocks.listAccessibleResourceIds,
 }));
-vi.mock("./list-projects", () => ({ default: mocks.listProjects }));
+vi.mock("./list-projects", () => ({
+  default: mocks.listProjects,
+  listProjectsEffect: (...args: unknown[]) =>
+    Effect.tryPromise({
+      try: () =>
+        mocks.listProjects(
+          ...(args as [string, string, boolean]),
+        ) as Promise<unknown>,
+      catch: (error) => error,
+    }),
+}));
 
+import { Effect } from "effect";
 import listProjectSidebar from "./list-project-sidebar";
 
 const createdAt = new Date("2026-08-31T12:00:00.000Z");

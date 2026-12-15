@@ -1,4 +1,6 @@
-import { getGitHubRepoClient } from "./manage-github-repo";
+import { Effect } from "effect";
+import { RepoOperationError } from "../errors";
+import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
 export type GitHubCheckEntry = {
   name: string;
@@ -86,39 +88,43 @@ async function readSource<T>(
  * permissions (`checks: read` and `actions: read`), so one being denied must not
  * take down the panel or hide the data the other source did return.
  */
-export async function getRepoPullRequestChecks({
-  repoId,
-  number,
-}: {
-  repoId: string;
-  number: number;
-}): Promise<GitHubPullRequestChecks> {
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const { data: pullRequest } = await octokit.rest.pulls.get({
-    owner: repo.owner,
-    repo: repo.name,
-    pull_number: number,
+export const getRepoPullRequestChecksEffect = Effect.fn(
+  "repo.getRepoPullRequestChecks",
+)(function* ({ repoId, number }: { repoId: string; number: number }) {
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const pullRequest = yield* Effect.tryPromise({
+    try: () =>
+      octokit.rest.pulls.get({
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: number,
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
-  const headSha = pullRequest.head.sha;
+  const headSha = pullRequest.data.head.sha;
 
-  const [checkRuns, workflowRuns] = await Promise.all([
-    readSource(() =>
-      octokit.paginate(octokit.rest.checks.listForRef, {
-        owner: repo.owner,
-        repo: repo.name,
-        ref: headSha,
-        per_page: 100,
-      }),
-    ),
-    readSource(() =>
-      octokit.paginate(octokit.rest.actions.listWorkflowRunsForRepo, {
-        owner: repo.owner,
-        repo: repo.name,
-        head_sha: headSha,
-        per_page: 100,
-      }),
-    ),
-  ]);
+  const [checkRuns, workflowRuns] = yield* Effect.tryPromise({
+    try: () =>
+      Promise.all([
+        readSource(() =>
+          octokit.paginate(octokit.rest.checks.listForRef, {
+            owner: repo.owner,
+            repo: repo.name,
+            ref: headSha,
+            per_page: 100,
+          }),
+        ),
+        readSource(() =>
+          octokit.paginate(octokit.rest.actions.listWorkflowRunsForRepo, {
+            owner: repo.owner,
+            repo: repo.name,
+            head_sha: headSha,
+            per_page: 100,
+          }),
+        ),
+      ]),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
 
   const checks: GitHubCheckEntry[] = checkRuns.entries.map((run) => ({
     name: run.name,
@@ -126,7 +132,7 @@ export async function getRepoPullRequestChecks({
     conclusion: run.conclusion ?? null,
     startedAt: run.started_at ?? null,
     completedAt: run.completed_at ?? null,
-    url: run.html_url ?? pullRequest.html_url,
+    url: run.html_url ?? pullRequest.data.html_url,
   }));
 
   const runs: GitHubCheckEntry[] = workflowRuns.entries.map((run) => ({
@@ -151,6 +157,11 @@ export async function getRepoPullRequestChecks({
     runs,
     unavailable,
   };
-}
+});
 
+/** Promise boundary (same signature as before the migration). */
+const getRepoPullRequestChecks = (args: { repoId: string; number: number }) =>
+  Effect.runPromise(getRepoPullRequestChecksEffect(args));
+
+export { getRepoPullRequestChecks };
 export default getRepoPullRequestChecks;

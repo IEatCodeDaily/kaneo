@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect, Result } from "effect";
 import {
   boardTable,
   repoIssueTable,
@@ -8,8 +7,16 @@ import {
   taskRepoItemLinkTable,
   taskTable,
 } from "../../database/schema";
-import { syncGitHubIssue } from "../services/sync-github-repo";
-import { getActingOctokit } from "./manage-github-repo";
+import { Database } from "../../database/service";
+import { TaskNotFoundError } from "../../task/errors";
+import {
+  RepoConflictError,
+  RepoNotFoundError,
+  RepoOperationError,
+  RepoSyncError,
+} from "../errors";
+import { syncGitHubIssueEffect } from "../services/sync-github-repo";
+import { getActingOctokitEffect } from "./manage-github-repo";
 
 /**
  * Creates a real GitHub issue from an existing Kaneo task and makes the task
@@ -24,7 +31,9 @@ import { getActingOctokit } from "./manage-github-repo";
  * task, so a task that already follows an issue is rejected before we write to
  * GitHub. Never create a remote issue we can't link.
  */
-export async function createSyncedIssueForTask({
+export const createSyncedIssueForTaskEffect = Effect.fn(
+  "repo.createSyncedIssueForTask",
+)(function* ({
   taskId,
   repoId,
   organizationId,
@@ -35,113 +44,139 @@ export async function createSyncedIssueForTask({
   organizationId: string;
   userId?: string;
 }) {
-  const [task] = await db
-    .select({
-      id: taskTable.id,
-      title: taskTable.title,
-      description: taskTable.description,
-      boardId: taskTable.boardId,
-    })
-    .from(taskTable)
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .where(
-      and(
-        eq(taskTable.id, taskId),
-        eq(boardTable.organizationId, organizationId),
-      ),
-    )
-    .limit(1);
-  if (!task) throw new HTTPException(404, { message: "Task not found" });
+  const database = yield* Database;
+  const [task] = yield* database.query((db) =>
+    db
+      .select({
+        id: taskTable.id,
+        title: taskTable.title,
+        description: taskTable.description,
+        boardId: taskTable.boardId,
+      })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(
+        and(
+          eq(taskTable.id, taskId),
+          eq(boardTable.organizationId, organizationId),
+        ),
+      )
+      .limit(1),
+  );
+  if (!task) {
+    return yield* new TaskNotFoundError({ message: "Task not found" });
+  }
 
-  const [repo] = await db
-    .select({ id: repoTable.id })
-    .from(repoTable)
-    .where(
-      and(
-        eq(repoTable.id, repoId),
-        eq(repoTable.organizationId, organizationId),
-      ),
-    )
-    .limit(1);
-  if (!repo) throw new HTTPException(404, { message: "Repo not found" });
+  const [repo] = yield* database.query((db) =>
+    db
+      .select({ id: repoTable.id })
+      .from(repoTable)
+      .where(
+        and(
+          eq(repoTable.id, repoId),
+          eq(repoTable.organizationId, organizationId),
+        ),
+      )
+      .limit(1),
+  );
+  if (!repo) {
+    return yield* new RepoNotFoundError({ message: "Repo not found" });
+  }
 
   // Reject before touching GitHub so a failure can't orphan a remote issue.
-  const [alreadySynced] = await db
-    .select({ id: taskRepoItemLinkTable.id })
-    .from(taskRepoItemLinkTable)
-    .where(
-      and(
-        eq(taskRepoItemLinkTable.taskId, taskId),
-        eq(taskRepoItemLinkTable.syncEnabled, true),
-      ),
-    )
-    .limit(1);
+  const [alreadySynced] = yield* database.query((db) =>
+    db
+      .select({ id: taskRepoItemLinkTable.id })
+      .from(taskRepoItemLinkTable)
+      .where(
+        and(
+          eq(taskRepoItemLinkTable.taskId, taskId),
+          eq(taskRepoItemLinkTable.syncEnabled, true),
+        ),
+      )
+      .limit(1),
+  );
   if (alreadySynced) {
-    throw new HTTPException(409, {
+    return yield* new RepoConflictError({
       message: "This task already follows a GitHub issue",
     });
   }
 
   // Attribute the issue to the acting member when they have delegated access,
   // falling back to the Kaneo App installation.
-  const { repo: githubRepo, octokit } = await getActingOctokit(repoId, userId);
+  const { repo: githubRepo, octokit } = yield* getActingOctokitEffect(
+    repoId,
+    userId,
+  );
 
-  const { data: created } = await octokit.rest.issues.create({
-    owner: githubRepo.owner,
-    repo: githubRepo.name,
-    title: task.title,
-    body: task.description ?? "",
+  const created = yield* Effect.tryPromise({
+    try: () =>
+      octokit.rest.issues.create({
+        owner: githubRepo.owner,
+        repo: githubRepo.name,
+        title: task.title,
+        body: task.description ?? "",
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
+  const { data } = created;
 
   // Mirror just this issue. A full syncGitHubRepo() re-paginates every issue
   // and PR, which on a real repo exceeds the edge proxy timeout and would
   // strand the freshly created GitHub issue with no local row to link.
-  try {
-    await syncGitHubIssue(
-      repoId,
-      created as unknown as Record<string, unknown>,
-    );
-  } catch (error) {
+  const mirrored = yield* Effect.result(
+    syncGitHubIssueEffect(repoId, data as unknown as Record<string, unknown>),
+  );
+  if (Result.isFailure(mirrored)) {
     // The remote issue already exists; a mirror failure must say so plainly
     // rather than surfacing as an anonymous 500.
-    console.error("[create-synced-issue] mirror failed", error);
-    throw new HTTPException(502, {
-      message: `Created GitHub issue #${created.number} (${created.html_url}) but mirroring it failed: ${
-        error instanceof Error ? error.message : String(error)
+    console.error("[create-synced-issue] mirror failed", mirrored.failure);
+    return yield* new RepoSyncError({
+      message: `Created GitHub issue #${data.number} (${data.html_url}) but mirroring it failed: ${
+        mirrored.failure instanceof Error
+          ? mirrored.failure.message
+          : String(mirrored.failure)
       }`,
     });
   }
 
-  const [mirrored] = await db
-    .select({ id: repoIssueTable.id, number: repoIssueTable.number })
-    .from(repoIssueTable)
-    .where(
-      and(
-        eq(repoIssueTable.repoId, repoId),
-        eq(repoIssueTable.number, created.number),
-      ),
-    )
-    .limit(1);
-  if (!mirrored) {
-    throw new HTTPException(502, {
-      message: `Created GitHub issue #${created.number} but it did not mirror into Kaneo`,
+  const [row] = yield* database.query((db) =>
+    db
+      .select({ id: repoIssueTable.id, number: repoIssueTable.number })
+      .from(repoIssueTable)
+      .where(
+        and(
+          eq(repoIssueTable.repoId, repoId),
+          eq(repoIssueTable.number, data.number),
+        ),
+      )
+      .limit(1),
+  );
+  if (!row) {
+    return yield* new RepoSyncError({
+      message: `Created GitHub issue #${data.number} but it did not mirror into Kaneo`,
     });
   }
 
   // A plain insert is correct here: the "already follows an issue" case was
   // rejected above, and the (task_id, repo_issue_id) unique constraint is not
   // usable as an ON CONFLICT target because repo_pull_request_id is nullable.
-  try {
-    await db.insert(taskRepoItemLinkTable).values({
-      taskId: task.id,
-      repoIssueId: mirrored.id,
-      syncEnabled: true,
-    });
-  } catch (error) {
-    console.error("[create-synced-issue] link insert failed", error);
-    throw new HTTPException(502, {
-      message: `Created and mirrored GitHub issue #${mirrored.number} but linking it to the task failed: ${
-        error instanceof Error ? error.message : String(error)
+  const inserted = yield* Effect.result(
+    database.query((db) =>
+      db.insert(taskRepoItemLinkTable).values({
+        taskId: task.id,
+        repoIssueId: row.id,
+        syncEnabled: true,
+      }),
+    ),
+  );
+  if (Result.isFailure(inserted)) {
+    console.error("[create-synced-issue] link insert failed", inserted.failure);
+    return yield* new RepoSyncError({
+      message: `Created and mirrored GitHub issue #${row.number} but linking it to the task failed: ${
+        inserted.failure instanceof Error
+          ? inserted.failure.message
+          : String(inserted.failure)
       }`,
     });
   }
@@ -149,8 +184,18 @@ export async function createSyncedIssueForTask({
   return {
     taskId: task.id,
     repoId,
-    issueId: mirrored.id,
-    number: mirrored.number,
-    htmlUrl: created.html_url,
+    issueId: row.id,
+    number: row.number,
+    htmlUrl: data.html_url,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const createSyncedIssueForTask = (input: {
+  taskId: string;
+  repoId: string;
+  organizationId: string;
+  userId?: string;
+}) => Effect.runPromise(createSyncedIssueForTaskEffect(input));
+
+export { createSyncedIssueForTask };

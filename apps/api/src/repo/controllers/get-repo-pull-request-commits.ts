@@ -1,4 +1,6 @@
-import { getGitHubRepoClient } from "./manage-github-repo";
+import { Effect } from "effect";
+import { RepoOperationError } from "../errors";
+import { getGitHubRepoClientEffect } from "./manage-github-repo";
 
 export type GitHubPullRequestCommit = {
   sha: string;
@@ -19,19 +21,19 @@ export type GitHubPullRequestCommits = {
  *
  * Paginated because GitHub returns at most 100 commits per page.
  */
-export async function getRepoPullRequestCommits({
-  repoId,
-  number,
-}: {
-  repoId: string;
-  number: number;
-}): Promise<GitHubPullRequestCommits> {
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const commits = await octokit.paginate(octokit.rest.pulls.listCommits, {
-    owner: repo.owner,
-    repo: repo.name,
-    pull_number: number,
-    per_page: 100,
+export const getRepoPullRequestCommitsEffect = Effect.fn(
+  "repo.getRepoPullRequestCommits",
+)(function* ({ repoId, number }: { repoId: string; number: number }) {
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const commits = yield* Effect.tryPromise({
+    try: () =>
+      octokit.paginate(octokit.rest.pulls.listCommits, {
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: number,
+        per_page: 100,
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
 
   return {
@@ -48,6 +50,11 @@ export async function getRepoPullRequestCommits({
       url: commit.html_url,
     })),
   };
-}
+});
 
+/** Promise boundary (same signature as before the migration). */
+const getRepoPullRequestCommits = (args: { repoId: string; number: number }) =>
+  Effect.runPromise(getRepoPullRequestCommitsEffect(args));
+
+export { getRepoPullRequestCommits };
 export default getRepoPullRequestCommits;

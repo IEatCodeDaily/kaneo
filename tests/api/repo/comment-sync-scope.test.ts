@@ -54,15 +54,17 @@ vi.mock("../../../apps/api/src/database", () => {
     name: "ucollect",
     config: { installationId: 1 },
   };
-  return {
-    default: {
-      query: { repoTable: { findFirst: vi.fn(async () => repoRow) } },
-      select: () => ({
-        from: () => ({
-          where: () => ({ limit: async () => [{ name: "Tester" }] }),
-        }),
+  const dbMock = {
+    query: { repoTable: { findFirst: vi.fn(async () => repoRow) } },
+    select: () => ({
+      from: () => ({
+        where: () => ({ limit: async () => [{ name: "Tester" }] }),
       }),
-    },
+    }),
+  };
+  return {
+    default: dbMock,
+    getDatabase: () => dbMock,
   };
 });
 

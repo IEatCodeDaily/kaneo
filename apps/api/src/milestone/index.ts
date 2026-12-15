@@ -1,13 +1,14 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import assignMilestoneToTask from "./controllers/assign-milestone-to-task";
-import deleteMilestone from "./controllers/delete-milestone";
-import getMilestone from "./controllers/get-milestone";
-import getMilestonesByBoardId from "./controllers/get-milestones-by-board-id";
-import updateMilestone from "./controllers/update-milestone";
+import { assignMilestoneToTaskEffect } from "./controllers/assign-milestone-to-task";
+import { deleteMilestoneEffect } from "./controllers/delete-milestone";
+import { getMilestoneEffect } from "./controllers/get-milestone";
+import { getMilestonesByBoardIdEffect } from "./controllers/get-milestones-by-board-id";
+import { updateMilestoneEffect } from "./controllers/update-milestone";
 
 const milestoneStatusSchema = v.picklist([
   "planned",
@@ -61,7 +62,7 @@ const milestone = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const milestones = await getMilestonesByBoardId(boardId);
+      const milestones = await runRoute(getMilestonesByBoardIdEffect(boardId));
       return c.json(milestones);
     },
   )
@@ -98,7 +99,7 @@ const milestone = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId, id } = c.req.valid("param");
-      return c.json(await getMilestone(boardId, id));
+      return c.json(await runRoute(getMilestoneEffect(boardId, id)));
     },
   )
   .put(
@@ -120,7 +121,9 @@ const milestone = new Hono<{
     async (c) => {
       const { boardId, taskId } = c.req.valid("param");
       const { milestoneId } = c.req.valid("json");
-      const task = await assignMilestoneToTask(boardId, taskId, milestoneId);
+      const task = await runRoute(
+        assignMilestoneToTaskEffect(boardId, taskId, milestoneId),
+      );
       return c.json(task);
     },
   )
@@ -155,7 +158,9 @@ const milestone = new Hono<{
     async (c) => {
       const { boardId, id } = c.req.valid("param");
       const updates = c.req.valid("json");
-      return c.json(await updateMilestone(boardId, id, updates));
+      return c.json(
+        await runRoute(updateMilestoneEffect(boardId, id, updates)),
+      );
     },
   )
   .delete(
@@ -178,7 +183,7 @@ const milestone = new Hono<{
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {
       const { boardId, id } = c.req.valid("param");
-      return c.json(await deleteMilestone(boardId, id));
+      return c.json(await runRoute(deleteMilestoneEffect(boardId, id)));
     },
   );
 

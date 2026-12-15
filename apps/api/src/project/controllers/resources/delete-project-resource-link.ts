@@ -1,15 +1,16 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../../database";
+import { Effect } from "effect";
 import {
   projectBoardTable,
   projectRepoTable,
   projectTableLinkTable,
 } from "../../../database/schema";
+import { Database } from "../../../database/service";
 import { publishEvent } from "../../../events";
 import { requireResourcePrivilege } from "../../../resource-access";
+import { ProjectResourceLinkNotFoundError } from "../../errors";
 import type { ProjectResourceType } from "../../project-resource-projection";
-import { assertProjectPrivilege } from "./shared";
+import { assertProjectPrivilegeEffect } from "./shared";
 
 export type DeleteProjectResourceLinkInput = {
   organizationId: string;
@@ -20,20 +21,20 @@ export type DeleteProjectResourceLinkInput = {
 
 /**
  * KFL-368: delete an association row only. Never mutates the Resource.
- * Returns 204 via the router; the controller throws a uniform 404 when the
+ * Returns 204 via the router; the controller raises a uniform 404 when the
  * link is missing, cross-org, or its target is no longer viewable.
  */
-async function deleteProjectResourceLink(
-  input: DeleteProjectResourceLinkInput,
-) {
-  await assertProjectPrivilege(
+export const deleteProjectResourceLinkEffect = Effect.fn(
+  "project.deleteResourceLink",
+)(function* (input: DeleteProjectResourceLinkInput) {
+  yield* assertProjectPrivilegeEffect(
     input.organizationId,
     input.projectId,
     input.userId,
     "edit",
   );
 
-  const found = await findLink({
+  const found = yield* findLinkEffect({
     organizationId: input.organizationId,
     projectId: input.projectId,
     linkId: input.linkId,
@@ -42,50 +43,55 @@ async function deleteProjectResourceLink(
     return;
   }
 
-  const canView = await requireResourcePrivilege({
-    organizationId: input.organizationId,
-    resourceType: found.resourceType,
-    resourceId: found.resourceId,
-    userId: input.userId,
-    required: "view",
-  });
+  const canView = yield* Effect.promise(() =>
+    requireResourcePrivilege({
+      organizationId: input.organizationId,
+      resourceType: found.resourceType as ProjectResourceType,
+      resourceId: found.resourceId,
+      userId: input.userId,
+      required: "view",
+    }),
+  );
   if (!canView) {
-    throw new HTTPException(404, { message: "Resource link not found" });
+    return yield* new ProjectResourceLinkNotFoundError({
+      message: "Resource link not found",
+    });
   }
 
-  await db.delete(found.table).where(eq(found.table.id, input.linkId));
+  const database = yield* Database;
+  yield* database.query((db) =>
+    db.delete(found.table).where(eq(found.table.id, input.linkId)),
+  );
 
-  await publishEvent("project.updated", {
-    organizationId: input.organizationId,
-    projectId: input.projectId,
-  });
-}
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project.updated", {
+        organizationId: input.organizationId,
+        projectId: input.projectId,
+      }),
+    ),
+  );
+});
 
-type FoundLink = {
-  table:
-    | typeof projectBoardTable
-    | typeof projectRepoTable
-    | typeof projectTableLinkTable;
-  resourceType: ProjectResourceType;
-  resourceId: string;
-};
-
-async function findLink(scope: {
+const findLinkEffect = Effect.fn("project.findResourceLink")(function* (scope: {
   organizationId: string;
   projectId: string;
   linkId: string;
-}): Promise<FoundLink | null> {
-  const [boardLink] = await db
-    .select({ boardId: projectBoardTable.boardId })
-    .from(projectBoardTable)
-    .where(
-      and(
-        eq(projectBoardTable.id, scope.linkId),
-        eq(projectBoardTable.projectId, scope.projectId),
-        eq(projectBoardTable.organizationId, scope.organizationId),
-      ),
-    )
-    .limit(1);
+}) {
+  const database = yield* Database;
+  const [boardLink] = yield* database.query((db) =>
+    db
+      .select({ boardId: projectBoardTable.boardId })
+      .from(projectBoardTable)
+      .where(
+        and(
+          eq(projectBoardTable.id, scope.linkId),
+          eq(projectBoardTable.projectId, scope.projectId),
+          eq(projectBoardTable.organizationId, scope.organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (boardLink) {
     return {
       table: projectBoardTable,
@@ -94,17 +100,19 @@ async function findLink(scope: {
     };
   }
 
-  const [repoLink] = await db
-    .select({ repoId: projectRepoTable.repoId })
-    .from(projectRepoTable)
-    .where(
-      and(
-        eq(projectRepoTable.id, scope.linkId),
-        eq(projectRepoTable.projectId, scope.projectId),
-        eq(projectRepoTable.organizationId, scope.organizationId),
-      ),
-    )
-    .limit(1);
+  const [repoLink] = yield* database.query((db) =>
+    db
+      .select({ repoId: projectRepoTable.repoId })
+      .from(projectRepoTable)
+      .where(
+        and(
+          eq(projectRepoTable.id, scope.linkId),
+          eq(projectRepoTable.projectId, scope.projectId),
+          eq(projectRepoTable.organizationId, scope.organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (repoLink) {
     return {
       table: projectRepoTable,
@@ -113,17 +121,19 @@ async function findLink(scope: {
     };
   }
 
-  const [tableLink] = await db
-    .select({ tableId: projectTableLinkTable.tableId })
-    .from(projectTableLinkTable)
-    .where(
-      and(
-        eq(projectTableLinkTable.id, scope.linkId),
-        eq(projectTableLinkTable.projectId, scope.projectId),
-        eq(projectTableLinkTable.organizationId, scope.organizationId),
-      ),
-    )
-    .limit(1);
+  const [tableLink] = yield* database.query((db) =>
+    db
+      .select({ tableId: projectTableLinkTable.tableId })
+      .from(projectTableLinkTable)
+      .where(
+        and(
+          eq(projectTableLinkTable.id, scope.linkId),
+          eq(projectTableLinkTable.projectId, scope.projectId),
+          eq(projectTableLinkTable.organizationId, scope.organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (tableLink) {
     return {
       table: projectTableLinkTable,
@@ -133,6 +143,10 @@ async function findLink(scope: {
   }
 
   return null;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const deleteProjectResourceLink = (input: DeleteProjectResourceLinkInput) =>
+  Effect.runPromise(deleteProjectResourceLinkEffect(input));
 
 export default deleteProjectResourceLink;

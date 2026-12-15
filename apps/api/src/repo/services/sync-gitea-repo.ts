@@ -1,11 +1,14 @@
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import db from "../../database";
 import {
   repoIssueTable,
   repoPullRequestTable,
   repoTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { RepoOperationError } from "../errors";
 import { runBoundedSync } from "./repo-sync-flight";
 
 /**
@@ -47,13 +50,9 @@ function normalizeLabels(
     }));
 }
 
-function readConfig(repo: RepoRow): { baseUrl: string; token: string } {
+function readConfig(repo: RepoRow): { baseUrl: string; token: string } | null {
   const cfg = (repo.config ?? {}) as GiteaRepoConfig;
-  if (!cfg.baseUrl || !cfg.accessToken) {
-    throw new Error(
-      `Repo ${repo.owner}/${repo.name} is missing baseUrl or accessToken in config`,
-    );
-  }
+  if (!cfg.baseUrl || !cfg.accessToken) return null;
   return { baseUrl: normalizeBaseUrl(cfg.baseUrl), token: cfg.accessToken };
 }
 
@@ -94,30 +93,79 @@ async function giteaGetAll(
   return out;
 }
 
+/**
+ * One resolve+sync pass. Re-reads the repo row and re-reads its config on
+ * EVERY invocation, so each single-flight run (initial and trailing) sees
+ * fresh state — pre-migration behavior.
+ */
+const syncOnceEffect = Effect.fn("repo.syncGiteaOnce")(function* (
+  repoId: string,
+) {
+  const database = yield* Database;
+  const repo = yield* database.query((db) =>
+    db.query.repoTable.findFirst({
+      where: eq(repoTable.id, repoId),
+    }),
+  );
+
+  if (!repo) {
+    return yield* new RepoOperationError({ message: "Repo not found" });
+  }
+  if (repo.provider !== "gitea") {
+    return yield* new RepoOperationError({
+      message: `Repo ${repoId} is not a Gitea repo`,
+    });
+  }
+
+  const config = readConfig(repo);
+  if (!config) {
+    return yield* new RepoOperationError({
+      message: `Repo ${repo.owner}/${repo.name} is missing baseUrl or accessToken in config`,
+    });
+  }
+
+  return yield* Effect.tryPromise({
+    try: () => giteaSync(repo, config.baseUrl, config.token),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
+});
+
+export const syncGiteaRepoEffect = Effect.fn("repo.syncGiteaRepo")(function* (
+  repoId: string,
+) {
+  // Single-flight + dirty-flag trailing re-run: see repo-sync-flight.ts.
+  // The run thunk re-resolves repo + config per invocation: a token rotation
+  // that lands mid-sync must not leave the trailing re-run on the first
+  // caller's captured state.
+  return yield* Effect.tryPromise({
+    try: () =>
+      runBoundedSync(repoId, () => Effect.runPromise(syncOnceEffect(repoId))),
+    // A typed failure from the run (missing repo, wrong provider, missing
+    // config) is already the domain error — pass it through instead of
+    // double-wrapping.
+    catch: (cause) =>
+      cause instanceof RepoOperationError
+        ? cause
+        : new RepoOperationError({ cause }),
+  });
+});
+
+/** Promise boundary (same signature as before the migration). */
 export function syncGiteaRepo(repoId: string): Promise<{
   issues: number;
   pullRequests: number;
 }> {
-  // Single-flight + dirty-flag trailing re-run: see repo-sync-flight.ts.
-  return runBoundedSync(repoId, async () => giteaSync(repoId));
+  return Effect.runPromise(syncGiteaRepoEffect(repoId));
 }
 
-async function giteaSync(repoId: string): Promise<{
+async function giteaSync(
+  repo: RepoRow,
+  baseUrl: string,
+  token: string,
+): Promise<{
   issues: number;
   pullRequests: number;
 }> {
-  const repo = await db.query.repoTable.findFirst({
-    where: eq(repoTable.id, repoId),
-  });
-
-  if (!repo) {
-    throw new Error("Repo not found");
-  }
-  if (repo.provider !== "gitea") {
-    throw new Error(`Repo ${repoId} is not a Gitea repo`);
-  }
-
-  const { baseUrl, token } = readConfig(repo);
   const slug = `/repos/${repo.owner}/${repo.name}`;
 
   // Gitea's /issues endpoint also returns PRs; filter them out via `pull_request`.
@@ -257,15 +305,32 @@ async function giteaSync(repoId: string): Promise<{
  * function, so every call path (webhooks, scheduler, manual resync, issue
  * management) is bounded without going through this router.
  */
-export async function syncRepo(repoId: string) {
-  const repo = await db.query.repoTable.findFirst({
-    where: eq(repoTable.id, repoId),
-  });
-  if (!repo) throw new Error("Repo not found");
+export const syncRepoEffect = Effect.fn("repo.syncRepo")(function* (
+  repoId: string,
+) {
+  const database = yield* Database;
+  const repo = yield* database.query((db) =>
+    db.query.repoTable.findFirst({
+      where: eq(repoTable.id, repoId),
+    }),
+  );
+  if (!repo) {
+    return yield* new RepoOperationError({ message: "Repo not found" });
+  }
 
   if (repo.provider === "gitea") {
-    return syncGiteaRepo(repoId);
+    return yield* syncGiteaRepoEffect(repoId);
   }
-  const { syncGitHubRepo } = await import("./sync-github-repo");
-  return syncGitHubRepo(repoId);
+  const { syncGitHubRepoEffect } = yield* Effect.promise(
+    () => import("./sync-github-repo"),
+  );
+  return yield* syncGitHubRepoEffect(repoId);
+});
+
+/** Promise boundary consumed by the scheduler (name unchanged). */
+export function syncRepo(repoId: string): Promise<{
+  issues: number;
+  pullRequests: number;
+}> {
+  return Effect.runPromise(syncRepoEffect(repoId));
 }

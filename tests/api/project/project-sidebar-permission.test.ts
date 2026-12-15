@@ -69,9 +69,19 @@ vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => {
 
 vi.mock(
   "../../../apps/api/src/project/controllers/list-project-sidebar",
-  () => ({ default: mocks.projection }),
+  () => ({
+    default: mocks.projection,
+    // The route now wires the Effect core; delegate it to the same mock.
+    listProjectSidebarEffect: (...args: unknown[]) =>
+      Effect.tryPromise({
+        try: () =>
+          mocks.projection(...(args as [string, string])) as Promise<unknown>,
+        catch: (error) => error,
+      }),
+  }),
 );
 
+import { Effect } from "effect";
 import project from "../../../apps/api/src/project";
 
 const requestSidebar = (scopedKey = false) =>

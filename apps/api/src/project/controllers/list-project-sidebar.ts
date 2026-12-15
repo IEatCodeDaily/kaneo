@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import {
   boardTable,
   dataTableTable,
@@ -8,6 +8,7 @@ import {
   projectTableLinkTable,
   repoTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { listAccessibleResourceIds } from "../../resource-access";
 import {
   boardSafeSummary,
@@ -16,17 +17,18 @@ import {
   repoSafeSummary,
   tableSafeSummary,
 } from "../project-resource-projection";
-import listProjects from "./list-projects";
+import { listProjectsEffect } from "./list-projects";
 
-export default async function listProjectSidebar(
+export const listProjectSidebarEffect = Effect.fn("project.sidebar")(function* (
   organizationId: string,
   userId: string,
 ) {
-  const projects = await listProjects(organizationId, userId, false);
+  const projects = yield* listProjectsEffect(organizationId, userId, false);
   const projectIds = projects.map((project) => project.id);
   if (projectIds.length === 0) return [];
 
-  const [boardLinks, repoLinks, tableLinks] = await Promise.all([
+  const database = yield* Database;
+  const boardLinks = yield* database.query((db) =>
     db
       .select()
       .from(projectBoardTable)
@@ -36,6 +38,8 @@ export default async function listProjectSidebar(
           inArray(projectBoardTable.projectId, projectIds),
         ),
       ),
+  );
+  const repoLinks = yield* database.query((db) =>
     db
       .select()
       .from(projectRepoTable)
@@ -45,6 +49,8 @@ export default async function listProjectSidebar(
           inArray(projectRepoTable.projectId, projectIds),
         ),
       ),
+  );
+  const tableLinks = yield* database.query((db) =>
     db
       .select()
       .from(projectTableLinkTable)
@@ -54,30 +60,34 @@ export default async function listProjectSidebar(
           inArray(projectTableLinkTable.projectId, projectIds),
         ),
       ),
-  ]);
-  const [boardIds, repoIds, tableIds] = await Promise.all([
+  );
+  const boardIds = yield* Effect.promise(() =>
     listAccessibleResourceIds({
       organizationId,
       resourceType: "board",
       userId,
       resourceIds: boardLinks.map((link) => link.boardId),
     }),
+  );
+  const repoIds = yield* Effect.promise(() =>
     listAccessibleResourceIds({
       organizationId,
       resourceType: "repo",
       userId,
       resourceIds: repoLinks.map((link) => link.repoId),
     }),
+  );
+  const tableIds = yield* Effect.promise(() =>
     listAccessibleResourceIds({
       organizationId,
       resourceType: "table",
       userId,
       resourceIds: tableLinks.map((link) => link.tableId),
     }),
-  ]);
-  const [boards, repos, tables] = await Promise.all([
-    boardIds.length
-      ? db
+  );
+  const boards = boardIds.length
+    ? yield* database.query((db) =>
+        db
           .select()
           .from(boardTable)
           .where(
@@ -85,10 +95,12 @@ export default async function listProjectSidebar(
               eq(boardTable.organizationId, organizationId),
               inArray(boardTable.id, boardIds),
             ),
-          )
-      : [],
-    repoIds.length
-      ? db
+          ),
+      )
+    : [];
+  const repos = repoIds.length
+    ? yield* database.query((db) =>
+        db
           .select()
           .from(repoTable)
           .where(
@@ -96,10 +108,12 @@ export default async function listProjectSidebar(
               eq(repoTable.organizationId, organizationId),
               inArray(repoTable.id, repoIds),
             ),
-          )
-      : [],
-    tableIds.length
-      ? db
+          ),
+      )
+    : [];
+  const tables = tableIds.length
+    ? yield* database.query((db) =>
+        db
           .select()
           .from(dataTableTable)
           .where(
@@ -109,9 +123,9 @@ export default async function listProjectSidebar(
               // Soft-deleted tables live in the trash, not in project links.
               isNull(dataTableTable.deletedAt),
             ),
-          )
-      : [],
-  ]);
+          ),
+      )
+    : [];
   const boardById = new Map(boards.map((item) => [item.id, item]));
   const repoById = new Map(repos.map((item) => [item.id, item]));
   const tableById = new Map(tables.map((item) => [item.id, item]));
@@ -162,4 +176,10 @@ export default async function listProjectSidebar(
       : null,
     resources: (resources.get(project.id) ?? []).sort(compare),
   }));
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listProjectSidebar = (organizationId: string, userId: string) =>
+  Effect.runPromise(listProjectSidebarEffect(organizationId, userId));
+
+export default listProjectSidebar;

@@ -1,16 +1,27 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { Effect, Result } from "effect";
 import { Octokit } from "octokit";
-import db from "../../database";
 import { repoTable, userTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { getUsableDelegatedToken } from "../../github-delegation";
 import {
   getGithubApp,
   getInstallationOctokit,
 } from "../../plugins/github/utils/github-app";
-import { syncGitHubIssue, syncGitHubRepo } from "../services/sync-github-repo";
-import { getRepoIssue } from "./get-repo-issue";
-import { getRepoPullRequest } from "./get-repo-pull-request";
+import {
+  GitHubAppError,
+  RepoConflictError,
+  RepoNotFoundError,
+  RepoOperationError,
+  RepoValidationError,
+} from "../errors";
+import {
+  syncGitHubIssue,
+  syncGitHubRepo,
+  syncGitHubRepoEffect,
+} from "../services/sync-github-repo";
+import { getRepoIssueEffect } from "./get-repo-issue";
+import { getRepoPullRequestEffect } from "./get-repo-pull-request";
 import {
   formatGitHubCommentBody,
   selectGitHubCommentAuthor,
@@ -50,50 +61,64 @@ function configuredInstallationId(
  * so subsequent calls stay cheap. Fall back to the cached ID only if the
  * lookup fails for an unrelated reason.
  */
-export async function resolveInstallationId(
-  repo: typeof repoTable.$inferSelect,
-): Promise<number> {
+export const resolveInstallationIdEffect = Effect.fn(
+  "repo.resolveInstallationId",
+)(function* (repo: typeof repoTable.$inferSelect) {
   const cached = configuredInstallationId(repo);
   const app = getGithubApp();
   if (!app) {
     if (cached) return cached;
-    throw new HTTPException(422, {
+    return yield* new GitHubAppError({
       message: "GitHub App is not configured on this instance",
     });
   }
 
+  // Works for both user- and organization-owned accounts.
+  const lookup = yield* Effect.result(
+    Effect.tryPromise({
+      try: () =>
+        app.octokit.request("GET /users/{username}/installation", {
+          username: repo.owner,
+        }),
+      catch: (cause) => new RepoOperationError({ cause }),
+    }),
+  );
   let liveId: number | null = null;
-  try {
-    // Works for both user- and organization-owned accounts.
-    const { data } = await app.octokit.request(
-      "GET /users/{username}/installation",
-      { username: repo.owner },
-    );
-    liveId = data.id;
-  } catch (error) {
-    const status = (error as { status?: number }).status;
-    if (status !== 404) throw error;
+  if (Result.isSuccess(lookup)) {
+    liveId = lookup.success.data.id;
+  } else {
+    const status = (lookup.failure.cause as { status?: number }).status;
+    if (status !== 404) return yield* lookup.failure;
   }
 
   if (!liveId) {
-    throw new HTTPException(422, {
+    return yield* new GitHubAppError({
       message: `The Kaneo GitHub App is not installed on "${repo.owner}". Install it for that account, then reload.`,
     });
   }
 
   if (liveId !== cached) {
+    const database = yield* Database;
     // Self-heal the cache so we stop hammering a dead installation.
-    await db
-      .update(repoTable)
-      .set({
-        config: { ...(repo.config ?? {}), installationId: liveId },
-        updatedAt: new Date(),
-      })
-      .where(eq(repoTable.id, repo.id));
+    yield* database.query((db) =>
+      db
+        .update(repoTable)
+        .set({
+          config: { ...(repo.config ?? {}), installationId: liveId },
+          updatedAt: new Date(),
+        })
+        .where(eq(repoTable.id, repo.id)),
+    );
   }
 
   return liveId;
-}
+});
+
+/** Promise boundary consumed by the sync services (name unchanged). */
+const resolveInstallationId = (repo: typeof repoTable.$inferSelect) =>
+  Effect.runPromise(resolveInstallationIdEffect(repo));
+
+export { resolveInstallationId };
 
 /**
  * Reconcile an issue's assignees to an exact list.
@@ -139,129 +164,170 @@ async function setGitHubAssignees({
   }
 }
 
-export async function getGitHubRepoClient(repoId: string) {
-  const repo = await db.query.repoTable.findFirst({
-    where: eq(repoTable.id, repoId),
-  });
-  if (!repo) throw new HTTPException(404, { message: "Repo not found" });
-  if (repo.provider !== "github") {
-    throw new HTTPException(400, {
-      message: "GitHub mutations are only supported for GitHub repos",
+export const getGitHubRepoClientEffect = Effect.fn("repo.getGitHubRepoClient")(
+  function* (repoId: string) {
+    const database = yield* Database;
+    const repo = yield* database.query((db) =>
+      db.query.repoTable.findFirst({
+        where: eq(repoTable.id, repoId),
+      }),
+    );
+    if (!repo) {
+      return yield* new RepoNotFoundError({ message: "Repo not found" });
+    }
+    if (repo.provider !== "github") {
+      return yield* new RepoValidationError({
+        message: "GitHub mutations are only supported for GitHub repos",
+      });
+    }
+
+    const installationId = yield* resolveInstallationIdEffect(repo);
+    const octokit = yield* Effect.tryPromise({
+      try: () => getInstallationOctokit(installationId),
+      catch: (cause) => new RepoOperationError({ cause }),
     });
-  }
 
-  return {
-    repo,
-    octokit: await getInstallationOctokit(await resolveInstallationId(repo)),
-  };
-}
+    return { repo, octokit };
+  },
+);
 
-export async function updateGitHubItem({
-  repoId,
-  number,
-  kind,
-  updates,
-  userId,
-}: {
+/** Promise boundary (same signature as before the migration). */
+const getGitHubRepoClient = (repoId: string) =>
+  Effect.runPromise(getGitHubRepoClientEffect(repoId));
+
+export { getGitHubRepoClient };
+
+export const updateGitHubItemEffect = Effect.fn("repo.updateGitHubItem")(
+  function* ({
+    repoId,
+    number,
+    kind,
+    updates,
+    userId,
+  }: {
+    repoId: string;
+    number: number;
+    kind: GitHubItemKind;
+    updates: UpdateGitHubItemInput;
+    userId?: string;
+  }) {
+    if (Object.keys(updates).length === 0) {
+      return yield* new RepoValidationError({
+        message: "At least one field is required",
+      });
+    }
+
+    // Attribute the change to the acting member, not the Kaneo App bot.
+    const { repo, octokit } = yield* getActingOctokitEffect(repoId, userId);
+    const issue_number = number;
+
+    // Batch every field change concurrently instead of serially: GitHub's issue
+    // update, labels, and assignees are independent endpoints.
+    yield* Effect.tryPromise({
+      try: () =>
+        Promise.all([
+          updates.title !== undefined ||
+          updates.body !== undefined ||
+          updates.state !== undefined ||
+          updates.milestone !== undefined
+            ? octokit.rest.issues.update({
+                owner: repo.owner,
+                repo: repo.name,
+                issue_number,
+                title: updates.title,
+                body: updates.body,
+                state: updates.state,
+                milestone: updates.milestone,
+              })
+            : Promise.resolve(),
+          updates.labels === undefined
+            ? Promise.resolve()
+            : octokit.rest.issues.setLabels({
+                owner: repo.owner,
+                repo: repo.name,
+                issue_number,
+                labels: updates.labels,
+              }),
+          // This Octokit build exposes addAssignees/removeAssignees but no
+          // setAssignees, so reconcile the desired list against the current one.
+          updates.assignees === undefined
+            ? Promise.resolve()
+            : setGitHubAssignees({
+                octokit,
+                owner: repo.owner,
+                repo: repo.name,
+                issue_number,
+                assignees: updates.assignees,
+              }),
+        ]),
+      catch: (cause) => new RepoOperationError({ cause }),
+    });
+
+    // A full repo re-sync made every metadata edit wait on all issues and PRs.
+    // Return the fresh single item instead and let the mirror catch up in the
+    // background, so the UI responds immediately.
+    void syncGitHubRepo(repoId).catch((error) => {
+      console.error("[updateGitHubItem] background sync failed", error);
+    });
+
+    return kind === "issue"
+      ? yield* getRepoIssueEffect(repoId, number)
+      : yield* getRepoPullRequestEffect(repoId, number);
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const updateGitHubItem = (input: {
   repoId: string;
   number: number;
   kind: GitHubItemKind;
   updates: UpdateGitHubItemInput;
   userId?: string;
-}) {
-  if (Object.keys(updates).length === 0) {
-    throw new HTTPException(400, { message: "At least one field is required" });
-  }
+}) => Effect.runPromise(updateGitHubItemEffect(input));
 
-  // Attribute the change to the acting member, not the Kaneo App bot.
-  const { repo, octokit } = await getActingOctokit(repoId, userId);
-  const issue_number = number;
-
-  // Batch every field change concurrently instead of serially: GitHub's issue
-  // update, labels, and assignees are independent endpoints.
-  await Promise.all([
-    updates.title !== undefined ||
-    updates.body !== undefined ||
-    updates.state !== undefined ||
-    updates.milestone !== undefined
-      ? octokit.rest.issues.update({
-          owner: repo.owner,
-          repo: repo.name,
-          issue_number,
-          title: updates.title,
-          body: updates.body,
-          state: updates.state,
-          milestone: updates.milestone,
-        })
-      : Promise.resolve(),
-    updates.labels === undefined
-      ? Promise.resolve()
-      : octokit.rest.issues.setLabels({
-          owner: repo.owner,
-          repo: repo.name,
-          issue_number,
-          labels: updates.labels,
-        }),
-    // This Octokit build exposes addAssignees/removeAssignees but no
-    // setAssignees, so reconcile the desired list against the current one.
-    updates.assignees === undefined
-      ? Promise.resolve()
-      : setGitHubAssignees({
-          octokit,
-          owner: repo.owner,
-          repo: repo.name,
-          issue_number,
-          assignees: updates.assignees,
-        }),
-  ]);
-
-  // A full repo re-sync made every metadata edit wait on all issues and PRs.
-  // Return the fresh single item instead and let the mirror catch up in the
-  // background, so the UI responds immediately.
-  void syncGitHubRepo(repoId).catch((error) => {
-    console.error("[updateGitHubItem] background sync failed", error);
-  });
-
-  return kind === "issue"
-    ? getRepoIssue(repoId, number)
-    : getRepoPullRequest(repoId, number);
-}
+export { updateGitHubItem };
 
 /**
  * Prefer the acting member's delegated GitHub token so writes are attributed to
  * them instead of the Kaneo App bot. Falls back to the installation token when
  * the user hasn't connected their GitHub account (or the grant was revoked).
  */
-export async function getActingOctokit(
-  repoId: string,
-  userId?: string,
-): Promise<{
-  repo: typeof repoTable.$inferSelect;
-  octokit: Octokit;
-  actedAsUser: boolean;
-}> {
-  const { repo, octokit: installationOctokit } =
-    await getGitHubRepoClient(repoId);
-  if (!userId) {
-    return { repo, octokit: installationOctokit, actedAsUser: false };
-  }
+export const getActingOctokitEffect = Effect.fn("repo.getActingOctokit")(
+  function* (repoId: string, userId?: string) {
+    const { repo, octokit: installationOctokit } =
+      yield* getGitHubRepoClientEffect(repoId);
+    if (!userId) {
+      return { repo, octokit: installationOctokit, actedAsUser: false };
+    }
 
-  // Refreshes the 8h App user token when needed; null means no delegation.
-  const delegatedToken = await getUsableDelegatedToken(userId);
-  const grant = delegatedToken ? { accessToken: delegatedToken } : undefined;
+    // Refreshes the 8h App user token when needed; null means no delegation.
+    const delegatedToken = yield* Effect.tryPromise({
+      try: () => getUsableDelegatedToken(userId),
+      catch: (cause) => new RepoOperationError({ cause }),
+    });
+    const grant = delegatedToken ? { accessToken: delegatedToken } : undefined;
 
-  if (!grant?.accessToken) {
-    return { repo, octokit: installationOctokit, actedAsUser: false };
-  }
+    if (!grant?.accessToken) {
+      return { repo, octokit: installationOctokit, actedAsUser: false };
+    }
 
-  return {
-    repo,
-    octokit: new Octokit({ auth: grant.accessToken }),
-    actedAsUser: true,
-  };
-}
+    return {
+      repo,
+      octokit: new Octokit({ auth: grant.accessToken }),
+      actedAsUser: true,
+    };
+  },
+);
 
-export async function createGitHubItemComment({
+/** Promise boundary (same signature as before the migration). */
+const getActingOctokit = (repoId: string, userId?: string) =>
+  Effect.runPromise(getActingOctokitEffect(repoId, userId));
+
+export { getActingOctokit };
+
+export const createGitHubItemCommentEffect = Effect.fn(
+  "repo.createGitHubItemComment",
+)(function* ({
   repoId,
   number,
   body,
@@ -273,8 +339,8 @@ export async function createGitHubItemComment({
   userId: string;
 }) {
   const { repo, octokit: installationOctokit } =
-    await getGitHubRepoClient(repoId);
-  const result = await createGitHubComment({
+    yield* getGitHubRepoClientEffect(repoId);
+  const result = yield* createGitHubCommentEffect({
     owner: repo.owner,
     repo: repo.name,
     number,
@@ -305,17 +371,119 @@ export async function createGitHubItemComment({
       console.warn("Failed to refresh mirrored issue after comment", error);
     });
   return result;
-}
+});
 
-export async function createGitHubComment({
-  owner,
-  repo,
-  number,
-  body,
-  userId,
-  installationOctokit,
-  fallbackToInstallation = false,
-}: {
+/** Promise boundary consumed by the activity module (name unchanged). */
+const createGitHubItemComment = (input: {
+  repoId: string;
+  number: number;
+  body: string;
+  userId: string;
+}) => Effect.runPromise(createGitHubItemCommentEffect(input));
+
+export { createGitHubItemComment };
+
+export const createGitHubCommentEffect = Effect.fn("repo.createGitHubComment")(
+  function* ({
+    owner,
+    repo,
+    number,
+    body,
+    userId,
+    installationOctokit,
+    fallbackToInstallation = false,
+  }: {
+    owner: string;
+    repo: string;
+    number: number;
+    body: string;
+    userId: string;
+    installationOctokit: Octokit;
+    fallbackToInstallation?: boolean;
+  }) {
+    // This is deliberately a dedicated grant, separate from sign-in OAuth.
+    // Sign-in commonly has user:email only; delegated identity has repo scope.
+    // Refreshes the 8h App user token when needed; null means no delegation, so
+    // the caller falls back to the app instead of posting with a dead token.
+    const delegatedAccessToken = yield* Effect.tryPromise({
+      try: () => getUsableDelegatedToken(userId),
+      catch: (cause) => new RepoOperationError({ cause }),
+    });
+    const githubAccount = delegatedAccessToken
+      ? { accessToken: delegatedAccessToken }
+      : undefined;
+    const database = yield* Database;
+    const [user] = yield* database.query((db) =>
+      db
+        .select({ name: userTable.name })
+        .from(userTable)
+        .where(eq(userTable.id, userId))
+        .limit(1),
+    );
+
+    // A delegated grant makes the GitHub user the real author. When that grant is
+    // an App user token, GitHub itself renders "with <App>" provenance, so Kaneo
+    // adds no footer — a manual one would duplicate what GitHub already shows.
+    // Only the App-installation fallback needs an attribution line, because there
+    // the author is the bot rather than the person.
+    let octokit = installationOctokit;
+    let { author } = selectGitHubCommentAuthor(
+      Boolean(githubAccount?.accessToken),
+    );
+    // Attribution is applied on both paths: the delegated comment is authored by
+    // the real user, but the trailing line still records that it came from Kaneo.
+    const commentBody = formatGitHubCommentBody(body, user?.name);
+    if (githubAccount?.accessToken) {
+      octokit = new Octokit({ auth: githubAccount.accessToken });
+    }
+
+    type CreateCommentResponse = Awaited<
+      ReturnType<typeof octokit.rest.issues.createComment>
+    >["data"];
+    const posted = yield* Effect.result(
+      Effect.tryPromise({
+        try: () =>
+          octokit.rest.issues.createComment({
+            owner,
+            repo,
+            issue_number: number,
+            body: commentBody,
+          }),
+        catch: (cause) => new RepoOperationError({ cause }),
+      }),
+    );
+    let data: CreateCommentResponse;
+    if (Result.isSuccess(posted)) {
+      data = posted.success.data;
+    } else {
+      if (!fallbackToInstallation || !githubAccount?.accessToken) {
+        return yield* posted.failure;
+      }
+      // The body already carries attribution, so the fallback reuses it as-is.
+      author = "github-app";
+      const fallback = yield* Effect.tryPromise({
+        try: () =>
+          installationOctokit.rest.issues.createComment({
+            owner,
+            repo,
+            issue_number: number,
+            body: commentBody,
+          }),
+        catch: (cause) => new RepoOperationError({ cause }),
+      });
+      data = fallback.data;
+    }
+    return {
+      id: String(data.id),
+      url: data.html_url,
+      createdAt: new Date(data.created_at),
+      author,
+    };
+  },
+);
+
+/** Promise boundary consumed by the GitHub plugin (name unchanged). */
+const createGitHubComment = (input: {
   owner: string;
   repo: string;
   number: number;
@@ -323,67 +491,13 @@ export async function createGitHubComment({
   userId: string;
   installationOctokit: Octokit;
   fallbackToInstallation?: boolean;
-}) {
-  // This is deliberately a dedicated grant, separate from sign-in OAuth.
-  // Sign-in commonly has user:email only; delegated identity has repo scope.
-  // Refreshes the 8h App user token when needed; null means no delegation, so
-  // the caller falls back to the app instead of posting with a dead token.
-  const delegatedAccessToken = await getUsableDelegatedToken(userId);
-  const githubAccount = delegatedAccessToken
-    ? { accessToken: delegatedAccessToken }
-    : undefined;
-  const [user] = await db
-    .select({ name: userTable.name })
-    .from(userTable)
-    .where(eq(userTable.id, userId))
-    .limit(1);
+}) => Effect.runPromise(createGitHubCommentEffect(input));
 
-  // A delegated grant makes the GitHub user the real author. When that grant is
-  // an App user token, GitHub itself renders "with <App>" provenance, so Kaneo
-  // adds no footer — a manual one would duplicate what GitHub already shows.
-  // Only the App-installation fallback needs an attribution line, because there
-  // the author is the bot rather than the person.
-  let octokit = installationOctokit;
-  let { author } = selectGitHubCommentAuthor(
-    Boolean(githubAccount?.accessToken),
-  );
-  // Attribution is applied on both paths: the delegated comment is authored by
-  // the real user, but the trailing line still records that it came from Kaneo.
-  const commentBody = formatGitHubCommentBody(body, user?.name);
-  if (githubAccount?.accessToken) {
-    octokit = new Octokit({ auth: githubAccount.accessToken });
-  }
+export { createGitHubComment };
 
-  let data: Awaited<
-    ReturnType<typeof octokit.rest.issues.createComment>
-  >["data"];
-  try {
-    ({ data } = await octokit.rest.issues.createComment({
-      owner,
-      repo,
-      issue_number: number,
-      body: commentBody,
-    }));
-  } catch (error) {
-    if (!fallbackToInstallation || !githubAccount?.accessToken) throw error;
-    // The body already carries attribution, so the fallback reuses it as-is.
-    author = "github-app";
-    ({ data } = await installationOctokit.rest.issues.createComment({
-      owner,
-      repo,
-      issue_number: number,
-      body: commentBody,
-    }));
-  }
-  return {
-    id: String(data.id),
-    url: data.html_url,
-    createdAt: new Date(data.created_at),
-    author,
-  };
-}
-
-export async function mergeGitHubPullRequest({
+export const mergeGitHubPullRequestEffect = Effect.fn(
+  "repo.mergeGitHubPullRequest",
+)(function* ({
   repoId,
   number,
   method,
@@ -392,20 +506,33 @@ export async function mergeGitHubPullRequest({
   number: number;
   method?: "merge" | "squash" | "rebase";
 }) {
-  const { repo, octokit } = await getGitHubRepoClient(repoId);
-  const { data } = await octokit.rest.pulls.merge({
-    owner: repo.owner,
-    repo: repo.name,
-    pull_number: number,
-    merge_method: method,
+  const { repo, octokit } = yield* getGitHubRepoClientEffect(repoId);
+  const merged = yield* Effect.tryPromise({
+    try: () =>
+      octokit.rest.pulls.merge({
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: number,
+        merge_method: method,
+      }),
+    catch: (cause) => new RepoOperationError({ cause }),
   });
 
-  if (!data.merged) {
-    throw new HTTPException(409, {
-      message: data.message || "GitHub pull request could not be merged",
+  if (!merged.data.merged) {
+    return yield* new RepoConflictError({
+      message: merged.data.message || "GitHub pull request could not be merged",
     });
   }
 
-  await syncGitHubRepo(repoId);
-  return getRepoPullRequest(repoId, number);
-}
+  yield* syncGitHubRepoEffect(repoId);
+  return yield* getRepoPullRequestEffect(repoId, number);
+});
+
+/** Promise boundary (same signature as before the migration). */
+const mergeGitHubPullRequest = (input: {
+  repoId: string;
+  number: number;
+  method?: "merge" | "squash" | "rebase";
+}) => Effect.runPromise(mergeGitHubPullRequestEffect(input));
+
+export { mergeGitHubPullRequest };

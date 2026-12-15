@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
-import db from "../../../database";
 import {
   boardTable,
   dataTableTable,
@@ -9,7 +9,9 @@ import {
   projectTableLinkTable,
   repoTable,
 } from "../../../database/schema";
+import { Database } from "../../../database/service";
 import { requireResourcePrivilege } from "../../../resource-access";
+import { ProjectNotFoundError } from "../../errors";
 import type { ProjectResourceType } from "../../project-resource-projection";
 
 /** Controlled switch: exactly one typed association table per resource type. */
@@ -32,20 +34,39 @@ export const RESOURCE_TABLE = {
 } as const;
 
 /** Same-organization existence check; returns the typed Resource row or null. */
+export const findResourceByTypeEffect = Effect.fn("project.findResourceByType")(
+  function* (
+    organizationId: string,
+    resourceType: ProjectResourceType,
+    resourceId: string,
+  ) {
+    const table = RESOURCE_TABLE[resourceType];
+    const database = yield* Database;
+    const [row] = yield* database.query((db) =>
+      db
+        .select()
+        .from(table)
+        .where(
+          and(
+            eq(table.id, resourceId),
+            eq(table.organizationId, organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    return row ?? null;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
 export async function findResourceByType(
   organizationId: string,
   resourceType: ProjectResourceType,
   resourceId: string,
 ) {
-  const table = RESOURCE_TABLE[resourceType];
-  const [row] = await db
-    .select()
-    .from(table)
-    .where(
-      and(eq(table.id, resourceId), eq(table.organizationId, organizationId)),
-    )
-    .limit(1);
-  return row ?? null;
+  return Effect.runPromise(
+    findResourceByTypeEffect(organizationId, resourceType, resourceId),
+  );
 }
 
 /** Trim optional display metadata; blank normalizes to NULL. */
@@ -72,20 +93,36 @@ export const resourceNotFound = () =>
  * (beyond the organization-level `project:*` permission), matching the
  * no-leak convention of hiding an inaccessible Project with a uniform 404.
  */
+export const assertProjectPrivilegeEffect = Effect.fn(
+  "project.assertPrivilege",
+)(function* (
+  organizationId: string,
+  projectId: string,
+  userId: string,
+  required: "view" | "edit",
+) {
+  const allowed = yield* Effect.promise(() =>
+    requireResourcePrivilege({
+      organizationId,
+      resourceType: "project",
+      resourceId: projectId,
+      userId,
+      required,
+    }),
+  );
+  if (!allowed) {
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
+  }
+});
+
+/** Promise boundary (same signature as before the migration). */
 export async function assertProjectPrivilege(
   organizationId: string,
   projectId: string,
   userId: string,
   required: "view" | "edit",
 ): Promise<void> {
-  const allowed = await requireResourcePrivilege({
-    organizationId,
-    resourceType: "project",
-    resourceId: projectId,
-    userId,
-    required,
-  });
-  if (!allowed) {
-    throw new HTTPException(404, { message: "Project not found" });
-  }
+  await Effect.runPromise(
+    assertProjectPrivilegeEffect(organizationId, projectId, userId, required),
+  );
 }

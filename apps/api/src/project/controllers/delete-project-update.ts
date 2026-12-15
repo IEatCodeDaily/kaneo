@@ -1,45 +1,64 @@
 import { eq } from "drizzle-orm";
-import db, { schema } from "../../database";
+import { Effect } from "effect";
+import { projectUpdateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { requireAuthoredUpdate } from "./list-project-updates";
+import { requireAuthoredUpdateEffect } from "./list-project-updates";
 import {
-  requireAccessibleProject,
-  requireCurrentOrganizationMember,
+  requireAccessibleProjectEffect,
+  requireCurrentOrganizationMemberEffect,
 } from "./update-guards";
 
 /**
  * Author-only hard delete — no tombstone. The next-newest Update becomes the
  * latest health; with zero rows left the Project renders "No update" again.
  */
-export default async function deleteProjectUpdateController(options: {
+export const deleteProjectUpdateControllerEffect = Effect.fn(
+  "project.deleteUpdate",
+)(function* (options: {
   organizationId: string;
   projectId: string;
   updateId: string;
   userId: string;
 }) {
-  await requireCurrentOrganizationMember({
+  yield* requireCurrentOrganizationMemberEffect({
     organizationId: options.organizationId,
     userId: options.userId,
   });
-  await requireAccessibleProject({
+  yield* requireAccessibleProjectEffect({
     organizationId: options.organizationId,
     projectId: options.projectId,
     userId: options.userId,
     edit: true,
   });
 
-  const existing = await requireAuthoredUpdate(options);
+  const existing = yield* requireAuthoredUpdateEffect(options);
 
-  await db
-    .delete(schema.projectUpdateTable)
-    .where(eq(schema.projectUpdateTable.id, existing.id));
+  const database = yield* Database;
+  yield* database.query((db) =>
+    db.delete(projectUpdateTable).where(eq(projectUpdateTable.id, existing.id)),
+  );
 
-  await publishEvent("project-update.deleted", {
-    organizationId: existing.organizationId,
-    projectId: existing.projectId,
-    updateId: existing.id,
-    health: existing.health,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project-update.deleted", {
+        organizationId: existing.organizationId,
+        projectId: existing.projectId,
+        updateId: existing.id,
+        health: existing.health,
+      }),
+    ),
+  );
 
   return { success: true };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const deleteProjectUpdateController = (options: {
+  organizationId: string;
+  projectId: string;
+  updateId: string;
+  userId: string;
+}) => Effect.runPromise(deleteProjectUpdateControllerEffect(options));
+
+export default deleteProjectUpdateController;

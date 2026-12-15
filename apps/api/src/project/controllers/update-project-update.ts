@@ -1,11 +1,14 @@
 import { eq } from "drizzle-orm";
-import db, { schema } from "../../database";
+import { Effect } from "effect";
+import { projectUpdateTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { ProjectOperationError } from "../errors";
 import { appendUpdateEdit } from "../utils/append-update-edit";
-import { requireAuthoredUpdate } from "./list-project-updates";
+import { requireAuthoredUpdateEffect } from "./list-project-updates";
 import {
-  requireAccessibleProject,
-  requireCurrentOrganizationMember,
+  requireAccessibleProjectEffect,
+  requireCurrentOrganizationMemberEffect,
 } from "./update-guards";
 
 export type UpdateUpdateBody = {
@@ -19,54 +22,76 @@ export type UpdateUpdateBody = {
  * updateComment). Health MAY change in the same call but is NOT tracked in
  * history — the published health is always the row's current value.
  */
-export default async function updateProjectUpdateController(options: {
+export const updateProjectUpdateControllerEffect = Effect.fn(
+  "project.updateUpdate",
+)(function* (options: {
   organizationId: string;
   projectId: string;
   updateId: string;
   userId: string;
   body: UpdateUpdateBody;
 }) {
-  await requireCurrentOrganizationMember({
+  yield* requireCurrentOrganizationMemberEffect({
     organizationId: options.organizationId,
     userId: options.userId,
   });
-  await requireAccessibleProject({
+  yield* requireAccessibleProjectEffect({
     organizationId: options.organizationId,
     projectId: options.projectId,
     userId: options.userId,
     edit: true,
   });
 
-  const existing = await requireAuthoredUpdate(options);
+  const existing = yield* requireAuthoredUpdateEffect(options);
 
-  const [updated] = await db
-    .update(schema.projectUpdateTable)
-    .set({
-      content: options.body.content,
-      health: options.body.health,
-      ...(existing.content === options.body.content
-        ? {}
-        : {
-            editHistory: appendUpdateEdit(
-              existing.editHistory ?? [],
-              existing.content,
-              options.userId,
-            ),
-          }),
-    })
-    .where(eq(schema.projectUpdateTable.id, existing.id))
-    .returning();
+  const database = yield* Database;
+  const [updated] = yield* database.query((db) =>
+    db
+      .update(projectUpdateTable)
+      .set({
+        content: options.body.content,
+        health: options.body.health,
+        ...(existing.content === options.body.content
+          ? {}
+          : {
+              editHistory: appendUpdateEdit(
+                existing.editHistory ?? [],
+                existing.content,
+                options.userId,
+              ),
+            }),
+      })
+      .where(eq(projectUpdateTable.id, existing.id))
+      .returning(),
+  );
 
   if (!updated) {
-    throw new Error("Failed to update update");
+    return yield* new ProjectOperationError({
+      message: "Failed to update update",
+    });
   }
 
-  await publishEvent("project-update.updated", {
-    organizationId: updated.organizationId,
-    projectId: updated.projectId,
-    updateId: updated.id,
-    health: updated.health,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project-update.updated", {
+        organizationId: updated.organizationId,
+        projectId: updated.projectId,
+        updateId: updated.id,
+        health: updated.health,
+      }),
+    ),
+  );
 
   return updated;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateProjectUpdateController = (options: {
+  organizationId: string;
+  projectId: string;
+  updateId: string;
+  userId: string;
+  body: UpdateUpdateBody;
+}) => Effect.runPromise(updateProjectUpdateControllerEffect(options));
+
+export default updateProjectUpdateController;

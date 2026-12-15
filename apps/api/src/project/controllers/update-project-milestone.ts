@@ -1,14 +1,15 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { projectMilestoneTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { getProjectMilestone } from "../project-projection";
+import { ProjectNotFoundError } from "../errors";
+import { getProjectMilestoneEffect } from "../project-projection";
 import {
-  parseMilestoneDescription,
-  parseMilestoneName,
-  parseMilestoneRank,
-  parseMilestoneTargetDate,
+  parseMilestoneDescriptionEffect,
+  parseMilestoneNameEffect,
+  parseMilestoneRankEffect,
+  parseMilestoneTargetDateEffect,
 } from "./milestone-fields";
 
 /**
@@ -16,7 +17,9 @@ import {
  * values; explicit null clears description/target date. Completion attribution
  * is never authored through generic update.
  */
-async function updateProjectMilestone(
+export const updateProjectMilestoneEffect = Effect.fn(
+  "project.updateMilestone",
+)(function* (
   organizationId: string,
   projectId: string,
   milestoneId: string,
@@ -28,8 +31,8 @@ async function updateProjectMilestone(
     rank: number;
   },
 ) {
-  const name = parseMilestoneName(input.name);
-  const rank = parseMilestoneRank(input.rank);
+  const name = yield* parseMilestoneNameEffect(input.name);
+  const rank = yield* parseMilestoneRankEffect(input.rank);
 
   const set: {
     name: string;
@@ -38,38 +41,68 @@ async function updateProjectMilestone(
     targetDate?: string | null;
   } = { name, rank };
   if (input.description !== undefined) {
-    set.description = parseMilestoneDescription(input.description);
+    set.description = yield* parseMilestoneDescriptionEffect(input.description);
   }
   if (input.targetDate !== undefined) {
-    set.targetDate = parseMilestoneTargetDate(input.targetDate);
+    set.targetDate = yield* parseMilestoneTargetDateEffect(input.targetDate);
   }
 
-  const [updated] = await db
-    .update(projectMilestoneTable)
-    .set(set)
-    .where(
-      and(
-        eq(projectMilestoneTable.projectId, projectId),
-        eq(projectMilestoneTable.id, milestoneId),
-      ),
-    )
-    .returning({ id: projectMilestoneTable.id });
+  const database = yield* Database;
+  const [updated] = yield* database.query((db) =>
+    db
+      .update(projectMilestoneTable)
+      .set(set)
+      .where(
+        and(
+          eq(projectMilestoneTable.projectId, projectId),
+          eq(projectMilestoneTable.id, milestoneId),
+        ),
+      )
+      .returning({ id: projectMilestoneTable.id }),
+  );
   if (!updated) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
 
-  await publishEvent("project.updated", { organizationId, projectId });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project.updated", { organizationId, projectId }),
+    ),
+  );
 
-  const milestone = await getProjectMilestone(
+  const milestone = yield* getProjectMilestoneEffect(
     organizationId,
     projectId,
     milestoneId,
     userId,
   );
   if (!milestone) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
   return milestone;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateProjectMilestone = (
+  organizationId: string,
+  projectId: string,
+  milestoneId: string,
+  userId: string,
+  input: {
+    name: string;
+    description?: string | null;
+    targetDate?: string | null;
+    rank: number;
+  },
+) =>
+  Effect.runPromise(
+    updateProjectMilestoneEffect(
+      organizationId,
+      projectId,
+      milestoneId,
+      userId,
+      input,
+    ),
+  );
 
 export default updateProjectMilestone;

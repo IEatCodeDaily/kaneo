@@ -1,19 +1,20 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../../database";
+import { Effect } from "effect";
 import {
   projectBoardTable,
   projectRepoTable,
   projectTableLinkTable,
 } from "../../../database/schema";
+import { Database } from "../../../database/service";
 import { publishEvent } from "../../../events";
 import { requireResourcePrivilege } from "../../../resource-access";
+import { ProjectResourceLinkNotFoundError } from "../../errors";
 import {
   type ProjectResourceRelationship,
   safeSummaryFor,
 } from "../../project-resource-projection";
 import {
-  assertProjectPrivilege,
+  assertProjectPrivilegeEffect,
   normalizeNullable,
   RESOURCE_TABLE,
 } from "./shared";
@@ -29,17 +30,14 @@ export type UpdateProjectResourceLinkInput = {
   rank?: number;
 };
 
-const linkNotFound = () =>
-  new HTTPException(404, { message: "Resource link not found" });
-
 /**
  * KFL-368: update a Project-scoped link's mutable metadata. Resource type and
  * ID are immutable; the linked target must still be `view`-discoverable.
  */
-async function updateProjectResourceLink(
-  input: UpdateProjectResourceLinkInput,
-) {
-  await assertProjectPrivilege(
+export const updateProjectResourceLinkEffect = Effect.fn(
+  "project.updateResourceLink",
+)(function* (input: UpdateProjectResourceLinkInput) {
+  yield* assertProjectPrivilegeEffect(
     input.organizationId,
     input.projectId,
     input.userId,
@@ -52,56 +50,81 @@ async function updateProjectResourceLink(
     linkId: input.linkId,
   };
 
-  const found = await findLink(scope);
+  const found = yield* findLinkEffect(scope);
 
-  if (!found) throw linkNotFound();
+  if (!found) {
+    return yield* new ProjectResourceLinkNotFoundError({
+      message: "Resource link not found",
+    });
+  }
 
   const { resourceType, resourceId } = found;
 
-  const canView = await requireResourcePrivilege({
-    organizationId: input.organizationId,
-    resourceType,
-    resourceId,
-    userId: input.userId,
-    required: "view",
-  });
-  if (!canView) throw linkNotFound();
+  const canView = yield* Effect.promise(() =>
+    requireResourcePrivilege({
+      organizationId: input.organizationId,
+      resourceType,
+      resourceId,
+      userId: input.userId,
+      required: "view",
+    }),
+  );
+  if (!canView) {
+    return yield* new ProjectResourceLinkNotFoundError({
+      message: "Resource link not found",
+    });
+  }
 
   const table = found.table;
-  await db
-    .update(table)
-    .set({
-      relationship: input.relationship,
-      label: normalizeNullable(input.label),
-      note: normalizeNullable(input.note),
-      rank: input.rank ?? 0,
-    })
-    .where(eq(table.id, input.linkId));
+  const database = yield* Database;
+  yield* database.query((db) =>
+    db
+      .update(table)
+      .set({
+        relationship: input.relationship,
+        label: normalizeNullable(input.label),
+        note: normalizeNullable(input.note),
+        rank: input.rank ?? 0,
+      })
+      .where(eq(table.id, input.linkId)),
+  );
 
   const resourceTable = RESOURCE_TABLE[resourceType];
-  const [resource] = await db
-    .select()
-    .from(resourceTable)
-    .where(
-      and(
-        eq(resourceTable.id, resourceId),
-        eq(resourceTable.organizationId, input.organizationId),
-      ),
-    )
-    .limit(1);
-  if (!resource) throw linkNotFound();
+  const [resource] = yield* database.query((db) =>
+    db
+      .select()
+      .from(resourceTable)
+      .where(
+        and(
+          eq(resourceTable.id, resourceId),
+          eq(resourceTable.organizationId, input.organizationId),
+        ),
+      )
+      .limit(1),
+  );
+  if (!resource) {
+    return yield* new ProjectResourceLinkNotFoundError({
+      message: "Resource link not found",
+    });
+  }
 
-  const [link] = await db
-    .select()
-    .from(table)
-    .where(eq(table.id, input.linkId))
-    .limit(1);
-  if (!link) throw linkNotFound();
+  const [link] = yield* database.query((db) =>
+    db.select().from(table).where(eq(table.id, input.linkId)).limit(1),
+  );
+  if (!link) {
+    return yield* new ProjectResourceLinkNotFoundError({
+      message: "Resource link not found",
+    });
+  }
 
-  await publishEvent("project.updated", {
-    organizationId: input.organizationId,
-    projectId: input.projectId,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project.updated", {
+        organizationId: input.organizationId,
+        projectId: input.projectId,
+      }),
+    ),
+  );
 
   return {
     id: link.id,
@@ -116,9 +139,9 @@ async function updateProjectResourceLink(
     createdAt: link.createdAt,
     resource: safeSummaryFor(resourceType, resource),
   };
-}
+});
 
-async function findLink(scope: {
+const findLinkEffect = Effect.fn("project.findResourceLink")(function* (scope: {
   organizationId: string;
   projectId: string;
   linkId: string;
@@ -130,11 +153,14 @@ async function findLink(scope: {
       eq(table.organizationId, scope.organizationId),
     );
 
-  const [boardLink] = await db
-    .select()
-    .from(projectBoardTable)
-    .where(where(projectBoardTable))
-    .limit(1);
+  const database = yield* Database;
+  const [boardLink] = yield* database.query((db) =>
+    db
+      .select()
+      .from(projectBoardTable)
+      .where(where(projectBoardTable))
+      .limit(1),
+  );
   if (boardLink) {
     return {
       table: projectBoardTable,
@@ -143,17 +169,19 @@ async function findLink(scope: {
     };
   }
 
-  const [repoLink] = await db
-    .select()
-    .from(projectRepoTable)
-    .where(
-      and(
-        eq(projectRepoTable.id, scope.linkId),
-        eq(projectRepoTable.projectId, scope.projectId),
-        eq(projectRepoTable.organizationId, scope.organizationId),
-      ),
-    )
-    .limit(1);
+  const [repoLink] = yield* database.query((db) =>
+    db
+      .select()
+      .from(projectRepoTable)
+      .where(
+        and(
+          eq(projectRepoTable.id, scope.linkId),
+          eq(projectRepoTable.projectId, scope.projectId),
+          eq(projectRepoTable.organizationId, scope.organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (repoLink) {
     return {
       table: projectRepoTable,
@@ -162,17 +190,19 @@ async function findLink(scope: {
     };
   }
 
-  const [tableLink] = await db
-    .select()
-    .from(projectTableLinkTable)
-    .where(
-      and(
-        eq(projectTableLinkTable.id, scope.linkId),
-        eq(projectTableLinkTable.projectId, scope.projectId),
-        eq(projectTableLinkTable.organizationId, scope.organizationId),
-      ),
-    )
-    .limit(1);
+  const [tableLink] = yield* database.query((db) =>
+    db
+      .select()
+      .from(projectTableLinkTable)
+      .where(
+        and(
+          eq(projectTableLinkTable.id, scope.linkId),
+          eq(projectTableLinkTable.projectId, scope.projectId),
+          eq(projectTableLinkTable.organizationId, scope.organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (tableLink) {
     return {
       table: projectTableLinkTable,
@@ -182,6 +212,10 @@ async function findLink(scope: {
   }
 
   return null;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateProjectResourceLink = (input: UpdateProjectResourceLinkInput) =>
+  Effect.runPromise(updateProjectResourceLinkEffect(input));
 
 export default updateProjectResourceLink;

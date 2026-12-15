@@ -1,10 +1,14 @@
 import { and, eq, sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { projectSlugAliasTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { projectInitiative } from "../../initiative/projection";
 import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
-import { findProjectById, findProjectBySlug } from "../project-projection";
+import { ProjectNotFoundError } from "../errors";
+import {
+  findProjectByIdEffect,
+  findProjectBySlugEffect,
+} from "../project-projection";
 
 /**
  * Server-owned Project slug resolver: canonical match first (case-
@@ -12,54 +16,73 @@ import { findProjectById, findProjectBySlug } from "../project-projection";
  * the IDENTICAL 404 so a caller cannot distinguish "does not exist" from
  * "exists but you cannot see it".
  */
-async function resolveProject(
+export const resolveProjectEffect = Effect.fn("project.resolve")(function* (
   organizationId: string,
   slug: string,
   userId: string,
 ) {
   const normalized = slug.toLowerCase();
 
-  let project = await findProjectBySlug(organizationId, normalized, userId);
+  let project = yield* findProjectBySlugEffect(
+    organizationId,
+    normalized,
+    userId,
+  );
   let usedSlugAlias = false;
 
   if (!project) {
-    const [alias] = await db
-      .select({ projectId: projectSlugAliasTable.projectId })
-      .from(projectSlugAliasTable)
-      .where(
-        and(
-          eq(projectSlugAliasTable.organizationId, organizationId),
-          sql`lower(${projectSlugAliasTable.slug}) = ${normalized}`,
-        ),
-      )
-      .limit(1);
+    const database = yield* Database;
+    const [alias] = yield* database.query((db) =>
+      db
+        .select({ projectId: projectSlugAliasTable.projectId })
+        .from(projectSlugAliasTable)
+        .where(
+          and(
+            eq(projectSlugAliasTable.organizationId, organizationId),
+            sql`lower(${projectSlugAliasTable.slug}) = ${normalized}`,
+          ),
+        )
+        .limit(1),
+    );
     if (alias) {
-      project = await findProjectById(organizationId, alias.projectId, userId);
+      project = yield* findProjectByIdEffect(
+        organizationId,
+        alias.projectId,
+        userId,
+      );
       usedSlugAlias = true;
     }
   }
 
   if (!project) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
 
-  const privilege = await getResourcePrivilege({
-    organizationId,
-    resourceType: "project",
-    resourceId: project.id,
-    userId,
-  });
+  const privilege = yield* Effect.promise(() =>
+    getResourcePrivilege({
+      organizationId,
+      resourceType: "project",
+      resourceId: project.id,
+      userId,
+    }),
+  );
   if (!privilegeAllows(privilege, "view")) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
 
   return {
     ...project,
     // the page decides who may write, and where the project sits, from this one record
     viewerPrivilege: privilege,
-    initiative: await projectInitiative(organizationId, project.id, userId),
+    initiative: yield* Effect.promise(() =>
+      projectInitiative(organizationId, project.id, userId),
+    ),
     usedSlugAlias,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const resolveProject = (organizationId: string, slug: string, userId: string) =>
+  Effect.runPromise(resolveProjectEffect(organizationId, slug, userId));
 
 export default resolveProject;

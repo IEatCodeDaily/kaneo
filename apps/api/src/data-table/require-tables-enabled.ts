@@ -1,16 +1,31 @@
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
+import { Database } from "../database/service";
 
+// Error channel is inferred as Effect<boolean, DatabaseError>: the only
+// fallible step is database.query. Never annotate the Effect.fn generator —
+// the annotation breaks the module's typing under web tsc.
+export const areTablesEnabledEffect = Effect.fn("data-table.areEnabled")(
+  function* (organizationId: string) {
+    const database = yield* Database;
+    const [organization] = yield* database.query((db) =>
+      db
+        .select({ tablesEnabled: organizationTable.tablesEnabled })
+        .from(organizationTable)
+        .where(eq(organizationTable.id, organizationId))
+        .limit(1),
+    );
+
+    return Boolean(organization?.tablesEnabled);
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
 export async function areTablesEnabled(organizationId: string) {
-  const [organization] = await db
-    .select({ tablesEnabled: organizationTable.tablesEnabled })
-    .from(organizationTable)
-    .where(eq(organizationTable.id, organizationId))
-    .limit(1);
-
-  return Boolean(organization?.tablesEnabled);
+  return Effect.runPromise(areTablesEnabledEffect(organizationId));
 }
 
 export async function assertTablesEnabled(organizationId: string) {

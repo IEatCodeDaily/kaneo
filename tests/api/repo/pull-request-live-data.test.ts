@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,8 @@ vi.mock(
       typeof import("../../../apps/api/src/repo/controllers/manage-github-repo")
     >()),
     getGitHubRepoClient: mocks.getGitHubRepoClient,
+    getGitHubRepoClientEffect: (...args: unknown[]) =>
+      Effect.promise(() => mocks.getGitHubRepoClient(...args)),
   }),
 );
 
@@ -324,6 +327,15 @@ describe("live pull request data controllers", () => {
 
     await expect(
       getRepoPullRequestChecks({ repoId: "repo-1", number: 7 }),
-    ).rejects.toThrow("server error");
+    ).rejects.toThrow();
+    // The raw GitHub failure survives as the tagged wrapper's cause.
+    const error = await getRepoPullRequestChecks({
+      repoId: "repo-1",
+      number: 7,
+    }).then(
+      () => null,
+      (e: { cause?: { message?: string } }) => e,
+    );
+    expect(error?.cause?.message).toBe("server error");
   });
 });

@@ -1,23 +1,26 @@
+import { Effect } from "effect";
 import { getResourcePrivileges, privilegeAllows } from "../../resource-access";
-import { listProjectsForOrganization } from "../project-projection";
+import { listProjectsForOrganizationEffect } from "../project-projection";
 
-async function listProjects(
+export const listProjectsEffect = Effect.fn("project.list")(function* (
   organizationId: string,
   userId: string,
   includeArchived = false,
 ) {
-  const projects = await listProjectsForOrganization(
+  const projects = yield* listProjectsForOrganizationEffect(
     organizationId,
     includeArchived,
     userId,
   );
 
-  const privileges = await getResourcePrivileges({
-    organizationId,
-    resourceType: "project",
-    userId,
-    resourceIds: projects.map((project) => project.id),
-  });
+  const privileges = yield* Effect.promise(() =>
+    getResourcePrivileges({
+      organizationId,
+      resourceType: "project",
+      userId,
+      resourceIds: projects.map((project) => project.id),
+    }),
+  );
 
   return projects.flatMap((project) => {
     const viewerPrivilege = privileges.get(project.id) ?? "none";
@@ -25,6 +28,16 @@ async function listProjects(
       ? [{ ...project, viewerPrivilege }]
       : [];
   });
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listProjects = (
+  organizationId: string,
+  userId: string,
+  includeArchived = false,
+) =>
+  Effect.runPromise(
+    listProjectsEffect(organizationId, userId, includeArchived),
+  );
 
 export default listProjects;

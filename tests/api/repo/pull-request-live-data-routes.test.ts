@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -22,15 +23,27 @@ vi.mock("../../../apps/api/src/repo/repo-organization-access", () => ({
 }));
 vi.mock(
   "../../../apps/api/src/repo/controllers/get-repo-pull-request-files",
-  () => ({ getRepoPullRequestFiles: mocks.files }),
+  () => ({
+    getRepoPullRequestFiles: mocks.files,
+    getRepoPullRequestFilesEffect: (...args: unknown[]) =>
+      Effect.promise(() => mocks.files(...args)),
+  }),
 );
 vi.mock(
   "../../../apps/api/src/repo/controllers/get-repo-pull-request-commits",
-  () => ({ getRepoPullRequestCommits: mocks.commits }),
+  () => ({
+    getRepoPullRequestCommits: mocks.commits,
+    getRepoPullRequestCommitsEffect: (...args: unknown[]) =>
+      Effect.promise(() => mocks.commits(...args)),
+  }),
 );
 vi.mock(
   "../../../apps/api/src/repo/controllers/get-repo-pull-request-checks",
-  () => ({ getRepoPullRequestChecks: mocks.checks }),
+  () => ({
+    getRepoPullRequestChecks: mocks.checks,
+    getRepoPullRequestChecksEffect: (...args: unknown[]) =>
+      Effect.promise(() => mocks.checks(...args)),
+  }),
 );
 
 import repo from "../../../apps/api/src/repo";

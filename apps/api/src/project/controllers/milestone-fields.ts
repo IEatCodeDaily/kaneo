@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
+import { ProjectValidationError } from "../errors";
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -46,3 +48,32 @@ export function parseMilestoneRank(rank: number | undefined): number {
   }
   return value;
 }
+
+/**
+ * Effect twins (typed faces for Effect cores). The sync parsers above are the
+ * throwing boundaries; each twin maps the boundary's HTTPException onto the
+ * module's 400 `ProjectValidationError` with the exact same message, so a
+ * core can `yield*` the parsers without turning 400s into defects.
+ */
+const parseEffect = <A>(
+  run: () => A,
+): Effect.Effect<A, ProjectValidationError> =>
+  Effect.try({
+    try: run,
+    catch: (error) =>
+      new ProjectValidationError({ message: (error as Error).message }),
+  });
+
+export const parseMilestoneNameEffect = (name: string) =>
+  parseEffect(() => parseMilestoneName(name));
+
+export const parseMilestoneDescriptionEffect = (
+  description: string | null | undefined,
+) => parseEffect(() => parseMilestoneDescription(description));
+
+export const parseMilestoneTargetDateEffect = (
+  targetDate: string | null | undefined,
+) => parseEffect(() => parseMilestoneTargetDate(targetDate));
+
+export const parseMilestoneRankEffect = (rank: number | undefined) =>
+  parseEffect(() => parseMilestoneRank(rank));

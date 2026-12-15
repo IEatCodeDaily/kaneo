@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import deleteWorkflowRule from "./controllers/delete-workflow-rule";
-import getWorkflowRules from "./controllers/get-workflow-rules";
-import upsertWorkflowRule from "./controllers/upsert-workflow-rule";
+import { deleteWorkflowRuleEffect } from "./controllers/delete-workflow-rule";
+import { getWorkflowRulesEffect } from "./controllers/get-workflow-rules";
+import { upsertWorkflowRuleEffect } from "./controllers/upsert-workflow-rule";
 
 const workflowRule = new Hono<{
   Variables: {
@@ -31,7 +32,7 @@ const workflowRule = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const rules = await getWorkflowRules(boardId);
+      const rules = await runRoute(getWorkflowRulesEffect(boardId));
       return c.json(rules);
     },
   )
@@ -64,12 +65,14 @@ const workflowRule = new Hono<{
     async (c) => {
       const { boardId } = c.req.valid("param");
       const { integrationType, eventType, columnId } = c.req.valid("json");
-      const result = await upsertWorkflowRule({
-        boardId,
-        integrationType,
-        eventType,
-        columnId,
-      });
+      const result = await runRoute(
+        upsertWorkflowRuleEffect({
+          boardId,
+          integrationType,
+          eventType,
+          columnId,
+        }),
+      );
       return c.json(result);
     },
   )
@@ -93,7 +96,7 @@ const workflowRule = new Hono<{
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {
       const { id } = c.req.valid("param");
-      const result = await deleteWorkflowRule(id);
+      const result = await runRoute(deleteWorkflowRuleEffect(id));
       return c.json(result);
     },
   );

@@ -1,20 +1,35 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { workflowRuleTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { WorkflowRuleNotFoundError } from "../errors";
 
-async function deleteWorkflowRule(id: string) {
-  const existing = await db.query.workflowRuleTable.findFirst({
-    where: eq(workflowRuleTable.id, id),
-  });
+export const deleteWorkflowRuleEffect = Effect.fn("workflowRule.delete")(
+  function* (id: string) {
+    const database = yield* Database;
 
-  if (!existing) {
-    throw new HTTPException(404, { message: "Workflow rule not found" });
-  }
+    const existing = yield* database.query((db) =>
+      db.query.workflowRuleTable.findFirst({
+        where: eq(workflowRuleTable.id, id),
+      }),
+    );
 
-  await db.delete(workflowRuleTable).where(eq(workflowRuleTable.id, id));
+    if (!existing) {
+      return yield* new WorkflowRuleNotFoundError({
+        message: "Workflow rule not found",
+      });
+    }
 
-  return existing;
-}
+    yield* database.query((db) =>
+      db.delete(workflowRuleTable).where(eq(workflowRuleTable.id, id)),
+    );
+
+    return existing;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const deleteWorkflowRule = (id: string) =>
+  Effect.runPromise(deleteWorkflowRuleEffect(id));
 
 export default deleteWorkflowRule;

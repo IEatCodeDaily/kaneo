@@ -1,7 +1,8 @@
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import { repoPullRequestTable } from "../../database/schema";
-import getRepo from "./get-repo";
+import { Database } from "../../database/service";
+import { getRepoEffect } from "./get-repo";
 
 type ListRepoPullRequestsOptions = {
   state?: "open" | "closed" | "merged" | "all";
@@ -9,14 +10,17 @@ type ListRepoPullRequestsOptions = {
   limit?: number;
 };
 
-async function listRepoPullRequests(
+export const listRepoPullRequestsEffect = Effect.fn(
+  "repo.listRepoPullRequests",
+)(function* (
   repoId: string,
   organizationId: string,
   options: ListRepoPullRequestsOptions = {},
 ) {
   // Scopes the whole query to the caller's organization — throws 404 when the
   // repo belongs to another organization.
-  await getRepo(repoId, organizationId);
+  yield* getRepoEffect(repoId, organizationId);
+  const database = yield* Database;
 
   const conditions: SQL[] = [eq(repoPullRequestTable.repoId, repoId)];
 
@@ -32,20 +36,24 @@ async function listRepoPullRequests(
     options.limit && options.limit > 0 ? Math.min(options.limit, 100) : 50;
   const offset = (page - 1) * pageSize;
 
-  const [pullRequestCount] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(repoPullRequestTable)
-    .where(whereClause);
+  const [pullRequestCount] = yield* database.query((db) =>
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(repoPullRequestTable)
+      .where(whereClause),
+  );
 
   const total = Number(pullRequestCount?.count ?? 0);
 
-  const pullRequests = await db
-    .select()
-    .from(repoPullRequestTable)
-    .where(whereClause)
-    .orderBy(desc(repoPullRequestTable.number))
-    .limit(pageSize)
-    .offset(offset);
+  const pullRequests = yield* database.query((db) =>
+    db
+      .select()
+      .from(repoPullRequestTable)
+      .where(whereClause)
+      .orderBy(desc(repoPullRequestTable.number))
+      .limit(pageSize)
+      .offset(offset),
+  );
 
   return {
     data: pullRequests,
@@ -56,6 +64,16 @@ async function listRepoPullRequests(
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
     },
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const listRepoPullRequests = (
+  repoId: string,
+  organizationId: string,
+  options: ListRepoPullRequestsOptions = {},
+) =>
+  Effect.runPromise(
+    listRepoPullRequestsEffect(repoId, organizationId, options),
+  );
 
 export default listRepoPullRequests;

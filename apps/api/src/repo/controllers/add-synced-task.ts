@@ -1,6 +1,6 @@
 import { and, eq, max } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
+import { StatusNotFoundError } from "../../column/errors";
 import {
   boardTable,
   columnTable,
@@ -8,8 +8,15 @@ import {
   taskRepoItemLinkTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
+import { BoardNotFoundError } from "../../task/errors";
+import {
+  RepoConflictError,
+  RepoItemNotFoundError,
+  RepoOperationError,
+} from "../errors";
 
-export async function addSyncedTask({
+export const addSyncedTaskEffect = Effect.fn("repo.addSyncedTask")(function* ({
   repoId,
   number,
   boardId,
@@ -22,115 +29,174 @@ export async function addSyncedTask({
   columnId?: string;
   organizationId: string;
 }) {
-  const [issue] = await db
-    .select()
-    .from(repoIssueTable)
-    .where(
-      and(eq(repoIssueTable.repoId, repoId), eq(repoIssueTable.number, number)),
-    )
-    .limit(1);
-  if (!issue) throw new HTTPException(404, { message: "Issue not found" });
-  const [board] = await db
-    .select({ id: boardTable.id })
-    .from(boardTable)
-    .where(
-      and(
-        eq(boardTable.id, boardId),
-        eq(boardTable.organizationId, organizationId),
-      ),
-    )
-    .limit(1);
-  if (!board) throw new HTTPException(404, { message: "Board not found" });
-  const [existing] = await db
-    .select({ taskId: taskTable.id })
-    .from(taskRepoItemLinkTable)
-    .innerJoin(taskTable, eq(taskRepoItemLinkTable.taskId, taskTable.id))
-    .where(
-      and(
-        eq(taskRepoItemLinkTable.repoIssueId, issue.id),
-        eq(taskRepoItemLinkTable.syncEnabled, true),
-        eq(taskTable.boardId, boardId),
-      ),
-    )
-    .limit(1);
-  if (existing)
-    throw new HTTPException(409, {
+  const database = yield* Database;
+  const [issue] = yield* database.query((db) =>
+    db
+      .select()
+      .from(repoIssueTable)
+      .where(
+        and(
+          eq(repoIssueTable.repoId, repoId),
+          eq(repoIssueTable.number, number),
+        ),
+      )
+      .limit(1),
+  );
+  if (!issue) {
+    return yield* new RepoItemNotFoundError({ message: "Issue not found" });
+  }
+  const [board] = yield* database.query((db) =>
+    db
+      .select({ id: boardTable.id })
+      .from(boardTable)
+      .where(
+        and(
+          eq(boardTable.id, boardId),
+          eq(boardTable.organizationId, organizationId),
+        ),
+      )
+      .limit(1),
+  );
+  if (!board) {
+    return yield* new BoardNotFoundError({ message: "Board not found" });
+  }
+  const [existing] = yield* database.query((db) =>
+    db
+      .select({ taskId: taskTable.id })
+      .from(taskRepoItemLinkTable)
+      .innerJoin(taskTable, eq(taskRepoItemLinkTable.taskId, taskTable.id))
+      .where(
+        and(
+          eq(taskRepoItemLinkTable.repoIssueId, issue.id),
+          eq(taskRepoItemLinkTable.syncEnabled, true),
+          eq(taskTable.boardId, boardId),
+        ),
+      )
+      .limit(1),
+  );
+  if (existing) {
+    return yield* new RepoConflictError({
       message: `Board already follows this issue with task ${existing.taskId}`,
     });
+  }
   let column: typeof columnTable.$inferSelect | undefined;
   if (columnId) {
-    column = await db.query.columnTable.findFirst({
-      where: and(
-        eq(columnTable.id, columnId),
-        eq(columnTable.boardId, boardId),
-      ),
-    });
-    if (!column)
-      throw new HTTPException(404, {
+    column = yield* database.query((db) =>
+      db.query.columnTable.findFirst({
+        where: and(
+          eq(columnTable.id, columnId),
+          eq(columnTable.boardId, boardId),
+        ),
+      }),
+    );
+    if (!column) {
+      return yield* new StatusNotFoundError({
         message: "Column not found on this board",
       });
+    }
   }
-  const [maxResult] = await db
-    .select({
-      position: max(taskTable.position),
-      number: max(taskTable.number),
-    })
-    .from(taskTable)
-    .where(eq(taskTable.boardId, boardId));
-  const [task] = await db
-    .insert(taskTable)
-    .values({
-      boardId,
-      columnId: column?.id ?? null,
-      status: column?.slug ?? "to-do",
-      title: issue.title,
-      description: issue.body ?? "",
-      position: (maxResult?.position ?? 0) + 1,
-      number: (maxResult?.number ?? 0) + 1,
-    })
-    .returning();
-  if (!task)
-    throw new HTTPException(500, { message: "Failed to create synced task" });
-  await db
-    .insert(taskRepoItemLinkTable)
-    .values({ taskId: task.id, repoIssueId: issue.id, syncEnabled: true });
+  const [maxResult] = yield* database.query((db) =>
+    db
+      .select({
+        position: max(taskTable.position),
+        number: max(taskTable.number),
+      })
+      .from(taskTable)
+      .where(eq(taskTable.boardId, boardId)),
+  );
+  const [task] = yield* database.query((db) =>
+    db
+      .insert(taskTable)
+      .values({
+        boardId,
+        columnId: column?.id ?? null,
+        status: column?.slug ?? "to-do",
+        title: (issue as { title: string }).title,
+        description: (issue as { body: string | null }).body ?? "",
+        position: (maxResult?.position ?? 0) + 1,
+        number: (maxResult?.number ?? 0) + 1,
+      })
+      .returning(),
+  );
+  if (!task) {
+    return yield* new RepoOperationError({
+      message: "Failed to create synced task",
+    });
+  }
+  yield* database.query((db) =>
+    db.insert(taskRepoItemLinkTable).values({
+      taskId: task.id,
+      repoIssueId: issue.id,
+      syncEnabled: true,
+    }),
+  );
   return task;
-}
+});
 
-export async function unsyncTaskFromIssue({
-  repoId,
-  number,
-  taskId,
-  organizationId,
-}: {
+/** Promise boundary (same signature as before the migration). */
+const addSyncedTask = (input: {
+  repoId: string;
+  number: number;
+  boardId: string;
+  columnId?: string;
+  organizationId: string;
+}) => Effect.runPromise(addSyncedTaskEffect(input));
+
+export const unsyncTaskFromIssueEffect = Effect.fn("repo.unsyncTaskFromIssue")(
+  function* ({
+    repoId,
+    number,
+    taskId,
+    organizationId,
+  }: {
+    repoId: string;
+    number: number;
+    taskId: string;
+    organizationId: string;
+  }) {
+    const database = yield* Database;
+    const [link] = yield* database.query((db) =>
+      db
+        .select({ id: taskRepoItemLinkTable.id })
+        .from(taskRepoItemLinkTable)
+        .innerJoin(taskTable, eq(taskRepoItemLinkTable.taskId, taskTable.id))
+        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .innerJoin(
+          repoIssueTable,
+          eq(taskRepoItemLinkTable.repoIssueId, repoIssueTable.id),
+        )
+        .where(
+          and(
+            eq(repoIssueTable.repoId, repoId),
+            eq(repoIssueTable.number, number),
+            eq(taskTable.id, taskId),
+            eq(boardTable.organizationId, organizationId),
+            eq(taskRepoItemLinkTable.syncEnabled, true),
+          ),
+        )
+        .limit(1),
+    );
+    if (!link) {
+      return yield* new RepoItemNotFoundError({
+        message: "Synced task not found",
+      });
+    }
+    yield* database.query((db) =>
+      db
+        .update(taskRepoItemLinkTable)
+        .set({ syncEnabled: false, syncBrokenAt: null, syncBrokenReason: null })
+        .where(eq(taskRepoItemLinkTable.id, link.id)),
+    );
+    return link;
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+const unsyncTaskFromIssue = (input: {
   repoId: string;
   number: number;
   taskId: string;
   organizationId: string;
-}) {
-  const [link] = await db
-    .select({ id: taskRepoItemLinkTable.id })
-    .from(taskRepoItemLinkTable)
-    .innerJoin(taskTable, eq(taskRepoItemLinkTable.taskId, taskTable.id))
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .innerJoin(
-      repoIssueTable,
-      eq(taskRepoItemLinkTable.repoIssueId, repoIssueTable.id),
-    )
-    .where(
-      and(
-        eq(repoIssueTable.repoId, repoId),
-        eq(repoIssueTable.number, number),
-        eq(taskTable.id, taskId),
-        eq(boardTable.organizationId, organizationId),
-        eq(taskRepoItemLinkTable.syncEnabled, true),
-      ),
-    )
-    .limit(1);
-  if (!link) throw new HTTPException(404, { message: "Synced task not found" });
-  await db
-    .update(taskRepoItemLinkTable)
-    .set({ syncEnabled: false, syncBrokenAt: null, syncBrokenReason: null })
-    .where(eq(taskRepoItemLinkTable.id, link.id));
-  return link;
-}
+}) => Effect.runPromise(unsyncTaskFromIssueEffect(input));
+
+export { addSyncedTask, unsyncTaskFromIssue };

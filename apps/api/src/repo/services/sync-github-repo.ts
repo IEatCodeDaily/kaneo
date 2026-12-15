@@ -1,13 +1,16 @@
 import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import db from "../../database";
 import {
   repoIssueTable,
   repoPullRequestTable,
   repoTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { getInstallationOctokit } from "../../plugins/github/utils/github-app";
-import { resolveInstallationId } from "../controllers/manage-github-repo";
+import { resolveInstallationIdEffect } from "../controllers/manage-github-repo";
+import { RepoOperationError } from "../errors";
 import { runBoundedSync } from "./repo-sync-flight";
 
 /**
@@ -28,32 +31,42 @@ import { runBoundedSync } from "./repo-sync-flight";
  * request timeout, which would leave a freshly created GitHub issue with no
  * corresponding local row.
  */
-export async function syncGitHubIssue(
+export const syncGitHubIssueEffect = Effect.fn("repo.syncGitHubIssue")(
+  function* (repoId: string, item: Record<string, unknown>) {
+    const values = toRepoIssueValues(repoId, item);
+    const database = yield* Database;
+    yield* database.query((db) =>
+      db
+        .insert(repoIssueTable)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [repoIssueTable.repoId, repoIssueTable.number],
+          set: {
+            title: values.title,
+            body: values.body,
+            state: values.state,
+            authorLogin: values.authorLogin,
+            authorAvatarUrl: values.authorAvatarUrl,
+            assigneeLogins: values.assigneeLogins,
+            labels: values.labels,
+            commentCount: values.commentCount,
+            url: values.url,
+            externalUpdatedAt: values.externalUpdatedAt,
+            closedAt: values.closedAt,
+            updatedAt: new Date(),
+          },
+        }),
+    );
+    return values.number;
+  },
+);
+
+/** Promise boundary consumed by manage-github-repo (name unchanged). */
+export function syncGitHubIssue(
   repoId: string,
   item: Record<string, unknown>,
-) {
-  const values = toRepoIssueValues(repoId, item);
-  await db
-    .insert(repoIssueTable)
-    .values(values)
-    .onConflictDoUpdate({
-      target: [repoIssueTable.repoId, repoIssueTable.number],
-      set: {
-        title: values.title,
-        body: values.body,
-        state: values.state,
-        authorLogin: values.authorLogin,
-        authorAvatarUrl: values.authorAvatarUrl,
-        assigneeLogins: values.assigneeLogins,
-        labels: values.labels,
-        commentCount: values.commentCount,
-        url: values.url,
-        externalUpdatedAt: values.externalUpdatedAt,
-        closedAt: values.closedAt,
-        updatedAt: new Date(),
-      },
-    });
-  return values.number;
+): Promise<number> {
+  return Effect.runPromise(syncGitHubIssueEffect(repoId, item));
 }
 
 function toRepoIssueValues(repoId: string, item: Record<string, unknown>) {
@@ -106,36 +119,79 @@ function toDate(value: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/**
+ * One resolve+sync pass. Re-reads the repo row and re-resolves the
+ * installation on EVERY invocation, so each single-flight run (initial and
+ * trailing) sees fresh state — pre-migration behavior.
+ */
+const syncOnceEffect = Effect.fn("repo.syncGitHubOnce")(function* (
+  repoId: string,
+) {
+  const database = yield* Database;
+  const repo = yield* database.query((db) =>
+    db.query.repoTable.findFirst({
+      where: eq(repoTable.id, repoId),
+    }),
+  );
+
+  if (!repo) {
+    return yield* new RepoOperationError({ message: "Repo not found" });
+  }
+  if (repo.provider !== "github") {
+    return yield* new RepoOperationError({
+      message: `Repo ${repoId} is not a GitHub repo`,
+    });
+  }
+
+  // Resolve the installation live: a cached ID dies on App uninstall/reinstall.
+  const installationId = yield* resolveInstallationIdEffect(repo);
+  const octokit = yield* Effect.tryPromise({
+    try: () => getInstallationOctokit(installationId),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
+
+  return yield* Effect.tryPromise({
+    try: () => githubSync(repo, octokit),
+    catch: (cause) => new RepoOperationError({ cause }),
+  });
+});
+
+export const syncGitHubRepoEffect = Effect.fn("repo.syncGitHubRepo")(function* (
+  repoId: string,
+) {
+  // Single-flight + dirty-flag trailing re-run: see repo-sync-flight.ts.
+  // Lives here (not in the syncRepo router) so direct callers — issue
+  // management, repo management — are bounded too. The run thunk re-resolves
+  // repo + installation per invocation: a rename/transfer, token rotation or
+  // app reinstall that lands mid-sync must not leave the trailing re-run on
+  // the first caller's captured state.
+  return yield* Effect.tryPromise({
+    try: () =>
+      runBoundedSync(repoId, () => Effect.runPromise(syncOnceEffect(repoId))),
+    // A typed failure from the run (missing repo, wrong provider) is already
+    // the domain error — pass it through instead of double-wrapping.
+    catch: (cause) =>
+      cause instanceof RepoOperationError
+        ? cause
+        : new RepoOperationError({ cause }),
+  });
+});
+
+/** Promise boundary consumed by scheduler/controllers (name unchanged). */
 export function syncGitHubRepo(repoId: string): Promise<{
   issues: number;
   pullRequests: number;
 }> {
-  // Single-flight + dirty-flag trailing re-run: see repo-sync-flight.ts.
-  // Lives here (not in the syncRepo router) so direct callers — issue
-  // management, repo management — are bounded too.
-  return runBoundedSync(repoId, async () => githubSync(repoId));
+  return Effect.runPromise(syncGitHubRepoEffect(repoId));
 }
 
-async function githubSync(repoId: string): Promise<{
+async function githubSync(
+  repo: typeof repoTable.$inferSelect,
+  octokit: Awaited<ReturnType<typeof getInstallationOctokit>>,
+): Promise<{
   issues: number;
   pullRequests: number;
 }> {
-  const repo = await db.query.repoTable.findFirst({
-    where: eq(repoTable.id, repoId),
-  });
-
-  if (!repo) {
-    throw new Error("Repo not found");
-  }
-  if (repo.provider !== "github") {
-    throw new Error(`Repo ${repoId} is not a GitHub repo`);
-  }
-
-  // Resolve the installation live: a cached ID dies on App uninstall/reinstall.
-  const octokit = await getInstallationOctokit(
-    await resolveInstallationId(repo),
-  );
-
   // GitHub's issues endpoint returns PRs too; separate them by `pull_request`.
   const rawItems = await octokit.paginate("GET /repos/{owner}/{repo}/issues", {
     owner: repo.owner,

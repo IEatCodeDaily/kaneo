@@ -1,9 +1,10 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect, Result } from "effect";
 import { repoIssueTable, repoTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { RepoItemNotFoundError, RepoOperationError } from "../errors";
 import { getGitHubRepoClient } from "./manage-github-repo";
-import { getRepoItemTaskLinks } from "./repo-task-links";
+import { getRepoItemTaskLinksEffect } from "./repo-task-links";
 
 const UNSUPPORTED_RELATION_STATUSES = new Set([404, 410, 422]);
 
@@ -76,41 +77,62 @@ export async function getGitHubIssueRelations(
   };
 }
 
-export async function getRepoIssue(
+export const getRepoIssueEffect = Effect.fn("repo.getRepoIssue")(function* (
   repoId: string,
   number: number,
   organizationId?: string,
 ) {
-  const issue = await db.query.repoIssueTable.findFirst({
-    where: and(
-      eq(repoIssueTable.repoId, repoId),
-      eq(repoIssueTable.number, number),
-    ),
-  });
-  if (!issue) throw new HTTPException(404, { message: "Issue not found" });
+  const database = yield* Database;
+  const issue = yield* database.query((db) =>
+    db.query.repoIssueTable.findFirst({
+      where: and(
+        eq(repoIssueTable.repoId, repoId),
+        eq(repoIssueTable.number, number),
+      ),
+    }),
+  );
+  if (!issue) {
+    return yield* new RepoItemNotFoundError({ message: "Issue not found" });
+  }
   const result = {
     ...issue,
     taskLinks: organizationId
-      ? await getRepoItemTaskLinks(repoId, number, "issue", organizationId)
+      ? yield* getRepoItemTaskLinksEffect(
+          repoId,
+          number,
+          "issue",
+          organizationId,
+        )
       : [],
   };
-  const repo = await db.query.repoTable.findFirst({
-    where: eq(repoTable.id, repoId),
-  });
-  if (repo?.provider !== "github") return result;
-
-  let octokit: Awaited<ReturnType<typeof getGitHubRepoClient>>["octokit"];
-  try {
-    ({ octokit } = await getGitHubRepoClient(repoId));
-  } catch (error) {
-    // Mirrored issue detail remains usable when the App is unavailable or the
-    // repository is an offline fixture. Sync retry handles broken-state marking.
-    console.warn("GitHub issue enrichment unavailable; using mirror", error);
+  const repo = yield* database.query((db) =>
+    db.query.repoTable.findFirst({
+      where: eq(repoTable.id, repoId),
+    }),
+  );
+  if ((repo as { provider?: string } | undefined)?.provider !== "github") {
     return result;
   }
+
+  // Mirrored issue detail remains usable when the App is unavailable or the
+  // repository is an offline fixture. Sync retry handles broken-state marking.
+  const client = yield* Effect.result(
+    Effect.tryPromise({
+      try: () => getGitHubRepoClient(repoId),
+      catch: (cause) => new RepoOperationError({ cause }),
+    }),
+  );
+  if (Result.isFailure(client)) {
+    console.warn(
+      "GitHub issue enrichment unavailable; using mirror",
+      client.failure.cause,
+    );
+    return result;
+  }
+  const { octokit } = client.success;
   const request = {
-    owner: repo.owner,
-    repo: repo.name,
+    owner: (repo as { owner: string }).owner,
+    repo: (repo as { name: string }).name,
     issue_number: number,
     per_page: 100,
     headers: { accept: "application/vnd.github+json" },
@@ -122,69 +144,101 @@ export async function getRepoIssue(
     the whole handler into a 500 — the detail page went blank even though the
     mirror had everything needed to render it.
   */
-  let comments: unknown[];
-  let timeline: unknown[];
-  let relations: Awaited<ReturnType<typeof getGitHubIssueRelations>>;
-  let detail: Awaited<ReturnType<typeof octokit.rest.issues.get>>;
-  try {
-    [comments, timeline, relations, detail] = await Promise.all([
-      octokit.paginate(
-        "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
-        request,
-      ),
-      octokit.paginate(
-        "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline",
-        request,
-      ),
-      getGitHubIssueRelations(octokit, request),
-      // The mirror has no milestone column, so read the current assignment
-      // live rather than letting the UI assume "no milestone".
-      octokit.rest.issues.get({
-        owner: repo.owner,
-        repo: repo.name,
-        issue_number: number,
-      }),
-    ]);
-  } catch (error) {
-    console.warn("GitHub issue enrichment failed; using mirror", error);
+  const enriched = yield* Effect.result(
+    Effect.gen(function* () {
+      const [comments, timeline, relations, detail] = yield* Effect.all(
+        [
+          Effect.tryPromise({
+            try: () =>
+              octokit.paginate(
+                "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
+                request,
+              ),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+          Effect.tryPromise({
+            try: () =>
+              octokit.paginate(
+                "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline",
+                request,
+              ),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+          Effect.tryPromise({
+            // The mirror has no milestone column, so read the current assignment
+            // live rather than letting the UI assume "no milestone".
+            try: () => getGitHubIssueRelations(octokit, request),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+          Effect.tryPromise({
+            try: () =>
+              octokit.rest.issues.get({
+                owner: (repo as { owner: string }).owner,
+                repo: (repo as { name: string }).name,
+                issue_number: number,
+              }),
+            catch: (cause) => new RepoOperationError({ cause }),
+          }),
+        ],
+        // Pre-migration fan-out was Promise.all (concurrent); Effect.all is
+        // sequential by default in 4.1.7.
+        { concurrency: "unbounded" },
+      );
+
+      // GitHub represents development relationships as cross-reference timeline
+      // events. Expose linked PRs separately while retaining raw timeline data.
+      const linkedPullRequests = (timeline as GitHubTimelineEvent[]).flatMap(
+        (event) => {
+          const source = event?.source?.issue;
+          if (!source?.pull_request) return [];
+          return [
+            {
+              number: source.number,
+              title: source.title,
+              url: source.html_url,
+              state: source.state,
+              mergedAt: source.pull_request.merged_at ?? null,
+            },
+          ];
+        },
+      );
+
+      return {
+        ...result,
+        github: {
+          comments,
+          timeline,
+          linkedPullRequests,
+          milestone: detail.data.milestone
+            ? {
+                number: detail.data.milestone.number,
+                title: detail.data.milestone.title,
+              }
+            : null,
+          stateReason: detail.data.state_reason ?? null,
+          parent: relations.parent,
+          parentSupported: relations.parentSupported,
+          subIssues: relations.subIssues,
+          subIssuesSupported: relations.subIssuesSupported,
+        },
+      };
+    }),
+  );
+  if (Result.isFailure(enriched)) {
+    console.warn(
+      "GitHub issue enrichment failed; using mirror",
+      enriched.failure.cause,
+    );
     return result;
   }
+  return enriched.success;
+});
 
-  // GitHub represents development relationships as cross-reference timeline
-  // events. Expose linked PRs separately while retaining raw timeline data.
-  const linkedPullRequests = (timeline as GitHubTimelineEvent[]).flatMap(
-    (event) => {
-      const source = event?.source?.issue;
-      if (!source?.pull_request) return [];
-      return [
-        {
-          number: source.number,
-          title: source.title,
-          url: source.html_url,
-          state: source.state,
-          mergedAt: source.pull_request.merged_at ?? null,
-        },
-      ];
-    },
-  );
+/** Promise boundary (same signature as before the migration). */
+const getRepoIssue = (
+  repoId: string,
+  number: number,
+  organizationId?: string,
+) => Effect.runPromise(getRepoIssueEffect(repoId, number, organizationId));
 
-  return {
-    ...result,
-    github: {
-      comments,
-      timeline,
-      linkedPullRequests,
-      milestone: detail.data.milestone
-        ? {
-            number: detail.data.milestone.number,
-            title: detail.data.milestone.title,
-          }
-        : null,
-      stateReason: detail.data.state_reason ?? null,
-      parent: relations.parent,
-      parentSupported: relations.parentSupported,
-      subIssues: relations.subIssues,
-      subIssuesSupported: relations.subIssuesSupported,
-    },
-  };
-}
+export { getRepoIssue };

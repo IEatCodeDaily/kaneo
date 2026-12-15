@@ -1,46 +1,65 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { projectTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { ProjectNotFoundError, ProjectOperationError } from "../errors";
 import { findProjectById } from "../project-projection";
 
 /**
  * Archive is orthogonal to lifecycle `status`: this touches ONLY
  * archivedAt/archivedBy, exactly like Board's archive endpoint.
  */
-async function archiveProject(
+export const archiveProjectEffect = Effect.fn("project.archive")(function* (
   projectId: string,
   organizationId: string,
   userId: string,
 ) {
-  const [existing] = await db
-    .select({ id: projectTable.id })
-    .from(projectTable)
-    .where(
-      and(
-        eq(projectTable.id, projectId),
-        eq(projectTable.organizationId, organizationId),
-      ),
-    )
-    .limit(1);
+  const database = yield* Database;
+  const [existing] = yield* database.query((db) =>
+    db
+      .select({ id: projectTable.id })
+      .from(projectTable)
+      .where(
+        and(
+          eq(projectTable.id, projectId),
+          eq(projectTable.organizationId, organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (!existing) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
 
-  await db
-    .update(projectTable)
-    .set({ archivedAt: new Date(), archivedBy: userId })
-    .where(eq(projectTable.id, projectId));
+  yield* database.query((db) =>
+    db
+      .update(projectTable)
+      .set({ archivedAt: new Date(), archivedBy: userId })
+      .where(eq(projectTable.id, projectId)),
+  );
 
-  const project = await findProjectById(organizationId, projectId, userId);
+  const project = yield* Effect.promise(() =>
+    findProjectById(organizationId, projectId, userId),
+  );
   if (!project) {
-    throw new HTTPException(500, {
+    return yield* new ProjectOperationError({
       message: "Failed to load archived project",
     });
   }
-  await publishEvent("project.archived", { organizationId, projectId });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project.archived", { organizationId, projectId }),
+    ),
+  );
   return project;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const archiveProject = (
+  projectId: string,
+  organizationId: string,
+  userId: string,
+) => Effect.runPromise(archiveProjectEffect(projectId, organizationId, userId));
 
 export default archiveProject;

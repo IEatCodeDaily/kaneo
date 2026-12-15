@@ -1,11 +1,16 @@
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
-import { externalLinkTable } from "../database/schema";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
+import {
+  createManualLinkEffect,
+  MANUAL_RESOURCE_TYPE,
+} from "./controllers/create-manual-link";
+import { deleteManualLinkEffect } from "./controllers/delete-manual-link";
+import { listTaskLinksEffect } from "./controllers/list-task-links";
+
+export { MANUAL_RESOURCE_TYPE };
 
 const externalLinkSchema = v.object({
   id: v.string(),
@@ -19,18 +24,6 @@ const externalLinkSchema = v.object({
   createdAt: v.date(),
   updatedAt: v.date(),
 });
-
-/**
- * #265: a resource is literally a link to wherever something already lives.
- *
- * Manual links are stored in the same table as integration-owned ones so the
- * Resources list has a single source: `integrationId` is null for a manual link,
- * `externalId` holds the URL (its own identifier), and `resourceType` is "link".
- *
- * Deliberately NOT built here: object storage, upload accounting, or
- * deduplication. A resource records *where* something is, not the bytes.
- */
-export const MANUAL_RESOURCE_TYPE = "link";
 
 /**
  * Only http(s) is accepted. A resource is rendered as a user-clickable
@@ -79,22 +72,7 @@ const externalLink = new Hono<{
     organizationAccess.fromTaskId("taskId"),
     async (c) => {
       const { taskId } = c.req.valid("param");
-
-      const links = await db.query.externalLinkTable.findMany({
-        where: eq(externalLinkTable.taskId, taskId),
-        with: {
-          // Never widen this: integration.config holds plaintext provider
-          // secrets and this route is reachable by any workspace member.
-          integration: { columns: { id: true, type: true } },
-        },
-      });
-
-      const formattedLinks = links.map((link) => ({
-        ...link,
-        metadata: link.metadata ? JSON.parse(link.metadata) : null,
-      }));
-
-      return c.json(formattedLinks);
+      return c.json(await runRoute(listTaskLinksEffect(taskId)));
     },
   )
   .post(
@@ -125,41 +103,9 @@ const externalLink = new Hono<{
     organizationAccess.fromTaskId("taskId"),
     async (c) => {
       const { taskId, url, title } = c.req.valid("json");
-
-      // Re-adding a URL the task already carries is a no-op rather than an
-      // error: the same link can legitimately arrive from the description and
-      // from a manual add, and the user asked for links, not a conflict dialog.
-      const existing = await db.query.externalLinkTable.findFirst({
-        where: and(
-          eq(externalLinkTable.taskId, taskId),
-          eq(externalLinkTable.url, url),
-        ),
-      });
-
-      if (existing) {
-        return c.json({
-          ...existing,
-          metadata: existing.metadata ? JSON.parse(existing.metadata) : null,
-        });
-      }
-
-      const trimmedTitle = title?.trim();
-
-      const [created] = await db
-        .insert(externalLinkTable)
-        .values({
-          taskId,
-          integrationId: null,
-          // The URL is the manual link's own identifier; `externalId` stays
-          // NOT NULL so integration sync paths can keep treating it as a string.
-          externalId: url,
-          resourceType: MANUAL_RESOURCE_TYPE,
-          url,
-          title: trimmedTitle ? trimmedTitle : null,
-        })
-        .returning();
-
-      return c.json({ ...created, metadata: null });
+      return c.json(
+        await runRoute(createManualLinkEffect({ taskId, url, title })),
+      );
     },
   )
   .delete(
@@ -191,34 +137,7 @@ const externalLink = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const { taskId } = c.req.valid("query");
-
-      const link = await db.query.externalLinkTable.findFirst({
-        where: eq(externalLinkTable.id, id),
-      });
-
-      if (!link || link.taskId !== taskId) {
-        throw new HTTPException(404, { message: "Resource link not found" });
-      }
-
-      // Integration-owned rows are maintained by the sync, not by hand:
-      // deleting one here would silently desync the task from its upstream
-      // issue and the row would simply reappear on the next webhook.
-      if (link.resourceType !== MANUAL_RESOURCE_TYPE) {
-        throw new HTTPException(400, {
-          message: "Only manually added resource links can be removed",
-        });
-      }
-
-      await db
-        .delete(externalLinkTable)
-        .where(
-          and(
-            eq(externalLinkTable.id, id),
-            eq(externalLinkTable.resourceType, MANUAL_RESOURCE_TYPE),
-          ),
-        );
-
-      return c.json({ success: true });
+      return c.json(await runRoute(deleteManualLinkEffect({ id, taskId })));
     },
   );
 

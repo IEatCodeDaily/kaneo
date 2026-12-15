@@ -1,13 +1,14 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { projectTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
-import { findProjectById } from "../project-projection";
-import { validateProjectLeads } from "../validate-project-leads";
+import { ProjectNotFoundError, ProjectOperationError } from "../errors";
+import { findProjectByIdEffect } from "../project-projection";
+import { validateProjectLeadsEffect } from "../validate-project-leads";
 import {
-  assertValidProjectPriority,
-  assertValidProjectStatus,
+  assertValidProjectPriorityEffect,
+  assertValidProjectStatusEffect,
 } from "./create-project";
 
 export type UpdateProjectInput = {
@@ -28,62 +29,84 @@ export type UpdateProjectInput = {
   orgPrivilege: "none" | "view" | "edit" | "manage" | null;
 };
 
-async function updateProject(projectId: string, input: UpdateProjectInput) {
-  assertValidProjectStatus(input.status);
-  assertValidProjectPriority(input.priority);
+export const updateProjectEffect = Effect.fn("project.update")(function* (
+  projectId: string,
+  input: UpdateProjectInput,
+) {
+  yield* assertValidProjectStatusEffect(input.status);
+  yield* assertValidProjectPriorityEffect(input.priority);
 
-  await validateProjectLeads({
+  yield* validateProjectLeadsEffect({
     organizationId: input.organizationId,
     leadUserId: input.leadUserId,
     leadTeamId: input.leadTeamId,
   });
 
-  const [existing] = await db
-    .select({ id: projectTable.id })
-    .from(projectTable)
-    .where(
-      and(
-        eq(projectTable.id, projectId),
-        eq(projectTable.organizationId, input.organizationId),
-      ),
-    )
-    .limit(1);
+  const database = yield* Database;
+  const [existing] = yield* database.query((db) =>
+    db
+      .select({ id: projectTable.id })
+      .from(projectTable)
+      .where(
+        and(
+          eq(projectTable.id, projectId),
+          eq(projectTable.organizationId, input.organizationId),
+        ),
+      )
+      .limit(1),
+  );
   if (!existing) {
-    throw new HTTPException(404, { message: "Project not found" });
+    return yield* new ProjectNotFoundError({ message: "Project not found" });
   }
 
-  await db
-    .update(projectTable)
-    .set({
-      name: input.name,
-      summary: input.summary,
-      status: input.status,
-      priority: input.priority,
-      icon: input.icon,
-      color: input.color,
-      description: input.description,
-      successCriteria: input.successCriteria,
-      leadUserId: input.leadUserId,
-      leadTeamId: input.leadTeamId,
-      startDate: input.startDate,
-      targetDate: input.targetDate,
-      orgPrivilege: input.orgPrivilege,
-    })
-    .where(eq(projectTable.id, projectId));
+  yield* database.query((db) =>
+    db
+      .update(projectTable)
+      .set({
+        name: input.name,
+        summary: input.summary,
+        status: input.status as
+          | "planned"
+          | "started"
+          | "completed"
+          | "canceled",
+        priority: input.priority,
+        icon: input.icon,
+        color: input.color,
+        description: input.description,
+        successCriteria: input.successCriteria,
+        leadUserId: input.leadUserId,
+        leadTeamId: input.leadTeamId,
+        startDate: input.startDate,
+        targetDate: input.targetDate,
+        orgPrivilege: input.orgPrivilege,
+      })
+      .where(eq(projectTable.id, projectId)),
+  );
 
-  const project = await findProjectById(
+  const project = yield* findProjectByIdEffect(
     input.organizationId,
     projectId,
     input.updatedBy,
   );
   if (!project) {
-    throw new HTTPException(500, { message: "Failed to load updated project" });
+    return yield* new ProjectOperationError({
+      message: "Failed to load updated project",
+    });
   }
-  await publishEvent("project.updated", {
-    organizationId: input.organizationId,
-    projectId,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("project.updated", {
+        organizationId: input.organizationId,
+        projectId,
+      }),
+    ),
+  );
   return project;
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const updateProject = (projectId: string, input: UpdateProjectInput) =>
+  Effect.runPromise(updateProjectEffect(projectId, input));
 
 export default updateProject;
