@@ -74,7 +74,10 @@ export const saveOrganizationInstallationEffect = Effect.fn(
       message: "GitHub App is not configured",
     });
   }
-  // Raw failure face preserved: an octokit rejection stays an unhandled 500.
+  // Declared delta (review F2): an octokit rejection still fails with 500,
+  // but as a defect → runRoute → HTTPException with the message as plain
+  // text — the pre-migration JSON envelope body is gone. The install-callback
+  // redirect flow is unaffected (it catches everything → "failed" redirect).
   const { data: installation } = yield* Effect.promise(() =>
     app.octokit.rest.apps.getInstallation({
       installation_id: installationId,

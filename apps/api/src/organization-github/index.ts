@@ -76,11 +76,16 @@ const listInstallationRepositoriesEffect = Effect.fn(
       return repositories;
     },
     catch: (cause) => {
-      // Pre-migration face: octokit failures surfaced raw as unhandled 500s.
+      // Declared delta (review F2): the octokit rejection rides the defect
+      // channel → runRoute → HTTPException 500 with the message as PLAIN
+      // TEXT. Pre-migration the raw throw reached app.onError's JSON
+      // envelope {"message":"Internal Server Error","error":<msg>} — the
+      // 500 status is kept, the body shape is not. Pinned in index.test.ts.
       throw cause;
     },
   });
 });
+export { listInstallationRepositoriesEffect };
 
 const deleteOrganizationInstallationEffect = Effect.fn(
   "organizationGithub.deleteInstallation",

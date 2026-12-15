@@ -28,7 +28,10 @@ export class GithubInstallationForbiddenError extends Data.TaggedError(
   static status = 403;
 }
 
-/** Wrap delegation/octokit rejections; 500 keeps the pre-migration face. */
+/**
+ * Wrap delegation/octokit rejections; the 500 status keeps the pre-migration
+ * face (the body maps to the plain-text HTTPException face — see PR deltas).
+ */
 export class GithubInstallationListError extends Data.TaggedError(
   "GithubInstallationListError",
 )<{

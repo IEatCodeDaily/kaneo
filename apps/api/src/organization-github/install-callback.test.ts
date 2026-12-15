@@ -1,5 +1,7 @@
+import { HTTPException } from "hono/http-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
+import { runRoute } from "../effect/route";
 
 const state = vi.hoisted(() => {
   const holder = { current: {} as unknown };
@@ -26,7 +28,10 @@ const getGithubApp = vi.hoisted(() => vi.fn(() => null as unknown));
 
 vi.mock("../plugins/github/utils/github-app", () => ({ getGithubApp }));
 
-import { saveOrganizationInstallation } from "./install-callback";
+import {
+  saveOrganizationInstallation,
+  saveOrganizationInstallationEffect,
+} from "./install-callback";
 
 const failureOf = async (run: () => Promise<unknown>) =>
   run().then(
@@ -87,5 +92,31 @@ describe("saveOrganizationInstallation parity", () => {
     const saved = { id: "row-1" };
     state.set(fakeDb({ returningRows: [saved] }));
     expect(await saveOrganizationInstallation("o-1", 42)).toEqual(saved);
+  });
+
+  it("surfaces an octokit rejection as a 500 plain-text face (declared delta, review F2)", async () => {
+    const app = {
+      octokit: {
+        rest: {
+          apps: {
+            getInstallation: vi.fn(async () => {
+              throw new Error("octokit down");
+            }),
+          },
+        },
+      },
+    };
+    getGithubApp.mockReturnValue(app);
+    const error = await runRoute(
+      saveOrganizationInstallationEffect("o-1", 42),
+    ).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(HTTPException);
+    const httpError = error as InstanceType<typeof HTTPException>;
+    expect(httpError.status).toBe(500);
+    // Declared delta: plain-text body, NOT the pre-migration JSON envelope.
+    expect(await httpError.getResponse().text()).toBe("octokit down");
   });
 });
