@@ -1,12 +1,20 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import db, { schema } from "../database";
+import { schema } from "../database";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 import { MAX_AVATAR_BYTES } from "../user/avatar";
 import deleteAvatar from "../user/controllers/delete-avatar";
 import saveAvatar from "../user/controllers/save-avatar";
+import {
+  AgentForbiddenError,
+  AgentNotFoundError,
+  AgentValidationError,
+} from "./errors";
 
 /*
  * Agents are first-class members: a human user and an agent user are treated
@@ -50,22 +58,27 @@ function metadata(row: { metadata: string | null }): AgentMetadata | null {
   }
 }
 
-async function requireAdmin(userId: string, organizationId: string) {
-  const [member] = await db
-    .select({ role: schema.organizationMemberTable.role })
-    .from(schema.organizationMemberTable)
-    .where(
-      and(
-        eq(schema.organizationMemberTable.userId, userId),
-        eq(schema.organizationMemberTable.organizationId, organizationId),
-      ),
-    )
-    .limit(1);
-  if (!member || !["owner", "admin"].includes(member.role)) {
-    throw new HTTPException(403, {
-      message: "Organization admin access required",
-    });
-  }
+function requireAdminEffect(userId: string, organizationId: string) {
+  return Effect.gen(function* () {
+    const database = yield* Database;
+    const [member] = yield* database.query((db) =>
+      db
+        .select({ role: schema.organizationMemberTable.role })
+        .from(schema.organizationMemberTable)
+        .where(
+          and(
+            eq(schema.organizationMemberTable.userId, userId),
+            eq(schema.organizationMemberTable.organizationId, organizationId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!member || !["owner", "admin"].includes(member.role)) {
+      return yield* new AgentForbiddenError({
+        message: "Organization admin access required",
+      });
+    }
+  });
 }
 
 export function validatePermissions(value: unknown): Record<string, string[]> {
@@ -140,139 +153,166 @@ function agentKeyValues(
 }
 
 /** The agent user and the one organization it belongs to, or 404. */
-async function findAgent(agentUserId: string) {
-  const [row] = await db
-    .select({
-      id: schema.userTable.id,
-      name: schema.userTable.name,
-      organizationId: schema.organizationMemberTable.organizationId,
-    })
-    .from(schema.userTable)
-    .innerJoin(
-      schema.organizationMemberTable,
-      eq(schema.organizationMemberTable.userId, schema.userTable.id),
-    )
-    .where(
-      and(
-        eq(schema.userTable.id, agentUserId),
-        eq(schema.userTable.role, "agent"),
-      ),
-    )
-    .limit(1);
-  if (!row) throw new HTTPException(404, { message: "Agent not found" });
-  return row;
-}
-
-const agent = new Hono<{ Variables: { userId: string } }>();
-
-agent.get("/", async (c) => {
-  const organizationId = c.req.query("organizationId");
-  if (!organizationId)
-    throw new HTTPException(400, { message: "organizationId is required" });
-  await requireAdmin(c.get("userId"), organizationId);
-  const agents = await db
-    .select({
-      id: schema.userTable.id,
-      name: schema.userTable.name,
-      createdAt: schema.userTable.createdAt,
-      image: schema.userTable.image,
-    })
-    .from(schema.userTable)
-    .innerJoin(
-      schema.organizationMemberTable,
-      eq(schema.organizationMemberTable.userId, schema.userTable.id),
-    )
-    .where(
-      and(
-        eq(schema.userTable.role, "agent"),
-        eq(schema.organizationMemberTable.organizationId, organizationId),
-      ),
-    )
-    .orderBy(desc(schema.userTable.createdAt));
-  const keys = agents.length
-    ? await db
-        .select()
-        .from(schema.apikeyTable)
+function findAgentEffect(agentUserId: string) {
+  return Effect.gen(function* () {
+    const database = yield* Database;
+    const [row] = yield* database.query((db) =>
+      db
+        .select({
+          id: schema.userTable.id,
+          name: schema.userTable.name,
+          organizationId: schema.organizationMemberTable.organizationId,
+        })
+        .from(schema.userTable)
+        .innerJoin(
+          schema.organizationMemberTable,
+          eq(schema.organizationMemberTable.userId, schema.userTable.id),
+        )
         .where(
-          inArray(
-            schema.apikeyTable.referenceId,
-            agents.map((a) => a.id),
+          and(
+            eq(schema.userTable.id, agentUserId),
+            eq(schema.userTable.role, "agent"),
           ),
         )
-        .orderBy(desc(schema.apikeyTable.createdAt))
-    : [];
-  return c.json(
-    agents.map((a) => {
-      const key = keys.find(
-        (k) => k.referenceId === a.id && metadata(k) && k.enabled,
-      );
-      return {
-        id: a.id,
-        name: a.name,
-        createdAt: a.createdAt,
-        image: a.image,
-        type: "agent" as const,
-        token: key
-          ? {
-              id: key.id,
-              start: key.start,
-              createdAt: key.createdAt,
-            }
-          : null,
-      };
-    }),
+        .limit(1),
+    );
+    if (!row) {
+      return yield* new AgentNotFoundError({ message: "Agent not found" });
+    }
+    return row;
+  });
+}
+
+export const listAgentsEffect = Effect.fn("agent.list")(function* (
+  organizationId: string,
+  userId: string,
+) {
+  if (!organizationId) {
+    return yield* new AgentValidationError({
+      message: "organizationId is required",
+    });
+  }
+  yield* requireAdminEffect(userId, organizationId);
+  const database = yield* Database;
+  const agents = yield* database.query((db) =>
+    db
+      .select({
+        id: schema.userTable.id,
+        name: schema.userTable.name,
+        createdAt: schema.userTable.createdAt,
+        image: schema.userTable.image,
+      })
+      .from(schema.userTable)
+      .innerJoin(
+        schema.organizationMemberTable,
+        eq(schema.organizationMemberTable.userId, schema.userTable.id),
+      )
+      .where(
+        and(
+          eq(schema.userTable.role, "agent"),
+          eq(schema.organizationMemberTable.organizationId, organizationId),
+        ),
+      )
+      .orderBy(desc(schema.userTable.createdAt)),
   );
+  const keys = agents.length
+    ? yield* database.query((db) =>
+        db
+          .select()
+          .from(schema.apikeyTable)
+          .where(
+            inArray(
+              schema.apikeyTable.referenceId,
+              agents.map((a) => a.id),
+            ),
+          )
+          .orderBy(desc(schema.apikeyTable.createdAt)),
+      )
+    : [];
+  return agents.map((a) => {
+    const key = keys.find(
+      (k) => k.referenceId === a.id && metadata(k) && k.enabled,
+    );
+    return {
+      id: a.id,
+      name: a.name,
+      createdAt: a.createdAt,
+      image: a.image,
+      type: "agent" as const,
+      token: key
+        ? {
+            id: key.id,
+            start: key.start,
+            createdAt: key.createdAt,
+          }
+        : null,
+    };
+  });
 });
 
-agent.post("/", async (c) => {
-  const body = await c.req.json<Record<string, unknown>>();
-  const organizationId =
-    typeof body.organizationId === "string" ? body.organizationId : "";
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const userId = c.get("userId");
+export const createAgentEffect = Effect.fn("agent.create")(function* ({
+  userId,
+  organizationId,
+  name,
+  permissions,
+}: {
+  userId: string;
+  organizationId: string;
+  name: string;
+  permissions: unknown;
+}) {
   if (!organizationId || name.length < 3) {
-    throw new HTTPException(400, {
+    return yield* new AgentValidationError({
       message: "Name (3+ characters) and organizationId are required",
     });
   }
-  await requireAdmin(userId, organizationId);
-  const permissions = validatePermissions(body.permissions);
+  yield* requireAdminEffect(userId, organizationId);
+  const validated = validatePermissions(permissions);
+  const database = yield* Database;
   const agentUserId = createId();
   const { secret, values } = agentKeyValues(
     agentUserId,
     organizationId,
     userId,
     name,
-    permissions,
+    validated,
   );
-  await db.transaction(async (tx) => {
-    await tx.insert(schema.userTable).values({
-      id: agentUserId,
-      name,
-      email: `agent-${agentUserId}@agents.invalid`,
-      emailVerified: false,
-      role: "agent",
-    });
-    await tx.insert(schema.organizationMemberTable).values({
-      id: createId(),
-      organizationId,
-      userId: agentUserId,
-      role: "member",
-      joinedAt: values.createdAt,
-    });
-    await tx.insert(schema.apikeyTable).values(values);
-  });
-  return c.json(
-    { id: agentUserId, name, key: secret, start: values.start, type: "agent" },
-    201,
+  yield* database.query((db) =>
+    db.transaction(async (tx) => {
+      await tx.insert(schema.userTable).values({
+        id: agentUserId,
+        name,
+        email: `agent-${agentUserId}@agents.invalid`,
+        emailVerified: false,
+        role: "agent",
+      });
+      await tx.insert(schema.organizationMemberTable).values({
+        id: createId(),
+        organizationId,
+        userId: agentUserId,
+        role: "member",
+        joinedAt: values.createdAt,
+      });
+      await tx.insert(schema.apikeyTable).values(values);
+    }),
   );
+  return {
+    id: agentUserId,
+    name,
+    key: secret,
+    start: values.start,
+    type: "agent",
+  };
 });
 
 /** Issue a new token; any previous token for this agent stops working. */
-agent.post("/:id/token", async (c) => {
-  const found = await findAgent(c.req.param("id"));
-  const userId = c.get("userId");
-  await requireAdmin(userId, found.organizationId);
+export const rotateAgentTokenEffect = Effect.fn("agent.rotateToken")(function* (
+  agentId: string,
+  userId: string,
+) {
+  const database = yield* Database;
+  const found = yield* findAgentEffect(agentId);
+  yield* requireAdminEffect(userId, found.organizationId);
   const { secret, values } = agentKeyValues(
     found.id,
     found.organizationId,
@@ -281,27 +321,37 @@ agent.post("/:id/token", async (c) => {
     // Kept for API-key record compatibility; agent access follows its role.
     { board: ["read"] },
   );
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(schema.apikeyTable)
-      .where(eq(schema.apikeyTable.referenceId, found.id));
-    await tx.insert(schema.apikeyTable).values(values);
-  });
-  return c.json({ id: found.id, key: secret, start: values.start }, 201);
+  yield* database.query((db) =>
+    db.transaction(async (tx) => {
+      await tx
+        .delete(schema.apikeyTable)
+        .where(eq(schema.apikeyTable.referenceId, found.id));
+      await tx.insert(schema.apikeyTable).values(values);
+    }),
+  );
+  return { id: found.id, key: secret, start: values.start };
 });
 
 /** Remove the agent entirely: its tokens, then the user (membership cascades). */
-agent.delete("/:id", async (c) => {
-  const found = await findAgent(c.req.param("id"));
-  await requireAdmin(c.get("userId"), found.organizationId);
+export const deleteAgentEffect = Effect.fn("agent.delete")(function* (
+  agentId: string,
+  userId: string,
+) {
+  const database = yield* Database;
+  const found = yield* findAgentEffect(agentId);
+  yield* requireAdminEffect(userId, found.organizationId);
   // Deleted explicitly: older databases lack the apikey -> user cascade.
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(schema.apikeyTable)
-      .where(eq(schema.apikeyTable.referenceId, found.id));
-    await tx.delete(schema.userTable).where(eq(schema.userTable.id, found.id));
-  });
-  return c.json({ success: true });
+  yield* database.query((db) =>
+    db.transaction(async (tx) => {
+      await tx
+        .delete(schema.apikeyTable)
+        .where(eq(schema.apikeyTable.referenceId, found.id));
+      await tx
+        .delete(schema.userTable)
+        .where(eq(schema.userTable.id, found.id));
+    }),
+  );
+  return { success: true };
 });
 
 /**
@@ -310,50 +360,162 @@ agent.delete("/:id", async (c) => {
  * behalf; `user.image` is updated in the same request so every principal view
  * (assignee pickers, comments, member lists) picks it up.
  */
-agent.put("/:id/avatar", async (c) => {
-  const found = await findAgent(c.req.param("id"));
-  await requireAdmin(c.get("userId"), found.organizationId);
-  const body = await c.req.json<Record<string, unknown>>();
-  const contentType =
-    typeof body.contentType === "string" ? body.contentType : "";
-  const data = typeof body.data === "string" ? body.data : "";
+export const saveAgentAvatarEffect = Effect.fn("agent.saveAvatar")(function* ({
+  agentId,
+  userId,
+  contentType,
+  data,
+}: {
+  agentId: string;
+  userId: string;
+  contentType: string;
+  data: string;
+}) {
+  const database = yield* Database;
+  const found = yield* findAgentEffect(agentId);
+  yield* requireAdminEffect(userId, found.organizationId);
   if (!contentType || !data) {
-    throw new HTTPException(400, {
+    return yield* new AgentValidationError({
       message: "contentType and data are required",
     });
   }
   if (data.length > Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 8) {
-    throw new HTTPException(400, {
+    return yield* new AgentValidationError({
       message: `Avatar must be at most ${Math.floor(MAX_AVATAR_BYTES / 1024)}KB`,
     });
   }
-  try {
-    const avatar = await saveAvatar({
-      userId: found.id,
-      contentType,
-      data,
+  // saveAvatar/deleteAvatar stay Promise boundaries (user module, E3); a
+  // failure here or in the image update surfaces as the pre-migration 400.
+  const avatar = yield* Effect.gen(function* () {
+    const saved = yield* Effect.tryPromise({
+      try: () => saveAvatar({ userId: found.id, contentType, data }),
+      catch: (cause) =>
+        new AgentValidationError({ message: invalidAvatarMessage(cause) }),
     });
-    await db
-      .update(schema.userTable)
-      .set({ image: avatar.url })
-      .where(eq(schema.userTable.id, found.id));
-    return c.json(avatar);
-  } catch (error) {
-    throw new HTTPException(400, {
-      message: error instanceof Error ? error.message : "Invalid avatar upload",
-    });
-  }
+    yield* database.query((db) =>
+      db
+        .update(schema.userTable)
+        .set({ image: saved.url })
+        .where(eq(schema.userTable.id, found.id)),
+    );
+    return saved;
+  }).pipe(
+    Effect.catch(
+      (cause) =>
+        new AgentValidationError({ message: invalidAvatarMessage(cause) }),
+    ),
+  );
+  return avatar;
 });
 
-agent.delete("/:id/avatar", async (c) => {
-  const found = await findAgent(c.req.param("id"));
-  await requireAdmin(c.get("userId"), found.organizationId);
-  await deleteAvatar(found.id);
-  await db
-    .update(schema.userTable)
-    .set({ image: null })
-    .where(eq(schema.userTable.id, found.id));
-  return c.json({ success: true });
+export const deleteAgentAvatarEffect = Effect.fn("agent.deleteAvatar")(
+  function* ({ agentId, userId }: { agentId: string; userId: string }) {
+    const database = yield* Database;
+    const found = yield* findAgentEffect(agentId);
+    yield* requireAdminEffect(userId, found.organizationId);
+    yield* Effect.promise(() => Promise.resolve(deleteAvatar(found.id)));
+    yield* database.query((db) =>
+      db
+        .update(schema.userTable)
+        .set({ image: null })
+        .where(eq(schema.userTable.id, found.id)),
+    );
+    return { success: true };
+  },
+);
+
+function invalidAvatarMessage(cause: unknown): string {
+  return cause instanceof Error && cause.message
+    ? cause.message
+    : "Invalid avatar upload";
+}
+
+const agent = new Hono<{ Variables: { userId: string } }>();
+
+agent.get("/", async (c) => {
+  const organizationId = c.req.query("organizationId") ?? "";
+  return runRoute(
+    Effect.gen(function* () {
+      const agents = yield* listAgentsEffect(organizationId, c.get("userId"));
+      return c.json(agents);
+    }),
+  );
 });
+
+agent.post("/", async (c) => {
+  const body = await c.req.json<Record<string, unknown>>();
+  return runRoute(
+    Effect.gen(function* () {
+      const created = yield* createAgentEffect({
+        userId: c.get("userId"),
+        organizationId:
+          typeof body.organizationId === "string" ? body.organizationId : "",
+        name: typeof body.name === "string" ? body.name.trim() : "",
+        permissions: body.permissions,
+      });
+      return c.json(created, 201);
+    }),
+  );
+});
+
+/** Issue a new token; any previous token for this agent stops working. */
+agent.post("/:id/token", async (c) =>
+  runRoute(
+    Effect.gen(function* () {
+      const result = yield* rotateAgentTokenEffect(
+        c.req.param("id"),
+        c.get("userId"),
+      );
+      return c.json(result, 201);
+    }),
+  ),
+);
+
+/** Remove the agent entirely: its tokens, then the user (membership cascades). */
+agent.delete("/:id", async (c) =>
+  runRoute(
+    Effect.gen(function* () {
+      const result = yield* deleteAgentEffect(
+        c.req.param("id"),
+        c.get("userId"),
+      );
+      return c.json(result);
+    }),
+  ),
+);
+
+/**
+ * Store the agent's avatar (base64 PNG/JPEG/WebP, up to 512KB). The agent is a
+ * non-interactive user, so an organization admin sets its picture on its
+ * behalf; `user.image` is updated in the same request so every principal view
+ * (assignee pickers, comments, member lists) picks it up.
+ */
+agent.put("/:id/avatar", async (c) => {
+  const body = await c.req.json<Record<string, unknown>>();
+  return runRoute(
+    Effect.gen(function* () {
+      const avatar = yield* saveAgentAvatarEffect({
+        agentId: c.req.param("id"),
+        userId: c.get("userId"),
+        contentType:
+          typeof body.contentType === "string" ? body.contentType : "",
+        data: typeof body.data === "string" ? body.data : "",
+      });
+      return c.json(avatar);
+    }),
+  );
+});
+
+agent.delete("/:id/avatar", async (c) =>
+  runRoute(
+    Effect.gen(function* () {
+      const result = yield* deleteAgentAvatarEffect({
+        agentId: c.req.param("id"),
+        userId: c.get("userId"),
+      });
+      return c.json(result);
+    }),
+  ),
+);
 
 export default agent;

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { timeEntryTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { TimeEntryNotFoundError, TimeEntryValidationError } from "../errors";
 
 type UpdateTimeEntryParams = {
   timeEntryId: string;
@@ -10,16 +11,18 @@ type UpdateTimeEntryParams = {
   description?: string;
 };
 
-async function updateTimeEntry(params: UpdateTimeEntryParams) {
+export const updateTimeEntryEffect = Effect.fn("timeEntry.update")(function* (
+  params: UpdateTimeEntryParams,
+) {
+  const database = yield* Database;
   const { timeEntryId, startTime, endTime, description } = params;
 
-  const [existingTimeEntry] = await db
-    .select()
-    .from(timeEntryTable)
-    .where(eq(timeEntryTable.id, timeEntryId));
+  const [existingTimeEntry] = yield* database.query((db) =>
+    db.select().from(timeEntryTable).where(eq(timeEntryTable.id, timeEntryId)),
+  );
 
   if (!existingTimeEntry) {
-    throw new HTTPException(404, {
+    return yield* new TimeEntryNotFoundError({
       message: "Time entry not found",
     });
   }
@@ -27,7 +30,7 @@ async function updateTimeEntry(params: UpdateTimeEntryParams) {
   const effectiveEndTime = endTime ?? existingTimeEntry.endTime;
 
   if (effectiveEndTime && startTime.getTime() > effectiveEndTime.getTime()) {
-    throw new HTTPException(400, {
+    return yield* new TimeEntryValidationError({
       message:
         "Start time cannot be after end time. Please adjust the time range.",
     });
@@ -40,18 +43,24 @@ async function updateTimeEntry(params: UpdateTimeEntryParams) {
     ); // duration in seconds
   }
 
-  const [updatedTimeEntry] = await db
-    .update(timeEntryTable)
-    .set({
-      startTime,
-      endTime: effectiveEndTime,
-      duration,
-      ...(description !== undefined && { description }),
-    })
-    .where(eq(timeEntryTable.id, timeEntryId))
-    .returning();
+  const [updatedTimeEntry] = yield* database.query((db) =>
+    db
+      .update(timeEntryTable)
+      .set({
+        startTime,
+        endTime: effectiveEndTime,
+        duration,
+        ...(description !== undefined && { description }),
+      })
+      .where(eq(timeEntryTable.id, timeEntryId))
+      .returning(),
+  );
 
   return updatedTimeEntry;
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const updateTimeEntry = (params: UpdateTimeEntryParams) =>
+  Effect.runPromise(updateTimeEntryEffect(params));
 
 export default updateTimeEntry;

@@ -55,6 +55,8 @@ export type FakeDbResult = {
   rows?: unknown[];
   /** Rows resolved by insert/update/delete `.returning()` chains. */
   returningRows?: unknown[];
+  /** Extra driver-face payload (e.g. row-query's `summary`) on `.execute()`. */
+  summary?: unknown;
   /** Relational-API canned results, keyed by table name: `{ first, many }`. */
   query?: Record<string, { first?: unknown; many?: unknown[] }>;
 };
@@ -99,6 +101,9 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
     builder.where = self;
     builder.set = self;
     builder.orderBy = self;
+    // E4: drizzle subquery face — a select used as a join source is aliased
+    // (`.as("name")`); the fake only needs it to stay chain-transparent.
+    builder.as = self;
     // E2: Postgres row locks (`.for("update")`) are chain-transparent.
     builder.for = self;
     // E2: aggregations (`.groupBy(...)`) are chain-transparent.
@@ -110,6 +115,15 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
       };
       // E2-final: `.limit(n).offset(m)` chains resolve the same rows.
       p.offset = () => p;
+      return p;
+    };
+    // E4-fix: controllers page activity as `.offset(n).limit(m)` — the same
+    // chain face in the reverse order.
+    builder.offset = () => {
+      const p = Promise.resolve(rows) as Promise<unknown[]> & {
+        limit: () => Promise<unknown[]>;
+      };
+      p.limit = () => p;
       return p;
     };
     builder.execute = () => {
@@ -140,6 +154,8 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   // E2: Postgres-only `selectDistinctOn` shares the select path (same
   // queue-consumption and per-builder rows as `select`).
   chain.selectDistinctOn = chain.select;
+  // E4: `selectDistinct` is the same select path without the Postgres target.
+  chain.selectDistinct = chain.select;
   const resolveReturning = () => {
     const rows = Promise.resolve(result.returningRows ?? lastRows);
     const builder = rows as Promise<unknown[]> & {
@@ -152,6 +168,7 @@ export function fakeDb(result: FakeDbResult = {}): unknown {
   chain.execute = () => {
     const arr = Object.assign([...lastRows], {
       rows: result.rows ?? [],
+      ...(result.summary !== undefined ? { summary: result.summary } : {}),
     }) as unknown[] & { rows: unknown[] };
     const p = Promise.resolve(arr) as Promise<typeof arr> & {
       execute: () => Promise<typeof arr>;

@@ -1,15 +1,17 @@
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
-import createFlagType from "./controllers/create-flag-type";
-import deleteFlagType from "./controllers/delete-flag-type";
-import getFlagTypesByBoardId from "./controllers/get-flag-types-by-board-id";
-import getFlagsForUser from "./controllers/get-flags-for-user";
-import getTaskFlags from "./controllers/get-task-flags";
-import raiseTaskFlag from "./controllers/raise-task-flag";
-import resolveTaskFlag from "./controllers/resolve-task-flag";
-import updateFlagType from "./controllers/update-flag-type";
+import { createFlagTypeEffect } from "./controllers/create-flag-type";
+import { deleteFlagTypeEffect } from "./controllers/delete-flag-type";
+import { getFlagTypesByBoardIdEffect } from "./controllers/get-flag-types-by-board-id";
+import { getFlagsForUserEffect } from "./controllers/get-flags-for-user";
+import { getTaskFlagsEffect } from "./controllers/get-task-flags";
+import { raiseTaskFlagEffect } from "./controllers/raise-task-flag";
+import { resolveTaskFlagEffect } from "./controllers/resolve-task-flag";
+import { updateFlagTypeEffect } from "./controllers/update-flag-type";
 
 /**
  * Response schemas are defined locally and eagerly — referencing an undefined
@@ -75,8 +77,12 @@ const flag = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const flagTypes = await getFlagTypesByBoardId(boardId);
-      return c.json(flagTypes);
+      return runRoute(
+        Effect.gen(function* () {
+          const flagTypes = yield* getFlagTypesByBoardIdEffect(boardId);
+          return c.json(flagTypes);
+        }),
+      );
     },
   )
   .post(
@@ -107,8 +113,12 @@ const flag = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const body = c.req.valid("json");
-      const flagType = await createFlagType(body);
-      return c.json(flagType);
+      return runRoute(
+        Effect.gen(function* () {
+          const flagType = yield* createFlagTypeEffect(body);
+          return c.json(flagType);
+        }),
+      );
     },
   )
   .put(
@@ -139,8 +149,12 @@ const flag = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      const flagType = await updateFlagType(id, body);
-      return c.json(flagType);
+      return runRoute(
+        Effect.gen(function* () {
+          const flagType = yield* updateFlagTypeEffect(id, body);
+          return c.json(flagType);
+        }),
+      );
     },
   )
   .delete(
@@ -161,8 +175,12 @@ const flag = new Hono<{
     validator("param", v.object({ id: v.string() })),
     async (c) => {
       const { id } = c.req.valid("param");
-      const flagType = await deleteFlagType(id);
-      return c.json(flagType);
+      return runRoute(
+        Effect.gen(function* () {
+          const flagType = yield* deleteFlagTypeEffect(id);
+          return c.json(flagType);
+        }),
+      );
     },
   )
   .get(
@@ -194,8 +212,15 @@ const flag = new Hono<{
     async (c) => {
       const { taskId } = c.req.valid("param");
       const { includeResolved } = c.req.valid("query");
-      const flags = await getTaskFlags(taskId, includeResolved === "true");
-      return c.json(flags);
+      return runRoute(
+        Effect.gen(function* () {
+          const flags = yield* getTaskFlagsEffect(
+            taskId,
+            includeResolved === "true",
+          );
+          return c.json(flags);
+        }),
+      );
     },
   )
   .post(
@@ -229,15 +254,19 @@ const flag = new Hono<{
       const { taskId } = c.req.valid("param");
       const body = c.req.valid("json");
       const userId = c.get("userId");
-      const raised = await raiseTaskFlag({
-        taskId,
-        flagTypeId: body.flagTypeId,
-        flaggedBy: userId,
-        targetUserId: body.targetUserId ?? null,
-        targetTeamId: body.targetTeamId ?? null,
-        note: body.note ?? null,
-      });
-      return c.json(raised);
+      return runRoute(
+        Effect.gen(function* () {
+          const raised = yield* raiseTaskFlagEffect({
+            taskId,
+            flagTypeId: body.flagTypeId,
+            flaggedBy: userId,
+            targetUserId: body.targetUserId ?? null,
+            targetTeamId: body.targetTeamId ?? null,
+            note: body.note ?? null,
+          });
+          return c.json(raised);
+        }),
+      );
     },
   )
   .post(
@@ -273,8 +302,16 @@ const flag = new Hono<{
       const { id } = c.req.valid("param");
       const { resolveNote } = c.req.valid("json");
       const userId = c.get("userId");
-      const resolved = await resolveTaskFlag(id, userId, resolveNote);
-      return c.json(resolved);
+      return runRoute(
+        Effect.gen(function* () {
+          const resolved = yield* resolveTaskFlagEffect(
+            id,
+            userId,
+            resolveNote,
+          );
+          return c.json(resolved);
+        }),
+      );
     },
   )
   .get(
@@ -299,8 +336,12 @@ const flag = new Hono<{
     async (c) => {
       const { organizationId } = c.req.valid("query");
       const userId = c.get("userId");
-      const flags = await getFlagsForUser(userId, organizationId);
-      return c.json(flags);
+      return runRoute(
+        Effect.gen(function* () {
+          const flags = yield* getFlagsForUserEffect(userId, organizationId);
+          return c.json(flags);
+        }),
+      );
     },
   );
 

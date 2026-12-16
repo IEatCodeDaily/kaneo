@@ -3,15 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockSelect = vi.fn();
 const mockHasOrganizationPermission = vi.fn();
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     select: (...args: unknown[]) => mockSelect(...args),
-  },
-  schema: {
-    boardTable: { id: "board.id", organizationId: "board.organization_id" },
-    taskTable: { id: "task.id", boardId: "task.board_id" },
-  },
-}));
+  };
+  return {
+    default: db,
+    getDatabase: () => db,
+    schema: {
+      boardTable: { id: "board.id", organizationId: "board.organization_id" },
+      taskTable: { id: "task.id", boardId: "task.board_id" },
+    },
+  };
+});
 
 vi.mock("../../../apps/api/src/utils/require-organization-permission", () => ({
   hasOrganizationPermission: (...args: unknown[]) =>

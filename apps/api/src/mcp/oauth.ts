@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
-import db from "../database";
+import { Effect } from "effect";
 import { sessionTable } from "../database/schema";
+import { Database } from "../database/service";
 
 type RegisteredClient = {
   clientId: string;
@@ -121,12 +122,12 @@ function verifyPkce(codeVerifier: string, codeChallenge: string): boolean {
   return base64url(hash) === codeChallenge;
 }
 
-export async function exchangeCode(
+export const exchangeCodeEffect = Effect.fn("mcp.exchangeCode")(function* (
   code: string,
   clientId: string,
   codeVerifier: string,
   redirectUri: string,
-): Promise<{ accessToken: string; expiresIn: number } | null> {
+) {
   const stored = codes.get(code);
   if (!stored) return null;
   codes.delete(code);
@@ -136,17 +137,31 @@ export async function exchangeCode(
   if (stored.expiresAt < Date.now()) return null;
   if (!verifyPkce(codeVerifier, stored.codeChallenge)) return null;
 
+  const database = yield* Database;
   const sessionToken = randomUUID();
   const expiresIn = 30 * 24 * 60 * 60;
 
-  await db.insert(sessionTable).values({
-    id: createId(),
-    token: sessionToken,
-    userId: stored.userId,
-    expiresAt: new Date(Date.now() + expiresIn * 1000),
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
+  yield* database.query((db) =>
+    db.insert(sessionTable).values({
+      id: createId(),
+      token: sessionToken,
+      userId: stored.userId,
+      expiresAt: new Date(Date.now() + expiresIn * 1000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }),
+  );
 
   return { accessToken: sessionToken, expiresIn };
-}
+});
+
+/** Promise boundary for the token route (same signature as before). */
+export const exchangeCode = (
+  code: string,
+  clientId: string,
+  codeVerifier: string,
+  redirectUri: string,
+) =>
+  Effect.runPromise(
+    exchangeCodeEffect(code, clientId, codeVerifier, redirectUri),
+  );

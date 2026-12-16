@@ -80,7 +80,7 @@ vi.mock("../../../apps/api/src/database", async () => {
     execute: () => Promise.resolve({ rows: [] }),
   };
 
-  return { default: db, db, schema, getDatabase: () => db };
+  return { default: db, db, getDatabase: () => db, schema };
 });
 
 // Org scoping has its own tests; stub it so the search controller is reached.

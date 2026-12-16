@@ -23,7 +23,7 @@ vi.mock("../../../apps/api/src/database", () => {
       organizationId: "org",
     },
   ];
-  return { default: chain };
+  return { default: chain, getDatabase: () => chain };
 });
 
 import getNotifications from "../../../apps/api/src/notification/controllers/get-notifications";

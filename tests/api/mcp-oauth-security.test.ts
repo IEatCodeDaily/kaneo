@@ -26,9 +26,10 @@ vi.mock("../../apps/api/src/auth", () => ({
   auth: { api: { getSession: mocks.getSession } },
 }));
 
-vi.mock("../../apps/api/src/database", () => ({
-  default: { insert: mocks.insert },
-}));
+vi.mock("../../apps/api/src/database", () => {
+  const db = { insert: mocks.insert };
+  return { default: db, getDatabase: () => db };
+});
 
 vi.mock("../../apps/api/src/mcp/tools", () => ({
   registerMcpTools: vi.fn(),

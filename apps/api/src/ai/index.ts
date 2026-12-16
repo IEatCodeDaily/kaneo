@@ -1,11 +1,11 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
+import { Effect } from "effect";
+import { type Context, Hono } from "hono";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
+import { BoardNotFoundError } from "../board/errors";
 import { panelSchema } from "../data-table";
 import { listTableFieldRows } from "../data-table/controllers";
-import db from "../database";
 import {
   boardTable,
   dataTableTable,
@@ -15,12 +15,22 @@ import {
   taskTable,
   userTable,
 } from "../database/schema";
-import createLabel from "../label/controllers/create-label";
-import createTask from "../task/controllers/create-task";
-import updateTaskAssignee from "../task/controllers/update-task-assignee";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
+import { createLabelEffect } from "../label/controllers/create-label";
+import { createTaskEffect } from "../task/controllers/create-task";
+import { updateTaskAssigneeEffect } from "../task/controllers/update-task-assignee";
+import { TaskNotFoundError } from "../task/errors";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { hasOrganizationPermission } from "../utils/require-organization-permission";
-import { decryptAiSecret, encryptAiSecret } from "./secrets";
+import {
+  AiForbiddenError,
+  AiNotFoundError,
+  AiProviderError,
+  AiUnavailableError,
+  AiValidationError,
+} from "./errors";
+import { decryptAiSecretEffect, encryptAiSecretEffect } from "./secrets";
 
 const commandSchema = v.object({
   message: v.string(),
@@ -65,27 +75,40 @@ type ProviderConfig = {
   model: string;
 };
 
+type SettingsUpdateInput = {
+  enabled?: boolean;
+  defaultTokenLimit?: number;
+  defaultCharacterLimit?: number;
+  providerBaseUrl?: string | null;
+  providerModel?: string | null;
+  providerApiKey?: string | null;
+};
+
 /**
  * Organization configuration wins over the instance-wide env fallback so a
  * self-hosted deployment can keep working without per-org setup.
  */
-async function resolveProviderConfig(
-  organizationId: string,
-): Promise<ProviderConfig | null> {
-  const [row] = await db
-    .select({
-      baseUrl: organizationTable.aiProviderBaseUrl,
-      model: organizationTable.aiProviderModel,
-      apiKey: organizationTable.aiProviderApiKey,
-    })
-    .from(organizationTable)
-    .where(eq(organizationTable.id, organizationId))
-    .limit(1);
+export const resolveProviderConfigEffect = Effect.fn(
+  "ai.resolveProviderConfig",
+)(function* (organizationId: string) {
+  const database = yield* Database;
+  const [row] = yield* database.query((db) =>
+    db
+      .select({
+        baseUrl: organizationTable.aiProviderBaseUrl,
+        model: organizationTable.aiProviderModel,
+        apiKey: organizationTable.aiProviderApiKey,
+      })
+      .from(organizationTable)
+      .where(eq(organizationTable.id, organizationId))
+      .limit(1),
+  );
 
+  const storedKey = row?.apiKey
+    ? yield* decryptAiSecretEffect(row.apiKey)
+    : null;
   const apiKey =
-    (row?.apiKey ? decryptAiSecret(row.apiKey) : null) ||
-    process.env.AI_API_KEY ||
-    process.env.AIPROXY_API_KEY;
+    storedKey || process.env.AI_API_KEY || process.env.AIPROXY_API_KEY;
   if (!apiKey) return null;
 
   return {
@@ -97,31 +120,39 @@ async function resolveProviderConfig(
     ).replace(/\/$/, ""),
     model: row?.model || process.env.AI_MODEL || "gpt-4o-mini",
   };
-}
+});
 
-async function settings(organizationId: string, userId: string) {
-  const [row] = await db
-    .select({
-      enabled: organizationTable.aiEnabled,
-      defaultTokenLimit: organizationTable.aiDefaultTokenLimit,
-      defaultCharacterLimit: organizationTable.aiDefaultCharacterLimit,
-      providerBaseUrl: organizationTable.aiProviderBaseUrl,
-      providerModel: organizationTable.aiProviderModel,
-      providerApiKey: organizationTable.aiProviderApiKey,
-      memberTokenLimit: organizationMemberTable.aiTokenLimit,
-      memberCharacterLimit: organizationMemberTable.aiCharacterLimit,
-    })
-    .from(organizationTable)
-    .innerJoin(
-      organizationMemberTable,
-      and(
-        eq(organizationMemberTable.organizationId, organizationTable.id),
-        eq(organizationMemberTable.userId, userId),
-      ),
-    )
-    .where(eq(organizationTable.id, organizationId))
-    .limit(1);
-  if (!row) throw new HTTPException(404, { message: "Organization not found" });
+export const settingsEffect = Effect.fn("ai.settings")(function* (
+  organizationId: string,
+  userId: string,
+) {
+  const database = yield* Database;
+  const [row] = yield* database.query((db) =>
+    db
+      .select({
+        enabled: organizationTable.aiEnabled,
+        defaultTokenLimit: organizationTable.aiDefaultTokenLimit,
+        defaultCharacterLimit: organizationTable.aiDefaultCharacterLimit,
+        providerBaseUrl: organizationTable.aiProviderBaseUrl,
+        providerModel: organizationTable.aiProviderModel,
+        providerApiKey: organizationTable.aiProviderApiKey,
+        memberTokenLimit: organizationMemberTable.aiTokenLimit,
+        memberCharacterLimit: organizationMemberTable.aiCharacterLimit,
+      })
+      .from(organizationTable)
+      .innerJoin(
+        organizationMemberTable,
+        and(
+          eq(organizationMemberTable.organizationId, organizationTable.id),
+          eq(organizationMemberTable.userId, userId),
+        ),
+      )
+      .where(eq(organizationTable.id, organizationId))
+      .limit(1),
+  );
+  if (!row) {
+    return yield* new AiNotFoundError({ message: "Organization not found" });
+  }
   const { providerApiKey, ...rest } = row;
   return {
     ...rest,
@@ -134,101 +165,114 @@ async function settings(organizationId: string, userId: string) {
       providerApiKey || process.env.AI_API_KEY || process.env.AIPROXY_API_KEY,
     ),
   };
-}
+});
 
-async function buildContext(organizationId: string, taskId?: string) {
-  const boards = await db
-    .select({ id: boardTable.id, name: boardTable.name })
-    .from(boardTable)
-    .where(eq(boardTable.organizationId, organizationId));
-  const members = await db
-    .select({ id: userTable.id, name: userTable.name })
-    .from(organizationMemberTable)
-    .innerJoin(userTable, eq(organizationMemberTable.userId, userTable.id))
-    .where(eq(organizationMemberTable.organizationId, organizationId));
-  const labels = await db
-    .select({ name: labelTable.name, color: labelTable.color })
-    .from(labelTable)
-    .where(
-      and(
-        eq(labelTable.organizationId, organizationId),
-        isNull(labelTable.taskId),
-      ),
-    );
-  const tasks = await db
-    .select({
-      id: taskTable.id,
-      number: taskTable.number,
-      title: taskTable.title,
-      status: taskTable.status,
-      assigneeId: taskTable.userId,
-      boardId: taskTable.boardId,
-    })
-    .from(taskTable)
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .where(
-      taskId
-        ? and(
-            eq(boardTable.organizationId, organizationId),
-            eq(taskTable.id, taskId),
-          )
-        : eq(boardTable.organizationId, organizationId),
-    )
-    .limit(taskId ? 1 : 100);
-  return { boards, members, labels, tasks };
-}
-
-async function callProvider(
-  message: string,
-  context: unknown,
-  tokenLimit: number,
-  provider: ProviderConfig,
+export const buildContextEffect = Effect.fn("ai.buildContext")(function* (
+  organizationId: string,
+  taskId?: string,
 ) {
-  const parsed = await chatJson(provider, tokenLimit, [
-    {
-      role: "system",
-      content:
-        "You are Kaneo's organization assistant. Return JSON only: {message:string,actions:array}. Allowed actions: assign_task(taskId,assigneeId|null), add_label(taskId,labelName,color), create_task(boardId,title,description,status,priority,assigneeId|null). Use only IDs/names in CONTEXT. Never invent IDs. Only propose actions explicitly requested by the user.",
-    },
-    { role: "system", content: `CONTEXT=${JSON.stringify(context)}` },
-    { role: "user", content: message },
-  ]);
-  try {
-    return v.parse(commandSchema, parsed);
-  } catch {
-    throw new HTTPException(502, { message: "AI returned invalid commands" });
-  }
-}
+  const database = yield* Database;
+  const boards = yield* database.query((db) =>
+    db
+      .select({ id: boardTable.id, name: boardTable.name })
+      .from(boardTable)
+      .where(eq(boardTable.organizationId, organizationId)),
+  );
+  const members = yield* database.query((db) =>
+    db
+      .select({ id: userTable.id, name: userTable.name })
+      .from(organizationMemberTable)
+      .innerJoin(userTable, eq(organizationMemberTable.userId, userTable.id))
+      .where(eq(organizationMemberTable.organizationId, organizationId)),
+  );
+  const labels = yield* database.query((db) =>
+    db
+      .select({ name: labelTable.name, color: labelTable.color })
+      .from(labelTable)
+      .where(
+        and(
+          eq(labelTable.organizationId, organizationId),
+          isNull(labelTable.taskId),
+        ),
+      ),
+  );
+  const tasks = yield* database.query((db) =>
+    db
+      .select({
+        id: taskTable.id,
+        number: taskTable.number,
+        title: taskTable.title,
+        status: taskTable.status,
+        assigneeId: taskTable.userId,
+        boardId: taskTable.boardId,
+      })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(
+        taskId
+          ? and(
+              eq(boardTable.organizationId, organizationId),
+              eq(taskTable.id, taskId),
+            )
+          : eq(boardTable.organizationId, organizationId),
+      )
+      .limit(taskId ? 1 : 100),
+  );
+  return { boards, members, labels, tasks };
+});
 
-/**
- * One OpenAI-compatible chat completion constrained to JSON, using the exact
- * provider config the AI settings surface resolves. Shared by the task-action
- * assistant and the dashboard generator so both ride the same model, limits
- * and response parsing.
- */
-async function chatJson(
+export const chatJsonEffect = Effect.fn("ai.chatJson")(function* (
   provider: ProviderConfig,
   tokenLimit: number,
   messages: Array<{ role: "system" | "user"; content: string }>,
-): Promise<unknown> {
-  const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${provider.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: provider.model,
-      temperature: 0,
-      max_tokens: tokenLimit,
-      response_format: { type: "json_object" },
-      messages,
-    }),
+) {
+  const response = yield* Effect.tryPromise({
+    try: () =>
+      fetch(`${provider.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${provider.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          temperature: 0,
+          max_tokens: tokenLimit,
+          response_format: { type: "json_object" },
+          messages,
+        }),
+      }),
+    // A raw transport failure keeps the pre-migration 500 face (the bridge
+    // maps the underlying error's message); !ok below is the typed 502.
+    catch: (cause) => cause,
   });
   if (!response.ok) {
-    throw new HTTPException(502, { message: "AI provider request failed" });
+    return yield* new AiProviderError({
+      message: "AI provider request failed",
+    });
   }
-  const responseText = await response.text();
+  const responseText = yield* Effect.tryPromise({
+    try: () => response.text(),
+    catch: () => new AiProviderError({ message: "AI provider request failed" }),
+  });
+  return yield* Effect.try({
+    try: () => extractReplyContent(responseText),
+    catch: (cause) =>
+      new AiProviderError({
+        message:
+          cause instanceof Error && cause.message
+            ? cause.message
+            : "AI returned invalid JSON",
+      }),
+  });
+});
+
+/**
+ * Pure reply parser: turns a provider HTTP response body into the parsed
+ * message content, keeping the double-JSON probe verbatim. A sync pure parser
+ * (README pattern 4): Effect cores consume it through Effect.try above.
+ */
+function extractReplyContent(responseText: string): unknown {
   let payload: { choices?: Array<{ message?: { content?: string } }> };
   try {
     payload = JSON.parse(responseText);
@@ -250,21 +294,39 @@ async function chatJson(
         break;
       }
     }
-    if (end < 0)
-      throw new HTTPException(502, {
-        message: "AI provider returned invalid JSON",
-      });
+    if (end < 0) throw new Error("AI provider returned invalid JSON");
     payload = JSON.parse(responseText.slice(0, end));
   }
   const raw = payload.choices?.[0]?.message?.content;
-  if (!raw)
-    throw new HTTPException(502, { message: "AI returned no response" });
+  if (!raw) throw new Error("AI returned no response");
   try {
     return JSON.parse(raw);
   } catch {
-    throw new HTTPException(502, { message: "AI returned invalid JSON" });
+    throw new Error("AI returned invalid JSON");
   }
 }
+
+export const callProviderEffect = Effect.fn("ai.callProvider")(function* (
+  message: string,
+  context: unknown,
+  tokenLimit: number,
+  provider: ProviderConfig,
+) {
+  const parsed = yield* chatJsonEffect(provider, tokenLimit, [
+    {
+      role: "system",
+      content:
+        "You are Kaneo's organization assistant. Return JSON only: {message:string,actions:array}. Allowed actions: assign_task(taskId,assigneeId|null), add_label(taskId,labelName,color), create_task(boardId,title,description,status,priority,assigneeId|null). Use only IDs/names in CONTEXT. Never invent IDs. Only propose actions explicitly requested by the user.",
+    },
+    { role: "system", content: `CONTEXT=${JSON.stringify(context)}` },
+    { role: "user", content: message },
+  ]);
+  return yield* Effect.try({
+    try: () => v.parse(commandSchema, parsed),
+    catch: () =>
+      new AiProviderError({ message: "AI returned invalid commands" }),
+  });
+});
 
 // ── Dashboard generation ───────────────────────────────────────────────────
 // The chat2plot pattern (github.com/nyanp/chat2plot): the LLM emits a
@@ -283,26 +345,35 @@ const DASHBOARD_SYSTEM_PROMPT = `You are Kaneo's dashboard generator. Return JSO
 Each panel: {"id": unique short string, "title": short human label, "type": "stat"|"bar"|"line"|"area"|"pie"|"table", "span": 6|8|9|12|15|16|24, "query": {"tableId": the CONTEXT TABLE_ID, "metric": {"agg": "count"|"sum"|"avg"|"min"|"max", "fieldId": required for sum/avg/min/max, omit for count}, "groupBy": optional {"fieldId": string, "bucket": "day"|"week"|"month" only for date/datetime fields}, "filters": optional [{"fieldId": string, "op": "eq"|"neq"|"in"|"lt"|"lte"|"gt"|"gte"|"isEmpty", "value": any}], "limit": optional number}}.
 Rules: use ONLY field ids listed in CONTEXT FIELDS — never invent ids. Use sum/avg/min/max only on number, percent or currency fields. Group bar/line/area charts with groupBy; use pie for select-like fields; stats for single KPIs. Add filters only when the request implies them. Prefer 3-6 panels: a stat row, one or two grouped charts, span 6 for stats and 12 or more for charts.`;
 
-async function generateDashboardSpec(
+export const generateDashboardSpecEffect = Effect.fn(
+  "ai.generateDashboardSpec",
+)(function* (
   organizationId: string,
   tableId: string,
   description: string,
   tokenLimit: number,
   provider: ProviderConfig,
 ) {
-  const [table] = await db
-    .select({ id: dataTableTable.id, name: dataTableTable.name })
-    .from(dataTableTable)
-    .where(
-      and(
-        eq(dataTableTable.id, tableId),
-        eq(dataTableTable.organizationId, organizationId),
-        isNull(dataTableTable.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!table) throw new HTTPException(404, { message: "Data table not found" });
-  const fields = await listTableFieldRows(tableId);
+  const database = yield* Database;
+  const [table] = yield* database.query((db) =>
+    db
+      .select({ id: dataTableTable.id, name: dataTableTable.name })
+      .from(dataTableTable)
+      .where(
+        and(
+          eq(dataTableTable.id, tableId),
+          eq(dataTableTable.organizationId, organizationId),
+          isNull(dataTableTable.deletedAt),
+        ),
+      )
+      .limit(1),
+  );
+  if (!table) {
+    return yield* new AiNotFoundError({ message: "Data table not found" });
+  }
+  const fields = yield* Effect.promise(() =>
+    Promise.resolve(listTableFieldRows(tableId)),
+  );
 
   const context = {
     TABLE_ID: tableId,
@@ -329,18 +400,16 @@ async function generateDashboardSpec(
     }),
   };
 
-  const parsed = await chatJson(provider, tokenLimit, [
+  const parsed = yield* chatJsonEffect(provider, tokenLimit, [
     { role: "system", content: DASHBOARD_SYSTEM_PROMPT },
     { role: "system", content: `CONTEXT=${JSON.stringify(context)}` },
     { role: "user", content: description },
   ]);
 
-  let spec: v.InferOutput<typeof dashboardSpecSchema>;
-  try {
-    spec = v.parse(dashboardSpecSchema, parsed);
-  } catch {
-    throw new HTTPException(502, { message: "AI returned invalid panels" });
-  }
+  const spec = yield* Effect.try({
+    try: () => v.parse(dashboardSpecSchema, parsed),
+    catch: () => new AiProviderError({ message: "AI returned invalid panels" }),
+  });
   // Semantic validation on top of the schema: pin every query to the
   // requested table and reject hallucinated field references — the REST
   // panel validator checks table ids only, so a wrong fieldId would land
@@ -354,11 +423,303 @@ async function generateDashboardSpec(
       ...(panel.query.filters ?? []).map((filter) => filter.fieldId),
     ];
     if (references.some((id) => id !== undefined && !fieldIds.has(id))) {
-      throw new HTTPException(502, { message: "AI returned invalid panels" });
+      return yield* new AiProviderError({
+        message: "AI returned invalid panels",
+      });
     }
   }
   return spec;
+});
+
+/** The permission gate consumed as data — never `if (yield* ...)`. */
+function permissionAllowed(
+  c: Context<{ Variables: Variables }>,
+  permissions: Parameters<typeof hasOrganizationPermission>[1],
+) {
+  return Effect.promise(() =>
+    Promise.resolve(hasOrganizationPermission(c, permissions)),
+  );
 }
+
+export const updateOrgSettingsEffect = Effect.fn("ai.updateOrgSettings")(
+  function* (
+    c: Context<{ Variables: Variables }>,
+    organizationId: string,
+    userId: string,
+    input: SettingsUpdateInput,
+  ) {
+    const allowed = yield* permissionAllowed(c, {
+      organization: ["manage_settings"],
+    });
+    if (!allowed) {
+      return yield* new AiForbiddenError({ message: "Forbidden" });
+    }
+    const database = yield* Database;
+    const trimmedKey = input.providerApiKey?.trim();
+    const patch: Partial<typeof organizationTable.$inferInsert> = {
+      aiEnabled: input.enabled,
+      aiDefaultTokenLimit: input.defaultTokenLimit,
+      aiDefaultCharacterLimit: input.defaultCharacterLimit,
+      ...(input.providerBaseUrl !== undefined && {
+        aiProviderBaseUrl: input.providerBaseUrl?.trim() || null,
+      }),
+      ...(input.providerModel !== undefined && {
+        aiProviderModel: input.providerModel?.trim() || null,
+      }),
+    };
+    if (input.providerApiKey !== undefined) {
+      patch.aiProviderApiKey = trimmedKey
+        ? yield* encryptAiSecretEffect(trimmedKey)
+        : null;
+    }
+    yield* database.query((db) =>
+      db
+        .update(organizationTable)
+        .set(patch)
+        .where(eq(organizationTable.id, organizationId)),
+    );
+    // Re-read through settings() so the response never carries the secret.
+    return yield* settingsEffect(organizationId, userId);
+  },
+);
+
+export const updateMemberLimitsEffect = Effect.fn("ai.updateMemberLimits")(
+  function* (
+    c: Context<{ Variables: Variables }>,
+    organizationId: string,
+    memberId: string,
+    input: { tokenLimit: number | null; characterLimit: number | null },
+  ) {
+    const allowed = yield* permissionAllowed(c, {
+      organization: ["manage_members"],
+    });
+    if (!allowed) {
+      return yield* new AiForbiddenError({ message: "Forbidden" });
+    }
+    const database = yield* Database;
+    const [updated] = yield* database.query((db) =>
+      db
+        .update(organizationMemberTable)
+        .set({
+          aiTokenLimit: input.tokenLimit,
+          aiCharacterLimit: input.characterLimit,
+        })
+        .where(
+          and(
+            eq(organizationMemberTable.organizationId, organizationId),
+            eq(organizationMemberTable.id, memberId),
+          ),
+        )
+        .returning(),
+    );
+    if (!updated) {
+      return yield* new AiNotFoundError({ message: "Member not found" });
+    }
+    return updated;
+  },
+);
+
+export const executeChatEffect = Effect.fn("ai.executeChat")(function* (
+  c: Context<{ Variables: Variables }>,
+  organizationId: string,
+  userId: string,
+  message: string,
+  taskId: string | undefined,
+) {
+  const database = yield* Database;
+  const limits = yield* settingsEffect(organizationId, userId);
+  if (!limits.enabled) {
+    return yield* new AiUnavailableError({ message: "AI is disabled" });
+  }
+  if (message.length > limits.effectiveCharacterLimit) {
+    return yield* new AiValidationError({
+      message: "Message exceeds your character limit",
+    });
+  }
+  const logFailure = (error: unknown) =>
+    Effect.sync(() => console.error("[ai-chat] failed", error));
+  const result = yield* Effect.gen(function* () {
+    const provider = yield* resolveProviderConfigEffect(organizationId);
+    if (!provider) {
+      return yield* new AiUnavailableError({
+        message: "AI is not configured",
+      });
+    }
+    const context = yield* buildContextEffect(organizationId, taskId);
+    return yield* callProviderEffect(
+      message,
+      context,
+      limits.effectiveTokenLimit,
+      provider,
+    );
+  }).pipe(Effect.tapError(logFailure));
+  const executed: Array<Record<string, unknown>> = [];
+  for (const action of result.actions) {
+    if (action.type === "create_task") {
+      const canCreate = yield* permissionAllowed(c, { task: ["create"] });
+      if (!canCreate) {
+        return yield* new AiForbiddenError({ message: "Forbidden" });
+      }
+      const board = yield* database.query((db) =>
+        db.query.boardTable.findFirst({
+          where: and(
+            eq(boardTable.id, action.boardId),
+            eq(boardTable.organizationId, organizationId),
+          ),
+        }),
+      );
+      if (!board) {
+        return yield* new BoardNotFoundError({ message: "Board not found" });
+      }
+      if (action.assigneeId) {
+        const assigneeId = action.assigneeId;
+        const canAssign = yield* permissionAllowed(c, { task: ["assign"] });
+        if (!canAssign) {
+          return yield* new AiForbiddenError({ message: "Forbidden" });
+        }
+        const member = yield* database.query((db) =>
+          db.query.organizationMemberTable.findFirst({
+            where: and(
+              eq(organizationMemberTable.organizationId, organizationId),
+              eq(organizationMemberTable.userId, assigneeId),
+            ),
+          }),
+        );
+        if (!member) {
+          return yield* new AiNotFoundError({ message: "Assignee not found" });
+        }
+      }
+      const created = yield* createTaskEffect({
+        boardId: action.boardId,
+        currentUserId: userId,
+        userId: action.assigneeId ?? undefined,
+        title: action.title,
+        description: action.description,
+        status: action.status,
+        priority: action.priority,
+      });
+      executed.push({
+        ...action,
+        taskId: created.id,
+        number: created.number,
+      });
+      continue;
+    }
+    const [task] = yield* database.query((db) =>
+      db
+        .select({ organizationId: boardTable.organizationId })
+        .from(taskTable)
+        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .where(eq(taskTable.id, action.taskId))
+        .limit(1),
+    );
+    if (!task || task.organizationId !== organizationId) {
+      return yield* new TaskNotFoundError({ message: "Task not found" });
+    }
+    if (action.type === "assign_task") {
+      const canAssign = yield* permissionAllowed(c, { task: ["assign"] });
+      if (!canAssign) {
+        return yield* new AiForbiddenError({ message: "Forbidden" });
+      }
+      if (action.assigneeId) {
+        const assigneeId = action.assigneeId;
+        const member = yield* database.query((db) =>
+          db.query.organizationMemberTable.findFirst({
+            where: and(
+              eq(organizationMemberTable.organizationId, organizationId),
+              eq(organizationMemberTable.userId, assigneeId),
+            ),
+          }),
+        );
+        if (!member) {
+          return yield* new AiNotFoundError({ message: "Assignee not found" });
+        }
+      }
+      yield* updateTaskAssigneeEffect({
+        id: action.taskId,
+        userId: action.assigneeId ?? null,
+        teamId: null,
+        currentUserId: userId,
+        organizationId,
+      });
+      executed.push(action);
+    } else {
+      const canUpdate = yield* permissionAllowed(c, { task: ["update"] });
+      if (!canUpdate) {
+        return yield* new AiForbiddenError({ message: "Forbidden" });
+      }
+      const template = yield* database.query((db) =>
+        db.query.labelTable.findFirst({
+          where: and(
+            eq(labelTable.organizationId, organizationId),
+            eq(labelTable.name, action.labelName),
+            isNull(labelTable.taskId),
+          ),
+        }),
+      );
+      const color = template?.color ?? action.color ?? "#6b7280";
+      if (!template) {
+        const canCreateLabel = yield* permissionAllowed(c, {
+          label: ["create"],
+        });
+        if (!canCreateLabel) {
+          return yield* new AiForbiddenError({
+            message: "Cannot create labels",
+          });
+        }
+        yield* createLabelEffect(
+          action.labelName,
+          color,
+          undefined,
+          organizationId,
+          userId,
+        );
+      }
+      yield* createLabelEffect(
+        action.labelName,
+        color,
+        action.taskId,
+        organizationId,
+        userId,
+      );
+      executed.push({ ...action, color });
+    }
+  }
+  return {
+    message: result.message,
+    actions: executed,
+    limits: {
+      tokenLimit: limits.effectiveTokenLimit,
+      characterLimit: limits.effectiveCharacterLimit,
+    },
+  };
+});
+
+export const generateDashboardEffect = Effect.fn("ai.generateDashboard")(
+  function* (
+    organizationId: string,
+    userId: string,
+    tableId: string,
+    description: string,
+  ) {
+    const limits = yield* settingsEffect(organizationId, userId);
+    if (!limits.enabled) {
+      return yield* new AiUnavailableError({ message: "AI is disabled" });
+    }
+    const provider = yield* resolveProviderConfigEffect(organizationId);
+    if (!provider) {
+      return yield* new AiUnavailableError({ message: "AI is not configured" });
+    }
+    const spec = yield* generateDashboardSpecEffect(
+      organizationId,
+      tableId,
+      description,
+      limits.effectiveTokenLimit,
+      provider,
+    );
+    return { name: spec.name ?? null, panels: spec.panels };
+  },
+);
 
 const ai = new Hono<{ Variables: Variables }>()
   .get(
@@ -366,8 +727,14 @@ const ai = new Hono<{ Variables: Variables }>()
     validator("param", v.object({ organizationId: v.string() })),
     organizationAccess.fromParam("organizationId"),
     async (c) =>
-      c.json(
-        await settings(c.req.valid("param").organizationId, c.get("userId")),
+      runRoute(
+        Effect.gen(function* () {
+          const result = yield* settingsEffect(
+            c.req.valid("param").organizationId,
+            c.get("userId"),
+          );
+          return c.json(result);
+        }),
       ),
   )
   .patch(
@@ -390,37 +757,18 @@ const ai = new Hono<{ Variables: Variables }>()
       }),
     ),
     organizationAccess.fromParam("organizationId"),
-    async (c) => {
-      if (
-        !(await hasOrganizationPermission(c, {
-          organization: ["manage_settings"],
-        }))
-      )
-        throw new HTTPException(403, { message: "Forbidden" });
-      const input = c.req.valid("json");
-      const trimmedKey = input.providerApiKey?.trim();
-      await db
-        .update(organizationTable)
-        .set({
-          aiEnabled: input.enabled,
-          aiDefaultTokenLimit: input.defaultTokenLimit,
-          aiDefaultCharacterLimit: input.defaultCharacterLimit,
-          ...(input.providerBaseUrl !== undefined && {
-            aiProviderBaseUrl: input.providerBaseUrl?.trim() || null,
-          }),
-          ...(input.providerModel !== undefined && {
-            aiProviderModel: input.providerModel?.trim() || null,
-          }),
-          ...(input.providerApiKey !== undefined && {
-            aiProviderApiKey: trimmedKey ? encryptAiSecret(trimmedKey) : null,
-          }),
-        })
-        .where(eq(organizationTable.id, c.req.valid("param").organizationId));
-      // Re-read through settings() so the response never carries the secret.
-      return c.json(
-        await settings(c.req.valid("param").organizationId, c.get("userId")),
-      );
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const result = yield* updateOrgSettingsEffect(
+            c,
+            c.req.valid("param").organizationId,
+            c.get("userId"),
+            c.req.valid("json"),
+          );
+          return c.json(result);
+        }),
+      ),
   )
   .patch(
     "/organization/:organizationId/members/:memberId/limits",
@@ -440,32 +788,18 @@ const ai = new Hono<{ Variables: Variables }>()
       }),
     ),
     organizationAccess.fromParam("organizationId"),
-    async (c) => {
-      if (
-        !(await hasOrganizationPermission(c, {
-          organization: ["manage_members"],
-        }))
-      )
-        throw new HTTPException(403, { message: "Forbidden" });
-      const { organizationId, memberId } = c.req.valid("param");
-      const input = c.req.valid("json");
-      const [updated] = await db
-        .update(organizationMemberTable)
-        .set({
-          aiTokenLimit: input.tokenLimit,
-          aiCharacterLimit: input.characterLimit,
-        })
-        .where(
-          and(
-            eq(organizationMemberTable.organizationId, organizationId),
-            eq(organizationMemberTable.id, memberId),
-          ),
-        )
-        .returning();
-      if (!updated)
-        throw new HTTPException(404, { message: "Member not found" });
-      return c.json(updated);
-    },
+    async (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const result = yield* updateMemberLimitsEffect(
+            c,
+            c.req.valid("param").organizationId,
+            c.req.valid("param").memberId,
+            c.req.valid("json"),
+          );
+          return c.json(result);
+        }),
+      ),
   )
   .post(
     "/organization/:organizationId/chat",
@@ -479,144 +813,19 @@ const ai = new Hono<{ Variables: Variables }>()
     ),
     organizationAccess.fromParam("organizationId"),
     async (c) => {
-      const organizationId = c.req.valid("param").organizationId;
-      const userId = c.get("userId");
-      const input = c.req.valid("json");
-      const limits = await settings(organizationId, userId);
-      if (!limits.enabled)
-        throw new HTTPException(503, { message: "AI is disabled" });
-      if (input.message.length > limits.effectiveCharacterLimit)
-        throw new HTTPException(400, {
-          message: "Message exceeds your character limit",
-        });
-      let result: v.InferOutput<typeof commandSchema>;
-      try {
-        const provider = await resolveProviderConfig(organizationId);
-        if (!provider)
-          throw new HTTPException(503, { message: "AI is not configured" });
-        const context = await buildContext(organizationId, input.taskId);
-        result = await callProvider(
-          input.message,
-          context,
-          limits.effectiveTokenLimit,
-          provider,
-        );
-      } catch (error) {
-        console.error("[ai-chat] failed", error);
-        throw error;
-      }
-      const executed: Array<Record<string, unknown>> = [];
-      for (const action of result.actions) {
-        if (action.type === "create_task") {
-          if (!(await hasOrganizationPermission(c, { task: ["create"] })))
-            throw new HTTPException(403, { message: "Forbidden" });
-          const board = await db.query.boardTable.findFirst({
-            where: and(
-              eq(boardTable.id, action.boardId),
-              eq(boardTable.organizationId, organizationId),
-            ),
-          });
-          if (!board)
-            throw new HTTPException(404, { message: "Board not found" });
-          if (action.assigneeId) {
-            if (!(await hasOrganizationPermission(c, { task: ["assign"] })))
-              throw new HTTPException(403, { message: "Forbidden" });
-            const member = await db.query.organizationMemberTable.findFirst({
-              where: and(
-                eq(organizationMemberTable.organizationId, organizationId),
-                eq(organizationMemberTable.userId, action.assigneeId),
-              ),
-            });
-            if (!member)
-              throw new HTTPException(404, { message: "Assignee not found" });
-          }
-          const created = await createTask({
-            boardId: action.boardId,
-            currentUserId: userId,
-            userId: action.assigneeId ?? undefined,
-            title: action.title,
-            description: action.description,
-            status: action.status,
-            priority: action.priority,
-          });
-          executed.push({
-            ...action,
-            taskId: created.id,
-            number: created.number,
-          });
-          continue;
-        }
-        const [task] = await db
-          .select({ organizationId: boardTable.organizationId })
-          .from(taskTable)
-          .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-          .where(eq(taskTable.id, action.taskId))
-          .limit(1);
-        if (!task || task.organizationId !== organizationId)
-          throw new HTTPException(404, { message: "Task not found" });
-        if (action.type === "assign_task") {
-          if (!(await hasOrganizationPermission(c, { task: ["assign"] })))
-            throw new HTTPException(403, { message: "Forbidden" });
-          if (action.assigneeId) {
-            const member = await db.query.organizationMemberTable.findFirst({
-              where: and(
-                eq(organizationMemberTable.organizationId, organizationId),
-                eq(organizationMemberTable.userId, action.assigneeId),
-              ),
-            });
-            if (!member)
-              throw new HTTPException(404, { message: "Assignee not found" });
-          }
-          await updateTaskAssignee({
-            id: action.taskId,
-            userId: action.assigneeId ?? null,
-            teamId: null,
-            currentUserId: userId,
-            organizationId,
-          });
-          executed.push(action);
-        } else {
-          if (!(await hasOrganizationPermission(c, { task: ["update"] })))
-            throw new HTTPException(403, { message: "Forbidden" });
-          const template = await db.query.labelTable.findFirst({
-            where: and(
-              eq(labelTable.organizationId, organizationId),
-              eq(labelTable.name, action.labelName),
-              isNull(labelTable.taskId),
-            ),
-          });
-          const color = template?.color ?? action.color ?? "#6b7280";
-          if (
-            !template &&
-            !(await hasOrganizationPermission(c, { label: ["create"] }))
-          )
-            throw new HTTPException(403, { message: "Cannot create labels" });
-          if (!template)
-            await createLabel(
-              action.labelName,
-              color,
-              undefined,
-              organizationId,
-              userId,
-            );
-          await createLabel(
-            action.labelName,
-            color,
-            action.taskId,
-            organizationId,
-            userId,
+      const { message, taskId } = c.req.valid("json");
+      return runRoute(
+        Effect.gen(function* () {
+          const result = yield* executeChatEffect(
+            c,
+            c.req.valid("param").organizationId,
+            c.get("userId"),
+            message,
+            taskId,
           );
-          executed.push({ ...action, color });
-        }
-      }
-      return c.json({
-        message: result.message,
-        actions: executed,
-        limits: {
-          tokenLimit: limits.effectiveTokenLimit,
-          characterLimit: limits.effectiveCharacterLimit,
-        },
-      });
+          return c.json(result);
+        }),
+      );
     },
   )
   .post(
@@ -636,22 +845,18 @@ const ai = new Hono<{ Variables: Variables }>()
     ),
     organizationAccess.fromParam("organizationId"),
     async (c) => {
-      const organizationId = c.req.valid("param").organizationId;
       const { tableId, description } = c.req.valid("json");
-      const limits = await settings(organizationId, c.get("userId"));
-      if (!limits.enabled)
-        throw new HTTPException(503, { message: "AI is disabled" });
-      const provider = await resolveProviderConfig(organizationId);
-      if (!provider)
-        throw new HTTPException(503, { message: "AI is not configured" });
-      const spec = await generateDashboardSpec(
-        organizationId,
-        tableId,
-        description,
-        limits.effectiveTokenLimit,
-        provider,
+      return runRoute(
+        Effect.gen(function* () {
+          const result = yield* generateDashboardEffect(
+            c.req.valid("param").organizationId,
+            c.get("userId"),
+            tableId,
+            description,
+          );
+          return c.json(result);
+        }),
       );
-      return c.json({ name: spec.name ?? null, panels: spec.panels });
     },
   );
 

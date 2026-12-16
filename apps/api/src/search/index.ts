@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { organizationAccess } from "../utils/organization-access-middleware";
-import globalSearch from "./controllers/global-search";
+import { globalSearchEffect } from "./controllers/global-search";
 
 const searchResultSchema = v.object({
   id: v.string(),
@@ -112,17 +114,20 @@ const search = new Hono<{
       c.req.valid("query");
     const userId = c.get("userId");
 
-    const results = await globalSearch({
-      query: q,
-      userId,
-      userEmail,
-      type,
-      organizationId,
-      boardId,
-      limit,
-    });
-
-    return c.json(results);
+    return runRoute(
+      Effect.gen(function* () {
+        const results = yield* globalSearchEffect({
+          query: q,
+          userId,
+          userEmail,
+          type,
+          organizationId,
+          boardId,
+          limit,
+        });
+        return c.json(results);
+      }),
+    );
   },
 );
 

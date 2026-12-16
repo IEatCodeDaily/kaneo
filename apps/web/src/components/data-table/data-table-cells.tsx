@@ -401,7 +401,6 @@ export function DataTableCellView({
           {values.map((item) => (
             // Read-only scalars from a linked row: value + position is the
             // only identity a raw cell value has.
-            // biome-ignore lint/suspicious/noArrayIndexKey: arbitrary scalar list
             <span
               key={`${values.indexOf(item)}:${String(item)}`}
               className="min-w-0 max-w-full truncate"

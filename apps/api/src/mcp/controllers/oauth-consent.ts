@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import type * as v from "valibot";
 import { auth } from "../../auth";
@@ -104,17 +105,24 @@ export function getMcpAuthorizationRequest(requestId: string) {
   };
 }
 
-export async function decideMcpAuthorizationRequest(params: {
+export const decideMcpAuthorizationRequestEffect = Effect.fn(
+  "mcp.decideAuthorization",
+)(function* (params: {
   requestId: string;
   decision: AuthorizationDecisionInput;
   headers: Headers;
   origin?: string;
-}): Promise<string> {
+}) {
   if (!isTrustedConsentOrigin(params.origin)) {
     throwOAuthError(403, "invalid_origin");
   }
 
-  const session = await auth.api.getSession({ headers: params.headers });
+  const session = yield* Effect.tryPromise({
+    try: () => auth.api.getSession({ headers: params.headers }),
+    // A raw auth-SDK rejection keeps its pre-migration face (raw rejection
+    // to the Hono error handler).
+    catch: (cause) => cause,
+  });
   if (!session?.user?.id) throwOAuthError(401, "unauthorized");
 
   const request = consumeAuthorizationRequest(params.requestId);
@@ -135,10 +143,14 @@ export async function decideMcpAuthorizationRequest(params: {
     codeChallenge: request.codeChallenge,
     redirectUri: request.redirectUri,
   });
-  await publishEvent("mcp.authorization_code_issued", {
-    clientId: request.clientId,
-    userId: session.user.id,
-    redirectUri: request.redirectUri,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("mcp.authorization_code_issued", {
+        clientId: request.clientId,
+        userId: session.user.id,
+        redirectUri: request.redirectUri,
+      }),
+    ),
+  );
   return buildAuthorizationRedirect(request, { code });
-}
+});

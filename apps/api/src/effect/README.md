@@ -230,6 +230,12 @@ diverge.
    (`toHttpException` passthrough). Effect programs consume the `*Effect`
    twin (`assertValidPriorityEffect`, `parseMilestoneNameEffect`) instead of
    calling the sync validator and losing the typed channel.
+   E4-fix amendment — generator-body guards: a `throw` inside an `Effect.fn`
+   generator body (outside a tx carve-out) dies as a defect, not a typed
+   failure. Convert those to `return yield* Effect.fail(httpError())` — same
+   client face, typed channel; data-table `views.ts` `listViewsEffect` is the
+   reference. Sanctioned throws remain: pure validators, tx-guard carve-outs,
+   and the declared `throw result.error` rethrows after a carve-out.
 5. **Effect 4 rename in practice**: `Effect.catchAll` → `Effect.catch`
    (see import-tasks per-row isolation).
 6. **fakeDb parallel-select ceiling**: a single `pendingRows` slot is

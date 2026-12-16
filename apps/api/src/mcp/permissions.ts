@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
+import { Data, Effect } from "effect";
 import type { Context } from "hono";
-import db, { schema } from "../database";
+import { boardTable, dataTableTable, taskTable } from "../database/schema";
+import { Database } from "../database/service";
 import { requireResourcePrivilege } from "../resource-access";
 import { hasOrganizationPermission } from "../utils/require-organization-permission";
 
@@ -9,18 +11,23 @@ import { hasOrganizationPermission } from "../utils/require-organization-permiss
  *
  * MCP tools are invoked outside the Hono request pipeline, so the
  * `organizationAccess` / `requireOrganizationPermission` middlewares cannot be
- * mounted directly. Rather than reimplement the rules (and drift from the HTTP
- * API), we reuse `hasOrganizationPermission` verbatim by handing it a minimal
- * context carrying the same `userId` / `organizationId` keys the middleware
- * would have set. A tool that skips this check is a privilege-escalation bug.
+ * mounted directly. Rather than reimplementing the rules (and drifting from the
+ * HTTP API), we reuse `hasOrganizationPermission` verbatim by handing it a
+ * minimal context carrying the same `userId` / `organizationId` keys the
+ * middleware would have set. A tool that skips this check is a
+ * privilege-escalation bug.
  */
 export type McpPermissionMap = Record<string, string[]>;
 
-export class McpPermissionError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "McpPermissionError";
-  }
+/**
+ * Guard rejection. These never map through an HTTP route (MCP tool handlers
+ * render them as tool-error text via `message`), so the exact pre-migration
+ * message is the contract; 403 is the dominant face should one ever bridge.
+ */
+export class McpPermissionError extends Data.TaggedError("McpPermissionError")<{
+  readonly message: string;
+}> {
+  static status = 403;
 }
 
 function permissionContext(userId: string, organizationId: string): Context {
@@ -34,98 +41,108 @@ function permissionContext(userId: string, organizationId: string): Context {
 }
 
 /** Resolve the organization owning a board. */
-export async function getOrganizationIdForBoard(
-  boardId: string,
-): Promise<string | null> {
-  const [board] = await db
-    .select({ organizationId: schema.boardTable.organizationId })
-    .from(schema.boardTable)
-    .where(eq(schema.boardTable.id, boardId))
-    .limit(1);
+export const getOrganizationIdForBoardEffect = Effect.fn(
+  "mcp.getOrganizationIdForBoard",
+)(function* (boardId: string) {
+  const database = yield* Database;
+  const [board] = yield* database.query((db) =>
+    db
+      .select({ organizationId: boardTable.organizationId })
+      .from(boardTable)
+      .where(eq(boardTable.id, boardId))
+      .limit(1),
+  );
   return board?.organizationId ?? null;
-}
+});
 
 /** Resolve the organization owning a task, via its board. */
-export async function getOrganizationIdForTask(
-  taskId: string,
-): Promise<string | null> {
-  const [task] = await db
-    .select({ organizationId: schema.boardTable.organizationId })
-    .from(schema.taskTable)
-    .innerJoin(
-      schema.boardTable,
-      eq(schema.taskTable.boardId, schema.boardTable.id),
-    )
-    .where(eq(schema.taskTable.id, taskId))
-    .limit(1);
-  return task?.organizationId ?? null;
-}
-
-/**
- * Throws unless `userId` holds every requested permission in `organizationId`.
- */
-export async function assertMcpPermission(
-  userId: string,
-  organizationId: string | null,
-  permissions: McpPermissionMap,
-): Promise<void> {
-  if (!userId) {
-    throw new McpPermissionError("Unauthorized: no user for this MCP session.");
-  }
-  if (!organizationId) {
-    throw new McpPermissionError(
-      "Resource not found or not accessible to this user.",
-    );
-  }
-
-  const allowed = await hasOrganizationPermission(
-    permissionContext(userId, organizationId),
-    permissions,
+export const getOrganizationIdForTaskEffect = Effect.fn(
+  "mcp.getOrganizationIdForTask",
+)(function* (taskId: string) {
+  const database = yield* Database;
+  const [task] = yield* database.query((db) =>
+    db
+      .select({ organizationId: boardTable.organizationId })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(eq(taskTable.id, taskId))
+      .limit(1),
   );
-
-  if (!allowed) {
-    const described = Object.entries(permissions)
-      .map(([resource, actions]) => `${resource}:${actions.join(",")}`)
-      .join(" ");
-    throw new McpPermissionError(
-      `Forbidden: missing required permission (${described}).`,
-    );
-  }
-}
-
-/** Guard for tools addressed by task id. */
-export async function assertTaskPermission(
-  userId: string,
-  taskId: string,
-  permissions: McpPermissionMap,
-): Promise<string> {
-  const organizationId = await getOrganizationIdForTask(taskId);
-  await assertMcpPermission(userId, organizationId, permissions);
-  return organizationId as string;
-}
-
-/** Guard for tools addressed by board id. */
-export async function assertBoardPermission(
-  userId: string,
-  boardId: string,
-  permissions: McpPermissionMap,
-): Promise<string> {
-  const organizationId = await getOrganizationIdForBoard(boardId);
-  await assertMcpPermission(userId, organizationId, permissions);
-  return organizationId as string;
-}
+  return task?.organizationId ?? null;
+});
 
 /** Resolve the organization owning a data table. */
-export async function getOrganizationIdForTable(
-  tableId: string,
-): Promise<string | null> {
-  const [table] = await db
-    .select({ organizationId: schema.dataTableTable.organizationId })
-    .from(schema.dataTableTable)
-    .where(eq(schema.dataTableTable.id, tableId))
-    .limit(1);
+export const getOrganizationIdForTableEffect = Effect.fn(
+  "mcp.getOrganizationIdForTable",
+)(function* (tableId: string) {
+  const database = yield* Database;
+  const [table] = yield* database.query((db) =>
+    db
+      .select({ organizationId: dataTableTable.organizationId })
+      .from(dataTableTable)
+      .where(eq(dataTableTable.id, tableId))
+      .limit(1),
+  );
   return table?.organizationId ?? null;
-}
+});
+
+/**
+ * Fails unless `userId` holds every requested permission in `organizationId`.
+ */
+export const assertMcpPermissionEffect = Effect.fn("mcp.assertMcpPermission")(
+  function* (
+    userId: string,
+    organizationId: string | null,
+    permissions: McpPermissionMap,
+  ) {
+    if (!userId) {
+      return yield* new McpPermissionError({
+        message: "Unauthorized: no user for this MCP session.",
+      });
+    }
+    if (!organizationId) {
+      return yield* new McpPermissionError({
+        message: "Resource not found or not accessible to this user.",
+      });
+    }
+
+    const allowed = yield* Effect.promise(() =>
+      Promise.resolve(
+        hasOrganizationPermission(
+          permissionContext(userId, organizationId),
+          permissions,
+        ),
+      ),
+    );
+
+    if (!allowed) {
+      const described = Object.entries(permissions)
+        .map(([resource, actions]) => `${resource}:${actions.join(",")}`)
+        .join(" ");
+      return yield* new McpPermissionError({
+        message: `Forbidden: missing required permission (${described}).`,
+      });
+    }
+  },
+);
+
+/** Guard for tools addressed by task id. */
+export const assertTaskPermissionEffect = Effect.fn("mcp.assertTaskPermission")(
+  function* (userId: string, taskId: string, permissions: McpPermissionMap) {
+    const organizationId = yield* getOrganizationIdForTaskEffect(taskId);
+    yield* assertMcpPermissionEffect(userId, organizationId, permissions);
+    return organizationId as string;
+  },
+);
+
+/** Guard for tools addressed by board id. */
+export const assertBoardPermissionEffect = Effect.fn(
+  "mcp.assertBoardPermission",
+)(function* (userId: string, boardId: string, permissions: McpPermissionMap) {
+  const organizationId = yield* getOrganizationIdForBoardEffect(boardId);
+  yield* assertMcpPermissionEffect(userId, organizationId, permissions);
+  return organizationId as string;
+});
 
 /**
  * Guard for tools addressed by a data table. Mirrors the REST data-table
@@ -133,33 +150,83 @@ export async function getOrganizationIdForTable(
  * resource privilege must rank at or above `required` (view < edit < manage),
  * the same lattice `tablePrivilege()` enforces on the HTTP side.
  */
-export async function assertTablePermission(
+export const assertTablePermissionEffect = Effect.fn(
+  "mcp.assertTablePermission",
+)(function* (
   userId: string,
   organizationId: string,
   tableId: string,
   required: "view" | "edit" | "manage",
-): Promise<void> {
+) {
   if (!userId) {
-    throw new McpPermissionError("Unauthorized: no user for this MCP session.");
+    return yield* new McpPermissionError({
+      message: "Unauthorized: no user for this MCP session.",
+    });
   }
-  const tableOrganizationId = await getOrganizationIdForTable(tableId);
+  const tableOrganizationId = yield* getOrganizationIdForTableEffect(tableId);
   if (!tableOrganizationId || tableOrganizationId !== organizationId) {
     // Same non-leaking semantics as the REST route's 404: a hidden or
     // foreign table must not confirm its existence.
-    throw new McpPermissionError(
-      "Resource not found or not accessible to this user.",
-    );
+    return yield* new McpPermissionError({
+      message: "Resource not found or not accessible to this user.",
+    });
   }
-  const allowed = await requireResourcePrivilege({
-    organizationId,
-    resourceType: "table",
-    resourceId: tableId,
-    userId,
-    required,
-  });
+  const allowed = yield* Effect.promise(() =>
+    Promise.resolve(
+      requireResourcePrivilege({
+        organizationId,
+        resourceType: "table",
+        resourceId: tableId,
+        userId,
+        required,
+      }),
+    ),
+  );
   if (!allowed) {
-    throw new McpPermissionError(
-      `Forbidden: table requires ${required} privilege.`,
-    );
+    return yield* new McpPermissionError({
+      message: `Forbidden: table requires ${required} privilege.`,
+    });
   }
-}
+});
+
+/** Promise boundaries — the faces the MCP tool guards consume. */
+export const getOrganizationIdForBoard = (boardId: string) =>
+  Effect.runPromise(getOrganizationIdForBoardEffect(boardId));
+
+export const getOrganizationIdForTask = (taskId: string) =>
+  Effect.runPromise(getOrganizationIdForTaskEffect(taskId));
+
+export const getOrganizationIdForTable = (tableId: string) =>
+  Effect.runPromise(getOrganizationIdForTableEffect(tableId));
+
+export const assertMcpPermission = (
+  userId: string,
+  organizationId: string | null,
+  permissions: McpPermissionMap,
+) =>
+  Effect.runPromise(
+    assertMcpPermissionEffect(userId, organizationId, permissions),
+  );
+
+export const assertTaskPermission = (
+  userId: string,
+  taskId: string,
+  permissions: McpPermissionMap,
+) => Effect.runPromise(assertTaskPermissionEffect(userId, taskId, permissions));
+
+export const assertBoardPermission = (
+  userId: string,
+  boardId: string,
+  permissions: McpPermissionMap,
+) =>
+  Effect.runPromise(assertBoardPermissionEffect(userId, boardId, permissions));
+
+export const assertTablePermission = (
+  userId: string,
+  organizationId: string,
+  tableId: string,
+  required: "view" | "edit" | "manage",
+) =>
+  Effect.runPromise(
+    assertTablePermissionEffect(userId, organizationId, tableId, required),
+  );

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -12,14 +13,19 @@ vi.mock("../../../apps/api/src/events", () => ({
     state.handlers.set(name, handler);
   },
 }));
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     query: { userTable: { findFirst: async () => ({ name: "Raisal" }) } },
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 vi.mock(
   "../../../apps/api/src/notification/controllers/create-notification",
-  () => ({ default: state.create }),
+  () => ({
+    default: state.create,
+    createNotificationEffect: (input: unknown) =>
+      Effect.promise(() => Promise.resolve(state.create(input))),
+  }),
 );
 vi.mock(
   "../../../apps/api/src/notification/task-notification-recipients",
@@ -30,8 +36,19 @@ vi.mock(
       boardId: "board",
       organizationId: "org",
     }),
+    getTaskNotificationContextEffect: (taskId: string) =>
+      Effect.succeed({
+        title: "Ticket",
+        number: 386,
+        boardId: "board",
+        organizationId: "org",
+        taskId,
+      }),
     getTaskNotificationRecipientIds: async () => ["recipient"],
+    getTaskNotificationRecipientIdsEffect: () => Effect.succeed(["recipient"]),
     getAssignmentNotificationRecipientIds: () => ["recipient"],
+    getAssignmentNotificationRecipientIdsEffect: () =>
+      Effect.succeed(["recipient"]),
   }),
 );
 

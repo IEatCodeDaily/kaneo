@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import {
   boardTable,
   columnTable,
@@ -9,63 +9,70 @@ import {
   taskFlagTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 
-async function getNotifications(userId: string) {
-  // The task's newest UNRESOLVED flag drives the colour + label shown on flag
-  // notifications. A task can carry several active flags; the most recent one
-  // is the freshest signal, so it wins.
-  const activeFlag = db
-    .select({
-      taskId: taskFlagTable.taskId,
-      color: flagTypeTable.color,
-      name: flagTypeTable.name,
-      rn: sql<number>`row_number() over (
+export const getNotificationsEffect = Effect.fn("notification.list")(function* (
+  userId: string,
+) {
+  const database = yield* Database;
+  const rows = yield* database.query((db) => {
+    // The task's newest UNRESOLVED flag drives the colour + label shown on
+    // flag notifications. A task can carry several active flags; the most
+    // recent one is the freshest signal, so it wins. Built from the same
+    // handle as the outer select — it is a subquery alias, not a query.
+    const activeFlag = db
+      .select({
+        taskId: taskFlagTable.taskId,
+        color: flagTypeTable.color,
+        name: flagTypeTable.name,
+        rn: sql<number>`row_number() over (
         partition by ${taskFlagTable.taskId}
         order by ${taskFlagTable.createdAt} desc
       )`.as("rn"),
-    })
-    .from(taskFlagTable)
-    .innerJoin(flagTypeTable, eq(taskFlagTable.flagTypeId, flagTypeTable.id))
-    .where(isNull(taskFlagTable.resolvedAt))
-    .as("active_flag");
+      })
+      .from(taskFlagTable)
+      .innerJoin(flagTypeTable, eq(taskFlagTable.flagTypeId, flagTypeTable.id))
+      .where(isNull(taskFlagTable.resolvedAt))
+      .as("active_flag");
 
-  const rows = await db
-    .select({
-      notification: notificationTable,
-      boardId: boardTable.id,
-      boardName: boardTable.name,
-      boardSlug: boardTable.slug,
-      taskNumber: taskTable.number,
-      taskTitle: taskTable.title,
-      organizationId: organizationTable.id,
-      taskStatus: taskTable.status,
-      taskStatusName: columnTable.name,
-      taskStatusIcon: columnTable.icon,
-      taskStatusIsFinal: columnTable.isFinal,
-      flagColor: activeFlag.color,
-      flagName: activeFlag.name,
-    })
-    .from(notificationTable)
-    .leftJoin(
-      taskTable,
-      and(
-        eq(notificationTable.resourceId, taskTable.id),
-        eq(notificationTable.resourceType, "task"),
-      ),
-    )
-    .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
-    .leftJoin(
-      organizationTable,
-      eq(boardTable.organizationId, organizationTable.id),
-    )
-    .leftJoin(
-      activeFlag,
-      and(eq(activeFlag.taskId, taskTable.id), eq(activeFlag.rn, 1)),
-    )
-    .where(eq(notificationTable.userId, userId))
-    .orderBy(desc(notificationTable.createdAt))
-    .limit(50);
+    return db
+      .select({
+        notification: notificationTable,
+        boardId: boardTable.id,
+        boardName: boardTable.name,
+        boardSlug: boardTable.slug,
+        taskNumber: taskTable.number,
+        taskTitle: taskTable.title,
+        organizationId: organizationTable.id,
+        taskStatus: taskTable.status,
+        taskStatusName: columnTable.name,
+        taskStatusIcon: columnTable.icon,
+        taskStatusIsFinal: columnTable.isFinal,
+        flagColor: activeFlag.color,
+        flagName: activeFlag.name,
+      })
+      .from(notificationTable)
+      .leftJoin(
+        taskTable,
+        and(
+          eq(notificationTable.resourceId, taskTable.id),
+          eq(notificationTable.resourceType, "task"),
+        ),
+      )
+      .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
+      .leftJoin(
+        organizationTable,
+        eq(boardTable.organizationId, organizationTable.id),
+      )
+      .leftJoin(
+        activeFlag,
+        and(eq(activeFlag.taskId, taskTable.id), eq(activeFlag.rn, 1)),
+      )
+      .where(eq(notificationTable.userId, userId))
+      .orderBy(desc(notificationTable.createdAt))
+      .limit(50);
+  });
 
   return rows.map(
     ({
@@ -125,6 +132,10 @@ async function getNotifications(userId: string) {
       };
     },
   );
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const getNotifications = (userId: string) =>
+  Effect.runPromise(getNotificationsEffect(userId));
 
 export default getNotifications;

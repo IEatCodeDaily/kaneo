@@ -1,6 +1,10 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../apps/api/src/database", () => ({ default: {} }));
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {};
+  return { default: db, getDatabase: () => db };
+});
 vi.mock("../../../apps/api/src/scheduler/board-webhook-reminders", () => ({
   checkBoardWebhookReminders: vi.fn(),
 }));
@@ -18,6 +22,12 @@ import {
   scheduleJob,
   shutdownScheduler,
 } from "../../../apps/api/src/scheduler";
+
+// scheduleJob takes an Effect program; the plain fn still drives the tick
+// semantics under test (the scheduler detaches it per run).
+const jobProgram = (run: () => Promise<unknown>) =>
+  Effect.tryPromise({ try: run, catch: (cause) => cause });
+
 import { deferred } from "../../../apps/api/src/utils/deferred";
 
 afterEach(async () => {
@@ -43,7 +53,11 @@ describe("scheduler job failures", () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
     try {
-      scheduleJob("* * * * * *", "db-blip", run);
+      scheduleJob(
+        "* * * * * *",
+        "db-blip",
+        jobProgram(() => run()),
+      );
       await vi.advanceTimersByTimeAsync(999);
       expect(run).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1001);
@@ -62,7 +76,11 @@ describe("scheduler job failures", () => {
     useClock();
     const pending = deferred<void>();
     const run = vi.fn(() => pending.promise);
-    scheduleJob("* * * * * *", "admitted-job", run);
+    scheduleJob(
+      "* * * * * *",
+      "admitted-job",
+      jobProgram(() => run()),
+    );
     await vi.advanceTimersByTimeAsync(1000);
     expect(run).toHaveBeenCalledTimes(1);
     let stopped = false;
@@ -84,7 +102,11 @@ describe("scheduler job failures", () => {
     useClock();
     const pending = deferred<void>();
     const run = vi.fn(() => pending.promise);
-    scheduleJob("* * * * * *", "slow-job", run);
+    scheduleJob(
+      "* * * * * *",
+      "slow-job",
+      jobProgram(() => run()),
+    );
     try {
       await vi.advanceTimersByTimeAsync(3000);
       expect(run).toHaveBeenCalledTimes(1);

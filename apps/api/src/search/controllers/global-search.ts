@@ -1,6 +1,6 @@
 import { parseSearchQuery, rankSearchItems } from "@kaneo/search";
 import { and, desc, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
-import db from "../../database";
+import { Effect } from "effect";
 import {
   activityTable,
   boardTable,
@@ -13,6 +13,7 @@ import {
   taskTable,
   userTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { requireResourcePrivilege } from "../../resource-access";
 import { rankedSearch, textMatch } from "./search-sql";
 
@@ -152,11 +153,9 @@ function getActivitySearchContent(
   }
 }
 
-async function globalSearch(params: SearchParams): Promise<{
-  results: SearchResult[];
-  totalCount: number;
-  searchQuery: string;
-}> {
+export const globalSearchEffect = Effect.fn("search.global")(function* (
+  params: SearchParams,
+) {
   const {
     query,
     userId,
@@ -167,13 +166,17 @@ async function globalSearch(params: SearchParams): Promise<{
     limit = 20,
   } = params;
 
+  const database = yield* Database;
+
   let resolvedUserId = userId;
   if (!resolvedUserId && userEmail) {
-    const user = await db
-      .select({ id: userTable.id })
-      .from(userTable)
-      .where(eq(userTable.email, userEmail))
-      .limit(1);
+    const user = yield* database.query((db) =>
+      db
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(eq(userTable.email, userEmail))
+        .limit(1),
+    );
 
     if (user.length > 0 && user[0]) {
       resolvedUserId = user[0].id;
@@ -184,10 +187,12 @@ async function globalSearch(params: SearchParams): Promise<{
     return { results: [], totalCount: 0, searchQuery: query };
   }
 
-  const userOrganizations = await db
-    .select({ organizationId: organizationMemberTable.organizationId })
-    .from(organizationMemberTable)
-    .where(eq(organizationMemberTable.userId, resolvedUserId));
+  const userOrganizations = yield* database.query((db) =>
+    db
+      .select({ organizationId: organizationMemberTable.organizationId })
+      .from(organizationMemberTable)
+      .where(eq(organizationMemberTable.userId, resolvedUserId as string)),
+  );
 
   const accessibleOrganizationIds = userOrganizations
     .map((w) => w.organizationId)
@@ -275,54 +280,57 @@ async function globalSearch(params: SearchParams): Promise<{
 
   if ((type === "all" || type === "tasks") && allows("ticket")) {
     const taskRelevanceScore = taskSearch.score;
-    const taskQuery = db
-      .select({
-        id: taskTable.id,
-        title: taskTable.title,
-        description: taskTable.description,
-        boardId: taskTable.boardId,
-        boardName: boardTable.name,
-        boardSlug: boardTable.slug,
-        organizationId: boardTable.organizationId,
-        organizationName: organizationTable.name,
-        userId: taskTable.userId,
-        userName: userTable.name,
-        createdAt: taskTable.createdAt,
-        taskNumber: taskTable.number,
-        priority: taskTable.priority,
-        status: taskTable.status,
-        relevanceScore: taskRelevanceScore.as("relevanceScore"),
-        content: sql<string>`(select ${activityTable.content} from ${activityTable} where ${activityTable.taskId} = ${taskTable.id} and ${activityTable.type} = 'comment' and ${
-          parsed.terms.length
-            ? sql`(${sql.join(
-                parsed.terms.map((term) =>
-                  textMatch(sql`coalesce(${activityTable.content}, '')`, term),
-                ),
-                sql` or `,
-              )})`
-            : sql`false`
-        } order by ${activityTable.createdAt} desc limit 1)`,
-      })
-      .from(taskTable)
-      .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .leftJoin(
-        organizationTable,
-        eq(boardTable.organizationId, organizationTable.id),
-      )
-      .leftJoin(userTable, eq(taskTable.userId, userTable.id))
-      .where(
-        and(
-          organizationFilter,
-          boardId ? eq(taskTable.boardId, boardId) : undefined,
-          isNull(taskTable.deletedAt),
-          taskFilters,
-          taskSearch.match,
-        ),
-      )
-      .orderBy(desc(taskRelevanceScore), desc(taskTable.createdAt))
-      .limit(candidateLimit);
-
-    const tasks = await taskQuery;
+    const tasks = yield* database.query((db) =>
+      db
+        .select({
+          id: taskTable.id,
+          title: taskTable.title,
+          description: taskTable.description,
+          boardId: taskTable.boardId,
+          boardName: boardTable.name,
+          boardSlug: boardTable.slug,
+          organizationId: boardTable.organizationId,
+          organizationName: organizationTable.name,
+          userId: taskTable.userId,
+          userName: userTable.name,
+          createdAt: taskTable.createdAt,
+          taskNumber: taskTable.number,
+          priority: taskTable.priority,
+          status: taskTable.status,
+          relevanceScore: taskRelevanceScore.as("relevanceScore"),
+          content: sql<string>`(select ${activityTable.content} from ${activityTable} where ${activityTable.taskId} = ${taskTable.id} and ${activityTable.type} = 'comment' and ${
+            parsed.terms.length
+              ? sql`(${sql.join(
+                  parsed.terms.map((term) =>
+                    textMatch(
+                      sql`coalesce(${activityTable.content}, '')`,
+                      term,
+                    ),
+                  ),
+                  sql` or `,
+                )})`
+              : sql`false`
+          } order by ${activityTable.createdAt} desc limit 1)`,
+        })
+        .from(taskTable)
+        .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .leftJoin(
+          organizationTable,
+          eq(boardTable.organizationId, organizationTable.id),
+        )
+        .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+        .where(
+          and(
+            organizationFilter,
+            boardId ? eq(taskTable.boardId, boardId) : undefined,
+            isNull(taskTable.deletedAt),
+            taskFilters,
+            taskSearch.match,
+          ),
+        )
+        .orderBy(desc(taskRelevanceScore), desc(taskTable.createdAt))
+        .limit(candidateLimit),
+    );
 
     for (const task of tasks) {
       results.push({
@@ -365,36 +373,36 @@ async function globalSearch(params: SearchParams): Promise<{
     );
     const boardRelevanceScore = boardSearch.score;
 
-    const boardQuery = db
-      .select({
-        id: boardTable.id,
-        name: boardTable.name,
-        description: boardTable.description,
-        slug: boardTable.slug,
-        organizationId: boardTable.organizationId,
-        organizationName: organizationTable.name,
-        createdAt: boardTable.createdAt,
-        relevanceScore: boardRelevanceScore.as("relevanceScore"),
-      })
-      .from(boardTable)
-      .leftJoin(
-        organizationTable,
-        eq(boardTable.organizationId, organizationTable.id),
-      )
-      .where(
-        and(
-          organizationFilter,
-          boardSearch.match,
-          boardId ? eq(boardTable.id, boardId) : undefined,
-          ...(filters.board ?? []).map((slug) =>
-            eq(sql`lower(${boardTable.slug})`, slug),
+    const boards = yield* database.query((db) =>
+      db
+        .select({
+          id: boardTable.id,
+          name: boardTable.name,
+          description: boardTable.description,
+          slug: boardTable.slug,
+          organizationId: boardTable.organizationId,
+          organizationName: organizationTable.name,
+          createdAt: boardTable.createdAt,
+          relevanceScore: boardRelevanceScore.as("relevanceScore"),
+        })
+        .from(boardTable)
+        .leftJoin(
+          organizationTable,
+          eq(boardTable.organizationId, organizationTable.id),
+        )
+        .where(
+          and(
+            organizationFilter,
+            boardSearch.match,
+            boardId ? eq(boardTable.id, boardId) : undefined,
+            ...(filters.board ?? []).map((slug) =>
+              eq(sql`lower(${boardTable.slug})`, slug),
+            ),
           ),
-        ),
-      )
-      .orderBy(desc(boardRelevanceScore), desc(boardTable.createdAt))
-      .limit(candidateLimit);
-
-    const boards = await boardQuery;
+        )
+        .orderBy(desc(boardRelevanceScore), desc(boardTable.createdAt))
+        .limit(candidateLimit),
+    );
 
     for (const board of boards) {
       results.push({
@@ -428,30 +436,32 @@ async function globalSearch(params: SearchParams): Promise<{
     );
     const organizationRelevanceScore = organizationSearch.score;
 
-    const organizationQuery = db
-      .select({
-        id: organizationTable.id,
-        name: organizationTable.name,
-        slug: organizationTable.slug,
-        description: organizationTable.description,
-        createdAt: organizationTable.createdAt,
-        relevanceScore: organizationRelevanceScore.as("relevanceScore"),
-      })
-      .from(organizationTable)
-      .where(
-        and(
-          inArray(organizationTable.id, accessibleOrganizationIds),
-          organizationId ? eq(organizationTable.id, organizationId) : undefined,
-          organizationSearch.match,
-        ),
-      )
-      .orderBy(
-        desc(organizationRelevanceScore),
-        desc(organizationTable.createdAt),
-      )
-      .limit(candidateLimit);
-
-    const organizations = await organizationQuery;
+    const organizations = yield* database.query((db) =>
+      db
+        .select({
+          id: organizationTable.id,
+          name: organizationTable.name,
+          slug: organizationTable.slug,
+          description: organizationTable.description,
+          createdAt: organizationTable.createdAt,
+          relevanceScore: organizationRelevanceScore.as("relevanceScore"),
+        })
+        .from(organizationTable)
+        .where(
+          and(
+            inArray(organizationTable.id, accessibleOrganizationIds),
+            organizationId
+              ? eq(organizationTable.id, organizationId)
+              : undefined,
+            organizationSearch.match,
+          ),
+        )
+        .orderBy(
+          desc(organizationRelevanceScore),
+          desc(organizationTable.createdAt),
+        )
+        .limit(candidateLimit),
+    );
 
     for (const organization of organizations) {
       results.push({
@@ -480,52 +490,52 @@ async function globalSearch(params: SearchParams): Promise<{
     );
     const activityRelevanceScore = activitySearch.score;
 
-    const activityQuery = db
-      .select({
-        id: activityTable.id,
-        type: activityTable.type,
-        content: activityTable.content,
-        eventData: activityTable.eventData,
-        taskId: activityTable.taskId,
-        taskTitle: taskTable.title,
-        taskNumber: taskTable.number,
-        boardId: boardTable.id,
-        boardName: boardTable.name,
-        boardSlug: boardTable.slug,
-        organizationId: boardTable.organizationId,
-        organizationName: organizationTable.name,
-        userId: activityTable.userId,
-        userName: userTable.name,
-        createdAt: activityTable.createdAt,
-        relevanceScore: activityRelevanceScore.as("relevanceScore"),
-      })
-      .from(activityTable)
-      .leftJoin(taskTable, eq(activityTable.taskId, taskTable.id))
-      .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .leftJoin(
-        organizationTable,
-        eq(boardTable.organizationId, organizationTable.id),
-      )
-      .leftJoin(userTable, eq(activityTable.userId, userTable.id))
-      .where(
-        and(
-          organizationFilter,
-          boardId ? eq(taskTable.boardId, boardId) : undefined,
-          activitySearch.match,
-          taskFilters,
-          isNull(taskTable.deletedAt),
-          type === "comments" ||
-            (commentTypeRequested && !activityTypeRequested)
-            ? eq(activityTable.type, "comment")
-            : activityTypeRequested && !commentTypeRequested
-              ? ne(activityTable.type, "comment")
-              : undefined,
-        ),
-      )
-      .orderBy(desc(activityRelevanceScore), desc(activityTable.createdAt))
-      .limit(candidateLimit);
-
-    const activities = await activityQuery;
+    const activities = yield* database.query((db) =>
+      db
+        .select({
+          id: activityTable.id,
+          type: activityTable.type,
+          content: activityTable.content,
+          eventData: activityTable.eventData,
+          taskId: activityTable.taskId,
+          taskTitle: taskTable.title,
+          taskNumber: taskTable.number,
+          boardId: boardTable.id,
+          boardName: boardTable.name,
+          boardSlug: boardTable.slug,
+          organizationId: boardTable.organizationId,
+          organizationName: organizationTable.name,
+          userId: activityTable.userId,
+          userName: userTable.name,
+          createdAt: activityTable.createdAt,
+          relevanceScore: activityRelevanceScore.as("relevanceScore"),
+        })
+        .from(activityTable)
+        .leftJoin(taskTable, eq(activityTable.taskId, taskTable.id))
+        .leftJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+        .leftJoin(
+          organizationTable,
+          eq(boardTable.organizationId, organizationTable.id),
+        )
+        .leftJoin(userTable, eq(activityTable.userId, userTable.id))
+        .where(
+          and(
+            organizationFilter,
+            boardId ? eq(taskTable.boardId, boardId) : undefined,
+            activitySearch.match,
+            taskFilters,
+            isNull(taskTable.deletedAt),
+            type === "comments" ||
+              (commentTypeRequested && !activityTypeRequested)
+              ? eq(activityTable.type, "comment")
+              : activityTypeRequested && !commentTypeRequested
+                ? ne(activityTable.type, "comment")
+                : undefined,
+          ),
+        )
+        .orderBy(desc(activityRelevanceScore), desc(activityTable.createdAt))
+        .limit(candidateLimit),
+    );
 
     for (const activity of activities) {
       const isComment = activity.type === "comment";
@@ -574,28 +584,30 @@ async function globalSearch(params: SearchParams): Promise<{
     );
     const repoRelevanceScore = repoSearch.score;
 
-    const repos = await db
-      .select({
-        id: repoTable.id,
-        owner: repoTable.owner,
-        name: repoTable.name,
-        slug: repoTable.slug,
-        provider: repoTable.provider,
-        description: repoTable.description,
-        url: repoTable.url,
-        organizationId: repoTable.organizationId,
-        organizationName: organizationTable.name,
-        createdAt: repoTable.createdAt,
-        relevanceScore: repoRelevanceScore.as("relevanceScore"),
-      })
-      .from(repoTable)
-      .leftJoin(
-        organizationTable,
-        eq(repoTable.organizationId, organizationTable.id),
-      )
-      .where(and(repoOrganizationFilter, repoSearch.match))
-      .orderBy(desc(repoRelevanceScore), desc(repoTable.createdAt))
-      .limit(candidateLimit);
+    const repos = yield* database.query((db) =>
+      db
+        .select({
+          id: repoTable.id,
+          owner: repoTable.owner,
+          name: repoTable.name,
+          slug: repoTable.slug,
+          provider: repoTable.provider,
+          description: repoTable.description,
+          url: repoTable.url,
+          organizationId: repoTable.organizationId,
+          organizationName: organizationTable.name,
+          createdAt: repoTable.createdAt,
+          relevanceScore: repoRelevanceScore.as("relevanceScore"),
+        })
+        .from(repoTable)
+        .leftJoin(
+          organizationTable,
+          eq(repoTable.organizationId, organizationTable.id),
+        )
+        .where(and(repoOrganizationFilter, repoSearch.match))
+        .orderBy(desc(repoRelevanceScore), desc(repoTable.createdAt))
+        .limit(candidateLimit),
+    );
 
     for (const repo of repos) {
       results.push({
@@ -635,41 +647,43 @@ async function globalSearch(params: SearchParams): Promise<{
     );
     const issueRelevanceScore = issueSearch.score;
 
-    const issues = await db
-      .select({
-        id: repoIssueTable.id,
-        number: repoIssueTable.number,
-        title: repoIssueTable.title,
-        body: repoIssueTable.body,
-        state: repoIssueTable.state,
-        url: repoIssueTable.url,
-        authorLogin: repoIssueTable.authorLogin,
-        createdAt: repoIssueTable.createdAt,
-        repoId: repoTable.id,
-        repoOwner: repoTable.owner,
-        repoName: repoTable.name,
-        repoProvider: repoTable.provider,
-        organizationId: repoTable.organizationId,
-        organizationName: organizationTable.name,
-        relevanceScore: issueRelevanceScore.as("relevanceScore"),
-      })
-      .from(repoIssueTable)
-      .innerJoin(repoTable, eq(repoIssueTable.repoId, repoTable.id))
-      .leftJoin(
-        organizationTable,
-        eq(repoTable.organizationId, organizationTable.id),
-      )
-      .where(
-        and(
-          repoOrganizationFilter,
-          issueSearch.match,
-          ...(filters.is ?? []).map((state) =>
-            eq(repoIssueTable.state, state === "open" ? "open" : "closed"),
+    const issues = yield* database.query((db) =>
+      db
+        .select({
+          id: repoIssueTable.id,
+          number: repoIssueTable.number,
+          title: repoIssueTable.title,
+          body: repoIssueTable.body,
+          state: repoIssueTable.state,
+          url: repoIssueTable.url,
+          authorLogin: repoIssueTable.authorLogin,
+          createdAt: repoIssueTable.createdAt,
+          repoId: repoTable.id,
+          repoOwner: repoTable.owner,
+          repoName: repoTable.name,
+          repoProvider: repoTable.provider,
+          organizationId: repoTable.organizationId,
+          organizationName: organizationTable.name,
+          relevanceScore: issueRelevanceScore.as("relevanceScore"),
+        })
+        .from(repoIssueTable)
+        .innerJoin(repoTable, eq(repoIssueTable.repoId, repoTable.id))
+        .leftJoin(
+          organizationTable,
+          eq(repoTable.organizationId, organizationTable.id),
+        )
+        .where(
+          and(
+            repoOrganizationFilter,
+            issueSearch.match,
+            ...(filters.is ?? []).map((state) =>
+              eq(repoIssueTable.state, state === "open" ? "open" : "closed"),
+            ),
           ),
-        ),
-      )
-      .orderBy(desc(issueRelevanceScore), desc(repoIssueTable.createdAt))
-      .limit(candidateLimit);
+        )
+        .orderBy(desc(issueRelevanceScore), desc(repoIssueTable.createdAt))
+        .limit(candidateLimit),
+    );
 
     for (const issue of issues) {
       results.push({
@@ -711,47 +725,49 @@ async function globalSearch(params: SearchParams): Promise<{
     );
     const pullRequestRelevanceScore = pullRequestSearch.score;
 
-    const pullRequests = await db
-      .select({
-        id: repoPullRequestTable.id,
-        number: repoPullRequestTable.number,
-        title: repoPullRequestTable.title,
-        body: repoPullRequestTable.body,
-        state: repoPullRequestTable.state,
-        url: repoPullRequestTable.url,
-        authorLogin: repoPullRequestTable.authorLogin,
-        createdAt: repoPullRequestTable.createdAt,
-        repoId: repoTable.id,
-        repoOwner: repoTable.owner,
-        repoName: repoTable.name,
-        repoProvider: repoTable.provider,
-        organizationId: repoTable.organizationId,
-        organizationName: organizationTable.name,
-        relevanceScore: pullRequestRelevanceScore.as("relevanceScore"),
-      })
-      .from(repoPullRequestTable)
-      .innerJoin(repoTable, eq(repoPullRequestTable.repoId, repoTable.id))
-      .leftJoin(
-        organizationTable,
-        eq(repoTable.organizationId, organizationTable.id),
-      )
-      .where(
-        and(
-          repoOrganizationFilter,
-          pullRequestSearch.match,
-          ...(filters.is ?? []).map((state) =>
-            eq(
-              repoPullRequestTable.state,
-              state === "open" ? "open" : "closed",
+    const pullRequests = yield* database.query((db) =>
+      db
+        .select({
+          id: repoPullRequestTable.id,
+          number: repoPullRequestTable.number,
+          title: repoPullRequestTable.title,
+          body: repoPullRequestTable.body,
+          state: repoPullRequestTable.state,
+          url: repoPullRequestTable.url,
+          authorLogin: repoPullRequestTable.authorLogin,
+          createdAt: repoPullRequestTable.createdAt,
+          repoId: repoTable.id,
+          repoOwner: repoTable.owner,
+          repoName: repoTable.name,
+          repoProvider: repoTable.provider,
+          organizationId: repoTable.organizationId,
+          organizationName: organizationTable.name,
+          relevanceScore: pullRequestRelevanceScore.as("relevanceScore"),
+        })
+        .from(repoPullRequestTable)
+        .innerJoin(repoTable, eq(repoPullRequestTable.repoId, repoTable.id))
+        .leftJoin(
+          organizationTable,
+          eq(repoTable.organizationId, organizationTable.id),
+        )
+        .where(
+          and(
+            repoOrganizationFilter,
+            pullRequestSearch.match,
+            ...(filters.is ?? []).map((state) =>
+              eq(
+                repoPullRequestTable.state,
+                state === "open" ? "open" : "closed",
+              ),
             ),
           ),
-        ),
-      )
-      .orderBy(
-        desc(pullRequestRelevanceScore),
-        desc(repoPullRequestTable.createdAt),
-      )
-      .limit(candidateLimit);
+        )
+        .orderBy(
+          desc(pullRequestRelevanceScore),
+          desc(repoPullRequestTable.createdAt),
+        )
+        .limit(candidateLimit),
+    );
 
     for (const pullRequest of pullRequests) {
       results.push({
@@ -780,35 +796,59 @@ async function globalSearch(params: SearchParams): Promise<{
     }
   }
 
-  const privilegeChecks = new Map<string, Promise<boolean>>();
-  const visibility = await Promise.all(
-    results.map((result) => {
-      const resourceType = result.boardId
-        ? "board"
-        : result.repoId
-          ? "repo"
-          : null;
-      const resourceId = result.boardId ?? result.repoId;
-      if (!resourceType || !resourceId || !result.organizationId) {
-        return true;
-      }
-
-      const key = `${resourceType}:${resourceId}`;
-      const existing = privilegeChecks.get(key);
-      if (existing) return existing;
-
-      const check = requireResourcePrivilege({
+  // One privilege check per distinct resource (the pre-migration memoized
+  // Promise map), fanned out concurrently like the original Promise.all.
+  const privilegeCheckInputs = new Map<
+    string,
+    {
+      organizationId: string;
+      resourceType: "board" | "repo";
+      resourceId: string;
+    }
+  >();
+  const visibilityKeys = results.map((result) => {
+    const resourceType = result.boardId
+      ? ("board" as const)
+      : result.repoId
+        ? ("repo" as const)
+        : null;
+    const resourceId = result.boardId ?? result.repoId;
+    if (!resourceType || !resourceId || !result.organizationId) {
+      return null;
+    }
+    const key = `${resourceType}:${resourceId}`;
+    if (!privilegeCheckInputs.has(key)) {
+      privilegeCheckInputs.set(key, {
         organizationId: result.organizationId,
         resourceType,
         resourceId,
-        userId: resolvedUserId,
-        required: "view",
       });
-      privilegeChecks.set(key, check);
-      return check;
-    }),
-  );
-  const filteredResults = results.filter((_, index) => visibility[index]);
+    }
+    return key;
+  });
+
+  const visibilityByKey = yield* Effect.all(
+    [...privilegeCheckInputs.entries()].map(([key, input]) =>
+      Effect.map(
+        Effect.tryPromise({
+          try: () =>
+            requireResourcePrivilege({
+              ...input,
+              userId: resolvedUserId as string,
+              required: "view",
+            }),
+          catch: (cause) => cause,
+        }),
+        (allowed) => [key, allowed] as const,
+      ),
+    ),
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map((pairs) => new Map(pairs)));
+
+  const filteredResults = results.filter((_, index) => {
+    const key = visibilityKeys[index];
+    return !key || visibilityByKey.get(key) === true;
+  });
 
   const rankedResults = rankSearchItems(
     filteredResults.map((result) => ({
@@ -826,6 +866,10 @@ async function globalSearch(params: SearchParams): Promise<{
     totalCount: filteredResults.length,
     searchQuery: query,
   };
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const globalSearch = (params: SearchParams) =>
+  Effect.runPromise(globalSearchEffect(params));
 
 export default globalSearch;

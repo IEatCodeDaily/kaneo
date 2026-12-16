@@ -1,7 +1,8 @@
 import { asc, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { boardTable, flagTypeTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { BoardNotFoundError } from "../errors";
 
 export const DEFAULT_FLAG_TYPES = [
   { name: "Blocked", color: "#ef4444", icon: "ban", position: 0 },
@@ -22,52 +23,67 @@ export const DEFAULT_FLAG_TYPES = [
  * defaults (Blocked / Need Approval / Need Help / Need Input) instead of
  * doing it in a migration, so existing boards pick them up on first read.
  */
-async function getFlagTypesByBoardId(boardId: string) {
-  const existing = await db
-    .select()
-    .from(flagTypeTable)
-    .where(eq(flagTypeTable.boardId, boardId))
-    .orderBy(asc(flagTypeTable.position), asc(flagTypeTable.name));
+export const getFlagTypesByBoardIdEffect = Effect.fn("flag.listTypes")(
+  function* (boardId: string) {
+    const database = yield* Database;
+    const existing = yield* database.query((db) =>
+      db
+        .select()
+        .from(flagTypeTable)
+        .where(eq(flagTypeTable.boardId, boardId))
+        .orderBy(asc(flagTypeTable.position), asc(flagTypeTable.name)),
+    );
 
-  if (existing.length > 0) {
-    return existing;
-  }
+    if (existing.length > 0) {
+      return existing;
+    }
 
-  const [board] = await db
-    .select({ id: boardTable.id })
-    .from(boardTable)
-    .where(eq(boardTable.id, boardId))
-    .limit(1);
+    const [board] = yield* database.query((db) =>
+      db
+        .select({ id: boardTable.id })
+        .from(boardTable)
+        .where(eq(boardTable.id, boardId))
+        .limit(1),
+    );
 
-  if (!board) {
-    throw new HTTPException(404, { message: "Board not found" });
-  }
+    if (!board) {
+      return yield* new BoardNotFoundError({ message: "Board not found" });
+    }
 
-  const seeded = await db
-    .insert(flagTypeTable)
-    .values(
-      DEFAULT_FLAG_TYPES.map((flagType) => ({
-        boardId,
-        name: flagType.name,
-        color: flagType.color,
-        icon: flagType.icon,
-        position: flagType.position,
-      })),
-    )
-    .onConflictDoNothing({
-      target: [flagTypeTable.boardId, flagTypeTable.name],
-    })
-    .returning();
+    const seeded = yield* database.query((db) =>
+      db
+        .insert(flagTypeTable)
+        .values(
+          DEFAULT_FLAG_TYPES.map((flagType) => ({
+            boardId,
+            name: flagType.name,
+            color: flagType.color,
+            icon: flagType.icon,
+            position: flagType.position,
+          })),
+        )
+        .onConflictDoNothing({
+          target: [flagTypeTable.boardId, flagTypeTable.name],
+        })
+        .returning(),
+    );
 
-  if (seeded.length > 0) {
-    return seeded;
-  }
+    if (seeded.length > 0) {
+      return seeded;
+    }
 
-  return db
-    .select()
-    .from(flagTypeTable)
-    .where(eq(flagTypeTable.boardId, boardId))
-    .orderBy(asc(flagTypeTable.position), asc(flagTypeTable.name));
-}
+    return yield* database.query((db) =>
+      db
+        .select()
+        .from(flagTypeTable)
+        .where(eq(flagTypeTable.boardId, boardId))
+        .orderBy(asc(flagTypeTable.position), asc(flagTypeTable.name)),
+    );
+  },
+);
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const getFlagTypesByBoardId = (boardId: string) =>
+  Effect.runPromise(getFlagTypesByBoardIdEffect(boardId));
 
 export default getFlagTypesByBoardId;
