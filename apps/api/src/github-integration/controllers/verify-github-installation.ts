@@ -1,139 +1,13 @@
-import { HTTPException } from "hono/http-exception";
+import { Effect, Result } from "effect";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
+import { GitHubIntegrationOperationError } from "../errors";
 
-async function verifyGithubInstallation({
-  repositoryOwner,
-  repositoryName,
-}: {
-  repositoryOwner: string;
-  repositoryName: string;
-}) {
-  const githubApp = getGithubApp();
+type InstallationShape = {
+  id: number;
+  permissions: Record<string, string>;
+};
 
-  try {
-    if (!githubApp) {
-      throw new HTTPException(500, {
-        message: "GitHub app not configured",
-      });
-    }
-
-    const { data: installation } =
-      await githubApp.octokit.rest.apps.getRepoInstallation({
-        owner: repositoryOwner,
-        repo: repositoryName,
-      });
-
-    const octokit = await githubApp.getInstallationOctokit(installation.id);
-    const { data: repo } = await octokit.rest.repos.get({
-      owner: repositoryOwner,
-      repo: repositoryName,
-    });
-
-    const requiredPermissions = ["issues"];
-    const hasRequiredPermissions = checkPermissions(
-      installation.permissions,
-      requiredPermissions,
-    );
-    const missingPermissions = getMissingPermissions(
-      installation.permissions,
-      requiredPermissions,
-    );
-
-    if (!hasRequiredPermissions) {
-      return {
-        isInstalled: true,
-        installationId: installation.id,
-        repositoryExists: true,
-        repositoryPrivate: repo.private,
-        permissions: installation.permissions,
-        hasRequiredPermissions: false,
-        missingPermissions,
-        message: `GitHub App is installed but missing required permissions: ${missingPermissions.join(", ")}`,
-        settingsUrl: `https://github.com/settings/installations/${installation.id}`,
-        installationUrl: process.env.GITHUB_APP_NAME
-          ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repo.id}`
-          : undefined,
-      };
-    }
-
-    return {
-      isInstalled: true,
-      installationId: installation.id,
-      repositoryExists: true,
-      repositoryPrivate: repo.private,
-      permissions: installation.permissions,
-      hasRequiredPermissions: true,
-      missingPermissions: [],
-      installationUrl: `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repo.id}`,
-      message:
-        "GitHub App is properly installed and has all required permissions",
-      settingsUrl: `https://github.com/settings/installations/${installation.id}`,
-    };
-  } catch (error) {
-    const githubError = error as { status?: number; message?: string };
-
-    if (githubError.status === 404) {
-      try {
-        if (!githubApp) {
-          throw new HTTPException(500, {
-            message: "GitHub app not configured",
-          });
-        }
-
-        await githubApp.octokit.rest.repos.get({
-          owner: repositoryOwner,
-          repo: repositoryName,
-        });
-
-        const repoId = await getRepositoryId(repositoryOwner, repositoryName);
-
-        return {
-          isInstalled: false,
-          installationId: null,
-          repositoryExists: true,
-          repositoryPrivate: null,
-          permissions: null,
-          hasRequiredPermissions: false,
-          missingPermissions: [],
-          message: "Repository exists but GitHub App is not installed",
-          installationUrl: process.env.GITHUB_APP_NAME
-            ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repoId}`
-            : undefined,
-          settingsUrl: process.env.GITHUB_APP_NAME
-            ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}`
-            : undefined,
-        };
-      } catch (repoError) {
-        const repoGithubError = repoError as {
-          status?: number;
-          message?: string;
-        };
-
-        if (repoGithubError.status === 404) {
-          return {
-            isInstalled: false,
-            installationId: null,
-            repositoryExists: false,
-            repositoryPrivate: null,
-            permissions: null,
-            hasRequiredPermissions: false,
-            missingPermissions: [],
-            settingsUrl: undefined,
-            installationUrl: undefined,
-            message: "Repository does not exist or is not accessible",
-          };
-        }
-        throw new HTTPException(500, {
-          message: `Failed to verify GitHub installation: ${repoGithubError.status || repoGithubError.message || "Unknown error"}`,
-        });
-      }
-    }
-
-    throw new HTTPException(500, {
-      message: `Failed to verify GitHub installation: ${githubError.message || "Unknown error"}`,
-    });
-  }
-}
+type RepoShape = { id: number; private: boolean };
 
 function checkPermissions(
   permissions: Record<string, string> | undefined,
@@ -162,13 +36,11 @@ function getMissingPermissions(
 async function getRepositoryId(owner: string, repo: string): Promise<number> {
   const githubApp = getGithubApp();
 
-  try {
-    if (!githubApp) {
-      throw new HTTPException(500, {
-        message: "GitHub app not configured",
-      });
-    }
+  if (!githubApp) {
+    return 0;
+  }
 
+  try {
     const { data } = await githubApp.octokit.rest.repos.get({
       owner,
       repo,
@@ -178,5 +50,179 @@ async function getRepositoryId(owner: string, repo: string): Promise<number> {
     return 0;
   }
 }
+
+export const verifyGithubInstallationEffect = Effect.fn(
+  "githubIntegration.verify",
+)(function* ({
+  repositoryOwner,
+  repositoryName,
+}: {
+  repositoryOwner: string;
+  repositoryName: string;
+}) {
+  const githubApp = getGithubApp();
+
+  // Pre-migration the unconfigured guard threw inside the outer try and its
+  // catch composed the final message; keep the composed face byte-identical.
+  const unconfigured = () =>
+    new GitHubIntegrationOperationError({
+      message:
+        "Failed to verify GitHub installation: GitHub app not configured",
+    });
+  if (!githubApp) {
+    return yield* unconfigured();
+  }
+
+  // One bootstrap window over installation lookup + installation octokit +
+  // repo lookup — exactly the pre-migration outer try. Any 404 in it takes
+  // the repo-recheck path; anything else composes the message-led 500.
+  const bootstrapResult = yield* Effect.result(
+    Effect.gen(function* () {
+      const { data: installation } = yield* Effect.tryPromise({
+        try: () =>
+          githubApp.octokit.rest.apps.getRepoInstallation({
+            owner: repositoryOwner,
+            repo: repositoryName,
+          }),
+        catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+      });
+      const octokit = yield* Effect.tryPromise({
+        try: () => githubApp.getInstallationOctokit(installation.id),
+        catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+      });
+      const { data: repo } = yield* Effect.tryPromise({
+        try: () =>
+          octokit.rest.repos.get({
+            owner: repositoryOwner,
+            repo: repositoryName,
+          }),
+        catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+      });
+      return {
+        installation: installation as InstallationShape,
+        repo: repo as RepoShape,
+      };
+    }),
+  );
+
+  if (Result.isFailure(bootstrapResult)) {
+    const githubError = bootstrapResult.failure.cause as {
+      status?: number;
+      message?: string;
+    };
+
+    if (githubError?.status === 404) {
+      const repoResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            githubApp.octokit.rest.repos.get({
+              owner: repositoryOwner,
+              repo: repositoryName,
+            }),
+          catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+        }),
+      );
+
+      if (Result.isFailure(repoResult)) {
+        const repoGithubError = repoResult.failure.cause as {
+          status?: number;
+          message?: string;
+        };
+
+        if (repoGithubError?.status === 404) {
+          return {
+            isInstalled: false,
+            installationId: null,
+            repositoryExists: false,
+            repositoryPrivate: null,
+            permissions: null,
+            hasRequiredPermissions: false,
+            missingPermissions: [],
+            settingsUrl: undefined,
+            installationUrl: undefined,
+            message: "Repository does not exist or is not accessible",
+          };
+        }
+        return yield* new GitHubIntegrationOperationError({
+          message: `Failed to verify GitHub installation: ${repoGithubError?.status || repoGithubError?.message || "Unknown error"}`,
+        });
+      }
+
+      const repoId = yield* Effect.promise(() =>
+        getRepositoryId(repositoryOwner, repositoryName),
+      );
+
+      return {
+        isInstalled: false,
+        installationId: null,
+        repositoryExists: true,
+        repositoryPrivate: null,
+        permissions: null,
+        hasRequiredPermissions: false,
+        missingPermissions: [],
+        message: "Repository exists but GitHub App is not installed",
+        installationUrl: process.env.GITHUB_APP_NAME
+          ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repoId}`
+          : undefined,
+        settingsUrl: process.env.GITHUB_APP_NAME
+          ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}`
+          : undefined,
+      };
+    }
+
+    return yield* new GitHubIntegrationOperationError({
+      message: `Failed to verify GitHub installation: ${githubError?.message || "Unknown error"}`,
+    });
+  }
+
+  const { installation, repo } = bootstrapResult.success;
+
+  const requiredPermissions = ["issues"];
+  const hasRequiredPermissions = checkPermissions(
+    installation.permissions,
+    requiredPermissions,
+  );
+  const missingPermissions = getMissingPermissions(
+    installation.permissions,
+    requiredPermissions,
+  );
+
+  if (!hasRequiredPermissions) {
+    return {
+      isInstalled: true,
+      installationId: installation.id,
+      repositoryExists: true,
+      repositoryPrivate: repo.private,
+      permissions: installation.permissions,
+      hasRequiredPermissions: false,
+      missingPermissions,
+      message: `GitHub App is installed but missing required permissions: ${missingPermissions.join(", ")}`,
+      settingsUrl: `https://github.com/settings/installations/${installation.id}`,
+      installationUrl: process.env.GITHUB_APP_NAME
+        ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repo.id}`
+        : undefined,
+    };
+  }
+
+  return {
+    isInstalled: true,
+    installationId: installation.id,
+    repositoryExists: true,
+    repositoryPrivate: repo.private,
+    permissions: installation.permissions,
+    hasRequiredPermissions: true,
+    missingPermissions: [],
+    installationUrl: `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repo.id}`,
+    message:
+      "GitHub App is properly installed and has all required permissions",
+    settingsUrl: `https://github.com/settings/installations/${installation.id}`,
+  };
+});
+
+/** Promise boundary (same signature as before the migration). */
+const verifyGithubInstallation = (input: {
+  repositoryOwner: string;
+  repositoryName: string;
+}) => Effect.runPromise(verifyGithubInstallationEffect(input));
 
 export default verifyGithubInstallation;

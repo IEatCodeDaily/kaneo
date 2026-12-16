@@ -1,5 +1,5 @@
 import { and, eq, inArray, max, notInArray } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { Effect, Result } from "effect";
 import db from "../../database";
 import {
   activityTable,
@@ -8,6 +8,7 @@ import {
   labelTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import type { GiteaConfig } from "../../plugins/gitea/config";
 import { extractTaskNumberGitea } from "../../plugins/gitea/utils/branch-matcher";
@@ -27,6 +28,12 @@ import {
   extractIssueStatus,
 } from "../../plugins/github/utils/extract-priority";
 import { formatTaskDescriptionFromIssue } from "../../plugins/github/utils/format";
+import {
+  BoardNotFoundError,
+  GiteaIntegrationNotFoundError,
+  GiteaIntegrationOperationError,
+  GiteaIntegrationValidationError,
+} from "../errors";
 
 type ImportResult = {
   imported: number;
@@ -41,60 +48,110 @@ function toPriorityLabels(labels: GiteaLabel[]): LabelLike[] {
   return labels.map((label) => ({ name: label.name }));
 }
 
-export async function importGiteaIssues(
-  boardId: string,
-): Promise<ImportResult> {
+export const importGiteaIssuesEffect = Effect.fn("giteaIntegration.import")(
+  function* (boardId: string) {
+    const database = yield* Database;
+    const board = yield* database.query((db) =>
+      db.query.boardTable.findFirst({
+        where: eq(boardTable.id, boardId),
+      }),
+    );
+
+    if (!board) {
+      return yield* new BoardNotFoundError({ message: "Board not found" });
+    }
+
+    const integration = yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "gitea"),
+        ),
+      }),
+    );
+
+    if (!integration) {
+      return yield* new GiteaIntegrationNotFoundError({
+        message: "Gitea integration not found",
+      });
+    }
+
+    if (!integration.isActive) {
+      return yield* new GiteaIntegrationValidationError({
+        message: "Gitea integration is not active",
+      });
+    }
+
+    const configResult = yield* Effect.result(
+      Effect.try({
+        try: () => JSON.parse(integration.config) as GiteaConfig,
+        catch: (cause) =>
+          new GiteaIntegrationValidationError({
+            message: `Invalid Gitea integration config: ${
+              cause instanceof Error ? cause.message : String(cause)
+            }`,
+            cause,
+          }),
+      }),
+    );
+    if (Result.isFailure(configResult)) {
+      console.warn("Invalid Gitea integration config JSON", {
+        integrationId: integration.id,
+        error: configResult.failure.cause,
+      });
+      return yield* configResult.failure;
+    }
+    const config = configResult.success;
+
+    if (!config.accessToken || !config.baseUrl) {
+      return yield* new GiteaIntegrationValidationError({
+        message: "Gitea access token or base URL not configured",
+      });
+    }
+
+    const client = createGiteaClient(config);
+
+    // One import pass: guards are typed above; the loop bodies stay verbatim
+    // plain-async (per-row failures are collected, not raised) inside a
+    // single typed window — repo-sync-flight shape.
+    return yield* Effect.tryPromise({
+      try: () =>
+        runImport({
+          config,
+          client,
+          integrationId: integration.id,
+          boardId,
+          organizationId: board.organizationId,
+          boardSlug: board.slug,
+        }),
+      catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+    });
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+export const importGiteaIssues = (boardId: string): Promise<ImportResult> =>
+  Effect.runPromise(importGiteaIssuesEffect(boardId));
+
+async function runImport({
+  config,
+  client,
+  integrationId,
+  boardId,
+  organizationId,
+  boardSlug,
+}: {
+  config: GiteaConfig;
+  client: ReturnType<typeof createGiteaClient>;
+  integrationId: string;
+  boardId: string;
+  organizationId: string;
+  boardSlug: string;
+}): Promise<ImportResult> {
   const errors: string[] = [];
   let imported = 0;
   let updated = 0;
   let skipped = 0;
-
-  const board = await db.query.boardTable.findFirst({
-    where: eq(boardTable.id, boardId),
-  });
-
-  if (!board) {
-    throw new HTTPException(404, { message: "Board not found" });
-  }
-
-  const integration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "gitea"),
-    ),
-  });
-
-  if (!integration) {
-    throw new HTTPException(404, { message: "Gitea integration not found" });
-  }
-
-  if (!integration.isActive) {
-    throw new HTTPException(400, {
-      message: "Gitea integration is not active",
-    });
-  }
-
-  let config: GiteaConfig;
-  try {
-    config = JSON.parse(integration.config) as GiteaConfig;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.warn("Invalid Gitea integration config JSON", {
-      integrationId: integration.id,
-      error,
-    });
-    throw new HTTPException(400, {
-      message: `Invalid Gitea integration config: ${message}`,
-    });
-  }
-
-  if (!config.accessToken || !config.baseUrl) {
-    throw new HTTPException(400, {
-      message: "Gitea access token or base URL not configured",
-    });
-  }
-
-  const client = createGiteaClient(config);
 
   const allIssues: GiteaIssue[] = [];
   let page = 1;
@@ -120,9 +177,9 @@ export async function importGiteaIssues(
     try {
       const result = await importSingleIssue(
         issue,
-        integration.id,
+        integrationId,
         boardId,
-        board.organizationId,
+        organizationId,
         config,
         client,
       );
@@ -169,9 +226,9 @@ export async function importGiteaIssues(
           ...pr,
           head: { ref: pr.head.ref },
         },
-        integration.id,
+        integrationId,
         boardId,
-        board.slug,
+        boardSlug,
         config,
       );
     } catch (error) {

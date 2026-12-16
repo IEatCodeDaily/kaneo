@@ -1,19 +1,20 @@
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
-import { integrationTable } from "../database/schema";
+import { runRoute } from "../effect/route";
 import {
-  defaultGenericWebhookEvents,
   type GenericWebhookConfig,
   normalizeGenericWebhookConfig,
-  validateGenericWebhookConfig,
 } from "../plugins/generic-webhook/config";
 import { genericWebhookIntegrationSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
+import {
+  deleteGenericWebhookIntegrationEffect,
+  getGenericWebhookIntegrationEffect,
+  saveGenericWebhookIntegrationEffect,
+  updateGenericWebhookIntegrationEffect,
+} from "./controllers/generic-webhook-controller";
 
 const genericWebhookIntegration = new Hono<{
   Variables: {
@@ -26,57 +27,6 @@ const genericWebhookIntegration = new Hono<{
     };
   };
 }>();
-
-function maskValue(value: string | undefined): string | null {
-  if (!value) return null;
-  return value.length > 8 ? `${value.slice(0, 4)}…${value.slice(-4)}` : "••••";
-}
-
-function toResponse(integration: {
-  id: string;
-  boardId: string;
-  config: string;
-  isActive: boolean | null;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
-  const config = normalizeGenericWebhookConfig(
-    JSON.parse(integration.config) as GenericWebhookConfig,
-  );
-
-  return {
-    id: integration.id,
-    boardId: integration.boardId,
-    webhookConfigured: Boolean(config.webhookUrl),
-    maskedWebhookUrl: maskValue(config.webhookUrl),
-    secretConfigured: Boolean(config.secret),
-    maskedSecret: maskValue(config.secret),
-    events: {
-      ...defaultGenericWebhookEvents,
-      ...(config.events ?? {}),
-    },
-    dueDateReminderLeadTimeMinutes:
-      config.dueDateReminderLeadTimeMinutes ?? 1440,
-    isActive: integration.isActive,
-    createdAt: integration.createdAt,
-    updatedAt: integration.updatedAt,
-  };
-}
-
-async function getGenericWebhookIntegration(boardId: string) {
-  const integration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "generic-webhook"),
-    ),
-  });
-
-  if (!integration) {
-    return null;
-  }
-
-  return toResponse(integration);
-}
 
 const genericWebhookEventsSchema = v.object({
   taskCreated: v.optional(v.boolean()),
@@ -119,7 +69,9 @@ genericWebhookIntegration
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      return c.json(await getGenericWebhookIntegration(boardId));
+      return c.json(
+        await runRoute(getGenericWebhookIntegrationEffect(boardId)),
+      );
     },
   )
   .post(
@@ -164,39 +116,13 @@ genericWebhookIntegration
         dueDateReminderLeadTimeMinutes: body.dueDateReminderLeadTimeMinutes,
       });
 
-      const validation = await validateGenericWebhookConfig(config);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "generic-webhook"),
-        ),
-      });
-
-      if (existing) {
-        await db
-          .update(integrationTable)
-          .set({
-            config: JSON.stringify(config),
-            isActive: true,
-            updatedAt: new Date(),
-          })
-          .where(eq(integrationTable.id, existing.id));
-      } else {
-        await db.insert(integrationTable).values({
+      const integration = await runRoute(
+        saveGenericWebhookIntegrationEffect({
           boardId,
-          type: "generic-webhook",
-          config: JSON.stringify(config),
-          isActive: true,
-        });
-      }
-
-      return c.json(await getGenericWebhookIntegration(boardId));
+          config: config as GenericWebhookConfig,
+        }),
+      );
+      return c.json(integration);
     },
   )
   .patch(
@@ -235,57 +161,10 @@ genericWebhookIntegration
       const { boardId } = c.req.valid("param");
       const body = c.req.valid("json");
 
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "generic-webhook"),
-        ),
-      });
-
-      if (!existing) {
-        throw new HTTPException(404, {
-          message: "Generic webhook integration not found",
-        });
-      }
-
-      const currentConfig = normalizeGenericWebhookConfig(
-        JSON.parse(existing.config) as GenericWebhookConfig,
+      const integration = await runRoute(
+        updateGenericWebhookIntegrationEffect({ boardId, body }),
       );
-      const nextConfig = normalizeGenericWebhookConfig({
-        webhookUrl: body.webhookUrl?.trim() || currentConfig.webhookUrl,
-        secret:
-          body.secret === undefined
-            ? currentConfig.secret
-            : (body.secret ?? undefined),
-        events: {
-          ...(currentConfig.events ?? {}),
-          ...(body.events ?? {}),
-        },
-        dueDateReminderLeadTimeMinutes:
-          body.dueDateReminderLeadTimeMinutes ??
-          currentConfig.dueDateReminderLeadTimeMinutes,
-      });
-
-      const validation = await validateGenericWebhookConfig(nextConfig);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      await db
-        .update(integrationTable)
-        .set({
-          config: JSON.stringify(nextConfig),
-          isActive:
-            body.isActive !== undefined
-              ? body.isActive
-              : (existing.isActive ?? true),
-          updatedAt: new Date(),
-        })
-        .where(eq(integrationTable.id, existing.id));
-
-      return c.json(await getGenericWebhookIntegration(boardId));
+      return c.json(integration);
     },
   )
   .delete(
@@ -310,25 +189,9 @@ genericWebhookIntegration
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { boardId } = c.req.valid("param");
-
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "generic-webhook"),
-        ),
-      });
-
-      if (!existing) {
-        throw new HTTPException(404, {
-          message: "Generic webhook integration not found",
-        });
-      }
-
-      await db
-        .delete(integrationTable)
-        .where(eq(integrationTable.id, existing.id));
-
-      return c.json({ success: true });
+      return c.json(
+        await runRoute(deleteGenericWebhookIntegrationEffect(boardId)),
+      );
     },
   );
 

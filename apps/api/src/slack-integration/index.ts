@@ -1,19 +1,17 @@
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
-import { integrationTable } from "../database/schema";
-import {
-  defaultSlackEvents,
-  normalizeSlackConfig,
-  type SlackConfig,
-  validateSlackConfig,
-} from "../plugins/slack/config";
+import { runRoute } from "../effect/route";
+import { normalizeSlackConfig } from "../plugins/slack/config";
 import { slackIntegrationSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
+import {
+  deleteSlackIntegrationEffect,
+  getSlackIntegrationEffect,
+  saveSlackIntegrationEffect,
+  updateSlackIntegrationEffect,
+} from "./controllers/slack-controller";
 
 const slackIntegration = new Hono<{
   Variables: {
@@ -26,62 +24,6 @@ const slackIntegration = new Hono<{
     };
   };
 }>();
-
-function maskWebhookUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    const parts = url.pathname.split("/").filter(Boolean);
-    const last = parts[parts.length - 1] ?? "";
-    const maskedLast =
-      last.length > 8 ? `${last.slice(0, 4)}…${last.slice(-4)}` : "••••";
-    return `${url.origin}/${parts.slice(0, -1).join("/")}/${maskedLast}`;
-  } catch {
-    return "Configured";
-  }
-}
-
-function toResponse(integration: {
-  id: string;
-  boardId: string;
-  config: string;
-  isActive: boolean | null;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
-  const config = normalizeSlackConfig(
-    JSON.parse(integration.config) as SlackConfig,
-  );
-
-  return {
-    id: integration.id,
-    boardId: integration.boardId,
-    channelName: config.channelName ?? null,
-    webhookConfigured: Boolean(config.webhookUrl),
-    maskedWebhookUrl: maskWebhookUrl(config.webhookUrl),
-    events: {
-      ...defaultSlackEvents,
-      ...(config.events ?? {}),
-    },
-    isActive: integration.isActive,
-    createdAt: integration.createdAt,
-    updatedAt: integration.updatedAt,
-  };
-}
-
-async function getSlackIntegration(boardId: string) {
-  const integration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "slack"),
-    ),
-  });
-
-  if (!integration) {
-    return null;
-  }
-
-  return toResponse(integration);
-}
 
 const nullableSlackIntegrationSchema = v.nullable(slackIntegrationSchema);
 
@@ -107,7 +49,7 @@ slackIntegration
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const integration = await getSlackIntegration(boardId);
+      const integration = await runRoute(getSlackIntegrationEffect(boardId));
       return c.json(integration);
     },
   )
@@ -156,39 +98,9 @@ slackIntegration
         events: body.events,
       });
 
-      const validation = await validateSlackConfig(config);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "slack"),
-        ),
-      });
-
-      if (existing) {
-        await db
-          .update(integrationTable)
-          .set({
-            config: JSON.stringify(config),
-            isActive: true,
-            updatedAt: new Date(),
-          })
-          .where(eq(integrationTable.id, existing.id));
-      } else {
-        await db.insert(integrationTable).values({
-          boardId,
-          type: "slack",
-          config: JSON.stringify(config),
-          isActive: true,
-        });
-      }
-
-      const integration = await getSlackIntegration(boardId);
+      const integration = await runRoute(
+        saveSlackIntegrationEffect({ boardId, config }),
+      );
       return c.json(integration);
     },
   )
@@ -232,54 +144,9 @@ slackIntegration
       const { boardId } = c.req.valid("param");
       const body = c.req.valid("json");
 
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "slack"),
-        ),
-      });
-
-      if (!existing) {
-        throw new HTTPException(404, {
-          message: "Slack integration not found",
-        });
-      }
-
-      const currentConfig = normalizeSlackConfig(
-        JSON.parse(existing.config) as SlackConfig,
+      const integration = await runRoute(
+        updateSlackIntegrationEffect({ boardId, body }),
       );
-      const nextConfig = normalizeSlackConfig({
-        webhookUrl: body.webhookUrl?.trim() || currentConfig.webhookUrl,
-        channelName:
-          body.channelName === undefined
-            ? currentConfig.channelName
-            : (body.channelName ?? undefined),
-        events: {
-          ...(currentConfig.events ?? {}),
-          ...(body.events ?? {}),
-        },
-      });
-
-      const validation = await validateSlackConfig(nextConfig);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      await db
-        .update(integrationTable)
-        .set({
-          config: JSON.stringify(nextConfig),
-          isActive:
-            body.isActive !== undefined
-              ? body.isActive
-              : (existing.isActive ?? true),
-          updatedAt: new Date(),
-        })
-        .where(eq(integrationTable.id, existing.id));
-
-      const integration = await getSlackIntegration(boardId);
       return c.json(integration);
     },
   )
@@ -305,24 +172,7 @@ slackIntegration
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { boardId } = c.req.valid("param");
-
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "slack"),
-        ),
-      });
-
-      if (!existing) {
-        throw new HTTPException(404, {
-          message: "Slack integration not found",
-        });
-      }
-
-      await db
-        .delete(integrationTable)
-        .where(eq(integrationTable.id, existing.id));
-      return c.json({ success: true });
+      return c.json(await runRoute(deleteSlackIntegrationEffect(boardId)));
     },
   );
 

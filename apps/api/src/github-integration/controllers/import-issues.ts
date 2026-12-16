@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { Effect, Result } from "effect";
 import db from "../../database";
 import {
   activityTable,
@@ -8,6 +8,7 @@ import {
   labelTable,
   taskTable,
 } from "../../database/schema";
+import { Database } from "../../database/service";
 import type { GitHubConfig } from "../../plugins/github/config";
 import {
   createExternalLink,
@@ -22,6 +23,12 @@ import {
 import { formatTaskDescriptionFromIssue } from "../../plugins/github/utils/format";
 import { getInstallationOctokit } from "../../plugins/github/utils/github-app";
 import { claimTaskNumber } from "../../task/controllers/claim-task-numbers";
+import {
+  BoardNotFoundError,
+  GitHubIntegrationNotFoundError,
+  GitHubIntegrationOperationError,
+  GitHubIntegrationValidationError,
+} from "../errors";
 
 type ImportResult = {
   imported: number;
@@ -59,46 +66,104 @@ type GitHubPullRequest = {
   user: { login: string; avatar_url: string } | null;
 };
 
-export async function importIssues(boardId: string): Promise<ImportResult> {
+export const importIssuesEffect = Effect.fn("githubIntegration.importIssues")(
+  function* (boardId: string) {
+    const database = yield* Database;
+    const project = yield* database.query((db) =>
+      db.query.boardTable.findFirst({
+        where: eq(boardTable.id, boardId),
+      }),
+    );
+
+    if (!project) {
+      return yield* new BoardNotFoundError({ message: "Board not found" });
+    }
+
+    const integration = yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "github"),
+        ),
+      }),
+    );
+
+    if (!integration) {
+      return yield* new GitHubIntegrationNotFoundError({
+        message: "GitHub integration not found",
+      });
+    }
+
+    if (!integration.isActive) {
+      return yield* new GitHubIntegrationValidationError({
+        message: "GitHub integration is not active",
+      });
+    }
+
+    const configResult = yield* Effect.result(
+      Effect.try({
+        try: () => JSON.parse(integration.config) as GitHubConfig,
+        catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+      }),
+    );
+    if (Result.isFailure(configResult)) {
+      return yield* configResult.failure;
+    }
+    const config = configResult.success;
+
+    if (!config.installationId) {
+      return yield* new GitHubIntegrationValidationError({
+        message: "GitHub installation ID not configured",
+      });
+    }
+
+    const installationId = config.installationId;
+    const octokit = yield* Effect.tryPromise({
+      try: () => getInstallationOctokit(installationId),
+      catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+    });
+
+    // One import pass: guards + client resolution are typed above; the loop
+    // bodies stay verbatim plain-async (per-row failures are collected, not
+    // raised) inside a single typed window — repo-sync-flight shape.
+    return yield* Effect.tryPromise({
+      try: () =>
+        runImport({
+          config,
+          octokit,
+          integrationId: integration.id,
+          boardId,
+          organizationId: project.organizationId,
+          boardSlug: project.slug,
+        }),
+      catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+    });
+  },
+);
+
+/** Promise boundary (same signature as before the migration). */
+export const importIssues = (boardId: string): Promise<ImportResult> =>
+  Effect.runPromise(importIssuesEffect(boardId));
+
+async function runImport({
+  config,
+  octokit,
+  integrationId,
+  boardId,
+  organizationId,
+  boardSlug,
+}: {
+  config: GitHubConfig;
+  octokit: Awaited<ReturnType<typeof getInstallationOctokit>>;
+  integrationId: string;
+  boardId: string;
+  organizationId: string;
+  boardSlug: string;
+}): Promise<ImportResult> {
   const errors: string[] = [];
   let imported = 0;
   let updated = 0;
   let skipped = 0;
-
-  const project = await db.query.boardTable.findFirst({
-    where: eq(boardTable.id, boardId),
-  });
-
-  if (!project) {
-    throw new HTTPException(404, { message: "Board not found" });
-  }
-
-  const integration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "github"),
-    ),
-  });
-
-  if (!integration) {
-    throw new HTTPException(404, { message: "GitHub integration not found" });
-  }
-
-  if (!integration.isActive) {
-    throw new HTTPException(400, {
-      message: "GitHub integration is not active",
-    });
-  }
-
-  const config = JSON.parse(integration.config) as GitHubConfig;
-
-  if (!config.installationId) {
-    throw new HTTPException(400, {
-      message: "GitHub installation ID not configured",
-    });
-  }
-
-  const octokit = await getInstallationOctokit(config.installationId);
 
   const allIssues: GitHubIssue[] = [];
   let page = 1;
@@ -128,11 +193,9 @@ export async function importIssues(boardId: string): Promise<ImportResult> {
     try {
       const result = await importSingleIssue(
         issue,
-        integration.id,
+        integrationId,
         boardId,
-        // #147: the column is organizationId; `workspaceId` is a stale name
-        // from an older schema and was a type error on this path.
-        project.organizationId,
+        organizationId,
         config,
         octokit,
       );
@@ -175,9 +238,9 @@ export async function importIssues(boardId: string): Promise<ImportResult> {
     try {
       await linkPullRequestToTask(
         pr,
-        integration.id,
+        integrationId,
         boardId,
-        project.slug,
+        boardSlug,
         config,
       );
     } catch (error) {
@@ -279,6 +342,12 @@ async function importSingleIssue(
 
   return "imported";
 }
+
+/**
+ * The import window's loop bodies stay verbatim pre-migration async (per-row
+ * failures are collected into `errors`, never raised); only guards + client
+ * resolution are typed in the core above.
+ */
 
 async function importLabelsForTask(
   issueLabels: GitHubIssue["labels"],

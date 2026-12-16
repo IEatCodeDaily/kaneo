@@ -1,15 +1,22 @@
 import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
-import db from "../../database";
 import { integrationTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   defaultTelegramEvents,
   normalizeTelegramConfig,
   type TelegramConfig,
   telegramConfigSchema,
   telegramEventsSchema,
+  validateTelegramConfig,
 } from "../../plugins/telegram/config";
+import {
+  TelegramIntegrationNotFoundError,
+  TelegramIntegrationOperationError,
+  TelegramIntegrationValidationError,
+} from "../errors";
 
 export const telegramIntegrationPatchBodySchema = v.object({
   botToken: v.optional(v.string()),
@@ -133,17 +140,182 @@ export function toResponse(integration: TelegramIntegrationRecord) {
   };
 }
 
-export async function getTelegramIntegration(boardId: string) {
-  const integration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "telegram"),
-    ),
-  });
+export const getTelegramIntegrationEffect = Effect.fn("telegram.get")(
+  function* (boardId: string) {
+    const database = yield* Database;
+    const integration = yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "telegram"),
+        ),
+      }),
+    );
 
-  if (!integration) {
-    return null;
-  }
+    if (!integration) {
+      return null;
+    }
 
-  return toResponse(integration);
-}
+    return toResponse(integration);
+  },
+);
+
+export const upsertTelegramIntegrationEffect = Effect.fn("telegram.upsert")(
+  function* ({ boardId, config }: { boardId: string; config: TelegramConfig }) {
+    const database = yield* Database;
+    const priorIntegration = yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "telegram"),
+        ),
+        columns: { id: true },
+      }),
+    );
+
+    yield* database.query((db) =>
+      db
+        .insert(integrationTable)
+        .values({
+          boardId,
+          type: "telegram",
+          config: JSON.stringify(config),
+          isActive: true,
+        })
+        .onConflictDoUpdate({
+          target: [integrationTable.boardId, integrationTable.type],
+          set: {
+            config: JSON.stringify(config),
+            updatedAt: new Date(),
+          },
+        }),
+    );
+
+    const integration = yield* getTelegramIntegrationEffect(boardId);
+    if (!integration) {
+      return yield* new TelegramIntegrationOperationError({
+        message: "Failed to load Telegram integration after save",
+      });
+    }
+
+    return { integration, updated: Boolean(priorIntegration) };
+  },
+);
+
+export const patchTelegramIntegrationEffect = Effect.fn("telegram.patch")(
+  function* ({
+    boardId,
+    body,
+  }: {
+    boardId: string;
+    body: TelegramIntegrationPatchBody;
+  }) {
+    const database = yield* Database;
+    const existing = yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "telegram"),
+        ),
+      }),
+    );
+
+    if (!existing) {
+      return yield* new TelegramIntegrationNotFoundError({
+        message: "Telegram integration not found",
+      });
+    }
+
+    const currentConfig = parseTelegramIntegrationConfig(existing);
+    const nextConfig = normalizeTelegramConfig(
+      buildNextTelegramConfigFromPatch(body, currentConfig),
+    );
+
+    const resolvedIsActive =
+      body.isActive !== undefined ? body.isActive : (existing.isActive ?? true);
+
+    if (
+      JSON.stringify(currentConfig) === JSON.stringify(nextConfig) &&
+      resolvedIsActive === (existing.isActive ?? true)
+    ) {
+      return { integration: toResponse(existing), changed: false as const };
+    }
+
+    const validation = validateTelegramConfig(nextConfig);
+    if (!validation.valid) {
+      return yield* new TelegramIntegrationValidationError({
+        message: validation.errors?.join(", ") ?? "Invalid config",
+      });
+    }
+
+    yield* database.query((db) =>
+      db
+        .update(integrationTable)
+        .set({
+          config: JSON.stringify(nextConfig),
+          isActive: resolvedIsActive,
+          updatedAt: new Date(),
+        })
+        .where(eq(integrationTable.id, existing.id)),
+    );
+
+    const integration = yield* getTelegramIntegrationEffect(boardId);
+    if (!integration) {
+      return yield* new TelegramIntegrationOperationError({
+        message: "Failed to load Telegram integration after update",
+      });
+    }
+
+    return { integration, changed: true as const };
+  },
+);
+
+export const deleteTelegramIntegrationEffect = Effect.fn("telegram.delete")(
+  function* (boardId: string) {
+    const database = yield* Database;
+    const existing = yield* database.query((db) =>
+      db.query.integrationTable.findFirst({
+        where: and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "telegram"),
+        ),
+      }),
+    );
+
+    if (!existing) {
+      return yield* new TelegramIntegrationNotFoundError({
+        message: "Telegram integration not found",
+      });
+    }
+
+    yield* database.query((db) =>
+      db.delete(integrationTable).where(eq(integrationTable.id, existing.id)),
+    );
+
+    return { success: true as const, deletedId: existing.id };
+  },
+);
+
+/** Promise boundaries (same signatures as the pre-migration inline handlers). */
+const getTelegramIntegration = (boardId: string) =>
+  Effect.runPromise(getTelegramIntegrationEffect(boardId));
+
+const upsertTelegramIntegration = (input: {
+  boardId: string;
+  config: TelegramConfig;
+}) => Effect.runPromise(upsertTelegramIntegrationEffect(input));
+
+const patchTelegramIntegration = (input: {
+  boardId: string;
+  body: TelegramIntegrationPatchBody;
+}) => Effect.runPromise(patchTelegramIntegrationEffect(input));
+
+const deleteTelegramIntegration = (boardId: string) =>
+  Effect.runPromise(deleteTelegramIntegrationEffect(boardId));
+
+export {
+  deleteTelegramIntegration,
+  getTelegramIntegration,
+  patchTelegramIntegration,
+  upsertTelegramIntegration,
+};

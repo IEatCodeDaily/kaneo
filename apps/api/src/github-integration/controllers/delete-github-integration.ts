@@ -1,30 +1,44 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { integrationTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { GitHubIntegrationNotFoundError } from "../errors";
 
-async function deleteGithubIntegration(boardId: string) {
-  const existingIntegration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "github"),
-    ),
-  });
-
-  if (!existingIntegration) {
-    throw new HTTPException(404, { message: "GitHub integration not found" });
-  }
-
-  await db
-    .delete(integrationTable)
-    .where(
-      and(
+export const deleteGithubIntegrationEffect = Effect.fn(
+  "githubIntegration.delete",
+)(function* (boardId: string) {
+  const database = yield* Database;
+  const existingIntegration = yield* database.query((db) =>
+    db.query.integrationTable.findFirst({
+      where: and(
         eq(integrationTable.boardId, boardId),
         eq(integrationTable.type, "github"),
       ),
-    );
+    }),
+  );
+
+  if (!existingIntegration) {
+    return yield* new GitHubIntegrationNotFoundError({
+      message: "GitHub integration not found",
+    });
+  }
+
+  yield* database.query((db) =>
+    db
+      .delete(integrationTable)
+      .where(
+        and(
+          eq(integrationTable.boardId, boardId),
+          eq(integrationTable.type, "github"),
+        ),
+      ),
+  );
 
   return { success: true, message: "GitHub integration deleted" };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const deleteGithubIntegration = (boardId: string) =>
+  Effect.runPromise(deleteGithubIntegrationEffect(boardId));
 
 export default deleteGithubIntegration;
