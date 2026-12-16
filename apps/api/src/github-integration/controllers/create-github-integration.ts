@@ -1,11 +1,18 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect, Result } from "effect";
 import { boardTable, integrationTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { defaultGitHubConfig } from "../../plugins/github/config";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
+import {
+  BoardNotFoundError,
+  GitHubIntegrationConflictError,
+  GitHubIntegrationOperationError,
+} from "../errors";
 
-async function createGithubIntegration({
+export const createGithubIntegrationEffect = Effect.fn(
+  "githubIntegration.create",
+)(function* ({
   boardId,
   repositoryOwner,
   repositoryName,
@@ -17,63 +24,82 @@ async function createGithubIntegration({
   const githubApp = getGithubApp();
 
   if (!githubApp) {
-    throw new HTTPException(500, {
+    return yield* new GitHubIntegrationOperationError({
       message: "GitHub app not configured",
     });
   }
 
-  const board = await db.query.boardTable.findFirst({
-    where: eq(boardTable.id, boardId),
-  });
+  const database = yield* Database;
+  const board = yield* database.query((db) =>
+    db.query.boardTable.findFirst({
+      where: eq(boardTable.id, boardId),
+    }),
+  );
 
   if (!board) {
-    throw new HTTPException(404, { message: "Board not found" });
+    return yield* new BoardNotFoundError({ message: "Board not found" });
   }
 
-  const allGitHubIntegrations = await db.query.integrationTable.findMany({
-    where: eq(integrationTable.type, "github"),
-  });
+  const allGitHubIntegrations = yield* database.query((db) =>
+    db.query.integrationTable.findMany({
+      where: eq(integrationTable.type, "github"),
+    }),
+  );
 
   for (const integration of allGitHubIntegrations) {
     if (integration.boardId === boardId) {
       continue;
     }
 
+    // Parse outside the raise path: a bad stored config skips the candidate
+    // (pre-migration the throw-and-recatch dance did exactly this).
+    let config: {
+      repositoryOwner?: string;
+      repositoryName?: string;
+    };
     try {
-      const config = JSON.parse(integration.config);
-      if (
-        config.repositoryOwner === repositoryOwner &&
-        config.repositoryName === repositoryName
-      ) {
-        throw new HTTPException(409, {
-          message: `Repository ${repositoryOwner}/${repositoryName} is already linked to another board`,
-        });
-      }
-    } catch (error) {
-      if (error instanceof HTTPException) {
-        throw error;
-      }
+      config = JSON.parse(integration.config);
+    } catch {
+      continue;
+    }
+    if (
+      config.repositoryOwner === repositoryOwner &&
+      config.repositoryName === repositoryName
+    ) {
+      return yield* new GitHubIntegrationConflictError({
+        message: `Repository ${repositoryOwner}/${repositoryName} is already linked to another board`,
+      });
     }
   }
 
   let installationId: number | null = null;
-  try {
-    const { data: installation } =
-      await githubApp.octokit.rest.apps.getRepoInstallation({
-        owner: repositoryOwner,
-        repo: repositoryName,
-      });
-    installationId = installation.id;
-  } catch (error) {
-    console.warn("Could not get installation ID for repository:", error);
+  const installationResult = yield* Effect.result(
+    Effect.tryPromise({
+      try: () =>
+        githubApp.octokit.rest.apps.getRepoInstallation({
+          owner: repositoryOwner,
+          repo: repositoryName,
+        }),
+      catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+    }),
+  );
+  if (Result.isSuccess(installationResult)) {
+    installationId = installationResult.success.data.id;
+  } else {
+    console.warn(
+      "Could not get installation ID for repository:",
+      installationResult.failure.cause,
+    );
   }
 
-  const existingIntegration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "github"),
-    ),
-  });
+  const existingIntegration = yield* database.query((db) =>
+    db.query.integrationTable.findFirst({
+      where: and(
+        eq(integrationTable.boardId, boardId),
+        eq(integrationTable.type, "github"),
+      ),
+    }),
+  );
 
   const config = {
     repositoryOwner,
@@ -83,20 +109,22 @@ async function createGithubIntegration({
   };
 
   if (existingIntegration) {
-    const [updatedIntegration] = await db
-      .update(integrationTable)
-      .set({
-        config: JSON.stringify(config),
-        isActive: true,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "github"),
-        ),
-      )
-      .returning();
+    const [updatedIntegration] = yield* database.query((db) =>
+      db
+        .update(integrationTable)
+        .set({
+          config: JSON.stringify(config),
+          isActive: true,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(integrationTable.boardId, boardId),
+            eq(integrationTable.type, "github"),
+          ),
+        )
+        .returning(),
+    );
 
     return {
       id: updatedIntegration?.id,
@@ -110,15 +138,17 @@ async function createGithubIntegration({
     };
   }
 
-  const [newIntegration] = await db
-    .insert(integrationTable)
-    .values({
-      boardId,
-      type: "github",
-      config: JSON.stringify(config),
-      isActive: true,
-    })
-    .returning();
+  const [newIntegration] = yield* database.query((db) =>
+    db
+      .insert(integrationTable)
+      .values({
+        boardId,
+        type: "github",
+        config: JSON.stringify(config),
+        isActive: true,
+      })
+      .returning(),
+  );
 
   return {
     id: newIntegration?.id,
@@ -130,6 +160,13 @@ async function createGithubIntegration({
     createdAt: newIntegration?.createdAt,
     updatedAt: newIntegration?.updatedAt,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const createGithubIntegration = (input: {
+  boardId: string;
+  repositoryOwner: string;
+  repositoryName: string;
+}) => Effect.runPromise(createGithubIntegrationEffect(input));
 
 export default createGithubIntegration;

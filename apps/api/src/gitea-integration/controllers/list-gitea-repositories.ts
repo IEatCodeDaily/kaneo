@@ -1,9 +1,13 @@
-import { HTTPException } from "hono/http-exception";
+import { Effect, Result } from "effect";
 import { normalizeGiteaBaseUrl } from "../../plugins/gitea/config";
 import {
   createGiteaClient,
   verifyGiteaToken,
 } from "../../plugins/gitea/utils/gitea-api";
+import {
+  GiteaIntegrationOperationError,
+  GiteaIntegrationUnauthorizedError,
+} from "../errors";
 
 type RepoRow = {
   id: number;
@@ -14,19 +18,26 @@ type RepoRow = {
   html_url: string;
 };
 
-async function listGiteaRepositories({
+export const listGiteaRepositoriesEffect = Effect.fn(
+  "giteaIntegration.listRepos",
+)(function* ({
   baseUrl,
   accessToken,
 }: {
   baseUrl: string;
   accessToken: string;
-}): Promise<{ repositories: RepoRow[] }> {
+}) {
   const normalized = normalizeGiteaBaseUrl(baseUrl);
 
-  try {
-    await verifyGiteaToken(normalized, accessToken);
-  } catch {
-    throw new HTTPException(401, {
+  const tokenResult = yield* Effect.result(
+    Effect.tryPromise({
+      try: () => verifyGiteaToken(normalized, accessToken),
+      catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+    }),
+  );
+  if (Result.isFailure(tokenResult)) {
+    // Pre-migration every token-check rejection surfaced as this 401.
+    return yield* new GiteaIntegrationUnauthorizedError({
       message: "Invalid Gitea token or could not reach instance.",
     });
   }
@@ -36,6 +47,14 @@ async function listGiteaRepositories({
     accessToken,
   });
 
+  return yield* Effect.tryPromise({
+    try: () => listAll(client),
+    catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+  });
+});
+
+/** Verbatim pre-migration pagination body. */
+async function listAll(client: ReturnType<typeof createGiteaClient>) {
   const all: RepoRow[] = [];
   let page = 1;
 
@@ -62,5 +81,11 @@ async function listGiteaRepositories({
 
   return { repositories: all };
 }
+
+/** Promise boundary (same signature as before the migration). */
+const listGiteaRepositories = (input: {
+  baseUrl: string;
+  accessToken: string;
+}) => Effect.runPromise(listGiteaRepositoriesEffect(input));
 
 export default listGiteaRepositories;

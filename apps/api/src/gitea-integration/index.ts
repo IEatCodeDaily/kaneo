@@ -1,12 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
-import { boardTable, integrationTable } from "../database/schema";
-import { type GiteaConfig, validateGiteaConfig } from "../plugins/gitea/config";
+import { boardTable } from "../database/schema";
+import { runRoute } from "../effect/route";
 import { handleGiteaWebhookRequest } from "../plugins/gitea/webhook-handler";
 import { giteaIntegrationSchema } from "../schemas";
 import {
@@ -18,12 +19,14 @@ import {
   requireOrganizationPermission,
 } from "../utils/require-organization-permission";
 import { validateOrganizationAccess } from "../utils/validate-organization-access";
-import createGiteaIntegration from "./controllers/create-gitea-integration";
-import deleteGiteaIntegration from "./controllers/delete-gitea-integration";
-import getGiteaIntegration from "./controllers/get-gitea-integration";
-import { importGiteaIssues } from "./controllers/import-gitea-issues";
-import listGiteaRepositories from "./controllers/list-gitea-repositories";
-import verifyGiteaAccess from "./controllers/verify-gitea-access";
+import { createGiteaIntegrationEffect } from "./controllers/create-gitea-integration";
+import { deleteGiteaIntegrationEffect } from "./controllers/delete-gitea-integration";
+import { getGiteaIntegrationEffect } from "./controllers/get-gitea-integration";
+import { importGiteaIssuesEffect } from "./controllers/import-gitea-issues";
+import { listGiteaRepositoriesEffect } from "./controllers/list-gitea-repositories";
+import { updateGiteaIntegrationEffect } from "./controllers/update-gitea-integration";
+import { verifyGiteaAccessEffect } from "./controllers/verify-gitea-access";
+import { GiteaIntegrationOperationError } from "./errors";
 
 const giteaRepositorySchema = v.object({
   id: v.number(),
@@ -98,7 +101,9 @@ const giteaIntegration = new Hono<{
     ),
     async (c) => {
       const { baseUrl, accessToken } = c.req.valid("json");
-      const result = await listGiteaRepositories({ baseUrl, accessToken });
+      const result = await runRoute(
+        listGiteaRepositoriesEffect({ baseUrl, accessToken }),
+      );
       return c.json(result);
     },
   )
@@ -130,7 +135,7 @@ const giteaIntegration = new Hono<{
     ),
     async (c) => {
       const body = c.req.valid("json");
-      const result = await verifyGiteaAccess(body);
+      const result = await runRoute(verifyGiteaAccessEffect(body));
       return c.json(result);
     },
   )
@@ -160,9 +165,8 @@ const giteaIntegration = new Hono<{
       const includeWebhookSecret = await hasOrganizationPermission(c, {
         organization: ["manage_settings"],
       });
-      const integration = await getGiteaIntegration(
-        boardId,
-        includeWebhookSecret,
+      const integration = await runRoute(
+        getGiteaIntegrationEffect(boardId, includeWebhookSecret),
       );
       if (!integration) {
         return c.json(null, 200);
@@ -202,17 +206,24 @@ const giteaIntegration = new Hono<{
     async (c) => {
       const { boardId } = c.req.valid("param");
       const body = c.req.valid("json");
-      await createGiteaIntegration({
-        boardId,
-        baseUrl: body.baseUrl,
-        accessToken: body.accessToken,
-        repositoryOwner: body.repositoryOwner,
-        repositoryName: body.repositoryName,
-      });
-      const integration = await getGiteaIntegration(boardId, true);
-      if (!integration) {
-        throw new HTTPException(500, { message: "Failed to load integration" });
-      }
+      const integration = await runRoute(
+        Effect.gen(function* () {
+          yield* createGiteaIntegrationEffect({
+            boardId,
+            baseUrl: body.baseUrl,
+            accessToken: body.accessToken,
+            repositoryOwner: body.repositoryOwner,
+            repositoryName: body.repositoryName,
+          });
+          const loaded = yield* getGiteaIntegrationEffect(boardId, true);
+          if (!loaded) {
+            return yield* new GiteaIntegrationOperationError({
+              message: "Failed to load integration",
+            });
+          }
+          return loaded;
+        }),
+      );
       return c.json(integration);
     },
   )
@@ -247,60 +258,13 @@ const giteaIntegration = new Hono<{
       const { boardId } = c.req.valid("param");
       const body = c.req.valid("json");
 
-      const row = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "gitea"),
-        ),
-      });
-
-      if (!row) {
+      const result = await runRoute(
+        updateGiteaIntegrationEffect({ boardId, ...body }),
+      );
+      if (!result.ok) {
         return c.json({ error: "Integration not found" }, 404);
       }
-
-      let config: GiteaConfig;
-      try {
-        config = JSON.parse(row.config) as GiteaConfig;
-      } catch {
-        throw new HTTPException(500, { message: "Invalid integration config" });
-      }
-
-      if (body.commentTaskLinkOnGiteaIssue !== undefined) {
-        config = {
-          ...config,
-          commentTaskLinkOnGiteaIssue: body.commentTaskLinkOnGiteaIssue,
-        };
-      }
-
-      const validation = await validateGiteaConfig(config);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      await db
-        .update(integrationTable)
-        .set({
-          config: JSON.stringify(config),
-          isActive:
-            body.isActive !== undefined
-              ? body.isActive
-              : (row.isActive ?? true),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(integrationTable.boardId, boardId),
-            eq(integrationTable.type, "gitea"),
-          ),
-        );
-
-      const updated = await getGiteaIntegration(boardId, true);
-      if (!updated) {
-        throw new HTTPException(500, { message: "Failed to load integration" });
-      }
-      return c.json(updated, 200);
+      return c.json(result.updated, 200);
     },
   )
   .delete(
@@ -330,7 +294,7 @@ const giteaIntegration = new Hono<{
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const result = await deleteGiteaIntegration(boardId);
+      const result = await runRoute(deleteGiteaIntegrationEffect(boardId));
       return c.json(result);
     },
   )
@@ -386,21 +350,36 @@ const giteaIntegration = new Hono<{
     requireOrganizationPermission({ task: ["create"] }),
     async (c) => {
       const { boardId } = c.req.valid("json");
-      const result = await importGiteaIssues(boardId);
+      const result = await runRoute(importGiteaIssuesEffect(boardId));
       return c.json(result);
     },
   );
 
-/** First-class Repo Gitea webhook: identify the repo from its signed payload. */
-export async function handleGiteaWebhookRoute(c: Context) {
-  const arrayBuffer = await c.req.arrayBuffer();
+const webhookEffect = Effect.fn("giteaIntegration.webhook")(function* (
+  c: Context,
+) {
+  const arrayBuffer = yield* Effect.tryPromise({
+    try: () => c.req.arrayBuffer(),
+    catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+  });
   const body = Buffer.from(arrayBuffer).toString("utf8");
   const signature =
     c.req.header("x-gitea-signature") || c.req.header("X-Gitea-Signature");
-  const result = await handleGiteaWebhookRequest(body, signature);
+  const result = yield* Effect.tryPromise({
+    try: () => handleGiteaWebhookRequest(body, signature),
+    catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+  });
 
-  if (!result.success) return c.json({ error: result.error }, 400);
-  return c.json({ status: "success" });
+  if (!result.success) {
+    return { status: 400 as const, body: { error: result.error } };
+  }
+  return { status: 200 as const, body: { status: "success" } };
+});
+
+/** First-class Repo Gitea webhook: identify the repo from its signed payload. */
+export async function handleGiteaWebhookRoute(c: Context) {
+  const result = await runRoute(webhookEffect(c));
+  return c.json(result.body, result.status);
 }
 
 export default giteaIntegration;

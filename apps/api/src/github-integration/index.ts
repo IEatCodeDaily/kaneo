@@ -1,26 +1,26 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
-import { boardTable, integrationTable } from "../database/schema";
-import {
-  type GitHubConfig,
-  validateGitHubConfig,
-} from "../plugins/github/config";
+import { boardTable } from "../database/schema";
+import { runRoute } from "../effect/route";
 import { handleGitHubWebhook } from "../plugins/github/webhook-handler";
 import { githubIntegrationSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { validateOrganizationAccess } from "../utils/validate-organization-access";
-import createGithubIntegration from "./controllers/create-github-integration";
-import deleteGithubIntegration from "./controllers/delete-github-integration";
-import getGithubIntegration from "./controllers/get-github-integration";
-import { importIssues } from "./controllers/import-issues";
-import listUserRepositories from "./controllers/list-user-repositories";
-import verifyGithubInstallation from "./controllers/verify-github-installation";
+import { createGithubIntegrationEffect } from "./controllers/create-github-integration";
+import { deleteGithubIntegrationEffect } from "./controllers/delete-github-integration";
+import { getGithubIntegrationEffect } from "./controllers/get-github-integration";
+import { importIssuesEffect } from "./controllers/import-issues";
+import { listUserRepositoriesEffect } from "./controllers/list-user-repositories";
+import { updateGithubIntegrationEffect } from "./controllers/update-github-integration";
+import { verifyGithubInstallationEffect } from "./controllers/verify-github-installation";
+import { GitHubIntegrationOperationError } from "./errors";
 
 const githubAppInfoSchema = v.object({
   appName: v.nullable(v.string()),
@@ -98,7 +98,7 @@ const githubIntegration = new Hono<{
       },
     }),
     async (c) => {
-      const repositories = await listUserRepositories();
+      const repositories = await runRoute(listUserRepositoriesEffect());
       return c.json(repositories);
     },
   )
@@ -127,10 +127,12 @@ const githubIntegration = new Hono<{
     async (c) => {
       const { repositoryOwner, repositoryName } = c.req.valid("json");
 
-      const verification = await verifyGithubInstallation({
-        repositoryOwner,
-        repositoryName,
-      });
+      const verification = await runRoute(
+        verifyGithubInstallationEffect({
+          repositoryOwner,
+          repositoryName,
+        }),
+      );
 
       return c.json(verification);
     },
@@ -154,7 +156,7 @@ const githubIntegration = new Hono<{
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const integration = await getGithubIntegration(boardId);
+      const integration = await runRoute(getGithubIntegrationEffect(boardId));
       return c.json(integration);
     },
   )
@@ -187,11 +189,13 @@ const githubIntegration = new Hono<{
       const { boardId } = c.req.valid("param");
       const { repositoryOwner, repositoryName } = c.req.valid("json");
 
-      const integration = await createGithubIntegration({
-        boardId,
-        repositoryOwner,
-        repositoryName,
-      });
+      const integration = await runRoute(
+        createGithubIntegrationEffect({
+          boardId,
+          repositoryOwner,
+          repositoryName,
+        }),
+      );
 
       return c.json(integration);
     },
@@ -233,57 +237,13 @@ const githubIntegration = new Hono<{
       const { boardId } = c.req.valid("param");
       const body = c.req.valid("json");
 
-      const row = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "github"),
-        ),
-      });
-
-      if (!row) {
+      const result = await runRoute(
+        updateGithubIntegrationEffect({ boardId, ...body }),
+      );
+      if (!result.ok) {
         return c.json({ error: "Integration not found" }, 404);
       }
-
-      let config: GitHubConfig;
-      try {
-        config = JSON.parse(row.config) as GitHubConfig;
-      } catch {
-        throw new HTTPException(500, { message: "Invalid integration config" });
-      }
-
-      if (body.commentTaskLinkOnGitHubIssue !== undefined) {
-        config = {
-          ...config,
-          commentTaskLinkOnGitHubIssue: body.commentTaskLinkOnGitHubIssue,
-        };
-      }
-
-      const validation = await validateGitHubConfig(config);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      await db
-        .update(integrationTable)
-        .set({
-          config: JSON.stringify(config),
-          isActive:
-            body.isActive !== undefined
-              ? body.isActive
-              : (row.isActive ?? true),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(integrationTable.boardId, boardId),
-            eq(integrationTable.type, "github"),
-          ),
-        );
-
-      const updated = await getGithubIntegration(boardId);
-      return c.json(updated, 200);
+      return c.json(result.updated, 200);
     },
   )
   .delete(
@@ -306,7 +266,7 @@ const githubIntegration = new Hono<{
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const result = await deleteGithubIntegration(boardId);
+      const result = await runRoute(deleteGithubIntegrationEffect(boardId));
       return c.json(result);
     },
   )
@@ -360,38 +320,46 @@ const githubIntegration = new Hono<{
     requireOrganizationPermission({ task: ["create"] }),
     async (c) => {
       const { boardId } = c.req.valid("json");
-      const result = await importIssues(boardId);
+      const result = await runRoute(importIssuesEffect(boardId));
       return c.json(result);
     },
   );
 
-export async function handleGithubWebhookRoute(c: Context) {
-  const arrayBuffer = await c.req.arrayBuffer();
+const webhookEffect = Effect.fn("githubIntegration.webhook")(function* (
+  c: Context,
+) {
+  const arrayBuffer = yield* Effect.tryPromise({
+    try: () => c.req.arrayBuffer(),
+    catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+  });
   const body = Buffer.from(arrayBuffer).toString("utf8");
 
   const signature = c.req.header("x-hub-signature-256");
   if (!signature) {
-    return c.json({ error: "Missing signature" }, 400);
+    return { status: 400 as const, body: { error: "Missing signature" } };
   }
 
   const eventName = c.req.header("x-github-event");
   if (!eventName) {
-    return c.json({ error: "Missing event name" }, 400);
+    return { status: 400 as const, body: { error: "Missing event name" } };
   }
 
   const deliveryId = c.req.header("x-github-delivery") || "";
 
-  const result = await handleGitHubWebhook(
-    body,
-    signature,
-    eventName,
-    deliveryId,
-  );
+  const result = yield* Effect.tryPromise({
+    try: () => handleGitHubWebhook(body, signature, eventName, deliveryId),
+    catch: (cause) => new GitHubIntegrationOperationError({ cause }),
+  });
 
   if (!result.success) {
-    return c.json({ error: result.error }, 400);
+    return { status: 400 as const, body: { error: result.error } };
   }
 
-  return c.json({ status: "success" });
+  return { status: 200 as const, body: { status: "success" } };
+});
+
+export async function handleGithubWebhookRoute(c: Context) {
+  const result = await runRoute(webhookEffect(c));
+  return c.json(result.body, result.status);
 }
 export default githubIntegration;

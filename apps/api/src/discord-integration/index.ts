@@ -1,19 +1,17 @@
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
-import { integrationTable } from "../database/schema";
-import {
-  type DiscordConfig,
-  defaultDiscordEvents,
-  normalizeDiscordConfig,
-  validateDiscordConfig,
-} from "../plugins/discord/config";
+import { runRoute } from "../effect/route";
+import { normalizeDiscordConfig } from "../plugins/discord/config";
 import { discordIntegrationSchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
+import {
+  createDiscordIntegrationEffect,
+  deleteDiscordIntegrationEffect,
+  getDiscordIntegrationEffect,
+  updateDiscordIntegrationEffect,
+} from "./controllers/discord-controller";
 
 const discordIntegration = new Hono<{
   Variables: {
@@ -26,64 +24,6 @@ const discordIntegration = new Hono<{
     };
   };
 }>();
-
-function maskWebhookUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    const parts = url.pathname.split("/").filter(Boolean);
-    const last = parts[parts.length - 1] ?? "";
-    const maskedLast =
-      last.length > 8 ? `${last.slice(0, 4)}…${last.slice(-4)}` : "••••";
-    return `${url.origin}/${parts.slice(0, -1).join("/")}/${maskedLast}`;
-  } catch {
-    return "Configured";
-  }
-}
-
-function toResponse(integration: {
-  id: string;
-  boardId: string;
-  config: string;
-  isActive: boolean | null;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
-  const config = normalizeDiscordConfig(
-    JSON.parse(integration.config) as DiscordConfig,
-  );
-
-  return {
-    id: integration.id,
-    boardId: integration.boardId,
-    channelName: config.channelName ?? null,
-    webhookConfigured: Boolean(config.webhookUrl),
-    maskedWebhookUrl: config.webhookUrl
-      ? maskWebhookUrl(config.webhookUrl)
-      : "",
-    events: {
-      ...defaultDiscordEvents,
-      ...(config.events ?? {}),
-    },
-    isActive: integration.isActive,
-    createdAt: integration.createdAt,
-    updatedAt: integration.updatedAt,
-  };
-}
-
-async function getDiscordIntegration(boardId: string) {
-  const integration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "discord"),
-    ),
-  });
-
-  if (!integration) {
-    return null;
-  }
-
-  return toResponse(integration);
-}
 
 const discordEventsSchema = v.object({
   taskCreated: v.optional(v.boolean()),
@@ -118,7 +58,7 @@ discordIntegration
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
-      const integration = await getDiscordIntegration(boardId);
+      const integration = await runRoute(getDiscordIntegrationEffect(boardId));
       return c.json(integration);
     },
   )
@@ -160,31 +100,9 @@ discordIntegration
         events: body.events,
       });
 
-      const validation = await validateDiscordConfig(config);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      await db
-        .insert(integrationTable)
-        .values({
-          boardId,
-          type: "discord",
-          config: JSON.stringify(config),
-          isActive: true,
-        })
-        .onConflictDoUpdate({
-          target: [integrationTable.boardId, integrationTable.type],
-          set: {
-            config: JSON.stringify(config),
-            isActive: true,
-            updatedAt: new Date(),
-          },
-        });
-
-      const integration = await getDiscordIntegration(boardId);
+      const integration = await runRoute(
+        createDiscordIntegrationEffect({ boardId, config }),
+      );
       return c.json(integration);
     },
   )
@@ -219,54 +137,9 @@ discordIntegration
       const { boardId } = c.req.valid("param");
       const body = c.req.valid("json");
 
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "discord"),
-        ),
-      });
-
-      if (!existing) {
-        throw new HTTPException(404, {
-          message: "Discord integration not found",
-        });
-      }
-
-      const currentConfig = normalizeDiscordConfig(
-        JSON.parse(existing.config) as DiscordConfig,
+      const integration = await runRoute(
+        updateDiscordIntegrationEffect({ boardId, body }),
       );
-      const nextConfig = normalizeDiscordConfig({
-        webhookUrl: body.webhookUrl?.trim() || currentConfig.webhookUrl,
-        channelName:
-          body.channelName === undefined
-            ? currentConfig.channelName
-            : (body.channelName ?? undefined),
-        events: {
-          ...(currentConfig.events ?? {}),
-          ...(body.events ?? {}),
-        },
-      });
-
-      const validation = await validateDiscordConfig(nextConfig);
-      if (!validation.valid) {
-        throw new HTTPException(400, {
-          message: validation.errors?.join(", ") ?? "Invalid config",
-        });
-      }
-
-      await db
-        .update(integrationTable)
-        .set({
-          config: JSON.stringify(nextConfig),
-          isActive:
-            body.isActive !== undefined
-              ? body.isActive
-              : (existing.isActive ?? true),
-          updatedAt: new Date(),
-        })
-        .where(eq(integrationTable.id, existing.id));
-
-      const integration = await getDiscordIntegration(boardId);
       return c.json(integration);
     },
   )
@@ -292,24 +165,7 @@ discordIntegration
     requireOrganizationPermission({ organization: ["manage_settings"] }),
     async (c) => {
       const { boardId } = c.req.valid("param");
-
-      const existing = await db.query.integrationTable.findFirst({
-        where: and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "discord"),
-        ),
-      });
-
-      if (!existing) {
-        throw new HTTPException(404, {
-          message: "Discord integration not found",
-        });
-      }
-
-      await db
-        .delete(integrationTable)
-        .where(eq(integrationTable.id, existing.id));
-      return c.json({ success: true });
+      return c.json(await runRoute(deleteDiscordIntegrationEffect(boardId)));
     },
   );
 

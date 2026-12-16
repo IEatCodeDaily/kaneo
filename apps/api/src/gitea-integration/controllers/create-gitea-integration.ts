@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect, Result } from "effect";
 import { boardTable, integrationTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import {
   type GiteaConfig,
   getDefaultGiteaConfig,
@@ -14,8 +14,19 @@ import {
   GiteaApiError,
   verifyGiteaToken,
 } from "../../plugins/gitea/utils/gitea-api";
+import {
+  BoardNotFoundError,
+  GiteaIntegrationConflictError,
+  GiteaIntegrationForbiddenError,
+  GiteaIntegrationNotFoundError,
+  GiteaIntegrationOperationError,
+  GiteaIntegrationUnauthorizedError,
+  GiteaIntegrationValidationError,
+} from "../errors";
 
-async function createGiteaIntegration({
+export const createGiteaIntegrationEffect = Effect.fn(
+  "giteaIntegration.create",
+)(function* ({
   boardId,
   baseUrl,
   accessToken,
@@ -28,22 +39,27 @@ async function createGiteaIntegration({
   repositoryOwner: string;
   repositoryName: string;
 }) {
-  const board = await db.query.boardTable.findFirst({
-    where: eq(boardTable.id, boardId),
-  });
+  const database = yield* Database;
+  const board = yield* database.query((db) =>
+    db.query.boardTable.findFirst({
+      where: eq(boardTable.id, boardId),
+    }),
+  );
 
   if (!board) {
-    throw new HTTPException(404, { message: "Board not found" });
+    return yield* new BoardNotFoundError({ message: "Board not found" });
   }
 
   const normalizedBase = normalizeGiteaBaseUrl(baseUrl);
 
-  const existingIntegration = await db.query.integrationTable.findFirst({
-    where: and(
-      eq(integrationTable.boardId, boardId),
-      eq(integrationTable.type, "gitea"),
-    ),
-  });
+  const existingIntegration = yield* database.query((db) =>
+    db.query.integrationTable.findFirst({
+      where: and(
+        eq(integrationTable.boardId, boardId),
+        eq(integrationTable.type, "gitea"),
+      ),
+    }),
+  );
 
   let resolvedToken = accessToken?.trim() ?? "";
   if (!resolvedToken && existingIntegration) {
@@ -59,34 +75,65 @@ async function createGiteaIntegration({
   }
 
   if (!resolvedToken) {
-    throw new HTTPException(400, {
+    return yield* new GiteaIntegrationValidationError({
       message: "Personal access token is required",
     });
   }
 
-  try {
-    await verifyGiteaToken(normalizedBase, resolvedToken);
+  // One verification window over token check + repo lookup, exactly the
+  // pre-migration try: GiteaApiError maps to its status (401/403/404) or 400;
+  // anything else keeps the raw-rethrow face via the typed 500.
+  const bootstrap = yield* Effect.result(
+    Effect.gen(function* () {
+      yield* Effect.tryPromise({
+        try: () => verifyGiteaToken(normalizedBase, resolvedToken),
+        catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+      });
 
-    const client = createGiteaClient({
-      baseUrl: normalizedBase,
-      accessToken: resolvedToken,
-    });
-    await client.getRepo(repositoryOwner, repositoryName);
-  } catch (error) {
+      const client = createGiteaClient({
+        baseUrl: normalizedBase,
+        accessToken: resolvedToken,
+      });
+      yield* Effect.tryPromise({
+        try: () => client.getRepo(repositoryOwner, repositoryName),
+        catch: (cause) => new GiteaIntegrationOperationError({ cause }),
+      });
+    }),
+  );
+  if (Result.isFailure(bootstrap)) {
+    const error = bootstrap.failure.cause;
     if (error instanceof GiteaApiError) {
-      throw new HTTPException(
+      const status =
         error.status === 401 || error.status === 403 || error.status === 404
           ? error.status
-          : 400,
-        { message: error.message },
-      );
+          : 400;
+      if (status === 401) {
+        return yield* new GiteaIntegrationUnauthorizedError({
+          message: error.message,
+        });
+      }
+      if (status === 403) {
+        return yield* new GiteaIntegrationForbiddenError({
+          message: error.message,
+        });
+      }
+      if (status === 404) {
+        return yield* new GiteaIntegrationNotFoundError({
+          message: error.message,
+        });
+      }
+      return yield* new GiteaIntegrationValidationError({
+        message: error.message,
+      });
     }
-    throw error;
+    return yield* new GiteaIntegrationOperationError({ cause: error });
   }
 
-  const allGitea = await db.query.integrationTable.findMany({
-    where: eq(integrationTable.type, "gitea"),
-  });
+  const allGitea = yield* database.query((db) =>
+    db.query.integrationTable.findMany({
+      where: eq(integrationTable.type, "gitea"),
+    }),
+  );
 
   for (const integration of allGitea) {
     if (integration.boardId === boardId) {
@@ -95,25 +142,14 @@ async function createGiteaIntegration({
     if (!integration.isActive) {
       continue;
     }
+    let cfg: {
+      baseUrl?: string;
+      repositoryOwner?: string;
+      repositoryName?: string;
+    };
     try {
-      const cfg = JSON.parse(integration.config) as {
-        baseUrl?: string;
-        repositoryOwner?: string;
-        repositoryName?: string;
-      };
-      if (
-        normalizeGiteaBaseUrl(cfg.baseUrl ?? "") === normalizedBase &&
-        cfg.repositoryOwner === repositoryOwner &&
-        cfg.repositoryName === repositoryName
-      ) {
-        throw new HTTPException(409, {
-          message: `Repository ${repositoryOwner}/${repositoryName} on this Gitea instance is already linked to another board`,
-        });
-      }
+      cfg = JSON.parse(integration.config);
     } catch (error) {
-      if (error instanceof HTTPException) {
-        throw error;
-      }
       console.warn(
         "Skipping invalid Gitea integration config during conflict check",
         {
@@ -121,6 +157,16 @@ async function createGiteaIntegration({
           error,
         },
       );
+      continue;
+    }
+    if (
+      normalizeGiteaBaseUrl(cfg.baseUrl ?? "") === normalizedBase &&
+      cfg.repositoryOwner === repositoryOwner &&
+      cfg.repositoryName === repositoryName
+    ) {
+      return yield* new GiteaIntegrationConflictError({
+        message: `Repository ${repositoryOwner}/${repositoryName} on this Gitea instance is already linked to another board`,
+      });
     }
   }
 
@@ -147,31 +193,35 @@ async function createGiteaIntegration({
     webhookSecret,
   );
 
-  const validation = await validateGiteaConfig(config);
+  const validation = yield* Effect.promise(() =>
+    Promise.resolve(validateGiteaConfig(config)),
+  );
   if (!validation.valid) {
-    throw new HTTPException(400, {
+    return yield* new GiteaIntegrationValidationError({
       message: validation.errors?.join(", ") ?? "Invalid config",
     });
   }
 
   if (existingIntegration) {
-    const [updated] = await db
-      .update(integrationTable)
-      .set({
-        config: JSON.stringify(config),
-        isActive: true,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(integrationTable.boardId, boardId),
-          eq(integrationTable.type, "gitea"),
-        ),
-      )
-      .returning();
+    const [updated] = yield* database.query((db) =>
+      db
+        .update(integrationTable)
+        .set({
+          config: JSON.stringify(config),
+          isActive: true,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(integrationTable.boardId, boardId),
+            eq(integrationTable.type, "gitea"),
+          ),
+        )
+        .returning(),
+    );
 
     if (!updated) {
-      throw new HTTPException(500, {
+      return yield* new GiteaIntegrationOperationError({
         message: "Failed to update Gitea integration",
       });
     }
@@ -189,18 +239,20 @@ async function createGiteaIntegration({
     };
   }
 
-  const [newIntegration] = await db
-    .insert(integrationTable)
-    .values({
-      boardId,
-      type: "gitea",
-      config: JSON.stringify(config),
-      isActive: true,
-    })
-    .returning();
+  const [newIntegration] = yield* database.query((db) =>
+    db
+      .insert(integrationTable)
+      .values({
+        boardId,
+        type: "gitea",
+        config: JSON.stringify(config),
+        isActive: true,
+      })
+      .returning(),
+  );
 
   if (!newIntegration) {
-    throw new HTTPException(500, {
+    return yield* new GiteaIntegrationOperationError({
       message: "Failed to create Gitea integration",
     });
   }
@@ -216,6 +268,15 @@ async function createGiteaIntegration({
     createdAt: newIntegration.createdAt,
     updatedAt: newIntegration.updatedAt,
   };
-}
+});
+
+/** Promise boundary (same signature as before the migration). */
+const createGiteaIntegration = (input: {
+  boardId: string;
+  baseUrl: string;
+  accessToken: string | undefined;
+  repositoryOwner: string;
+  repositoryName: string;
+}) => Effect.runPromise(createGiteaIntegrationEffect(input));
 
 export default createGiteaIntegration;
