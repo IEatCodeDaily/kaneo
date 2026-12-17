@@ -34,8 +34,8 @@ beforeAll(async () => {
   base = `http://${hostname}:${server.port}`;
 });
 
-afterAll(() => {
-  server.stop(true);
+afterAll(async () => {
+  await server.stop(true);
 });
 
 async function signUp() {

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
-import { resetShapeLogForTests } from "../../apps/api/src/notification/shape-log";
+import {
+  notificationShapeHandle,
+  resetShapeLogForTests,
+} from "../../apps/api/src/notification/shape-log";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createOrganizationMember } from "./helpers/fixtures";
@@ -331,6 +334,8 @@ describe("notification shape endpoint", () => {
 
     const live = await livePromise;
     expect(live.status).toBe(409);
+    expect(live.headers.get("electric-handle")).toBe(notificationShapeHandle());
+    expect(live.headers.get("electric-handle")).not.toBe(handle);
     const messages = (await live.json()) as ShapeMessage[];
     expect(messages[0].headers.control).toBe("must-refetch");
   });

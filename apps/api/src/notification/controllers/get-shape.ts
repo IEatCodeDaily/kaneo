@@ -217,9 +217,8 @@ export default async function getNotificationShape({
     if (!result.servicable) {
       // The log restarted while this request was holding: the offset's epoch
       // no longer matches, so anything served from the new log would be
-      // silent divergence. Re-read the handle: if this process died and a
-      // replacement is serving, the reset must carry the NEW process's
-      // handle, never the one captured before the hold.
+      // silent divergence. Re-read the handle — it changes only on a log
+      // reset, never mid-boot — so the reset never carries a stale one.
       return mustRefetchResponse(notificationShapeHandle());
     }
 
