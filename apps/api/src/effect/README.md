@@ -264,3 +264,46 @@ diverge.
    sub-issue parent/child lookups, initiative projection/detail/digest
    fan-outs). Check the PRE-migration source for concurrency at every
    fan-out — a sequential-looking migration is a behavior change.
+
+## The `plugins/` boundary (E6 audit — binding)
+
+`apps/api/src/plugins/` is the **integration-plugin framework** (github,
+gitea, slack, discord, telegram, generic-webhook) — not Better Auth
+configuration (that lives entirely in `src/auth.ts`). The E6 audit
+classified all 81 files — **24 pure framework config (a), 57 boundary
+glue with documented carve-outs (c), 0 worth migrating (b)** — and
+migrated **nothing**: the subsystem is
+fire-and-forget end to end, so Effect's typed error channel has no
+consumer on this path.
+
+The swallow chain, by design (verified E6):
+
+1. the event bus (`events/index.ts` `subscribeToEvent`) wraps every
+   subscriber in try/catch — a throwing handler never propagates;
+2. `plugins/registry.ts` broadcasts fan out per-plugin with per-plugin
+   try/catch — one failing Slack webhook must not fail the task creation
+   that triggered it;
+3. webhook ingress (`handleGitHubWebhook`, `handleGiteaWebhookRequest`)
+   already returns `{ success, error }` result objects, and config
+   validators return `{ valid, errors }` — failure-as-data at the seam.
+
+Rules for later waves:
+
+- **Do not migrate `plugins/` piecemeal.** Its Promise faces are the
+  sanctioned seam consumed by migrated Effect code (repo services consume
+  `getInstallationOctokit`, task's Promise twins are consumed in the
+  reverse direction) and by the `*-integration` controller modules. An
+  internal-Effect-with-Promise-wrapper rewrite is no-Effect-for-nothing.
+- **Sanctioned carve-outs inside `plugins/`** (naked throws that stay —
+  exactly 35 sites: `grep -rn 'throw new' apps/api/src/plugins
+  --include='*.ts' | grep -v '\.test\.' | wc -l`):
+  client/config guards (`assertPublicWebhookDestination`,
+  `normalizeGiteaBaseUrl`, the per-provider HTTP clients — their throws
+  feed result-faced validators or the broadcast swallow),
+  `getInstallationOctokit`/`getInstallationIdForRepo`,
+  `createExternalLink`'s empty-returning guard, and the boot-time
+  `registerPlugin` duplicate guard.
+- If `plugins/` ever migrates, migrate registry + handlers + their event
+  consumers as one unit and preserve the swallow semantics byte-for-byte;
+  the broadcast's console.error-on-failure is a behavior contract, not
+  noise to clean up.
