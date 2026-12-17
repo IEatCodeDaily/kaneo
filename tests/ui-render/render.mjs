@@ -731,28 +731,43 @@ async function workPageChecks(page, name, text, phone = false) {
 
 // Theme acceptance fixtures: reproduce the owner's 31 / 2 + 50 sidebar.
 async function themeInboxFixtures(ctx) {
-  await ctx.route("**/api/notification/unread-count", (route) =>
-    route.fulfill({ json: { count: 31 } }),
-  );
-  await ctx.route("**/api/task/my-tasks?*", (route) =>
-    route.fulfill({
-      json: Array.from({ length: 50 }, (_, i) => ({
-        ...tasks[0],
-        id: `assigned-${i}`,
-      })),
-    }),
-  );
-  await ctx.route("**/api/flag/mine?*", (route) =>
-    route.fulfill({
-      json: [
-        { taskId: tasks[0].id, resolvedAt: null },
-        { taskId: tasks[1].id, resolvedAt: null },
-      ],
-    }),
-  );
-  await ctx.route("**/api/notification", (route) =>
-    route.fulfill({
-      json: tasks.slice(0, 3).map((task, i) => ({
+  // The unread badge derives from the TanStack DB collection, which syncs
+  // over the Electric shape endpoint — mock the shape, not the legacy list
+  // endpoints the collection no longer calls. 31 unread rows reproduce the
+  // owner's badge; the live resume answers up-to-date so the state settles.
+  await ctx.route("**/api/notification/shape*", (route) => {
+    const offset =
+      new URL(route.request().url()).searchParams.get("offset") ?? "-1";
+    const headers = {
+      "electric-handle": "theme-shape",
+      "electric-offset": "1",
+      "electric-schema": JSON.stringify({
+        id: { type: "text" },
+        user_id: { type: "text" },
+        title: { type: "text" },
+        content: { type: "text" },
+        type: { type: "text" },
+        event_data: { type: "jsonb" },
+        is_read: { type: "bool" },
+        resource_id: { type: "text" },
+        resource_type: { type: "text" },
+        created_at: { type: "timestamptz" },
+        updated_at: { type: "timestamptz" },
+      }),
+      "access-control-allow-origin": "http://localhost:5173",
+      "access-control-allow-credentials": "true",
+      "access-control-expose-headers":
+        "electric-handle,electric-offset,electric-cursor,electric-schema",
+    };
+    if (offset !== "-1") {
+      return route.fulfill({
+        headers,
+        json: [{ headers: { control: "up-to-date" } }],
+      });
+    }
+    const rows = Array.from({ length: 31 }, (_, i) => {
+      const task = tasks[i % 3];
+      return {
         id: `theme-notification-${i}`,
         type: "task_updated",
         title: "Ticket updated",
@@ -772,7 +787,34 @@ async function themeInboxFixtures(ctx) {
           taskStatusSlug: task.status,
           actorName: "Ayu Saraswati",
         },
+      };
+    });
+    return route.fulfill({
+      headers,
+      json: [
+        ...rows.map((row) => ({
+          key: row.id,
+          value: row,
+          headers: { operation: "insert" },
+        })),
+        { headers: { control: "up-to-date" } },
+      ],
+    });
+  });
+  await ctx.route("**/api/task/my-tasks?*", (route) =>
+    route.fulfill({
+      json: Array.from({ length: 50 }, (_, i) => ({
+        ...tasks[0],
+        id: `assigned-${i}`,
       })),
+    }),
+  );
+  await ctx.route("**/api/flag/mine?*", (route) =>
+    route.fulfill({
+      json: [
+        { taskId: tasks[0].id, resolvedAt: null },
+        { taskId: tasks[1].id, resolvedAt: null },
+      ],
     }),
   );
   await ctx.addInitScript(

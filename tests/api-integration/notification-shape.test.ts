@@ -93,6 +93,15 @@ describe("notification shape endpoint", () => {
     expect(response.headers.get("electric-handle")).toBeTruthy();
     const offset = response.headers.get("electric-offset");
     expect(offset).toBeTruthy();
+    // The Electric client validates these headers by name over CORS: the
+    // schema must travel with every response, and the expose list must make
+    // the electric headers readable cross-origin (dev: :5173 -> :1337).
+    expect(response.headers.get("electric-schema")).toContain('"type"');
+    expect(
+      response.headers
+        .get("access-control-expose-headers")
+        ?.includes("electric-offset"),
+    ).toBe(true);
 
     const messages = (await response.json()) as ShapeMessage[];
     const inserts = changeMessages(messages);

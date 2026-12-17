@@ -14,6 +14,24 @@ import getUnreadNotificationCount from "./controllers/get-unread-notification-co
 import markAllNotificationsAsRead from "./controllers/mark-all-notifications-as-read";
 import markAsRead from "./controllers/mark-notification-as-read";
 import { appendShapeDelete } from "./shape-log";
+
+// The Electric client requires the schema header on every shape response; it
+// describes the notification table's columns as Postgres types. Values travel
+// JSON-encoded in the message bodies regardless.
+const NOTIFICATION_SHAPE_SCHEMA = JSON.stringify({
+  id: { type: "text" },
+  user_id: { type: "text" },
+  title: { type: "text" },
+  content: { type: "text" },
+  type: { type: "text" },
+  event_data: { type: "jsonb" },
+  is_read: { type: "bool" },
+  resource_id: { type: "text" },
+  resource_type: { type: "text" },
+  created_at: { type: "timestamptz" },
+  updated_at: { type: "timestamptz" },
+});
+
 import {
   getAssignmentNotificationRecipientIds,
   getTaskNotificationContext,
@@ -158,9 +176,15 @@ const notification = new Hono<{
       if (result.status === 409) {
         return c.json(result.messages, 409);
       }
-      c.header("electric-handle", result.handle);
-      c.header("electric-offset", result.offset);
-      return c.json(result.messages);
+      // Set on the returned Response, not via c.header(): the global CORS
+      // middleware initialized the context response before this handler, and
+      // c.header() + c.json() here rebuilt the response without the
+      // Access-Control-Expose-Headers the Electric client depends on.
+      const response = c.json(result.messages);
+      response.headers.set("electric-handle", result.handle);
+      response.headers.set("electric-offset", result.offset);
+      response.headers.set("electric-schema", NOTIFICATION_SHAPE_SCHEMA);
+      return response;
     },
   )
   .post(

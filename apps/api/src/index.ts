@@ -231,6 +231,14 @@ export function createApp() {
     "*",
     cors({
       credentials: true,
+      // The Electric shape client reads response headers by name and fails
+      // its sync when CORS hides them (cross-origin dev: :5173 -> :1337).
+      exposeHeaders: [
+        "electric-handle",
+        "electric-offset",
+        "electric-cursor",
+        "electric-schema",
+      ],
       origin: (origin) => {
         // Reflecting an arbitrary origin alongside credentials lets any site
         // read authenticated responses, so it stays a development convenience.
