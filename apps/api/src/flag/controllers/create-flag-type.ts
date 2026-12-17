@@ -1,9 +1,14 @@
 import { and, eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { boardTable, flagTypeTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import {
+  BoardNotFoundError,
+  FlagConflictError,
+  FlagOperationError,
+} from "../errors";
 
-async function createFlagType({
+export const createFlagTypeEffect = Effect.fn("flag.createType")(function* ({
   boardId,
   name,
   color,
@@ -16,46 +21,64 @@ async function createFlagType({
   icon?: string | null;
   position?: number;
 }) {
-  const [board] = await db
-    .select({ id: boardTable.id })
-    .from(boardTable)
-    .where(eq(boardTable.id, boardId))
-    .limit(1);
+  const database = yield* Database;
+  const [board] = yield* database.query((db) =>
+    db
+      .select({ id: boardTable.id })
+      .from(boardTable)
+      .where(eq(boardTable.id, boardId))
+      .limit(1),
+  );
 
   if (!board) {
-    throw new HTTPException(404, { message: "Board not found" });
+    return yield* new BoardNotFoundError({ message: "Board not found" });
   }
 
-  const [duplicate] = await db
-    .select({ id: flagTypeTable.id })
-    .from(flagTypeTable)
-    .where(
-      and(eq(flagTypeTable.boardId, boardId), eq(flagTypeTable.name, name)),
-    )
-    .limit(1);
+  const [duplicate] = yield* database.query((db) =>
+    db
+      .select({ id: flagTypeTable.id })
+      .from(flagTypeTable)
+      .where(
+        and(eq(flagTypeTable.boardId, boardId), eq(flagTypeTable.name, name)),
+      )
+      .limit(1),
+  );
 
   if (duplicate) {
-    throw new HTTPException(409, {
+    return yield* new FlagConflictError({
       message: "A flag type with this name already exists on this board",
     });
   }
 
-  const [flagType] = await db
-    .insert(flagTypeTable)
-    .values({
-      boardId,
-      name,
-      color: color ?? null,
-      icon: icon ?? null,
-      position: position ?? 0,
-    })
-    .returning();
+  const [flagType] = yield* database.query((db) =>
+    db
+      .insert(flagTypeTable)
+      .values({
+        boardId,
+        name,
+        color: color ?? null,
+        icon: icon ?? null,
+        position: position ?? 0,
+      })
+      .returning(),
+  );
 
   if (!flagType) {
-    throw new HTTPException(500, { message: "Failed to create flag type" });
+    return yield* new FlagOperationError({
+      message: "Failed to create flag type",
+    });
   }
 
   return flagType;
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const createFlagType = (input: {
+  boardId: string;
+  name: string;
+  color?: string | null;
+  icon?: string | null;
+  position?: number;
+}) => Effect.runPromise(createFlagTypeEffect(input));
 
 export default createFlagType;

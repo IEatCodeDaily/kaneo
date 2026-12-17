@@ -1,12 +1,14 @@
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { notificationPreferenceSchema } from "../schemas";
 import {
-  deleteOrganizationRule,
-  getNotificationPreferences,
-  updateNotificationPreferences,
-  upsertOrganizationRule,
+  deleteOrganizationRuleEffect,
+  getNotificationPreferencesEffect,
+  updateNotificationPreferencesEffect,
+  upsertOrganizationRuleEffect,
 } from "./service";
 
 const httpErrorSchema = v.object({ message: v.string() });
@@ -67,8 +69,14 @@ notificationPreferences
     async (c) => {
       const userId = c.get("userId");
       const userEmail = c.get("userEmail");
-      return c.json(
-        await getNotificationPreferences(userId, userEmail || null),
+      return runRoute(
+        Effect.gen(function* () {
+          const preferences = yield* getNotificationPreferencesEffect(
+            userId,
+            userEmail || null,
+          );
+          return c.json(preferences);
+        }),
       );
     },
   )
@@ -135,8 +143,15 @@ notificationPreferences
       const userEmail = c.get("userEmail");
       const body = c.req.valid("json");
 
-      return c.json(
-        await updateNotificationPreferences(userId, userEmail || null, body),
+      return runRoute(
+        Effect.gen(function* () {
+          const preferences = yield* updateNotificationPreferencesEffect(
+            userId,
+            userEmail || null,
+            body,
+          );
+          return c.json(preferences);
+        }),
       );
     },
   )
@@ -183,13 +198,16 @@ notificationPreferences
       const { organizationId } = c.req.valid("param");
       const body = c.req.valid("json");
 
-      return c.json(
-        await upsertOrganizationRule(
-          userId,
-          organizationId,
-          userEmail || null,
-          body,
-        ),
+      return runRoute(
+        Effect.gen(function* () {
+          const preferences = yield* upsertOrganizationRuleEffect(
+            userId,
+            organizationId,
+            userEmail || null,
+            body,
+          );
+          return c.json(preferences);
+        }),
       );
     },
   )
@@ -240,8 +258,15 @@ notificationPreferences
       const userEmail = c.get("userEmail");
       const { organizationId } = c.req.valid("param");
 
-      return c.json(
-        await deleteOrganizationRule(userId, organizationId, userEmail || null),
+      return runRoute(
+        Effect.gen(function* () {
+          const preferences = yield* deleteOrganizationRuleEffect(
+            userId,
+            organizationId,
+            userEmail || null,
+          );
+          return c.json(preferences);
+        }),
       );
     },
   );

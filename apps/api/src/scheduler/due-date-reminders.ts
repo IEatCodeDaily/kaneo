@@ -1,12 +1,13 @@
 import { and, between, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
 import {
   columnTable,
   taskReminderSentTable,
   taskTable,
   userNotificationPreferenceTable,
 } from "../database/schema";
-import createNotification from "../notification/controllers/create-notification";
+import { Database } from "../database/service";
+import { createNotificationEffect } from "../notification/controllers/create-notification";
 import { REMINDER_WINDOW_MINUTES } from "./reminder-timing";
 
 type ReminderType = "configured_before" | "overdue";
@@ -32,55 +33,7 @@ function buildWindows(now: Date) {
   };
 }
 
-async function getTasksNeedingReminder(
-  windowStart: Date,
-  windowEnd: Date,
-  reminderType: ReminderType,
-) {
-  const results = await db
-    .select({
-      id: taskTable.id,
-      title: taskTable.title,
-      userId: taskTable.userId,
-      dueDate: taskTable.dueDate,
-      boardId: taskTable.boardId,
-      leadTimeMinutes:
-        userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes,
-    })
-    .from(taskTable)
-    .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
-    .leftJoin(
-      userNotificationPreferenceTable,
-      eq(userNotificationPreferenceTable.userId, taskTable.userId),
-    )
-    .leftJoin(
-      taskReminderSentTable,
-      and(
-        eq(taskReminderSentTable.taskId, taskTable.id),
-        eq(taskReminderSentTable.reminderType, reminderType),
-      ),
-    )
-    .where(
-      and(
-        isNotNull(taskTable.userId),
-        isNotNull(taskTable.dueDate),
-        reminderType === "configured_before"
-          ? sql`${taskTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${windowStart.toISOString()} AND ${windowEnd.toISOString()}`
-          : between(taskTable.dueDate, windowStart, windowEnd),
-        isNull(taskReminderSentTable.id),
-        or(
-          isNull(userNotificationPreferenceTable.id),
-          eq(userNotificationPreferenceTable.dueDateReminderEnabled, true),
-        ),
-        // Exclude tasks in final columns (completed); include tasks with no column
-        or(isNull(columnTable.isFinal), eq(columnTable.isFinal, false)),
-      ),
-    );
-
-  return results;
-}
-
-async function processReminder(
+const processReminderEffect = Effect.fn("scheduler.processReminder")(function* (
   task: {
     id: string;
     title: string;
@@ -92,35 +45,40 @@ async function processReminder(
   reminderType: ReminderType,
   notificationType: "due_date_reminder" | "task_overdue",
 ) {
+  const database = yield* Database;
   if (!task.userId) return;
 
   // Insert sent record first — if it already exists, skip notification
-  try {
-    const [inserted] = await db
-      .insert(taskReminderSentTable)
-      .values({
-        taskId: task.id,
-        reminderType,
-      })
-      .onConflictDoNothing({
-        target: [
-          taskReminderSentTable.taskId,
-          taskReminderSentTable.reminderType,
-        ],
-      })
-      .returning();
+  const [inserted] = yield* database
+    .query((db) =>
+      db
+        .insert(taskReminderSentTable)
+        .values({
+          taskId: task.id,
+          reminderType,
+        })
+        .onConflictDoNothing({
+          target: [
+            taskReminderSentTable.taskId,
+            taskReminderSentTable.reminderType,
+          ],
+        })
+        .returning(),
+    )
+    .pipe(
+      Effect.catch((error) => {
+        console.error("Failed to record due date reminder", {
+          taskId: task.id,
+          reminderType,
+          error,
+        });
+        return Effect.succeed([]);
+      }),
+    );
 
-    if (!inserted) return;
-  } catch (error) {
-    console.error("Failed to record due date reminder", {
-      taskId: task.id,
-      reminderType,
-      error,
-    });
-    return;
-  }
+  if (!inserted) return;
 
-  await createNotification({
+  yield* createNotificationEffect({
     userId: task.userId,
     type: notificationType,
     eventData: {
@@ -132,36 +90,90 @@ async function processReminder(
     resourceId: task.id,
     resourceType: "task",
   });
-}
+});
 
-export async function checkDueDateReminders(): Promise<void> {
+export const checkDueDateRemindersEffect = Effect.fn(
+  "scheduler.dueDateReminders",
+)(function* () {
+  const database = yield* Database;
   const now = new Date();
   const windows = buildWindows(now);
 
   for (const window of Object.values(windows)) {
-    try {
-      const tasks = await getTasksNeedingReminder(
-        window.start,
-        window.end,
-        window.type,
+    const tasks = yield* database
+      .query((db) =>
+        db
+          .select({
+            id: taskTable.id,
+            title: taskTable.title,
+            userId: taskTable.userId,
+            dueDate: taskTable.dueDate,
+            boardId: taskTable.boardId,
+            leadTimeMinutes:
+              userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes,
+          })
+          .from(taskTable)
+          .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
+          .leftJoin(
+            userNotificationPreferenceTable,
+            eq(userNotificationPreferenceTable.userId, taskTable.userId),
+          )
+          .leftJoin(
+            taskReminderSentTable,
+            and(
+              eq(taskReminderSentTable.taskId, taskTable.id),
+              eq(taskReminderSentTable.reminderType, window.type),
+            ),
+          )
+          .where(
+            and(
+              isNotNull(taskTable.userId),
+              isNotNull(taskTable.dueDate),
+              window.type === "configured_before"
+                ? sql`${taskTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${window.start.toISOString()} AND ${window.end.toISOString()}`
+                : between(taskTable.dueDate, window.start, window.end),
+              isNull(taskReminderSentTable.id),
+              or(
+                isNull(userNotificationPreferenceTable.id),
+                eq(
+                  userNotificationPreferenceTable.dueDateReminderEnabled,
+                  true,
+                ),
+              ),
+              // Exclude tasks in final columns (completed); include tasks with no column
+              or(isNull(columnTable.isFinal), eq(columnTable.isFinal, false)),
+            ),
+          ),
+      )
+      .pipe(
+        Effect.catch((error) => {
+          console.error("Failed to query tasks for due date reminders", {
+            reminderType: window.type,
+            error,
+          });
+          return Effect.succeed([]);
+        }),
       );
 
-      for (const task of tasks) {
-        try {
-          await processReminder(task, window.type, window.notificationType);
-        } catch (error) {
+    for (const task of tasks) {
+      yield* processReminderEffect(
+        task,
+        window.type,
+        window.notificationType,
+      ).pipe(
+        Effect.catch((error) => {
           console.error("Failed to process due date reminder", {
             taskId: task.id,
             reminderType: window.type,
             error,
           });
-        }
-      }
-    } catch (error) {
-      console.error("Failed to query tasks for due date reminders", {
-        reminderType: window.type,
-        error,
-      });
+          return Effect.void;
+        }),
+      );
     }
   }
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export const checkDueDateReminders = (): Promise<void> =>
+  Effect.runPromise(checkDueDateRemindersEffect());

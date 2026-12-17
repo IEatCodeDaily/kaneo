@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import db from "../database";
+import { Effect } from "effect";
 import {
   activityTable,
   boardTable,
@@ -7,13 +7,16 @@ import {
   taskFollowerTable,
   taskTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 
 /**
  * Users with a durable relationship to a ticket. Creation is canonicalized in
  * activity rather than duplicated in the task row; this intentionally matches
  * the "created" relation in My Tasks.
  */
-export async function getTaskNotificationRecipientIds({
+export const getTaskNotificationRecipientIdsEffect = Effect.fn(
+  "notification.getTaskNotificationRecipientIds",
+)(function* ({
   taskId,
   actorId,
   directUserIds = [],
@@ -22,47 +25,63 @@ export async function getTaskNotificationRecipientIds({
   actorId: string;
   directUserIds?: Array<string | null | undefined>;
 }) {
-  const [taskRows, activityUsers, followerRows] = await Promise.all([
-    db
-      .select({ assigneeId: taskTable.userId })
-      .from(taskTable)
-      .where(eq(taskTable.id, taskId))
-      .limit(1),
-    db
-      .selectDistinct({ userId: activityTable.userId })
-      .from(activityTable)
-      .innerJoin(taskTable, eq(activityTable.taskId, taskTable.id))
-      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .innerJoin(
-        organizationMemberTable,
-        and(
-          eq(organizationMemberTable.organizationId, boardTable.organizationId),
-          eq(organizationMemberTable.userId, activityTable.userId),
-        ),
-      )
-      .where(
-        and(
-          eq(activityTable.taskId, taskId),
-          ne(activityTable.userId, actorId),
-        ),
+  const database = yield* Database;
+  const [taskRows, activityUsers, followerRows] = yield* Effect.all(
+    [
+      database.query((db) =>
+        db
+          .select({ assigneeId: taskTable.userId })
+          .from(taskTable)
+          .where(eq(taskTable.id, taskId))
+          .limit(1),
       ),
-    // KFL-339: explicit followers. Gated on org membership for the same reason
-    // participants are — a user who lost access must stop receiving mail even
-    // if their follow row survives.
-    db
-      .selectDistinct({ userId: taskFollowerTable.userId })
-      .from(taskFollowerTable)
-      .innerJoin(taskTable, eq(taskFollowerTable.taskId, taskTable.id))
-      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-      .innerJoin(
-        organizationMemberTable,
-        and(
-          eq(organizationMemberTable.organizationId, boardTable.organizationId),
-          eq(organizationMemberTable.userId, taskFollowerTable.userId),
-        ),
-      )
-      .where(eq(taskFollowerTable.taskId, taskId)),
-  ]);
+      database.query((db) =>
+        db
+          .selectDistinct({ userId: activityTable.userId })
+          .from(activityTable)
+          .innerJoin(taskTable, eq(activityTable.taskId, taskTable.id))
+          .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+          .innerJoin(
+            organizationMemberTable,
+            and(
+              eq(
+                organizationMemberTable.organizationId,
+                boardTable.organizationId,
+              ),
+              eq(organizationMemberTable.userId, activityTable.userId),
+            ),
+          )
+          .where(
+            and(
+              eq(activityTable.taskId, taskId),
+              ne(activityTable.userId, actorId),
+            ),
+          ),
+      ),
+      // KFL-339: explicit followers. Gated on org membership for the same reason
+      // participants are — a user who lost access must stop receiving mail even
+      // if their follow row survives.
+      database.query((db) =>
+        db
+          .selectDistinct({ userId: taskFollowerTable.userId })
+          .from(taskFollowerTable)
+          .innerJoin(taskTable, eq(taskFollowerTable.taskId, taskTable.id))
+          .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+          .innerJoin(
+            organizationMemberTable,
+            and(
+              eq(
+                organizationMemberTable.organizationId,
+                boardTable.organizationId,
+              ),
+              eq(organizationMemberTable.userId, taskFollowerTable.userId),
+            ),
+          )
+          .where(eq(taskFollowerTable.taskId, taskId)),
+      ),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   const task = taskRows[0];
   return mergeTaskNotificationRecipientIds({
@@ -72,6 +91,15 @@ export async function getTaskNotificationRecipientIds({
     followerIds: followerRows.map((row) => row.userId),
     directUserIds,
   });
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function getTaskNotificationRecipientIds(input: {
+  taskId: string;
+  actorId: string;
+  directUserIds?: Array<string | null | undefined>;
+}) {
+  return Effect.runPromise(getTaskNotificationRecipientIdsEffect(input));
 }
 
 export function getAssignmentNotificationRecipientIds({
@@ -111,18 +139,28 @@ export function mergeTaskNotificationRecipientIds({
   return Array.from(recipients);
 }
 
-export async function getTaskNotificationContext(taskId: string) {
-  const [task] = await db
-    .select({
-      title: taskTable.title,
-      number: taskTable.number,
-      boardId: taskTable.boardId,
-      organizationId: boardTable.organizationId,
-    })
-    .from(taskTable)
-    .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-    .where(eq(taskTable.id, taskId))
-    .limit(1);
+export const getTaskNotificationContextEffect = Effect.fn(
+  "notification.getTaskNotificationContext",
+)(function* (taskId: string) {
+  const database = yield* Database;
+  const [task] = yield* database.query((db) =>
+    db
+      .select({
+        title: taskTable.title,
+        number: taskTable.number,
+        boardId: taskTable.boardId,
+        organizationId: boardTable.organizationId,
+      })
+      .from(taskTable)
+      .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
+      .where(eq(taskTable.id, taskId))
+      .limit(1),
+  );
 
   return task ?? null;
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export async function getTaskNotificationContext(taskId: string) {
+  return Effect.runPromise(getTaskNotificationContextEffect(taskId));
 }

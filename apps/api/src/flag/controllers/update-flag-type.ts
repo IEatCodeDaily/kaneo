@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { flagTypeTable } from "../../database/schema";
+import { Database } from "../../database/service";
+import { FlagTypeNotFoundError } from "../errors";
 
-async function updateFlagType(
+export const updateFlagTypeEffect = Effect.fn("flag.updateType")(function* (
   id: string,
   values: {
     name?: string;
@@ -12,17 +13,33 @@ async function updateFlagType(
     position?: number;
   },
 ) {
-  const [updated] = await db
-    .update(flagTypeTable)
-    .set({ ...values, updatedAt: new Date() })
-    .where(eq(flagTypeTable.id, id))
-    .returning();
+  const database = yield* Database;
+  const [updated] = yield* database.query((db) =>
+    db
+      .update(flagTypeTable)
+      .set({ ...values, updatedAt: new Date() })
+      .where(eq(flagTypeTable.id, id))
+      .returning(),
+  );
 
   if (!updated) {
-    throw new HTTPException(404, { message: "Flag type not found" });
+    return yield* new FlagTypeNotFoundError({
+      message: "Flag type not found",
+    });
   }
 
   return updated;
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const updateFlagType = (
+  id: string,
+  values: {
+    name?: string;
+    color?: string | null;
+    icon?: string | null;
+    position?: number;
+  },
+) => Effect.runPromise(updateFlagTypeEffect(id, values));
 
 export default updateFlagType;

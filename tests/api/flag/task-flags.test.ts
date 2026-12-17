@@ -7,8 +7,8 @@ const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 const mockPublishEvent = vi.fn();
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     select: (...args: unknown[]) => mockSelect(...args),
     insert: (...args: unknown[]) => mockInsert(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
@@ -16,16 +16,9 @@ vi.mock("../../../apps/api/src/database", () => ({
     // Sub-teams: getFlagsForUser resolves effective team ids via a recursive
     // CTE through db.execute before the selects these tests assert on.
     execute: (...args: unknown[]) => mockExecute(...args),
-  },
-  // The Effect Database seam resolves the same mocked instance.
-  getDatabase: () => ({
-    select: (...args: unknown[]) => mockSelect(...args),
-    insert: (...args: unknown[]) => mockInsert(...args),
-    update: (...args: unknown[]) => mockUpdate(...args),
-    delete: (...args: unknown[]) => mockDelete(...args),
-    execute: (...args: unknown[]) => mockExecute(...args),
-  }),
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 vi.mock("../../../apps/api/src/events", () => ({
   publishEvent: (...args: unknown[]) => mockPublishEvent(...args),

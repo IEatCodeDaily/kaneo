@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import {
   listAccessibleResourceIds,
   type ResourcePrivilege,
@@ -43,7 +45,7 @@ import {
   updateTableCell,
   updateTableField,
 } from "./controllers";
-import { csvImportSchema, importCsv } from "./csv";
+import { csvImportSchema, importCsvEffect } from "./csv";
 import { FIELD_TYPES } from "./fields";
 import * as links from "./link-controllers";
 import {
@@ -404,10 +406,14 @@ const dataTable = new Hono<{ Variables: { userId: string } }>()
     validator("param", idParams),
     organizationAccess.fromParam("organizationId"),
     tablePrivilege("view"),
-    async (c) => {
-      const { organizationId, tableId } = c.req.valid("param");
-      return c.json(await views.listViews(organizationId, tableId));
-    },
+    (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { organizationId, tableId } = c.req.valid("param");
+          const views_ = yield* views.listViewsEffect(organizationId, tableId);
+          return c.json(views_);
+        }),
+      ),
   )
   .post(
     "/organization/:organizationId/:tableId/views",
@@ -415,12 +421,18 @@ const dataTable = new Hono<{ Variables: { userId: string } }>()
     validator("json", views.createViewSchema),
     organizationAccess.fromParam("organizationId"),
     tablePrivilege("edit"),
-    async (c) => {
-      const { organizationId, tableId } = c.req.valid("param");
-      return c.json(
-        await views.createView(organizationId, tableId, c.req.valid("json")),
-      );
-    },
+    (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { organizationId, tableId } = c.req.valid("param");
+          const created = yield* views.createViewEffect(
+            organizationId,
+            tableId,
+            c.req.valid("json"),
+          );
+          return c.json(created);
+        }),
+      ),
   )
   .put(
     "/organization/:organizationId/:tableId/views/:viewId",
@@ -435,17 +447,19 @@ const dataTable = new Hono<{ Variables: { userId: string } }>()
     validator("json", views.updateViewSchema),
     organizationAccess.fromParam("organizationId"),
     tablePrivilege("edit"),
-    async (c) => {
-      const { organizationId, tableId, viewId } = c.req.valid("param");
-      return c.json(
-        await views.updateView(
-          organizationId,
-          tableId,
-          viewId,
-          c.req.valid("json"),
-        ),
-      );
-    },
+    (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { organizationId, tableId, viewId } = c.req.valid("param");
+          const updated = yield* views.updateViewEffect(
+            organizationId,
+            tableId,
+            viewId,
+            c.req.valid("json"),
+          );
+          return c.json(updated);
+        }),
+      ),
   )
   .delete(
     "/organization/:organizationId/:tableId/views/:viewId",
@@ -459,10 +473,18 @@ const dataTable = new Hono<{ Variables: { userId: string } }>()
     ),
     organizationAccess.fromParam("organizationId"),
     tablePrivilege("edit"),
-    async (c) => {
-      const { organizationId, tableId, viewId } = c.req.valid("param");
-      return c.json(await views.deleteView(organizationId, tableId, viewId));
-    },
+    (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { organizationId, tableId, viewId } = c.req.valid("param");
+          const result = yield* views.deleteViewEffect(
+            organizationId,
+            tableId,
+            viewId,
+          );
+          return c.json(result);
+        }),
+      ),
   )
   .post(
     "/organization/:organizationId/:tableId/row-query",
@@ -489,17 +511,19 @@ const dataTable = new Hono<{ Variables: { userId: string } }>()
     validator("json", csvImportSchema),
     organizationAccess.fromParam("organizationId"),
     tablePrivilege("edit"),
-    async (c) => {
-      const { organizationId, tableId } = c.req.valid("param");
-      return c.json(
-        await importCsv(
-          organizationId,
-          tableId,
-          c.req.valid("json"),
-          c.get("userId"),
-        ),
-      );
-    },
+    (c) =>
+      runRoute(
+        Effect.gen(function* () {
+          const { organizationId, tableId } = c.req.valid("param");
+          const result = yield* importCsvEffect(
+            organizationId,
+            tableId,
+            c.req.valid("json"),
+            c.get("userId"),
+          );
+          return c.json(result);
+        }),
+      ),
   )
   .post(
     "/organization/:organizationId/:tableId/row-export",

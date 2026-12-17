@@ -1,4 +1,5 @@
-import { purgeTrashedTasks } from "../task/controllers/purge-trashed-tasks";
+import { Effect, Result } from "effect";
+import { purgeTrashedTasksEffect } from "../task/controllers/purge-trashed-tasks";
 
 /**
  * Periodic hard-purge of soft-deleted tasks that have exceeded the
@@ -6,13 +7,25 @@ import { purgeTrashedTasks } from "../task/controllers/purge-trashed-tasks";
  * accumulation of trashed test/stale tickets that bloat DB size and
  * board queries.
  */
-export async function purgeExpiredTrashedTasks(): Promise<void> {
-  try {
-    const result = await purgeTrashedTasks();
-    if (result.purgedCount > 0) {
-      console.info(`🗑️  Purged ${result.purgedCount} expired trashed tasks`);
-    }
-  } catch (error) {
-    console.error("Failed to purge expired trashed tasks", { error });
+export const purgeExpiredTrashedTasksEffect = Effect.fn(
+  "scheduler.purgeTrashed",
+)(function* () {
+  const result = yield* Effect.result(purgeTrashedTasksEffect());
+
+  if (Result.isFailure(result)) {
+    console.error("Failed to purge expired trashed tasks", {
+      error: result.failure,
+    });
+    return;
   }
-}
+
+  if (result.success.purgedCount > 0) {
+    console.info(
+      `🗑️  Purged ${result.success.purgedCount} expired trashed tasks`,
+    );
+  }
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+export const purgeExpiredTrashedTasks = (): Promise<void> =>
+  Effect.runPromise(purgeExpiredTrashedTasksEffect());

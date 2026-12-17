@@ -4,7 +4,14 @@ import {
   createHash,
   randomBytes,
 } from "node:crypto";
+import { Data, Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
+
+export class AiSecretError extends Data.TaggedError("AiSecretError")<{
+  readonly message: string;
+}> {
+  static status = 500;
+}
 
 const SECRET_PREFIX = "enc:v1:";
 const SECRET_ALGORITHM = "aes-256-gcm";
@@ -70,3 +77,24 @@ export function decryptAiSecret(
     return null;
   }
 }
+
+const toAiSecretError = (error: unknown) =>
+  new AiSecretError({
+    message:
+      error instanceof HTTPException
+        ? error.message
+        : "AI provider key operation failed",
+  });
+
+/** Typed twins consumed by Effect cores (sync throwers stay for plain calls). */
+export const encryptAiSecretEffect = (value: string) =>
+  Effect.try({
+    try: () => encryptAiSecret(value),
+    catch: toAiSecretError,
+  });
+
+export const decryptAiSecretEffect = (value: string | null | undefined) =>
+  Effect.try({
+    try: () => decryptAiSecret(value),
+    catch: toAiSecretError,
+  });

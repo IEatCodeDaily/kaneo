@@ -1,11 +1,12 @@
 import { createId } from "@paralleldrive/cuid2";
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../../database";
+import { Effect } from "effect";
 import { taskTable, timeEntryTable } from "../../database/schema";
+import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { TimeEntryOperationError } from "../errors";
 
-async function createTimeEntry({
+export const createTimeEntryEffect = Effect.fn("timeEntry.create")(function* ({
   taskId,
   userId,
   description,
@@ -20,41 +21,60 @@ async function createTimeEntry({
   endTime?: Date;
   duration?: number;
 }) {
-  const [createdTimeEntry] = await db
-    .insert(timeEntryTable)
-    .values({
-      id: createId(),
-      taskId,
-      userId,
-      description: description || "",
-      startTime,
-      endTime: endTime || null,
-      duration: duration || 0,
-    })
-    .returning();
+  const database = yield* Database;
+  const [createdTimeEntry] = yield* database.query((db) =>
+    db
+      .insert(timeEntryTable)
+      .values({
+        id: createId(),
+        taskId,
+        userId,
+        description: description || "",
+        startTime,
+        endTime: endTime || null,
+        duration: duration || 0,
+      })
+      .returning(),
+  );
 
   if (!createdTimeEntry) {
-    throw new HTTPException(500, {
+    return yield* new TimeEntryOperationError({
       message: "Failed to create time entry",
     });
   }
 
-  const [task] = await db
-    .select({ userId: taskTable.userId, title: taskTable.title })
-    .from(taskTable)
-    .where(eq(taskTable.id, taskId));
+  const [task] = yield* database.query((db) =>
+    db
+      .select({ userId: taskTable.userId, title: taskTable.title })
+      .from(taskTable)
+      .where(eq(taskTable.id, taskId)),
+  );
 
-  await publishEvent("time-entry.created", {
-    timeEntryId: createdTimeEntry.id,
-    taskId: createdTimeEntry.taskId,
-    userId,
-    type: "create",
-    content: "started time tracking",
-    taskOwnerId: task?.userId,
-    taskTitle: task?.title,
-  });
+  yield* Effect.promise(() =>
+    Promise.resolve(
+      publishEvent("time-entry.created", {
+        timeEntryId: createdTimeEntry.id,
+        taskId: createdTimeEntry.taskId,
+        userId,
+        type: "create",
+        content: "started time tracking",
+        taskOwnerId: task?.userId,
+        taskTitle: task?.title,
+      }),
+    ),
+  );
 
   return createdTimeEntry;
-}
+});
+
+/** Promise boundary for unmigrated callers (same signature as before). */
+const createTimeEntry = (input: {
+  taskId: string;
+  userId: string;
+  description?: string;
+  startTime: Date;
+  endTime?: Date;
+  duration?: number;
+}) => Effect.runPromise(createTimeEntryEffect(input));
 
 export default createTimeEntry;

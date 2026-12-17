@@ -28,8 +28,10 @@ function makeDb(rows: Array<Record<string, unknown>>) {
 
 async function loadController(rows: Array<Record<string, unknown>>) {
   vi.resetModules();
+  const db = makeDb(rows);
   vi.doMock("../../../apps/api/src/database", () => ({
-    default: makeDb(rows),
+    default: db,
+    getDatabase: () => db,
   }));
   const mod = await import(
     "../../../apps/api/src/activity/controllers/get-activities"

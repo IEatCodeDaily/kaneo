@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 const mockSelect = vi.fn();
 const mockUpdate = vi.fn();
 
-vi.mock("../../../apps/api/src/database", () => ({
-  default: {
+vi.mock("../../../apps/api/src/database", () => {
+  const db = {
     select: (...args: unknown[]) => mockSelect(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
-  },
-}));
+  };
+  return { default: db, getDatabase: () => db };
+});
 
 import updateTimeEntry from "../../../apps/api/src/time-entry/controllers/update-time-entry";
 
@@ -91,7 +92,10 @@ describe("updateTimeEntry", () => {
         timeEntryId: "time-entry-1",
         startTime: new Date("2026-08-10T12:00:00.000Z"),
       }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({
+      message:
+        "Start time cannot be after end time. Please adjust the time range.",
+    });
 
     expect(updateChain.set).not.toHaveBeenCalled();
   });
@@ -117,7 +121,10 @@ describe("updateTimeEntry", () => {
         startTime: new Date("2026-08-10T12:00:00.000Z"),
         endTime: new Date("2026-08-10T11:00:00.000Z"),
       }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({
+      message:
+        "Start time cannot be after end time. Please adjust the time range.",
+    });
 
     expect(updateChain.set).not.toHaveBeenCalled();
   });

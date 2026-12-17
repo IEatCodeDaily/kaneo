@@ -1,21 +1,23 @@
 import { and, eq, ne } from "drizzle-orm";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
 import { boardTable, notificationTable, taskTable } from "../database/schema";
+import { Database } from "../database/service";
+import { runRoute } from "../effect/route";
 import { subscribeToEvent } from "../events";
 import { notificationSchema } from "../schemas";
-import clearNotifications from "./controllers/clear-notifications";
-import createNotification from "./controllers/create-notification";
-import getNotifications from "./controllers/get-notifications";
-import getUnreadNotificationCount from "./controllers/get-unread-notification-count";
-import markAllNotificationsAsRead from "./controllers/mark-all-notifications-as-read";
-import markAsRead from "./controllers/mark-notification-as-read";
+import { clearNotificationsEffect } from "./controllers/clear-notifications";
+import { createNotificationEffect } from "./controllers/create-notification";
+import { getNotificationsEffect } from "./controllers/get-notifications";
+import { getUnreadNotificationCountEffect } from "./controllers/get-unread-notification-count";
+import { markAllNotificationsAsReadEffect } from "./controllers/mark-all-notifications-as-read";
+import { markNotificationAsReadEffect } from "./controllers/mark-notification-as-read";
 import {
   getAssignmentNotificationRecipientIds,
-  getTaskNotificationContext,
-  getTaskNotificationRecipientIds,
+  getTaskNotificationContextEffect,
+  getTaskNotificationRecipientIdsEffect,
 } from "./task-notification-recipients";
 
 type TaskChangeNotification = {
@@ -24,27 +26,32 @@ type TaskChangeNotification = {
   [key: string]: unknown;
 };
 
-async function notifyTaskParticipants(
+const notifyTaskParticipantsEffect = Effect.fn(
+  "notification.notifyTaskParticipants",
+)(function* (
   data: TaskChangeNotification,
   notificationType: string,
   eventData: Record<string, unknown>,
   directUserIds: Array<string | null | undefined> = [],
 ) {
-  const context = await getTaskNotificationContext(data.taskId);
+  const context = yield* getTaskNotificationContextEffect(data.taskId);
   if (!context) return;
-  const actor = await db.query.userTable.findFirst({
-    where: (table, { eq }) => eq(table.id, data.userId),
-    columns: { name: true },
-  });
-  const recipients = await getTaskNotificationRecipientIds({
+  const database = yield* Database;
+  const actor = yield* database.query((db) =>
+    db.query.userTable.findFirst({
+      where: (table, { eq }) => eq(table.id, data.userId),
+      columns: { name: true },
+    }),
+  );
+  const recipients = yield* getTaskNotificationRecipientIdsEffect({
     taskId: data.taskId,
     actorId: data.userId,
     directUserIds,
   });
 
-  await Promise.all(
+  yield* Effect.all(
     recipients.map((userId) =>
-      createNotification({
+      createNotificationEffect({
         userId,
         type: notificationType,
         eventData: {
@@ -59,8 +66,9 @@ async function notifyTaskParticipants(
         resourceType: "task",
       }),
     ),
+    { concurrency: "unbounded" },
   );
-}
+});
 
 const bulkResultSchema = v.object({
   success: v.boolean(),
@@ -91,8 +99,12 @@ const notification = new Hono<{
     }),
     async (c) => {
       const userId = c.get("userId");
-      const notifications = await getNotifications(userId);
-      return c.json(notifications);
+      return runRoute(
+        Effect.gen(function* () {
+          const notifications = yield* getNotificationsEffect(userId);
+          return c.json(notifications);
+        }),
+      );
     },
   )
   .get(
@@ -115,8 +127,12 @@ const notification = new Hono<{
     }),
     async (c) => {
       const userId = c.get("userId");
-      const count = await getUnreadNotificationCount(userId);
-      return c.json({ count });
+      return runRoute(
+        Effect.gen(function* () {
+          const count = yield* getUnreadNotificationCountEffect(userId);
+          return c.json({ count });
+        }),
+      );
     },
   )
   .post(
@@ -155,16 +171,20 @@ const notification = new Hono<{
         relatedEntityType,
       } = c.req.valid("json");
       const userId = c.get("userId");
-      const notification = await createNotification({
-        userId,
-        title,
-        content: message,
-        type,
-        eventData,
-        resourceId: relatedEntityId,
-        resourceType: relatedEntityType,
-      });
-      return c.json(notification);
+      return runRoute(
+        Effect.gen(function* () {
+          const notification = yield* createNotificationEffect({
+            userId,
+            title,
+            content: message,
+            type,
+            eventData,
+            resourceId: relatedEntityId,
+            resourceType: relatedEntityType,
+          });
+          return c.json(notification);
+        }),
+      );
     },
   )
   .patch(
@@ -186,15 +206,28 @@ const notification = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = c.get("userId");
-      const notification = await markAsRead(id, userId);
-      return c.json(notification);
+      return runRoute(
+        Effect.gen(function* () {
+          const notification = yield* markNotificationAsReadEffect(id, userId);
+          return c.json(notification);
+        }),
+      );
     },
   )
   .patch(
     "/:id/unread",
     validator("param", v.object({ id: v.string() })),
     async (c) =>
-      c.json(await markAsRead(c.req.valid("param").id, c.get("userId"), false)),
+      runRoute(
+        Effect.gen(function* () {
+          const notification = yield* markNotificationAsReadEffect(
+            c.req.valid("param").id,
+            c.get("userId"),
+            false,
+          );
+          return c.json(notification);
+        }),
+      ),
   )
   .patch(
     "/read-all",
@@ -213,8 +246,12 @@ const notification = new Hono<{
     }),
     async (c) => {
       const userId = c.get("userId");
-      const result = await markAllNotificationsAsRead(userId);
-      return c.json(result);
+      return runRoute(
+        Effect.gen(function* () {
+          const result = yield* markAllNotificationsAsReadEffect(userId);
+          return c.json(result);
+        }),
+      );
     },
   )
   .delete(
@@ -234,8 +271,12 @@ const notification = new Hono<{
     }),
     async (c) => {
       const userId = c.get("userId");
-      const result = await clearNotifications(userId);
-      return c.json(result);
+      return runRoute(
+        Effect.gen(function* () {
+          const result = yield* clearNotificationsEffect(userId);
+          return c.json(result);
+        }),
+      );
     },
   )
   .delete(
@@ -259,16 +300,23 @@ const notification = new Hono<{
     async (c) => {
       const userId = c.get("userId");
       const { id } = c.req.valid("param");
-      await db
-        .delete(notificationTable)
-        .where(
-          and(
-            eq(notificationTable.id, id),
-            eq(notificationTable.userId, userId),
-            ne(notificationTable.type, "task_flag_raised"),
-          ),
-        );
-      return c.json({ success: true });
+      return runRoute(
+        Effect.gen(function* () {
+          const database = yield* Database;
+          yield* database.query((db) =>
+            db
+              .delete(notificationTable)
+              .where(
+                and(
+                  eq(notificationTable.id, id),
+                  eq(notificationTable.userId, userId),
+                  ne(notificationTable.type, "task_flag_raised"),
+                ),
+              ),
+          );
+          return c.json({ success: true });
+        }),
+      );
     },
   );
 
@@ -278,46 +326,57 @@ subscribeToEvent<{
   currentUserId?: string;
   title: string;
   boardId: string;
-}>("task.created", async (data) => {
-  if (data.userId && data.userId !== data.currentUserId) {
-    const [board] = await db
-      .select({ organizationId: boardTable.organizationId })
-      .from(boardTable)
-      .where(eq(boardTable.id, data.boardId))
-      .limit(1);
+}>("task.created", (data) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      if (data.userId && data.userId !== data.currentUserId) {
+        const database = yield* Database;
+        const [board] = yield* database.query((db) =>
+          db
+            .select({ organizationId: boardTable.organizationId })
+            .from(boardTable)
+            .where(eq(boardTable.id, data.boardId))
+            .limit(1),
+        );
 
-    await createNotification({
-      userId: data.userId,
-      type: "task_created",
-      eventData: {
-        taskTitle: data.title,
-        boardId: data.boardId,
-        organizationId: board?.organizationId ?? null,
-      },
-      resourceId: data.taskId,
-      resourceType: "task",
-    });
-  }
-});
+        yield* createNotificationEffect({
+          userId: data.userId,
+          type: "task_created",
+          eventData: {
+            taskTitle: data.title,
+            boardId: data.boardId,
+            organizationId: board?.organizationId ?? null,
+          },
+          resourceId: data.taskId,
+          resourceType: "task",
+        });
+      }
+    }),
+  ),
+);
 
 subscribeToEvent<{
   organizationId: string;
   organizationName: string;
   ownerEmail: string;
   ownerId?: string;
-}>("organization.created", async (data) => {
-  if (data.ownerId) {
-    await createNotification({
-      userId: data.ownerId,
-      type: "organization_created",
-      eventData: {
-        organizationName: data.organizationName,
-      },
-      resourceId: data.organizationId,
-      resourceType: "organization",
-    });
-  }
-});
+}>("organization.created", (data) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      if (data.ownerId) {
+        yield* createNotificationEffect({
+          userId: data.ownerId,
+          type: "organization_created",
+          eventData: {
+            organizationName: data.organizationName,
+          },
+          resourceId: data.organizationId,
+          resourceType: "organization",
+        });
+      }
+    }),
+  ),
+);
 
 subscribeToEvent<{
   taskId: string;
@@ -326,14 +385,16 @@ subscribeToEvent<{
   newStatus: string;
   title: string;
   assigneeId?: string;
-}>("task.status_changed", async (data) => {
-  await notifyTaskParticipants(
-    data,
-    "task_status_changed",
-    { oldStatus: data.oldStatus, newStatus: data.newStatus },
-    [data.assigneeId],
-  );
-});
+}>("task.status_changed", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(
+      data,
+      "task_status_changed",
+      { oldStatus: data.oldStatus, newStatus: data.newStatus },
+      [data.assigneeId],
+    ),
+  ),
+);
 
 subscribeToEvent<{
   taskId: string;
@@ -342,111 +403,126 @@ subscribeToEvent<{
   newAssignee: string;
   newAssigneeId: string;
   title: string;
-}>("task.assignee_changed", async (data) => {
-  const context = await getTaskNotificationContext(data.taskId);
-  if (!context) return;
+}>("task.assignee_changed", (data) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const context = yield* getTaskNotificationContextEffect(data.taskId);
+      if (!context) return;
 
-  const actor = await db.query.userTable.findFirst({
-    where: (table, { eq }) => eq(table.id, data.userId),
-    columns: { name: true },
-  });
-  const recipients = getAssignmentNotificationRecipientIds({
-    actorId: data.userId,
-    newAssigneeId: data.newAssigneeId,
-  });
-  await Promise.all(
-    recipients.map((userId) =>
-      createNotification({
-        userId,
-        type: "task_assignee_changed",
-        eventData: {
-          taskTitle: context.title,
-          taskNumber: context.number,
-          boardId: context.boardId,
-          organizationId: context.organizationId,
-          actorName: actor?.name ?? null,
-        },
-        resourceId: data.taskId,
-        resourceType: "task",
-      }),
-    ),
-  );
-});
-
-subscribeToEvent<TaskChangeNotification>("task.title_changed", async (data) => {
-  await notifyTaskParticipants(data, "task_title_changed", {
-    oldTitle: data.oldTitle,
-    newTitle: data.newTitle,
-  });
-});
-
-subscribeToEvent<TaskChangeNotification>(
-  "task.description_changed",
-  async (data) => {
-    await notifyTaskParticipants(data, "task_description_changed", {});
-  },
+      const database = yield* Database;
+      const actor = yield* database.query((db) =>
+        db.query.userTable.findFirst({
+          where: (table, { eq }) => eq(table.id, data.userId),
+          columns: { name: true },
+        }),
+      );
+      const recipients = getAssignmentNotificationRecipientIds({
+        actorId: data.userId,
+        newAssigneeId: data.newAssigneeId,
+      });
+      yield* Effect.all(
+        recipients.map((userId) =>
+          createNotificationEffect({
+            userId,
+            type: "task_assignee_changed",
+            eventData: {
+              taskTitle: context.title,
+              taskNumber: context.number,
+              boardId: context.boardId,
+              organizationId: context.organizationId,
+              actorName: actor?.name ?? null,
+            },
+            resourceId: data.taskId,
+            resourceType: "task",
+          }),
+        ),
+        { concurrency: "unbounded" },
+      );
+    }),
+  ),
 );
 
-subscribeToEvent<TaskChangeNotification>(
-  "task.priority_changed",
-  async (data) => {
-    await notifyTaskParticipants(data, "task_priority_changed", {
+subscribeToEvent<TaskChangeNotification>("task.title_changed", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(data, "task_title_changed", {
+      oldTitle: data.oldTitle,
+      newTitle: data.newTitle,
+    }),
+  ),
+);
+
+subscribeToEvent<TaskChangeNotification>("task.description_changed", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(data, "task_description_changed", {}),
+  ),
+);
+
+subscribeToEvent<TaskChangeNotification>("task.priority_changed", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(data, "task_priority_changed", {
       oldPriority: data.oldPriority,
       newPriority: data.newPriority,
-    });
-  },
+    }),
+  ),
 );
 
-subscribeToEvent<TaskChangeNotification>(
-  "task.due_date_changed",
-  async (data) => {
-    await notifyTaskParticipants(data, "task_due_date_changed", {
+subscribeToEvent<TaskChangeNotification>("task.due_date_changed", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(data, "task_due_date_changed", {
       oldDueDate: data.oldDueDate,
       newDueDate: data.newDueDate,
-    });
-  },
+    }),
+  ),
 );
 
-subscribeToEvent<TaskChangeNotification>("task.flag_raised", async (data) => {
-  await notifyTaskParticipants(
-    data,
-    "task_flag_raised",
-    { flagTypeName: data.flagTypeName, note: data.note },
-    [typeof data.targetUserId === "string" ? data.targetUserId : null],
-  );
-});
+subscribeToEvent<TaskChangeNotification>("task.flag_raised", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(
+      data,
+      "task_flag_raised",
+      { flagTypeName: data.flagTypeName, note: data.note },
+      [typeof data.targetUserId === "string" ? data.targetUserId : null],
+    ),
+  ),
+);
 
-subscribeToEvent<TaskChangeNotification>("task.flag_resolved", async (data) => {
-  await notifyTaskParticipants(data, "task_flag_resolved", {
-    flagTypeName: data.flagTypeName,
-    resolveNote: data.resolveNote,
-  });
-});
+subscribeToEvent<TaskChangeNotification>("task.flag_resolved", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(data, "task_flag_resolved", {
+      flagTypeName: data.flagTypeName,
+      resolveNote: data.resolveNote,
+    }),
+  ),
+);
 
-subscribeToEvent<TaskChangeNotification>("task.unassigned", async (data) => {
-  await notifyTaskParticipants(data, "task_unassigned", {});
-});
+subscribeToEvent<TaskChangeNotification>("task.unassigned", (data) =>
+  Effect.runPromise(notifyTaskParticipantsEffect(data, "task_unassigned", {})),
+);
 
-subscribeToEvent<TaskChangeNotification>("task.moved", async (data) => {
-  await notifyTaskParticipants(data, "task_moved", {
-    fromBoardName: data.fromBoardName ?? data.fromProjectName,
-    toBoardName: data.toBoardName ?? data.toProjectName,
-  });
-});
+subscribeToEvent<TaskChangeNotification>("task.moved", (data) =>
+  Effect.runPromise(
+    notifyTaskParticipantsEffect(data, "task_moved", {
+      fromBoardName: data.fromBoardName ?? data.fromProjectName,
+      toBoardName: data.toBoardName ?? data.toProjectName,
+    }),
+  ),
+);
 
 for (const eventName of [
   "task.label_assigned",
   "task.label_unassigned",
 ] as const) {
-  subscribeToEvent<TaskChangeNotification>(eventName, async (data) => {
-    await notifyTaskParticipants(
-      data,
-      eventName === "task.label_assigned"
-        ? "task_label_assigned"
-        : "task_label_unassigned",
-      {},
-    );
-  });
+  subscribeToEvent<TaskChangeNotification>(eventName, (data) =>
+    Effect.runPromise(
+      notifyTaskParticipantsEffect(
+        data,
+        eventName === "task.label_assigned"
+          ? "task_label_assigned"
+          : "task_label_unassigned",
+        {},
+      ),
+    ),
+  );
 }
 
 subscribeToEvent<{
@@ -455,34 +531,43 @@ subscribeToEvent<{
   userId: string;
   taskOwnerId?: string;
   taskTitle?: string;
-}>("time-entry.created", async (data) => {
-  if (data.taskOwnerId && data.taskOwnerId !== data.userId) {
-    const [task] = await db
-      .select({ boardId: taskTable.boardId })
-      .from(taskTable)
-      .where(eq(taskTable.id, data.taskId))
-      .limit(1);
+}>("time-entry.created", (data) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      if (data.taskOwnerId && data.taskOwnerId !== data.userId) {
+        const database = yield* Database;
+        const [task] = yield* database.query((db) =>
+          db
+            .select({ boardId: taskTable.boardId })
+            .from(taskTable)
+            .where(eq(taskTable.id, data.taskId))
+            .limit(1),
+        );
 
-    const [board] = task
-      ? await db
-          .select({ organizationId: boardTable.organizationId })
-          .from(boardTable)
-          .where(eq(boardTable.id, task.boardId))
-          .limit(1)
-      : [];
+        const [board] = task
+          ? yield* database.query((db) =>
+              db
+                .select({ organizationId: boardTable.organizationId })
+                .from(boardTable)
+                .where(eq(boardTable.id, task.boardId))
+                .limit(1),
+            )
+          : [];
 
-    await createNotification({
-      userId: data.taskOwnerId,
-      type: "time_entry_created",
-      eventData: {
-        taskTitle: data.taskTitle ?? null,
-        boardId: task?.boardId ?? null,
-        organizationId: board?.organizationId ?? null,
-      },
-      resourceId: data.taskId,
-      resourceType: "task",
-    });
-  }
-});
+        yield* createNotificationEffect({
+          userId: data.taskOwnerId,
+          type: "time_entry_created",
+          eventData: {
+            taskTitle: data.taskTitle ?? null,
+            boardId: task?.boardId ?? null,
+            organizationId: board?.organizationId ?? null,
+          },
+          resourceId: data.taskId,
+          resourceType: "task",
+        });
+      }
+    }),
+  ),
+);
 
 export default notification;

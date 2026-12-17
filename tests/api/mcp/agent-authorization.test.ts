@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGetSession = vi.fn();
@@ -9,6 +10,8 @@ vi.mock("../../../apps/api/src/auth", () => ({
 
 vi.mock("../../../apps/api/src/utils/verify-api-key", () => ({
   verifyApiKey: (...a: unknown[]) => mockVerifyApiKey(...a),
+  verifyApiKeyEffect: (key: string) =>
+    Effect.promise(() => Promise.resolve(mockVerifyApiKey(key))),
 }));
 
 /**

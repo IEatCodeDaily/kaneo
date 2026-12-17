@@ -1,6 +1,5 @@
 import { and, eq, inArray, or } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
-import db from "../database";
+import { Effect } from "effect";
 import {
   boardTable,
   organizationMemberTable,
@@ -8,8 +7,15 @@ import {
   userNotificationOrgRuleTable,
   userNotificationPreferenceTable,
 } from "../database/schema";
+import { Database } from "../database/service";
 import { assertPublicWebhookDestination } from "../plugins/generic-webhook/config";
-import { decryptSecret, encryptSecret } from "./secrets";
+import {
+  NotificationMembershipError,
+  NotificationOperationError,
+  NotificationRuleNotFoundError,
+  NotificationValidationError,
+} from "./errors";
+import { decryptSecretEffect, encryptSecretEffect } from "./secrets";
 
 export type NotificationPreferenceBoardMode = "all" | "selected";
 
@@ -116,80 +122,99 @@ function normalizeSecretInput(
   return normalizeOptionalString(inputValue);
 }
 
-async function assertOrganizationMembership(
-  userId: string,
-  organizationId: string,
-) {
-  const [membership] = await db
-    .select({ organizationId: organizationMemberTable.organizationId })
-    .from(organizationMemberTable)
-    .where(
-      and(
-        eq(organizationMemberTable.userId, userId),
-        eq(organizationMemberTable.organizationId, organizationId),
-      ),
-    )
-    .limit(1);
+const assertOrganizationMembershipEffect = Effect.fn(
+  "notificationPreferences.assertOrganizationMembership",
+)(function* (userId: string, organizationId: string) {
+  const database = yield* Database;
+  const [membership] = yield* database.query((db) =>
+    db
+      .select({ organizationId: organizationMemberTable.organizationId })
+      .from(organizationMemberTable)
+      .where(
+        and(
+          eq(organizationMemberTable.userId, userId),
+          eq(organizationMemberTable.organizationId, organizationId),
+        ),
+      )
+      .limit(1),
+  );
 
   if (!membership) {
-    throw new HTTPException(403, {
+    return yield* new NotificationMembershipError({
       message: "You don't have access to this organization",
     });
   }
-}
+});
+
+export const validateBoardSelectionEffect = Effect.fn(
+  "notificationPreferences.validateBoardSelection",
+)(function* (organizationId: string, selectedBoardIds: string[]) {
+  const database = yield* Database;
+
+  if (selectedBoardIds.length === 0) {
+    return yield* new NotificationValidationError({
+      message: "Select at least one board for selected board mode",
+    });
+  }
+
+  const boards = yield* database.query((db) =>
+    db
+      .select({ id: boardTable.id })
+      .from(boardTable)
+      .where(
+        and(
+          eq(boardTable.organizationId, organizationId),
+          inArray(boardTable.id, selectedBoardIds),
+        ),
+      ),
+  );
+
+  if (boards.length !== selectedBoardIds.length) {
+    return yield* new NotificationValidationError({
+      message: "One or more selected boards are invalid",
+    });
+  }
+});
 
 export async function validateBoardSelection(
   organizationId: string,
   selectedBoardIds: string[],
 ) {
-  if (selectedBoardIds.length === 0) {
-    throw new HTTPException(400, {
-      message: "Select at least one board for selected board mode",
-    });
-  }
-
-  const boards = await db
-    .select({ id: boardTable.id })
-    .from(boardTable)
-    .where(
-      and(
-        eq(boardTable.organizationId, organizationId),
-        inArray(boardTable.id, selectedBoardIds),
-      ),
-    );
-
-  if (boards.length !== selectedBoardIds.length) {
-    throw new HTTPException(400, {
-      message: "One or more selected boards are invalid",
-    });
-  }
+  await Effect.runPromise(
+    validateBoardSelectionEffect(organizationId, selectedBoardIds),
+  );
 }
 
-export async function getNotificationPreferences(
-  userId: string,
-  emailAddress: string | null,
-): Promise<NotificationPreferenceResponse> {
-  const preference = await db.query.userNotificationPreferenceTable.findFirst({
-    where: eq(userNotificationPreferenceTable.userId, userId),
-  });
+export const getNotificationPreferencesEffect = Effect.fn(
+  "notificationPreferences.get",
+)(function* (userId: string, emailAddress: string | null) {
+  const database = yield* Database;
+
+  const preference = yield* database.query((db) =>
+    db.query.userNotificationPreferenceTable.findFirst({
+      where: eq(userNotificationPreferenceTable.userId, userId),
+    }),
+  );
 
   const decryptedPreference = preference
     ? {
         ...preference,
-        ntfyToken: decryptSecret(preference.ntfyToken),
-        gotifyToken: decryptSecret(preference.gotifyToken),
-        webhookSecret: decryptSecret(preference.webhookSecret),
+        ntfyToken: yield* decryptSecretEffect(preference.ntfyToken),
+        gotifyToken: yield* decryptSecretEffect(preference.gotifyToken),
+        webhookSecret: yield* decryptSecretEffect(preference.webhookSecret),
       }
     : null;
 
-  const rules = await db.query.userNotificationOrgRuleTable.findMany({
-    where: eq(userNotificationOrgRuleTable.userId, userId),
-    with: {
-      organization: true,
-      selectedBoards: true,
-    },
-    orderBy: (table, { asc }) => [asc(table.createdAt)],
-  });
+  const rules = yield* database.query((db) =>
+    db.query.userNotificationOrgRuleTable.findMany({
+      where: eq(userNotificationOrgRuleTable.userId, userId),
+      with: {
+        organization: true,
+        selectedBoards: true,
+      },
+      orderBy: (table, { asc }) => [asc(table.createdAt)],
+    }),
+  );
 
   return {
     emailAddress,
@@ -237,23 +262,41 @@ export async function getNotificationPreferences(
     createdAt: preference?.createdAt ?? null,
     updatedAt: preference?.updatedAt ?? null,
   };
-}
+});
 
-export async function updateNotificationPreferences(
+const validatePublicUrl = (url: string, fallbackMessage: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      new URL(url);
+      await assertPublicWebhookDestination(url);
+    },
+    catch: (error) =>
+      new NotificationValidationError({
+        message: error instanceof Error ? error.message : fallbackMessage,
+      }),
+  });
+
+export const updateNotificationPreferencesEffect = Effect.fn(
+  "notificationPreferences.update",
+)(function* (
   userId: string,
   emailAddress: string | null,
   input: UpdateNotificationPreferenceInput,
-): Promise<NotificationPreferenceResponse> {
-  const existing = await db.query.userNotificationPreferenceTable.findFirst({
-    where: eq(userNotificationPreferenceTable.userId, userId),
-  });
+) {
+  const database = yield* Database;
+
+  const existing = yield* database.query((db) =>
+    db.query.userNotificationPreferenceTable.findFirst({
+      where: eq(userNotificationPreferenceTable.userId, userId),
+    }),
+  );
 
   const decryptedExisting = existing
     ? {
         ...existing,
-        ntfyToken: decryptSecret(existing.ntfyToken),
-        gotifyToken: decryptSecret(existing.gotifyToken),
-        webhookSecret: decryptSecret(existing.webhookSecret),
+        ntfyToken: yield* decryptSecretEffect(existing.ntfyToken),
+        gotifyToken: yield* decryptSecretEffect(existing.gotifyToken),
+        webhookSecret: yield* decryptSecretEffect(existing.webhookSecret),
       }
     : null;
 
@@ -315,62 +358,39 @@ export async function updateNotificationPreferences(
     input.webhookSecret !== undefined;
 
   if (emailEnabled && !emailAddress) {
-    throw new HTTPException(400, {
+    return yield* new NotificationValidationError({
       message: "Email notifications require an account email address",
     });
   }
 
   if (shouldValidateNtfy) {
     if (!ntfyServerUrl || !ntfyTopic) {
-      throw new HTTPException(400, {
+      return yield* new NotificationValidationError({
         message: "ntfy requires a server URL and topic",
       });
     }
 
-    try {
-      new URL(ntfyServerUrl);
-      await assertPublicWebhookDestination(ntfyServerUrl);
-    } catch (error) {
-      throw new HTTPException(400, {
-        message:
-          error instanceof Error ? error.message : "Invalid ntfy server URL",
-      });
-    }
+    yield* validatePublicUrl(ntfyServerUrl, "Invalid ntfy server URL");
   }
 
   if (shouldValidateGotify) {
     if (!gotifyServerUrl || !gotifyToken) {
-      throw new HTTPException(400, {
+      return yield* new NotificationValidationError({
         message: "Gotify requires a server URL and app token",
       });
     }
 
-    try {
-      new URL(gotifyServerUrl);
-      await assertPublicWebhookDestination(gotifyServerUrl);
-    } catch (error) {
-      throw new HTTPException(400, {
-        message:
-          error instanceof Error ? error.message : "Invalid Gotify server URL",
-      });
-    }
+    yield* validatePublicUrl(gotifyServerUrl, "Invalid Gotify server URL");
   }
 
   if (shouldValidateWebhook) {
     if (!webhookUrl) {
-      throw new HTTPException(400, {
+      return yield* new NotificationValidationError({
         message: "Webhook notifications require an endpoint URL",
       });
     }
 
-    try {
-      new URL(webhookUrl);
-      await assertPublicWebhookDestination(webhookUrl);
-    } catch (error) {
-      throw new HTTPException(400, {
-        message: error instanceof Error ? error.message : "Invalid webhook URL",
-      });
-    }
+    yield* validatePublicUrl(webhookUrl, "Invalid webhook URL");
   }
 
   const data = {
@@ -382,19 +402,19 @@ export async function updateNotificationPreferences(
     ntfyToken:
       input.ntfyToken === undefined
         ? (existing?.ntfyToken ?? null)
-        : (encryptSecret(ntfyToken) ?? null),
+        : ((yield* encryptSecretEffect(ntfyToken)) ?? null),
     gotifyEnabled,
     gotifyServerUrl,
     gotifyToken:
       input.gotifyToken === undefined
         ? (existing?.gotifyToken ?? null)
-        : (encryptSecret(gotifyToken) ?? null),
+        : ((yield* encryptSecretEffect(gotifyToken)) ?? null),
     webhookEnabled,
     webhookUrl,
     webhookSecret:
       input.webhookSecret === undefined
         ? (existing?.webhookSecret ?? null)
-        : (encryptSecret(webhookSecret) ?? null),
+        : ((yield* encryptSecretEffect(webhookSecret)) ?? null),
     taskAssignmentEnabled:
       input.taskAssignmentEnabled ?? existing?.taskAssignmentEnabled ?? true,
     taskCommentEnabled:
@@ -412,15 +432,19 @@ export async function updateNotificationPreferences(
   };
 
   if (existing) {
-    await db
-      .update(userNotificationPreferenceTable)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(userNotificationPreferenceTable.userId, userId));
+    yield* database.query((db) =>
+      db
+        .update(userNotificationPreferenceTable)
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
+        .where(eq(userNotificationPreferenceTable.userId, userId)),
+    );
   } else {
-    await db.insert(userNotificationPreferenceTable).values(data);
+    yield* database.query((db) =>
+      db.insert(userNotificationPreferenceTable).values(data),
+    );
   }
 
   const ruleCascade: {
@@ -480,48 +504,59 @@ export async function updateNotificationPreferences(
     Object.keys(ruleCascade).length > 0 ||
     Object.keys(ruleEnableCascade).length > 0
   ) {
-    await db
-      .update(userNotificationOrgRuleTable)
-      .set({
-        ...ruleEnableCascade,
-        ...ruleCascade,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(userNotificationOrgRuleTable.userId, userId),
-          eq(userNotificationOrgRuleTable.isActive, true),
-          or(
-            eq(userNotificationOrgRuleTable.emailEnabled, true),
-            eq(userNotificationOrgRuleTable.ntfyEnabled, true),
-            eq(userNotificationOrgRuleTable.gotifyEnabled, true),
-            eq(userNotificationOrgRuleTable.webhookEnabled, true),
+    yield* database.query((db) =>
+      db
+        .update(userNotificationOrgRuleTable)
+        .set({
+          ...ruleEnableCascade,
+          ...ruleCascade,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(userNotificationOrgRuleTable.userId, userId),
+            eq(userNotificationOrgRuleTable.isActive, true),
+            or(
+              eq(userNotificationOrgRuleTable.emailEnabled, true),
+              eq(userNotificationOrgRuleTable.ntfyEnabled, true),
+              eq(userNotificationOrgRuleTable.gotifyEnabled, true),
+              eq(userNotificationOrgRuleTable.webhookEnabled, true),
+            ),
           ),
         ),
-      );
+    );
   }
 
-  return getNotificationPreferences(userId, emailAddress);
-}
+  return yield* getNotificationPreferencesEffect(userId, emailAddress);
+});
 
-export async function upsertOrganizationRule(
+export const upsertOrganizationRuleEffect = Effect.fn(
+  "notificationPreferences.upsertOrganizationRule",
+)(function* (
   userId: string,
   organizationId: string,
   emailAddress: string | null,
   input: UpsertOrganizationRuleInput,
-): Promise<NotificationPreferenceResponse> {
-  await assertOrganizationMembership(userId, organizationId);
+) {
+  const database = yield* Database;
+
+  yield* assertOrganizationMembershipEffect(userId, organizationId);
 
   if (input.boardMode === "selected") {
-    await validateBoardSelection(organizationId, input.selectedBoardIds ?? []);
+    yield* validateBoardSelectionEffect(
+      organizationId,
+      input.selectedBoardIds ?? [],
+    );
   }
 
-  const preference = await db.query.userNotificationPreferenceTable.findFirst({
-    where: eq(userNotificationPreferenceTable.userId, userId),
-  });
+  const preference = yield* database.query((db) =>
+    db.query.userNotificationPreferenceTable.findFirst({
+      where: eq(userNotificationPreferenceTable.userId, userId),
+    }),
+  );
 
   if (input.emailEnabled && (!preference?.emailEnabled || !emailAddress)) {
-    throw new HTTPException(400, {
+    return yield* new NotificationValidationError({
       message: "Enable email notifications globally before using them here",
     });
   }
@@ -532,7 +567,7 @@ export async function upsertOrganizationRule(
       !preference.ntfyServerUrl ||
       !preference.ntfyTopic)
   ) {
-    throw new HTTPException(400, {
+    return yield* new NotificationValidationError({
       message: "Enable ntfy notifications globally before using them here",
     });
   }
@@ -541,7 +576,7 @@ export async function upsertOrganizationRule(
     input.webhookEnabled &&
     (!preference?.webhookEnabled || !preference.webhookUrl)
   ) {
-    throw new HTTPException(400, {
+    return yield* new NotificationValidationError({
       message: "Enable webhook notifications globally before using them here",
     });
   }
@@ -552,98 +587,150 @@ export async function upsertOrganizationRule(
       !preference.gotifyServerUrl ||
       !preference.gotifyToken)
   ) {
-    throw new HTTPException(400, {
+    return yield* new NotificationValidationError({
       message: "Enable Gotify notifications globally before using them here",
     });
   }
 
-  const existing = await db.query.userNotificationOrgRuleTable.findFirst({
-    where: and(
-      eq(userNotificationOrgRuleTable.userId, userId),
-      eq(userNotificationOrgRuleTable.organizationId, organizationId),
-    ),
-  });
+  const existing = yield* database.query((db) =>
+    db.query.userNotificationOrgRuleTable.findFirst({
+      where: and(
+        eq(userNotificationOrgRuleTable.userId, userId),
+        eq(userNotificationOrgRuleTable.organizationId, organizationId),
+      ),
+    }),
+  );
 
   let ruleId = existing?.id;
 
   if (existing) {
-    await db
-      .update(userNotificationOrgRuleTable)
-      .set({
-        isActive: input.isActive,
-        emailEnabled: input.emailEnabled,
-        ntfyEnabled: input.ntfyEnabled,
-        gotifyEnabled: input.gotifyEnabled,
-        webhookEnabled: input.webhookEnabled,
-        boardMode: input.boardMode,
-        updatedAt: new Date(),
-      })
-      .where(eq(userNotificationOrgRuleTable.id, existing.id));
+    yield* database.query((db) =>
+      db
+        .update(userNotificationOrgRuleTable)
+        .set({
+          isActive: input.isActive,
+          emailEnabled: input.emailEnabled,
+          ntfyEnabled: input.ntfyEnabled,
+          gotifyEnabled: input.gotifyEnabled,
+          webhookEnabled: input.webhookEnabled,
+          boardMode: input.boardMode,
+          updatedAt: new Date(),
+        })
+        .where(eq(userNotificationOrgRuleTable.id, existing.id)),
+    );
   } else {
-    const [createdRule] = await db
-      .insert(userNotificationOrgRuleTable)
-      .values({
-        userId,
-        organizationId,
-        isActive: input.isActive,
-        emailEnabled: input.emailEnabled,
-        ntfyEnabled: input.ntfyEnabled,
-        gotifyEnabled: input.gotifyEnabled,
-        webhookEnabled: input.webhookEnabled,
-        boardMode: input.boardMode,
-      })
-      .returning({ id: userNotificationOrgRuleTable.id });
+    const [createdRule] = yield* database.query((db) =>
+      db
+        .insert(userNotificationOrgRuleTable)
+        .values({
+          userId,
+          organizationId,
+          isActive: input.isActive,
+          emailEnabled: input.emailEnabled,
+          ntfyEnabled: input.ntfyEnabled,
+          gotifyEnabled: input.gotifyEnabled,
+          webhookEnabled: input.webhookEnabled,
+          boardMode: input.boardMode,
+        })
+        .returning({ id: userNotificationOrgRuleTable.id }),
+    );
     ruleId = createdRule?.id;
   }
 
   if (!ruleId) {
-    throw new HTTPException(500, {
+    return yield* new NotificationOperationError({
       message: "Failed to save notification organization rule",
     });
   }
 
   const orgRuleId = ruleId;
 
-  await db
-    .delete(userNotificationOrgBoardTable)
-    .where(eq(userNotificationOrgBoardTable.orgRuleId, orgRuleId));
+  yield* database.query((db) =>
+    db
+      .delete(userNotificationOrgBoardTable)
+      .where(eq(userNotificationOrgBoardTable.orgRuleId, orgRuleId)),
+  );
 
   if (input.boardMode === "selected") {
-    await db.insert(userNotificationOrgBoardTable).values(
-      (input.selectedBoardIds ?? []).map((boardId) => ({
-        organizationId,
-        orgRuleId,
-        boardId,
-      })),
+    yield* database.query((db) =>
+      db.insert(userNotificationOrgBoardTable).values(
+        (input.selectedBoardIds ?? []).map((boardId) => ({
+          organizationId,
+          orgRuleId,
+          boardId,
+        })),
+      ),
     );
   }
 
-  return getNotificationPreferences(userId, emailAddress);
-}
+  return yield* getNotificationPreferencesEffect(userId, emailAddress);
+});
 
-export async function deleteOrganizationRule(
+export const deleteOrganizationRuleEffect = Effect.fn(
+  "notificationPreferences.deleteOrganizationRule",
+)(function* (
   userId: string,
   organizationId: string,
   emailAddress: string | null,
-): Promise<NotificationPreferenceResponse> {
-  await assertOrganizationMembership(userId, organizationId);
+) {
+  const database = yield* Database;
 
-  const existing = await db.query.userNotificationOrgRuleTable.findFirst({
-    where: and(
-      eq(userNotificationOrgRuleTable.userId, userId),
-      eq(userNotificationOrgRuleTable.organizationId, organizationId),
-    ),
-  });
+  yield* assertOrganizationMembershipEffect(userId, organizationId);
+
+  const existing = yield* database.query((db) =>
+    db.query.userNotificationOrgRuleTable.findFirst({
+      where: and(
+        eq(userNotificationOrgRuleTable.userId, userId),
+        eq(userNotificationOrgRuleTable.organizationId, organizationId),
+      ),
+    }),
+  );
 
   if (!existing) {
-    throw new HTTPException(404, {
+    return yield* new NotificationRuleNotFoundError({
       message: "Organization notification rule not found",
     });
   }
 
-  await db
-    .delete(userNotificationOrgRuleTable)
-    .where(eq(userNotificationOrgRuleTable.id, existing.id));
+  yield* database.query((db) =>
+    db
+      .delete(userNotificationOrgRuleTable)
+      .where(eq(userNotificationOrgRuleTable.id, existing.id)),
+  );
 
-  return getNotificationPreferences(userId, emailAddress);
-}
+  return yield* getNotificationPreferencesEffect(userId, emailAddress);
+});
+
+/** Promise boundaries for unmigrated callers (same signatures as before). */
+export const getNotificationPreferences = (
+  userId: string,
+  emailAddress: string | null,
+) => Effect.runPromise(getNotificationPreferencesEffect(userId, emailAddress));
+
+export const updateNotificationPreferences = (
+  userId: string,
+  emailAddress: string | null,
+  input: UpdateNotificationPreferenceInput,
+) =>
+  Effect.runPromise(
+    updateNotificationPreferencesEffect(userId, emailAddress, input),
+  );
+
+export const upsertOrganizationRule = (
+  userId: string,
+  organizationId: string,
+  emailAddress: string | null,
+  input: UpsertOrganizationRuleInput,
+) =>
+  Effect.runPromise(
+    upsertOrganizationRuleEffect(userId, organizationId, emailAddress, input),
+  );
+
+export const deleteOrganizationRule = (
+  userId: string,
+  organizationId: string,
+  emailAddress: string | null,
+) =>
+  Effect.runPromise(
+    deleteOrganizationRuleEffect(userId, organizationId, emailAddress),
+  );

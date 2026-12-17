@@ -1,12 +1,16 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
-import db from "../database";
+import type db from "../database";
 import {
   dataTableFieldTable,
   dataTableTable,
   dataTableViewTable,
 } from "../database/schema";
+import { Database } from "../database/service";
+
+type DataTableTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // Filters deliberately have no view-owned schema: the row-query boundary owns
 // their interpretation. Round-trip any JSON shape, including nested groups.
@@ -117,7 +121,7 @@ const scope = (organizationId: string, tableId: string) =>
 // Lock the parent, not the view: concurrent deletes/duplicates serialize on the
 // same table, including requests that name different views.
 async function lockedTable(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: DataTableTx,
   organizationId: string,
   tableId: string,
 ) {
@@ -138,7 +142,7 @@ async function lockedTable(
     });
 }
 async function validateFields(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: DataTableTx,
   tableId: string,
   config: ViewConfig,
 ) {
@@ -194,118 +198,182 @@ async function validateFields(
       message: "View configuration exceeds 128 KiB",
     });
 }
-export async function listViews(organizationId: string, tableId: string) {
-  const [table] = await db
-    .select({ id: dataTableTable.id })
-    .from(dataTableTable)
-    .where(
-      and(
-        eq(dataTableTable.id, tableId),
-        eq(dataTableTable.organizationId, organizationId),
-      ),
-    );
-  if (!table) throw missing();
-  return db
-    .select()
-    .from(dataTableViewTable)
-    .where(scope(organizationId, tableId))
-    .orderBy(asc(dataTableViewTable.createdAt), asc(dataTableViewTable.id));
+
+/**
+ * Typed-errors must never throw through the drizzle transaction (README
+ * pattern 3): the guard HTTPExceptions are captured inside the tx callback as
+ * a flag and rethrown outside, so the failure face stays byte-identical while
+ * the transaction keeps its rollback semantics.
+ */
+type TxOutcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+function captureViewGuards<T>(tx: Promise<T>): Promise<TxOutcome<T>> {
+  return tx.then(
+    (value) => ({ ok: true, value }),
+    (error: unknown) => {
+      if (error instanceof HTTPException) return { ok: false, error };
+      throw error;
+    },
+  );
 }
-export async function createView(
+
+export const listViewsEffect = Effect.fn("dataTable.listViews")(function* (
+  organizationId: string,
+  tableId: string,
+) {
+  const database = yield* Database;
+  const [table] = yield* database.query((db) =>
+    db
+      .select({ id: dataTableTable.id })
+      .from(dataTableTable)
+      .where(
+        and(
+          eq(dataTableTable.id, tableId),
+          eq(dataTableTable.organizationId, organizationId),
+        ),
+      ),
+  );
+  // Generator-body guard (README pattern 4, E4-fix amendment): fail the typed
+  // channel instead of dying as a defect — same 404 face via the bridge.
+  if (!table) return yield* Effect.fail(missing());
+  return yield* database.query((db) =>
+    db
+      .select()
+      .from(dataTableViewTable)
+      .where(scope(organizationId, tableId))
+      .orderBy(asc(dataTableViewTable.createdAt), asc(dataTableViewTable.id)),
+  );
+});
+
+export const createViewEffect = Effect.fn("dataTable.createView")(function* (
   organizationId: string,
   tableId: string,
   input: v.InferOutput<typeof createViewSchema>,
 ) {
-  return db.transaction(async (tx) => {
-    await lockedTable(tx, organizationId, tableId);
-    let config = input.config ?? emptyConfig;
-    if (input.duplicateFrom) {
-      const [source] = await tx
-        .select()
-        .from(dataTableViewTable)
-        .where(
-          and(
-            scope(organizationId, tableId),
-            eq(dataTableViewTable.id, input.duplicateFrom),
-          ),
-        );
-      if (!source) throw missing();
-      config = source.config ?? emptyConfig;
-    }
-    await validateFields(tx, tableId, config);
-    const [created] = await tx
-      .insert(dataTableViewTable)
-      .values({
-        organizationId,
-        tableId,
-        name: input.name,
-        config,
-        isDefault: false,
-      })
-      .returning();
-    return created;
-  });
-}
-export async function updateView(
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    captureViewGuards(
+      db.transaction(async (tx) => {
+        await lockedTable(tx, organizationId, tableId);
+        let config = input.config ?? emptyConfig;
+        if (input.duplicateFrom) {
+          const [source] = await tx
+            .select()
+            .from(dataTableViewTable)
+            .where(
+              and(
+                scope(organizationId, tableId),
+                eq(dataTableViewTable.id, input.duplicateFrom),
+              ),
+            );
+          if (!source) throw missing();
+          config = source.config ?? emptyConfig;
+        }
+        await validateFields(tx, tableId, config);
+        const [created] = await tx
+          .insert(dataTableViewTable)
+          .values({
+            organizationId,
+            tableId,
+            name: input.name,
+            config,
+            isDefault: false,
+          })
+          .returning();
+        return created;
+      }),
+    ),
+  );
+  if (!result.ok) throw result.error;
+  return result.value;
+});
+
+export const updateViewEffect = Effect.fn("dataTable.updateView")(function* (
   organizationId: string,
   tableId: string,
   viewId: string,
   input: v.InferOutput<typeof updateViewSchema>,
 ) {
-  return db.transaction(async (tx) => {
-    await lockedTable(tx, organizationId, tableId);
-    const where = and(
-      scope(organizationId, tableId),
-      eq(dataTableViewTable.id, viewId),
-    );
-    const [current] = await tx.select().from(dataTableViewTable).where(where);
-    if (!current) throw missing();
-    if (input.initializeOnly && current.config !== null) return current;
-    if (input.config) await validateFields(tx, tableId, input.config);
-    const [updated] = await tx
-      .update(dataTableViewTable)
-      .set({
-        name: input.name ?? current.name,
-        config: input.config ?? current.config,
-        updatedAt: new Date(),
-      })
-      .where(where)
-      .returning();
-    return updated;
-  });
-}
-export async function deleteView(
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    captureViewGuards(
+      db.transaction(async (tx) => {
+        await lockedTable(tx, organizationId, tableId);
+        const where = and(
+          scope(organizationId, tableId),
+          eq(dataTableViewTable.id, viewId),
+        );
+        const [current] = await tx
+          .select()
+          .from(dataTableViewTable)
+          .where(where);
+        if (!current) throw missing();
+        if (input.initializeOnly && current.config !== null) return current;
+        if (input.config) await validateFields(tx, tableId, input.config);
+        const [updated] = await tx
+          .update(dataTableViewTable)
+          .set({
+            name: input.name ?? current.name,
+            config: input.config ?? current.config,
+            updatedAt: new Date(),
+          })
+          .where(where)
+          .returning();
+        return updated;
+      }),
+    ),
+  );
+  if (!result.ok) throw result.error;
+  return result.value;
+});
+
+export const deleteViewEffect = Effect.fn("dataTable.deleteView")(function* (
   organizationId: string,
   tableId: string,
   viewId: string,
 ) {
-  return db.transaction(async (tx) => {
-    await lockedTable(tx, organizationId, tableId);
-    const views = await tx
-      .select()
-      .from(dataTableViewTable)
-      .where(scope(organizationId, tableId))
-      .orderBy(asc(dataTableViewTable.createdAt), asc(dataTableViewTable.id));
-    const target = views.find((view) => view.id === viewId);
-    if (!target) throw missing();
-    if (views.length === 1)
-      throw new HTTPException(400, { message: "Cannot delete the last view" });
-    await tx
-      .delete(dataTableViewTable)
-      .where(
-        and(scope(organizationId, tableId), eq(dataTableViewTable.id, viewId)),
-      );
-    if (target.isDefault) {
-      const next = views.find((view) => view.id !== viewId);
-      if (next)
+  const database = yield* Database;
+  const result = yield* database.query((db) =>
+    captureViewGuards(
+      db.transaction(async (tx) => {
+        await lockedTable(tx, organizationId, tableId);
+        const views = await tx
+          .select()
+          .from(dataTableViewTable)
+          .where(scope(organizationId, tableId))
+          .orderBy(
+            asc(dataTableViewTable.createdAt),
+            asc(dataTableViewTable.id),
+          );
+        const target = views.find((view) => view.id === viewId);
+        if (!target) throw missing();
+        if (views.length === 1)
+          throw new HTTPException(400, {
+            message: "Cannot delete the last view",
+          });
         await tx
-          .update(dataTableViewTable)
-          .set({ isDefault: true })
-          .where(eq(dataTableViewTable.id, next.id));
-    }
-    return { success: true };
-  });
-}
+          .delete(dataTableViewTable)
+          .where(
+            and(
+              scope(organizationId, tableId),
+              eq(dataTableViewTable.id, viewId),
+            ),
+          );
+        if (target.isDefault) {
+          const next = views.find((view) => view.id !== viewId);
+          if (next)
+            await tx
+              .update(dataTableViewTable)
+              .set({ isDefault: true })
+              .where(eq(dataTableViewTable.id, next.id));
+        }
+        return { success: true };
+      }),
+    ),
+  );
+  if (!result.ok) throw result.error;
+  return result.value;
+});
 
 function pruneConfig(config: ViewConfig, dead: Set<string>): ViewConfig {
   const next: ViewConfig = { ...config };
@@ -333,7 +401,7 @@ function pruneConfig(config: ViewConfig, dead: Set<string>): ViewConfig {
 // Field deletes must strip every saved reference in the same transaction,
 // or the next autosave of any untouched view fails view-field validation.
 export async function pruneViewsForDeletedFields(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: DataTableTx,
   tableId: string,
   fieldIds: string[],
 ) {

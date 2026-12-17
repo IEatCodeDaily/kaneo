@@ -1,13 +1,15 @@
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { runRoute } from "../effect/route";
 import { timeEntrySchema } from "../schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import createTimeEntry from "./controllers/create-time-entry";
-import getTimeEntriesByTaskId from "./controllers/get-time-entries";
-import getTimeEntry from "./controllers/get-time-entry";
-import updateTimeEntry from "./controllers/update-time-entry";
+import { createTimeEntryEffect } from "./controllers/create-time-entry";
+import { getTimeEntriesByTaskIdEffect } from "./controllers/get-time-entries";
+import { getTimeEntryEffect } from "./controllers/get-time-entry";
+import { updateTimeEntryEffect } from "./controllers/update-time-entry";
 
 const timeEntry = new Hono<{
   Variables: {
@@ -33,8 +35,12 @@ const timeEntry = new Hono<{
     organizationAccess.fromTaskId(),
     async (c) => {
       const { taskId } = c.req.valid("param");
-      const timeEntries = await getTimeEntriesByTaskId(taskId);
-      return c.json(timeEntries);
+      return runRoute(
+        Effect.gen(function* () {
+          const timeEntries = yield* getTimeEntriesByTaskIdEffect(taskId);
+          return c.json(timeEntries);
+        }),
+      );
     },
   )
   .get(
@@ -56,8 +62,12 @@ const timeEntry = new Hono<{
     organizationAccess.fromTimeEntry(),
     async (c) => {
       const { id } = c.req.valid("param");
-      const timeEntry = await getTimeEntry(id);
-      return c.json(timeEntry);
+      return runRoute(
+        Effect.gen(function* () {
+          const timeEntry = yield* getTimeEntryEffect(id);
+          return c.json(timeEntry);
+        }),
+      );
     },
   )
   .post(
@@ -89,14 +99,18 @@ const timeEntry = new Hono<{
     async (c) => {
       const { taskId, startTime, endTime, description } = c.req.valid("json");
       const userId = c.get("userId");
-      const timeEntry = await createTimeEntry({
-        taskId,
-        userId,
-        startTime: new Date(startTime),
-        endTime: endTime ? new Date(endTime) : undefined,
-        description,
-      });
-      return c.json(timeEntry);
+      return runRoute(
+        Effect.gen(function* () {
+          const timeEntry = yield* createTimeEntryEffect({
+            taskId,
+            userId,
+            startTime: new Date(startTime),
+            endTime: endTime ? new Date(endTime) : undefined,
+            description,
+          });
+          return c.json(timeEntry);
+        }),
+      );
     },
   )
   .put(
@@ -128,13 +142,17 @@ const timeEntry = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const { startTime, endTime, description } = c.req.valid("json");
-      const timeEntry = await updateTimeEntry({
-        timeEntryId: id,
-        startTime: new Date(startTime),
-        endTime: endTime ? new Date(endTime) : undefined,
-        description,
-      });
-      return c.json(timeEntry);
+      return runRoute(
+        Effect.gen(function* () {
+          const timeEntry = yield* updateTimeEntryEffect({
+            timeEntryId: id,
+            startTime: new Date(startTime),
+            endTime: endTime ? new Date(endTime) : undefined,
+            description,
+          });
+          return c.json(timeEntry);
+        }),
+      );
     },
   );
 

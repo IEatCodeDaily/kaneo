@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import { auth } from "../auth";
-import { verifyApiKey } from "../utils/verify-api-key";
+import { runRoute } from "../effect/route";
+import { verifyApiKeyEffect } from "../utils/verify-api-key";
 import {
   beginMcpAuthorization,
-  decideMcpAuthorizationRequest,
+  decideMcpAuthorizationRequestEffect,
   getMcpAuthorizationRequest,
   registerMcpClient,
 } from "./controllers/oauth-consent";
@@ -76,32 +78,40 @@ function createMcpServerForUser(token: string, userId?: string): McpServer {
  * guards as any other caller (#38), so an agent still only gets what its role
  * and key permissions allow.
  */
-export async function validateBearerToken(
-  req: Request,
-): Promise<{ userId: string; token: string } | null> {
-  const authHeader = req.headers.get("authorization");
-  const bearer = authHeader?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  const apiKeyHeader = req.headers.get("x-api-key")?.trim();
+export const validateBearerTokenEffect = Effect.fn("mcp.validateBearerToken")(
+  function* (req: Request) {
+    const authHeader = req.headers.get("authorization");
+    const bearer = authHeader?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    const apiKeyHeader = req.headers.get("x-api-key")?.trim();
 
-  // An API key may arrive as either header; try the key path first because
-  // getSession cannot resolve keys and would reject them outright.
-  for (const candidate of [bearer, apiKeyHeader]) {
-    if (!candidate) continue;
-    const result = await verifyApiKey(candidate);
-    if (result?.valid && result.key) {
-      return { userId: result.key.userId, token: candidate };
+    // An API key may arrive as either header; try the key path first because
+    // getSession cannot resolve keys and would reject them outright.
+    for (const candidate of [bearer, apiKeyHeader]) {
+      if (!candidate) continue;
+      const result = yield* verifyApiKeyEffect(candidate);
+      if (result?.valid && result.key) {
+        return { userId: result.key.userId, token: candidate };
+      }
     }
-  }
 
-  if (!bearer) return null;
+    if (!bearer) return null;
 
-  const headers = new Headers();
-  headers.set("authorization", `Bearer ${bearer}`);
-  const session = await auth.api.getSession({ headers });
+    const headers = new Headers();
+    headers.set("authorization", `Bearer ${bearer}`);
+    const session = yield* Effect.tryPromise({
+      try: () => auth.api.getSession({ headers }),
+      // A raw auth-SDK rejection keeps its pre-migration face.
+      catch: (cause) => cause,
+    });
 
-  if (!session?.user?.id) return null;
-  return { userId: session.user.id, token: bearer };
-}
+    if (!session?.user?.id) return null;
+    return { userId: session.user.id, token: bearer };
+  },
+);
+
+/** Promise boundary consumed by the /mcp handler below. */
+export const validateBearerToken = (req: Request) =>
+  Effect.runPromise(validateBearerTokenEffect(req));
 
 const mcp = new Hono();
 
@@ -234,16 +244,19 @@ mcp.post(
   }),
   validator("param", authorizationRequestParamSchema),
   validator("json", authorizationDecisionSchema),
-  async (c) => {
-    const { requestId } = c.req.valid("param");
-    const redirect = await decideMcpAuthorizationRequest({
-      requestId,
-      decision: c.req.valid("json"),
-      headers: c.req.raw.headers,
-      origin: c.req.header("origin"),
-    });
-    return c.json({ redirect });
-  },
+  (c) =>
+    runRoute(
+      Effect.gen(function* () {
+        const { requestId } = c.req.valid("param");
+        const redirect = yield* decideMcpAuthorizationRequestEffect({
+          requestId,
+          decision: c.req.valid("json"),
+          headers: c.req.raw.headers,
+          origin: c.req.header("origin"),
+        });
+        return c.json({ redirect });
+      }),
+    ),
 );
 
 mcp.post("/mcp/token", async (c) => {

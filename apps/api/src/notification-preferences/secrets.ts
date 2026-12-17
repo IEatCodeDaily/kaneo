@@ -4,7 +4,14 @@ import {
   createHash,
   randomBytes,
 } from "node:crypto";
+import { Data, Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
+
+export class NotificationSecretError extends Data.TaggedError(
+  "NotificationSecretError",
+)<{ readonly message: string }> {
+  static status = 500;
+}
 
 const SECRET_PREFIX = "enc:v1:";
 const SECRET_ALGORITHM = "aes-256-gcm";
@@ -115,3 +122,32 @@ export function decryptSecret(
     });
   }
 }
+
+const toDecryptSecretError = (error: unknown) =>
+  new NotificationSecretError({
+    message:
+      error instanceof HTTPException
+        ? error.message
+        : "Failed to decrypt notification secret",
+  });
+
+const toEncryptSecretError = (error: unknown) =>
+  new NotificationSecretError({
+    message:
+      error instanceof HTTPException
+        ? error.message
+        : "Failed to encrypt notification secret",
+  });
+
+/** Typed twins consumed by Effect cores (sync throwers stay for plain calls). */
+export const decryptSecretEffect = (value: string | null | undefined) =>
+  Effect.try({
+    try: () => decryptSecret(value),
+    catch: toDecryptSecretError,
+  });
+
+export const encryptSecretEffect = (value: string | null | undefined) =>
+  Effect.try({
+    try: () => encryptSecret(value),
+    catch: toEncryptSecretError,
+  });
