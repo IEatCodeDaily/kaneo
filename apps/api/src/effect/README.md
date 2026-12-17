@@ -4,7 +4,7 @@ The contract every later wave (E1–E6) follows when migrating code to Effect.
 Written in E0; the `database/` + `utils/` files in this PR are the working
 reference implementation of everything below.
 
-Effect version: **4.1.7** (pinned). Effect 4 renamed `Context.Tag` →
+Effect version: **4.2.1** (pinned). Effect 4 renamed `Context.Tag` →
 `Context.Service` / `Context.Reference`; this doc uses the Effect 4 names.
 
 ## What Effect owns / what stays framework

@@ -172,6 +172,8 @@ jobs:
         run: bun run test:integration
       - name: API on the Bun runtime (HTTP + WebSocket)
         run: bun run --filter @kaneo/api test:bun
+      - name: Platform parity (Bun runtime)
+        run: bun run --bun --filter @kaneo/api test:unit src/effect/platform-parity.test.ts
 
   # Builds the real kaneo image (the Docker smoke test), runs it against Postgres, seeds it
   # through the API and screenshots real pages (tests/ui-render/render.mjs). Artifact: ui-shots.
