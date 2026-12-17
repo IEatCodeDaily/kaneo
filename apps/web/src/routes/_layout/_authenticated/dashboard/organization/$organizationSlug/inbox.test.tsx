@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InboxComponent } from "./inbox";
+import InboxView from "@/components/notification/inbox-view";
 
 const mocks = vi.hoisted(() => ({
   markAsRead: vi.fn(),
@@ -35,6 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => ({}),
   }),
   useNavigate: () => mocks.navigate,
+  useSearch: () => ({}),
 }));
 
 vi.mock("@/components/common/organization-layout", () => ({
@@ -116,7 +117,7 @@ function notification(id: string, boardId: string, taskId: string) {
   };
 }
 
-describe("InboxComponent granular clearing", () => {
+describe("InboxView granular clearing", () => {
   afterEach(() => {
     cleanup();
     mocks.markAsRead.mockReset();
@@ -127,13 +128,13 @@ describe("InboxComponent granular clearing", () => {
   });
 
   it("lets the inbox fieldset shrink below its native min-content width", () => {
-    render(<InboxComponent />);
+    render(<InboxView />);
     expect(
       screen.getByRole("group", { name: "inbox:title" }).className.split(/\s+/),
     ).toContain("min-w-0");
   });
   it("keeps filter controls at least 44px wide on mobile", () => {
-    render(<InboxComponent />);
+    render(<InboxView />);
     expect(
       screen
         .getByRole("button", { name: "inbox:filter.all" })
@@ -142,7 +143,7 @@ describe("InboxComponent granular clearing", () => {
   });
   it("focuses the reused comment composer with R from a selected row", async () => {
     mocks.notifications = [notification("reply", "board-1", "task-1")];
-    render(<InboxComponent />);
+    render(<InboxView />);
     const row = screen.getByRole("button", { name: "Task task-1" });
     fireEvent.click(row);
     await screen.findByTestId("preview-content");
@@ -154,14 +155,14 @@ describe("InboxComponent granular clearing", () => {
     mocks.notifications = [
       { ...notification("new", "board-1", "task-1"), isRead: false },
     ];
-    const { rerender } = render(<InboxComponent />);
+    const { rerender } = render(<InboxView />);
     fireEvent.click(screen.getByRole("button", { name: "Task task-1" }));
     await screen.findByTestId("preview-content");
     expect(
       screen.getByText('inbox:newSinceRead:{"count":1}'),
     ).toBeInTheDocument();
     mocks.notifications = [notification("new", "board-1", "task-1")];
-    rerender(<InboxComponent />);
+    rerender(<InboxView />);
     expect(
       screen.getByText('inbox:newSinceRead:{"count":1}'),
     ).toBeInTheDocument();
@@ -173,7 +174,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(screen.getByRole("button", { name: "Task task-1" }));
     await screen.findByTestId("preview-content");
     expect(screen.getByTestId("preview-properties")).toBeInTheDocument();
@@ -192,7 +193,7 @@ describe("InboxComponent granular clearing", () => {
         eventData: { ...update.eventData, actorName: "Engineering Lead" },
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     expect(screen.getByText("Engineering Lead")).toBeInTheDocument();
   });
   it("shows a clock time for today's updates", () => {
@@ -200,7 +201,7 @@ describe("InboxComponent granular clearing", () => {
     mocks.notifications = [
       { ...notification("today", "board-1", "task-1"), createdAt },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     expect(
       screen.getByText(
         new Intl.DateTimeFormat("en-US", {
@@ -223,7 +224,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(
       screen.getByRole("button", { name: "inbox:filter.unread" }),
     );
@@ -244,7 +245,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     const first = screen.getByText("Event flag").closest("button");
     const second = screen.getByText("Event one").closest("button");
     if (!first || !second) throw new Error("Notification buttons missing");
@@ -265,7 +266,7 @@ describe("InboxComponent granular clearing", () => {
         isRead: false,
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(
       screen.getByRole("button", { name: "common:actions.markAllRead" }),
     );
@@ -281,7 +282,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(screen.getByRole("button", { name: "inbox:markRead" }));
     expect(mocks.markAsRead).toHaveBeenCalledWith("one");
     expect(
@@ -295,7 +296,7 @@ describe("InboxComponent granular clearing", () => {
       { ...notification("one", "board-1", "task-1"), isRead: false },
       { ...notification("two", "board-1", "task-1"), isRead: false },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(screen.getByRole("button", { name: "Task task-1" }));
     expect(mocks.markAsRead.mock.calls.map(([id]) => id)).toEqual([
       "one",
@@ -314,7 +315,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(screen.getByRole("button", { name: "inbox:clearRead" }));
     expect(mocks.deleteNotifications).toHaveBeenCalledWith(["read"]);
   });
@@ -324,7 +325,7 @@ describe("InboxComponent granular clearing", () => {
       notification("shown", "board-1", "task-1"),
       notification("hidden", "board-2", "task-2"),
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(
       screen.getByRole("button", { name: "common:actions.filter" }),
     );
@@ -347,7 +348,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(
       screen.getByRole("button", { name: "inbox:filter.mentions" }),
     );
@@ -372,7 +373,7 @@ describe("InboxComponent granular clearing", () => {
       notification("read", "board-1", "task-1"),
       { ...notification("unread", "board-1", "task-2"), isRead: false },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     fireEvent.click(
       screen.getByRole("button", { name: "inbox:filter.unread" }),
     );
@@ -386,7 +387,7 @@ describe("InboxComponent granular clearing", () => {
       notification("n-1", "board-1", "task-1"),
       notification("n-2", "board-1", "task-1"),
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
 
     const dismissButtons = screen.getAllByRole("button", {
       name: "inbox:dismiss",
@@ -408,7 +409,7 @@ describe("InboxComponent granular clearing", () => {
         type: "task_flag_raised",
       },
     ];
-    render(<InboxComponent />);
+    render(<InboxView />);
     const row = screen.getByRole("button", { name: "Task task-1" });
     fireEvent.keyDown(row, { key: "u" });
     fireEvent.keyDown(row, { key: "e" });
@@ -421,7 +422,7 @@ describe("InboxComponent granular clearing", () => {
 
   it("dismissing does not mark the notification as read or navigate", () => {
     mocks.notifications = [notification("n-1", "board-1", "task-1")];
-    render(<InboxComponent />);
+    render(<InboxView />);
 
     fireEvent.click(screen.getByRole("button", { name: "inbox:dismiss" }));
 

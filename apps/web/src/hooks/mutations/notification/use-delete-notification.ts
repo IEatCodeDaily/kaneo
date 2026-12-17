@@ -1,30 +1,18 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import deleteNotification from "@/fetchers/notification/delete-notification";
-import type { Notification } from "@/types/notification";
-
+/**
+ * Optimistic delete through the synced collection. Dynamic import so no
+ * notification surface keeps the sync engine in the eager bundle (SF8
+ * review round).
+ */
 function useDeleteNotification() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (notificationIds: string[]) =>
-      Promise.all(notificationIds.map((id) => deleteNotification(id))),
-    onMutate: async (notificationIds) => {
-      await queryClient.cancelQueries({ queryKey: ["notifications"] });
-      const previous = queryClient.getQueryData<Notification[]>([
-        "notifications",
-      ]);
-      const removed = new Set(notificationIds);
-      queryClient.setQueryData<Notification[]>(["notifications"], (current) =>
-        current?.filter(({ id }) => !removed.has(id)),
-      );
-      return { previous };
+  return {
+    mutate: (notificationIds: string[]) => {
+      void import("@/tanstack/notifications-collection").then((module) => {
+        for (const id of notificationIds) {
+          module.notificationsCollection.delete(id);
+        }
+      });
     },
-    onError: (_error, _notificationIds, context) => {
-      queryClient.setQueryData(["notifications"], context?.previous);
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    },
-  });
+  };
 }
 
 export default useDeleteNotification;

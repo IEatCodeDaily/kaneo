@@ -4,6 +4,7 @@ import { notificationTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { deliverNotification } from "../../notification-preferences/delivery";
+import { appendShapeChange } from "../shape-log";
 
 export const createNotificationEffect = Effect.fn("notification.create")(
   function* ({
@@ -77,6 +78,7 @@ export const createNotificationEffect = Effect.fn("notification.create")(
     );
 
     if (notification) {
+      appendShapeChange({ userId, op: "insert", id: notification.id });
       yield* Effect.promise(() =>
         Promise.resolve(
           publishEvent("notification.created", {

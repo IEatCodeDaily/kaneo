@@ -14,6 +14,12 @@ Effect version: **4.2.1** (pinned). Effect 4 renamed `Context.Tag` →
 - **Stays framework**: Hono (routes — Effect runs inside handlers), Drizzle
   (SQL — wrapped in Effect, see `database/service.ts`), Better Auth + its
   plugins tree, Sentry, the Bun runtime.
+- **Streaming carve-out (F1 review round)**: the notification shape route
+  (`notification/controllers/get-shape.ts`) is a long-poll Electric wire —
+  a held request whose control flow (reset-vs-ok) is a discriminated result,
+  not a typed error channel, and `runRoute` does not wrap it. Its reads go
+  through the Effect-migrated `getNotificationsEffect`; this boundary is
+  sanctioned the same way the tx-scoped carve-outs are (census still 233/65).
 
 Every migration is behavior-preserving: same routes, same valibot schemas,
 same OpenAPI output, same responses.

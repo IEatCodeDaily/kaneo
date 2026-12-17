@@ -15,7 +15,7 @@
     "start": "bun dist/index.js",
     "lint": "biome check --write .",
     "test": "vitest run --config vitest.config.ts",
-    "test:bun": "bun test --preload ./bun-runtime/setup.ts ./bun-runtime/server.test.ts",
+    "test:bun": "bun test --preload ./bun-runtime/setup.ts ./bun-runtime/server.test.ts ./bun-runtime/shape-stream.test.ts",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
@@ -61,6 +61,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "4.2.1",
+    "@electric-sql/client": "1.5.28",
     "@types/bun": "1.4.5",
     "@types/node": "^25.3.5",
     "@types/pg": "^8.20.0",

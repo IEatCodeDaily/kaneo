@@ -1,53 +1,94 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import deleteNotification from "@/fetchers/notification/delete-notification";
 import type { Notification } from "@/types/notification";
 import useDeleteNotification from "./use-delete-notification";
 
-vi.mock("@/fetchers/notification/delete-notification", () => ({
-  default: vi.fn(),
+/**
+ * The delete mutator now drives the TanStack DB collection: the row leaves the
+ * collection optimistically, DELETE /notification/:id still fires, and a
+ * rejected delete rolls the row back into the collection.
+ */
+
+const endpointMocks = vi.hoisted(() => ({
+  delete: vi.fn(),
+  markRead: vi.fn(),
 }));
 
-const item = (id: string) => ({ id }) as Notification;
+vi.mock("@/fetchers/notification/delete-notification", () => ({
+  default: endpointMocks.delete,
+}));
+vi.mock("@/fetchers/notification/mark-notification-as-read", () => ({
+  default: endpointMocks.markRead,
+}));
 
-describe("useDeleteNotification", () => {
-  beforeEach(() => vi.clearAllMocks());
+const mockState = vi.hoisted(() => ({ collection: null as unknown }));
 
-  function setup() {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    queryClient.setQueryData(["notifications"], [item("one"), item("two")]);
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    );
-    return {
-      queryClient,
-      ...renderHook(() => useDeleteNotification(), { wrapper }),
-    };
-  }
+vi.mock("@/tanstack/notifications-collection", async () => {
+  const { createCollection, localOnlyCollectionOptions } = await import(
+    "@tanstack/react-db"
+  );
+  const { default: deleteNotification } = await import(
+    "@/fetchers/notification/delete-notification"
+  );
+  const { default: markNotificationAsRead } = await import(
+    "@/fetchers/notification/mark-notification-as-read"
+  );
+  const collection = createCollection(
+    localOnlyCollectionOptions<Notification>({
+      id: "notifications-delete-test",
+      getKey: (notification) => notification.id,
+      initialData: [row("one"), row("two")],
+      onUpdate: async ({ transaction }) => {
+        await markNotificationAsRead(transaction.mutations[0].original.id);
+      },
+      onDelete: async ({ transaction }) => {
+        await deleteNotification(transaction.mutations[0].original.id);
+      },
+    }),
+  );
+  mockState.collection = collection;
+  return { notificationsCollection: collection };
+});
 
-  it("optimistically removes an individual notification", async () => {
-    vi.mocked(deleteNotification).mockResolvedValue(undefined);
-    const { result, queryClient } = setup();
-    act(() => result.current.mutate(["one"]));
-    await waitFor(() =>
-      expect(
-        queryClient.getQueryData<Notification[]>(["notifications"]),
-      ).toEqual([item("two")]),
-    );
-    expect(deleteNotification).toHaveBeenCalledWith("one");
+function row(id: string): Notification {
+  return {
+    id,
+    userId: "user-1",
+    title: null,
+    content: null,
+    type: "info",
+    eventData: null,
+    isRead: false,
+    createdAt: "2026-08-01T10:00:00.000Z",
+    updatedAt: "2026-08-01T10:00:00.000Z",
+  } as Notification;
+}
+
+function collectionKeys() {
+  return [
+    ...(mockState.collection as { state: Map<string, unknown> }).state.keys(),
+  ];
+}
+
+describe("useDeleteNotification (collection-backed)", () => {
+  beforeEach(() => {
+    endpointMocks.delete.mockReset();
+    endpointMocks.markRead.mockReset();
   });
 
-  it("removes a group and rolls back on failure", async () => {
-    vi.mocked(deleteNotification).mockRejectedValue(new Error("nope"));
-    const { result, queryClient } = setup();
-    act(() => result.current.mutate(["one", "two"]));
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(queryClient.getQueryData<Notification[]>(["notifications"])).toEqual(
-      [item("one"), item("two")],
-    );
+  it("removes the row optimistically and still calls DELETE /notification/:id", async () => {
+    endpointMocks.delete.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useDeleteNotification());
+    act(() => result.current.mutate(["one"]));
+    await waitFor(() => expect(collectionKeys()).toEqual(["two"]));
+    expect(endpointMocks.delete).toHaveBeenCalledWith("one");
+  });
+
+  it("rolls the row back into the collection when the delete fails", async () => {
+    endpointMocks.delete.mockRejectedValue(new Error("nope"));
+    const { result } = renderHook(() => useDeleteNotification());
+    act(() => result.current.mutate(["two"]));
+    await waitFor(() => expect(endpointMocks.delete).toHaveBeenCalled());
+    await waitFor(() => expect(collectionKeys()).toContain("two"));
   });
 });

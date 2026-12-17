@@ -11,14 +11,34 @@ import { notificationSchema } from "../schemas";
 import { clearNotificationsEffect } from "./controllers/clear-notifications";
 import { createNotificationEffect } from "./controllers/create-notification";
 import { getNotificationsEffect } from "./controllers/get-notifications";
+import getNotificationShape from "./controllers/get-shape";
 import { getUnreadNotificationCountEffect } from "./controllers/get-unread-notification-count";
 import { markAllNotificationsAsReadEffect } from "./controllers/mark-all-notifications-as-read";
 import { markNotificationAsReadEffect } from "./controllers/mark-notification-as-read";
+import { appendShapeDelete } from "./shape-log";
 import {
   getAssignmentNotificationRecipientIds,
   getTaskNotificationContextEffect,
   getTaskNotificationRecipientIdsEffect,
 } from "./task-notification-recipients";
+
+// The Electric client validates the schema header by name on every shape
+// response; the keys are camelCase — they describe the columns the rows
+// actually carry (the enriched projection), not the raw DB names. Values
+// travel JSON-encoded in the message bodies regardless.
+const NOTIFICATION_SHAPE_SCHEMA = JSON.stringify({
+  id: { type: "text" },
+  userId: { type: "text" },
+  title: { type: "text" },
+  content: { type: "text" },
+  type: { type: "text" },
+  eventData: { type: "jsonb" },
+  isRead: { type: "bool" },
+  resourceId: { type: "text" },
+  resourceType: { type: "text" },
+  createdAt: { type: "timestamptz" },
+  updatedAt: { type: "timestamptz" },
+});
 
 type TaskChangeNotification = {
   taskId: string;
@@ -133,6 +153,77 @@ const notification = new Hono<{
           return c.json({ count });
         }),
       );
+    },
+  )
+  .get(
+    "/shape",
+    describeRoute({
+      operationId: "streamNotificationShape",
+      tags: ["Notifications"],
+      description:
+        "Electric-compatible shape stream of the current user's notifications: an initial snapshot from offset=-1, incremental changes after a prior electric-offset, 409 must-refetch when the offset or handle is no longer servable, long-polling while live=true",
+      responses: {
+        200: {
+          description: "Shape log batch",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    key: v.optional(v.string()),
+                    value: v.optional(v.unknown()),
+                    headers: v.record(v.string(), v.unknown()),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const userId = c.get("userId");
+      // Fail closed on multi-instance deployments (REDIS_URL): the shape log
+      // is in-process, so two instances would serve divergent change
+      // streams. Refuse rather than let clients sync against one instance's
+      // truth.
+      if (process.env.REDIS_URL) {
+        return c.json(
+          {
+            error:
+              "The notification shape log is in-process and cannot sync across instances. Run the API without REDIS_URL (single instance) for shape sync, or back the log with a shared store.",
+          },
+          501,
+        );
+      }
+      const result = await getNotificationShape({
+        userId,
+        offset: c.req.query("offset") ?? "-1",
+        // The Electric client sends the handle as a query param on resume
+        // requests (searchParams.set("handle", ...)); the header is the
+        // defensive fallback for other consumers.
+        handle: c.req.query("handle") ?? c.req.header("electric-handle"),
+        live: c.req.query("live") === "true",
+        isAborted: () => c.req.raw.signal.aborted,
+      });
+      // Set on the returned Response, not via c.header(): the global CORS
+      // middleware initialized the context response before this handler, and
+      // c.header() + c.json() here rebuilt the response without the
+      // Access-Control-Expose-Headers the Electric client depends on.
+      const response = c.json(result.messages, result.status);
+      // The 409 also carries the handle: the client reads the CURRENT handle
+      // off the must-refetch and resumes against this process instead of
+      // looping on its stale one.
+      response.headers.set("electric-handle", result.handle);
+      if (result.status === 200) {
+        response.headers.set("electric-offset", result.offset);
+        // The Electric client requires electric-cursor on every live=true 200
+        // (MissingHeadersError otherwise) and echoes it back on later polls.
+        // The offset is an opaque cursor for this purpose.
+        response.headers.set("electric-cursor", result.offset);
+      }
+      response.headers.set("electric-schema", NOTIFICATION_SHAPE_SCHEMA);
+      return response;
     },
   )
   .post(
@@ -303,7 +394,9 @@ const notification = new Hono<{
       return runRoute(
         Effect.gen(function* () {
           const database = yield* Database;
-          yield* database.query((db) =>
+          // Delete and capture the ids in ONE statement, so the shape log
+          // never misses rows deleted in a concurrent window.
+          const deleted = yield* database.query((db) =>
             db
               .delete(notificationTable)
               .where(
@@ -312,8 +405,12 @@ const notification = new Hono<{
                   eq(notificationTable.userId, userId),
                   ne(notificationTable.type, "task_flag_raised"),
                 ),
-              ),
+              )
+              .returning({ id: notificationTable.id }),
           );
+          for (const row of deleted) {
+            appendShapeDelete({ userId, id: row.id });
+          }
           return c.json({ success: true });
         }),
       );
