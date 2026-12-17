@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import {
   boardTable,
@@ -11,9 +11,20 @@ import {
 } from "../../database/schema";
 import { Database } from "../../database/service";
 
+export type GetNotificationsOptions = { limit?: number; ids?: string[] };
+
+/**
+ * Notifications joined with their task/board context, shaped exactly like the
+ * list endpoint's response. The shape endpoint reuses this so synced rows and
+ * listed rows never drift (KFL-433 F1): `ids` scopes it to specific rows for
+ * incremental shape batches, `limit` sets the snapshot window (the list
+ * endpoint passes neither and gets the default 50).
+ */
 export const getNotificationsEffect = Effect.fn("notification.list")(function* (
   userId: string,
+  options: GetNotificationsOptions = {},
 ) {
+  const { limit = 50, ids } = options;
   const database = yield* Database;
   const rows = yield* database.query((db) => {
     // The task's newest UNRESOLVED flag drives the colour + label shown on
@@ -35,7 +46,14 @@ export const getNotificationsEffect = Effect.fn("notification.list")(function* (
       .where(isNull(taskFlagTable.resolvedAt))
       .as("active_flag");
 
-    return db
+    const scope = ids
+      ? and(
+          eq(notificationTable.userId, userId),
+          inArray(notificationTable.id, ids),
+        )
+      : eq(notificationTable.userId, userId);
+
+    const query = db
       .select({
         notification: notificationTable,
         boardId: boardTable.id,
@@ -69,9 +87,10 @@ export const getNotificationsEffect = Effect.fn("notification.list")(function* (
         activeFlag,
         and(eq(activeFlag.taskId, taskTable.id), eq(activeFlag.rn, 1)),
       )
-      .where(eq(notificationTable.userId, userId))
-      .orderBy(desc(notificationTable.createdAt))
-      .limit(50);
+      .where(scope)
+      .orderBy(desc(notificationTable.createdAt));
+
+    return ids ? query : query.limit(limit);
   });
 
   return rows.map(

@@ -78,9 +78,8 @@ export function useUserWebSocket() {
               queryKey: ["work", message.organizationId],
             });
           }
-          if (message.type === "NOTIFICATION_CREATED") {
-            queryClient.invalidateQueries({ queryKey: ["notifications"] });
-          }
+          // NOTIFICATION_CREATED needs no handling: notifications sync
+          // through the TanStack DB collection (shape stream long-poll).
           if (message.type === "REPO_SYNCED") {
             // A provider mirror finished (webhook, scheduler or manual
             // resync). Repo queries never poll, so this push is the only

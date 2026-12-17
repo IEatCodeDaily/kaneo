@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { notificationTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { NotificationNotFoundError } from "../errors";
+import { appendShapeChange } from "../shape-log";
 
 export const markNotificationAsReadEffect = Effect.fn(
   "notification.markAsRead",
@@ -27,6 +28,8 @@ export const markNotificationAsReadEffect = Effect.fn(
       message: "Notification not found",
     });
   }
+
+  appendShapeChange({ userId, op: "update", id: notification.id });
 
   return notification;
 });

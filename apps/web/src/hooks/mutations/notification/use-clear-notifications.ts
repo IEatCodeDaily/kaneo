@@ -1,15 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clearNotifications from "@/fetchers/notification/clear-notifications";
 
+/**
+ * Bulk action through the existing DELETE /notification/clear-all endpoint;
+ * the shape stream delivers the removals to every tab without a refetch.
+ */
 function useClearNotifications() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: clearNotifications,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  return {
+    mutate: () => {
+      void clearNotifications().catch((error) => {
+        console.error("Failed to clear notifications", error);
+      });
     },
-  });
+  };
 }
 
 export default useClearNotifications;

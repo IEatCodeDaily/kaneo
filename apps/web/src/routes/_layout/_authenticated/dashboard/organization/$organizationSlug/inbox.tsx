@@ -107,7 +107,7 @@ export function InboxComponent() {
     boardId: openBoardId,
     organizationId: targetOrganizationId,
   } = Route.useSearch();
-  const { data, isLoading, isError, refetch } = useGetNotifications();
+  const { data, isLoading, isError } = useGetNotifications();
   const [filter, setFilter] = useState<
     "all" | "unread" | "mentions" | "flagged"
   >("all");
@@ -497,13 +497,6 @@ export function InboxComponent() {
             {isError && (
               <div role="alert" className="mb-3 flex gap-3 text-sm">
                 <span>{t("home:loadError")}</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void refetch()}
-                >
-                  {t("common:error.tryAgain")}
-                </Button>
               </div>
             )}
             {isLoading ? (

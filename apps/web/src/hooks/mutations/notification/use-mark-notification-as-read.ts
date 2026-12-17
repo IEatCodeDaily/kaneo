@@ -1,15 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import markNotificationAsRead from "@/fetchers/notification/mark-notification-as-read";
+import { notificationsCollection } from "@/tanstack/notifications-collection";
 
 function useMarkNotificationAsRead() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: string) => markNotificationAsRead(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  return {
+    mutate: (id: string) => {
+      void notificationsCollection.update(id, (draft) => {
+        draft.isRead = true;
+      });
     },
-  });
+  };
 }
 
 export default useMarkNotificationAsRead;
