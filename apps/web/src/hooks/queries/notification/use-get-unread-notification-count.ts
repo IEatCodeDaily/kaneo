@@ -1,11 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import getUnreadNotificationCount from "@/fetchers/notification/get-unread-notification-count";
+import useGetNotifications from "./use-get-notifications";
 
+/**
+ * Derived from the synced collection with the server's unread semantics
+ * (every unread row except standing task_flag_raised alerts). The count is
+ * scoped to the synced window — the shape endpoint's initial snapshot.
+ */
 function useGetUnreadNotificationCount() {
-  return useQuery({
-    queryKey: ["notifications", "unread-count"],
-    queryFn: getUnreadNotificationCount,
-  });
+  const { data: notifications } = useGetNotifications();
+  const count = notifications.filter(
+    (notification) =>
+      !notification.isRead && notification.type !== "task_flag_raised",
+  ).length;
+
+  return { data: { count } };
 }
 
 export default useGetUnreadNotificationCount;

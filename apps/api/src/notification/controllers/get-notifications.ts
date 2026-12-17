@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import db from "../../database";
 import {
   boardTable,
@@ -10,7 +10,16 @@ import {
   taskTable,
 } from "../../database/schema";
 
-async function getNotifications(userId: string) {
+/**
+ * Notifications joined with their task/board context, shaped exactly like the
+ * list endpoint's response. The shape endpoint reuses this so synced rows and
+ * listed rows never drift.
+ */
+async function fetchEnrichedNotifications(
+  userId: string,
+  options: { limit?: number; ids?: string[] } = {},
+) {
+  const { limit = 50, ids } = options;
   // The task's newest UNRESOLVED flag drives the colour + label shown on flag
   // notifications. A task can carry several active flags; the most recent one
   // is the freshest signal, so it wins.
@@ -29,7 +38,14 @@ async function getNotifications(userId: string) {
     .where(isNull(taskFlagTable.resolvedAt))
     .as("active_flag");
 
-  const rows = await db
+  const scope = ids
+    ? and(
+        eq(notificationTable.userId, userId),
+        inArray(notificationTable.id, ids),
+      )
+    : eq(notificationTable.userId, userId);
+
+  const query = db
     .select({
       notification: notificationTable,
       boardId: boardTable.id,
@@ -63,9 +79,10 @@ async function getNotifications(userId: string) {
       activeFlag,
       and(eq(activeFlag.taskId, taskTable.id), eq(activeFlag.rn, 1)),
     )
-    .where(eq(notificationTable.userId, userId))
-    .orderBy(desc(notificationTable.createdAt))
-    .limit(50);
+    .where(scope)
+    .orderBy(desc(notificationTable.createdAt));
+
+  const rows = await (ids ? query : query.limit(limit));
 
   return rows.map(
     ({
@@ -127,4 +144,9 @@ async function getNotifications(userId: string) {
   );
 }
 
+async function getNotifications(userId: string) {
+  return fetchEnrichedNotifications(userId);
+}
+
 export default getNotifications;
+export { fetchEnrichedNotifications };

@@ -1,0 +1,184 @@
+import {
+  notificationShapeHandle,
+  shapeChangesSince,
+  shapeSnapshot,
+} from "../shape-log";
+import { fetchEnrichedNotifications } from "./get-notifications";
+
+export type ShapeOperation = "insert" | "update" | "delete";
+
+export type ShapeMessage = {
+  key?: string;
+  value?: Record<string, unknown> | null;
+  headers: {
+    operation?: ShapeOperation;
+    control?: "up-to-date" | "must-refetch";
+  };
+};
+
+export type NotificationShapeResponse =
+  | {
+      status: 200;
+      handle: string;
+      offset: string;
+      messages: ShapeMessage[];
+    }
+  | { status: 409; messages: ShapeMessage[] };
+
+// Same window as the list endpoint: the shape is the inbox's data source.
+const INITIAL_SNAPSHOT_LIMIT = 50;
+// Live long-poll: hold for changes, waking within ~POLL_INTERVAL_MS of the
+// append, so a mark-read in one tab reaches another tab in about a second.
+const LIVE_HOLD_MS = 25_000;
+const LIVE_POLL_INTERVAL_MS = 750;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function insertMessages(
+  rows: Array<Record<string, unknown> & { id: string }>,
+): ShapeMessage[] {
+  return rows.map((row) => ({
+    key: row.id,
+    value: row,
+    headers: { operation: "insert" as const },
+  }));
+}
+
+function upToDateMessage(): ShapeMessage {
+  return { headers: { control: "up-to-date" } };
+}
+
+async function buildIncrementalMessages(
+  userId: string,
+  since: number,
+): Promise<{ messages: ShapeMessage[]; offset: string; servicable: boolean }> {
+  const result = shapeChangesSince(since, userId);
+
+  // Collapse to one message per notification. The newest op wins, except:
+  // a row the client has never seen must arrive as an insert (it cannot be
+  // updated into existence), and a delete always wins — a created-and-deleted
+  // row must retire the client row, never resurrect it.
+  const latest = new Map<
+    string,
+    { id: string; op: ShapeOperation; seedInsert: boolean }
+  >();
+  for (const entry of result.entries) {
+    const current = latest.get(entry.id);
+    if (!current) {
+      latest.set(entry.id, {
+        id: entry.id,
+        op: entry.op,
+        seedInsert: entry.op === "insert",
+      });
+      continue;
+    }
+    current.seedInsert ||= entry.op === "insert";
+    current.op = entry.op;
+  }
+
+  const changeIds = [...latest.values()]
+    .filter((entry) => entry.op !== "delete")
+    .map((entry) => entry.id);
+  const rowsById = changeIds.length
+    ? new Map(
+        (await fetchEnrichedNotifications(userId, { ids: changeIds })).map(
+          (row) => [row.id, row],
+        ),
+      )
+    : new Map<string, Record<string, unknown> & { id: string }>();
+
+  const messages: ShapeMessage[] = [...latest.values()].map((entry) => {
+    const row = rowsById.get(entry.id);
+    if (entry.op === "delete" || !row) {
+      return {
+        key: entry.id,
+        value: { id: entry.id },
+        headers: { operation: "delete" as const },
+      };
+    }
+    const operation: ShapeOperation =
+      entry.seedInsert && entry.op === "update" ? "insert" : entry.op;
+    return { key: entry.id, value: row, headers: { operation } };
+  });
+  messages.push(upToDateMessage());
+
+  return { messages, offset: String(result.lastSeq), servicable: true };
+}
+
+/**
+ * Electric-compatible shape stream for the current user's notifications.
+ *
+ * offset=-1 serves the full snapshot; any other servable offset serves the
+ * changes after it (long-polled when live=true); an offset the in-memory log
+ * can no longer serve answers 409 must-refetch so the client refetches from
+ * -1 (the Electric reset path — this also covers server restarts).
+ */
+export default async function getNotificationShape({
+  userId,
+  offset,
+  live = false,
+  isAborted = () => false,
+}: {
+  userId: string;
+  offset: string;
+  live?: boolean;
+  isAborted?: () => boolean;
+}): Promise<NotificationShapeResponse> {
+  if (offset === "now") {
+    // Skip history: start live from the current head.
+    const { lastSeq } = shapeSnapshot();
+    return {
+      status: 200,
+      handle: notificationShapeHandle,
+      offset: String(lastSeq),
+      messages: [upToDateMessage()],
+    };
+  }
+
+  if (offset !== "-1") {
+    const since = Number.parseInt(offset, 10);
+    let result = shapeChangesSince(since, userId);
+    if (!result.servicable) {
+      return {
+        status: 409,
+        messages: [{ headers: { control: "must-refetch" } }],
+      };
+    }
+
+    if (live && result.entries.length === 0) {
+      const deadline = Date.now() + LIVE_HOLD_MS;
+      while (Date.now() < deadline && !isAborted()) {
+        await sleep(LIVE_POLL_INTERVAL_MS);
+        result = shapeChangesSince(since, userId);
+        if (result.entries.length > 0) break;
+      }
+    }
+
+    const { messages, offset: nextOffset } = await buildIncrementalMessages(
+      userId,
+      since,
+    );
+    return {
+      status: 200,
+      handle: notificationShapeHandle,
+      offset: nextOffset,
+      messages,
+    };
+  }
+
+  const rows = await fetchEnrichedNotifications(userId, {
+    limit: INITIAL_SNAPSHOT_LIMIT,
+  });
+  // Head read after the rows: anything appended mid-query re-delivers as an
+  // incremental insert, which the client applies idempotently by key.
+  const { lastSeq } = shapeSnapshot();
+  const messages: ShapeMessage[] = [...insertMessages(rows), upToDateMessage()];
+  return {
+    status: 200,
+    handle: notificationShapeHandle,
+    offset: String(lastSeq),
+    messages,
+  };
+}

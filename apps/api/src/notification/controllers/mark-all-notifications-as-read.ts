@@ -1,9 +1,10 @@
 import { and, eq, ne } from "drizzle-orm";
 import db from "../../database";
 import { notificationTable } from "../../database/schema";
+import { appendShapeChange } from "../shape-log";
 
 async function markAllNotificationsAsRead(userId: string) {
-  await db
+  const updated = await db
     .update(notificationTable)
     .set({ isRead: true })
     .where(
@@ -11,7 +12,12 @@ async function markAllNotificationsAsRead(userId: string) {
         eq(notificationTable.userId, userId),
         ne(notificationTable.type, "task_flag_raised"),
       ),
-    );
+    )
+    .returning({ id: notificationTable.id, userId: notificationTable.userId });
+
+  for (const row of updated) {
+    appendShapeChange({ userId: row.userId, op: "update", id: row.id });
+  }
 
   return { success: true };
 }

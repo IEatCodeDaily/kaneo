@@ -1,11 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import getNotifications from "@/fetchers/notification/get-notifications";
+import { useLiveQuery } from "@tanstack/react-db";
+import { notificationsCollection } from "@/tanstack/notifications-collection";
 
 function useGetNotifications() {
-  return useQuery({
-    queryKey: ["notifications"],
-    queryFn: getNotifications,
-  });
+  const { data, status } = useLiveQuery((q) =>
+    q
+      .from({ notification: notificationsCollection })
+      .orderBy(({ notification }) => notification.createdAt, "desc"),
+  );
+
+  return {
+    data: data ?? [],
+    isLoading: status === "loading",
+    isError: status === "error",
+  };
 }
 
 export default useGetNotifications;

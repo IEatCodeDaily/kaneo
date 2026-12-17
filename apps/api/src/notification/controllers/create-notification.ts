@@ -3,6 +3,7 @@ import db from "../../database";
 import { notificationTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { deliverNotification } from "../../notification-preferences/delivery";
+import { appendShapeChange } from "../shape-log";
 
 async function createNotification({
   userId,
@@ -72,6 +73,7 @@ async function createNotification({
     .returning();
 
   if (notification) {
+    appendShapeChange({ userId, op: "insert", id: notification.id });
     await publishEvent("notification.created", {
       notificationId: notification.id,
       userId,

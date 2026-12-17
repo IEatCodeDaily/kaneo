@@ -9,9 +9,11 @@ import { notificationSchema } from "../schemas";
 import clearNotifications from "./controllers/clear-notifications";
 import createNotification from "./controllers/create-notification";
 import getNotifications from "./controllers/get-notifications";
+import getNotificationShape from "./controllers/get-shape";
 import getUnreadNotificationCount from "./controllers/get-unread-notification-count";
 import markAllNotificationsAsRead from "./controllers/mark-all-notifications-as-read";
 import markAsRead from "./controllers/mark-notification-as-read";
+import { appendShapeDelete } from "./shape-log";
 import {
   getAssignmentNotificationRecipientIds,
   getTaskNotificationContext,
@@ -117,6 +119,48 @@ const notification = new Hono<{
       const userId = c.get("userId");
       const count = await getUnreadNotificationCount(userId);
       return c.json({ count });
+    },
+  )
+  .get(
+    "/shape",
+    describeRoute({
+      operationId: "streamNotificationShape",
+      tags: ["Notifications"],
+      description:
+        "Electric-compatible shape stream of the current user's notifications: an initial snapshot from offset=-1, incremental changes after a prior electric-offset, 409 must-refetch when the offset is no longer servable, long-polling while live=true",
+      responses: {
+        200: {
+          description: "Shape log batch",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    key: v.optional(v.string()),
+                    value: v.optional(v.unknown()),
+                    headers: v.record(v.string(), v.unknown()),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const userId = c.get("userId");
+      const result = await getNotificationShape({
+        userId,
+        offset: c.req.query("offset") ?? "-1",
+        live: c.req.query("live") === "true",
+        isAborted: () => c.req.raw.signal.aborted,
+      });
+      if (result.status === 409) {
+        return c.json(result.messages, 409);
+      }
+      c.header("electric-handle", result.handle);
+      c.header("electric-offset", result.offset);
+      return c.json(result.messages);
     },
   )
   .post(
@@ -259,7 +303,7 @@ const notification = new Hono<{
     async (c) => {
       const userId = c.get("userId");
       const { id } = c.req.valid("param");
-      await db
+      const deleted = await db
         .delete(notificationTable)
         .where(
           and(
@@ -267,7 +311,11 @@ const notification = new Hono<{
             eq(notificationTable.userId, userId),
             ne(notificationTable.type, "task_flag_raised"),
           ),
-        );
+        )
+        .returning({ id: notificationTable.id });
+      for (const row of deleted) {
+        appendShapeDelete({ userId, id: row.id });
+      }
       return c.json({ success: true });
     },
   );
