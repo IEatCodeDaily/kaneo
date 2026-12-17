@@ -107,6 +107,7 @@
 		"apps/web/src/components/nav-repos.tsx": 5,
 		"apps/web/src/components/nav-work.tsx": 1,
 		"apps/web/src/components/notification/inbox-ticket-list.tsx": 1,
+		"apps/web/src/components/notification/inbox-view.tsx": 6,
 		"apps/web/src/components/notification/notification-dropdown.tsx": 4,
 		"apps/web/src/components/org-team-selector.tsx": 2,
 		"apps/web/src/components/permission-denied.tsx": 1,
@@ -168,7 +169,6 @@
 		"apps/web/src/components/ui/overlay.ts": 1,
 		"apps/web/src/components/ui/popover.tsx": 1,
 		"apps/web/src/components/ui/scroll-area.tsx": 2,
-
 		"apps/web/src/components/ui/sidebar.tsx": 3,
 		"apps/web/src/components/ui/table.tsx": 2,
 		"apps/web/src/components/ui/tabs.tsx": 3,
@@ -183,7 +183,6 @@
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/board/$boardSlug/gantt.tsx": 6,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/board/$boardSlug/milestones.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/dashboards/$dashboardId.tsx": 2,
-		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/inbox.tsx": 6,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/members.tsx": 2,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/my-tasks.tsx": 7,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/$repoId/code.tsx": 2,
@@ -218,6 +217,7 @@
 		"apps/web/src/components/dashboard/renderers.tsx": 1,
 		"apps/web/src/components/list-view/index.tsx": 1,
 		"apps/web/src/components/list-view/list-nest-hint.tsx": 1,
+		"apps/web/src/components/notification/inbox-view.tsx": 1,
 		"apps/web/src/components/project/project-tickets.tsx": 1,
 		"apps/web/src/components/repo/add-repo-dialog.tsx": 1,
 		"apps/web/src/components/repo/pull-request-file-tree.tsx": 1,
@@ -236,7 +236,6 @@
 		"apps/web/src/routes/_layout/_authenticated/dashboard/invitations.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/board/$boardSlug/calendar.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/board/$boardSlug/gantt.tsx": 1,
-		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/inbox.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/invitations.tsx": 1
 	},
 	"hand-rolled control": {

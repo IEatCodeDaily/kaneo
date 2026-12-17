@@ -7,8 +7,8 @@
 // Needs DATABASE_URL naming a database ending in _test: see setup.ts and ci.yml.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { ShapeStream } from "@electric-sql/client";
 import type { Message } from "@electric-sql/client";
+import { ShapeStream } from "@electric-sql/client";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import db, { schema } from "../src/database";
@@ -23,7 +23,15 @@ let base: string;
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: `${import.meta.dir}/../drizzle` });
   server = createServer(0);
-  base = `${server.hostname}:${server.port}`;
+  // Bun.serve on port 0 binds every interface: the hostname can be null or
+  // 0.0.0.0, neither of which is fetchable — always probe via localhost.
+  const hostname =
+    !server.hostname ||
+    server.hostname === "0.0.0.0" ||
+    server.hostname === "::"
+      ? "localhost"
+      : server.hostname;
+  base = `http://${hostname}:${server.port}`;
 });
 
 afterAll(() => {
@@ -95,7 +103,9 @@ describe("ShapeStream against the real notification shape route", () => {
     const unsubscribe = stream.subscribe(
       (batch) => {
         messages.push(...batch);
-        if (batch.some((message) => message.headers?.control === "up-to-date")) {
+        if (
+          batch.some((message) => message.headers?.control === "up-to-date")
+        ) {
           sawUpToDate = true;
         }
       },

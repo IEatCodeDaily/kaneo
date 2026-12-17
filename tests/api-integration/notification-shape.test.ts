@@ -425,25 +425,26 @@ describe("notification shape endpoint", () => {
     const handle = initial.headers.get("electric-handle") as string;
     await initial.json();
 
-    const readAll = await createApp().app.request("/api/notification/read-all", {
-      method: "PATCH",
-    });
+    const readAll = await createApp().app.request(
+      "/api/notification/read-all",
+      {
+        method: "PATCH",
+      },
+    );
     expect(readAll.status).toBe(200);
 
     const incremental = await requestShape(
       `offset=${encodeURIComponent(offset)}&handle=${encodeURIComponent(handle)}&table=notification`,
     );
     expect(incremental.status).toBe(200);
-    const ops = changeMessages(
-      (await incremental.json()) as ShapeMessage[],
-    );
+    const ops = changeMessages((await incremental.json()) as ShapeMessage[]);
     // The already-read row produced no log entry: re-sending it as an update
     // is pure log noise every other tab must chew through.
     expect(ops).toHaveLength(2);
     expect(ops.some((message) => message.key === readId)).toBe(false);
-    expect(
-      ops.every((message) => message.headers.operation === "update"),
-    ).toBe(true);
+    expect(ops.every((message) => message.headers.operation === "update")).toBe(
+      true,
+    );
   });
 
   it("scopes the shape to the session user", async () => {
@@ -474,6 +475,7 @@ describe("notification shape endpoint", () => {
     mockAuthenticatedSession(owner.user);
 
     const initial = await requestShape("offset=-1&table=notification");
+    const handle = initial.headers.get("electric-handle") as string;
     await initial.json();
 
     const created = await createNotificationViaApi();
@@ -487,7 +489,7 @@ describe("notification shape endpoint", () => {
     const settledOffset = settled.headers.get("electric-offset") as string;
     await settled.json();
     const idle = await requestShape(
-      `offset=${encodeURIComponent(settledOffset)}&handle=some-handle&table=notification`,
+      `offset=${encodeURIComponent(settledOffset)}&handle=${encodeURIComponent(handle)}&table=notification`,
     );
     const idleOffset = idle.headers.get("electric-offset") as string;
     expect(changeMessages((await idle.json()) as ShapeMessage[])).toHaveLength(
@@ -499,7 +501,7 @@ describe("notification shape endpoint", () => {
     // woke up on the change (a non-holding server would return up-to-date
     // with no messages and fail this assertion).
     const livePromise = requestShape(
-      `offset=${encodeURIComponent(idleOffset)}&handle=some-handle&table=notification&live=true`,
+      `offset=${encodeURIComponent(idleOffset)}&handle=${encodeURIComponent(handle)}&table=notification&live=true`,
     );
     await new Promise((resolve) => setTimeout(resolve, 300));
     const readResponse = await createApp().app.request(

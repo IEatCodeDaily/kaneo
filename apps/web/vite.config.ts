@@ -139,6 +139,19 @@ export default defineConfig({
           ) {
             return "vendor-react";
           }
+          // The TanStack DB sync engine (KFL-433) loads only where the
+          // notification list renders — its own chunk keeps the RC stack
+          // out of the eager set (the router/query family below stays
+          // eager; one shared chunk would drag the engine into every
+          // first paint).
+          if (
+            id.includes("@tanstack/db") ||
+            id.includes("@tanstack/react-db") ||
+            id.includes("@tanstack/electric-db-collection") ||
+            id.includes("@electric-sql")
+          ) {
+            return "vendor-sync-engine";
+          }
           if (id.includes("@tanstack")) return "vendor-tanstack";
           if (id.includes("shiki") || id.includes("@shikijs")) {
             return undefined; // keep shiki's per-language chunks intact

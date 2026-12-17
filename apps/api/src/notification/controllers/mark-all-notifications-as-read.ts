@@ -21,7 +21,10 @@ export const markAllNotificationsAsReadEffect = Effect.fn(
           ne(notificationTable.type, "task_flag_raised"),
         ),
       )
-      .returning({ id: notificationTable.id, userId: notificationTable.userId }),
+      .returning({
+        id: notificationTable.id,
+        userId: notificationTable.userId,
+      }),
   );
 
   for (const row of updated) {

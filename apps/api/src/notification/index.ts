@@ -11,10 +11,10 @@ import { notificationSchema } from "../schemas";
 import { clearNotificationsEffect } from "./controllers/clear-notifications";
 import { createNotificationEffect } from "./controllers/create-notification";
 import { getNotificationsEffect } from "./controllers/get-notifications";
+import getNotificationShape from "./controllers/get-shape";
 import { getUnreadNotificationCountEffect } from "./controllers/get-unread-notification-count";
 import { markAllNotificationsAsReadEffect } from "./controllers/mark-all-notifications-as-read";
 import { markNotificationAsReadEffect } from "./controllers/mark-notification-as-read";
-import getNotificationShape from "./controllers/get-shape";
 import { appendShapeDelete } from "./shape-log";
 import {
   getAssignmentNotificationRecipientIds,

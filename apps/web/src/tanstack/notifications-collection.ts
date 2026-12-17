@@ -7,6 +7,7 @@ import { createCollection } from "@tanstack/react-db";
 import { getApiUrl } from "@/fetchers/get-api-url";
 import deleteNotification from "@/fetchers/notification/delete-notification";
 import markNotificationAsRead from "@/fetchers/notification/mark-notification-as-read";
+import queryClient from "@/query-client";
 import type { Notification } from "@/types/notification";
 
 /**
@@ -87,3 +88,33 @@ export const notificationsCollection = createCollection(
     },
   }),
 );
+
+// The badge reads the uncapped unread-count endpoint; this collection is the
+// change source, so every stream change (snapshot inserts, cross-tab updates,
+// deletes) invalidates that query once per delivery batch. Debounced to a
+// microtask so a bulk mark-all lands as one refetch, not one per row.
+let invalidationWired = false;
+let unreadCountInvalidationQueued = false;
+
+/**
+ * Wires the unread-count invalidation and returns the collection. Called by
+ * the hook after the dynamic import — NOT at module scope, because a
+ * subscription starts the sync: importing this module from the mutator hooks
+ * must not open a shape request on its own.
+ */
+export function ensureNotificationsSync(): typeof notificationsCollection {
+  if (!invalidationWired) {
+    invalidationWired = true;
+    notificationsCollection.subscribeChanges(() => {
+      if (unreadCountInvalidationQueued) return;
+      unreadCountInvalidationQueued = true;
+      queueMicrotask(() => {
+        unreadCountInvalidationQueued = false;
+        void queryClient.invalidateQueries({
+          queryKey: ["notifications", "unread-count"],
+        });
+      });
+    });
+  }
+  return notificationsCollection;
+}

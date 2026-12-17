@@ -76,7 +76,11 @@ describe("boot-scoped offsets", () => {
     appendShapeChange({ userId: USER, op: "insert", id: "b" });
     appendShapeChange({ userId: USER, op: "insert", id: "c" });
 
-    const result = shapeChangesSince(previousBoot.epoch, previousBoot.seq, USER);
+    const result = shapeChangesSince(
+      previousBoot.epoch,
+      previousBoot.seq,
+      USER,
+    );
     expect(result.servicable).toBe(false);
     expect(result.entries).toHaveLength(0);
   });
@@ -87,10 +91,10 @@ describe("boot-scoped offsets", () => {
   });
 
   it("mints a fresh handle on reset", () => {
-    const before = notificationShapeHandle;
+    const before = notificationShapeHandle();
     appendShapeChange({ userId: USER, op: "insert", id: "a" });
     resetShapeLogForTests();
-    expect(notificationShapeHandle).not.toBe(before);
+    expect(notificationShapeHandle()).not.toBe(before);
     const { seq } = parseShapeOffset(shapeHead()) as { seq: number };
     expect(seq).toBe(0);
   });

@@ -60,16 +60,19 @@ describe("entry chunk composition (KFL-86)", () => {
   // Measured on the vendor-ui-sdk split: 1,734,287 B eager on main after
   // #136. 1750 KiB left ~56 KB of headroom; a wave that grows the eager
   // budget past it must be a deliberate cap decision, not an accident.
-  // KFL-433 F1 raised it deliberately: the TanStack DB sync-engine pilot
-  // adds the RC stack (@tanstack/db, db-ivm, electric client) to the eager
-  // vendor-tanstack chunk — 2,061,023 B measured, so 2100 KiB keeps ~89 KB
-  // of headroom. The unread badge is an always-mounted app-shell surface,
-  // so the sync engine loads with it.
+  // KFL-433 F1 raised it to 2100 KiB (sync engine eager: 2,061,023 B); the
+  // review round reverted that: the badge is back on the unread-count
+  // endpoint, the collection loads via dynamic import only where the list
+  // renders (view/mutator seams, lazy inbox route chunk), and the RC stack
+  // has its own manual chunk (vendor-sync-engine). Measured eager JS after
+  // the split on this tree (main's W6 vendor-ui-sdk growth included):
+  // 1,765,987 B — the original 1750 KiB budget holds with ~24 KiB of
+  // headroom; the next wave must trim, not inherit.
   it("total eager JS (entry + modulepreloads) stays under the KFL-411 budget", () => {
     const total = eagerChunkPaths().reduce(
       (n, p) => n + statSync(join(webRoot, "dist", p)).size,
       0,
     );
-    expect(total).toBeLessThan(2100 * 1024);
+    expect(total).toBeLessThan(1750 * 1024);
   });
 });

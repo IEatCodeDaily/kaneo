@@ -16,19 +16,39 @@ type ShapeEntry = {
  * op + id — the endpoint re-reads the current (enriched) row at serve time, so
  * log entries can never go stale.
  *
- * ponytail: single-process in-memory log — a restart empties it, and resume
- * offsets from a previous boot exceed the fresh head, which answers
- * must-refetch (the Electric reset path) so clients refetch the full shape.
- * A Postgres-backed log is the upgrade path if the shape endpoint ever has to
- * survive restarts or run multi-instance.
+ * Offsets are opaque "<boot epoch>:<seq>" strings: a client resuming with an
+ * offset minted by a previous boot (restart) or another process gets a 409
+ * must-refetch even when its seq sits below the new head — restart divergence
+ * fails closed instead of silently serving the new log from the old position.
+ * The shape handle is re-minted per boot and validated on every request for
+ * the same reason.
+ *
+ * ponytail: single-process in-memory log — a restart empties it, and the
+ * boot-epoch check turns every stale offset into must-refetch (the Electric
+ * reset path) so clients refetch the full shape. A Postgres-backed log is the
+ * upgrade path if the shape endpoint ever has to survive restarts or run
+ * multi-instance (which REDIS_URL deployments must not do — see the shape
+ * route's 501 guard).
  */
 const MAX_LOG_ENTRIES = 5000;
 
 const entries: ShapeEntry[] = [];
 let lastSeq = 0;
+let bootEpoch = Date.now();
+let handle = `kaneo-shape-${createId()}`;
 
-/** Opaque shape handle; constant per process (offset servicability drives resets). */
-export const notificationShapeHandle = `kaneo-shape-${createId()}`;
+/** Opaque shape handle; re-minted per boot. Validated on every shape request. */
+export function notificationShapeHandle(): string {
+  return handle;
+}
+
+/** Simulated reboot for tests: fresh log, seq, epoch and handle. */
+export function resetShapeLogForTests(): void {
+  entries.length = 0;
+  lastSeq = 0;
+  bootEpoch = Math.max(Date.now(), bootEpoch + 1);
+  handle = `kaneo-shape-${createId()}`;
+}
 
 export function appendShapeChange({
   userId,
@@ -62,16 +82,36 @@ function trim() {
   }
 }
 
-export function shapeSnapshot(): { lastSeq: number } {
-  return { lastSeq };
+/** The wire offset the client echoes back verbatim. */
+export function encodeShapeOffset(seq: number): string {
+  return `${bootEpoch}:${seq}`;
+}
+
+/** Current head offset (epoch-encoded). */
+export function shapeHead(): string {
+  return encodeShapeOffset(lastSeq);
 }
 
 /**
- * Changes for one user after `seq`, plus whether that offset is still
- * servable. `false` means the client's offset predates the retained log (or
- * runs ahead of the head) and the client must refetch the whole shape.
+ * Decodes an offset this process minted. Anything else — legacy numeric
+ * offsets, foreign formats — fails closed: the client must refetch.
+ */
+export function parseShapeOffset(
+  offset: string,
+): { epoch: number; seq: number } | null {
+  const match = /^(\d+):(\d+)$/.exec(offset);
+  if (!match) return null;
+  return { epoch: Number(match[1]), seq: Number(match[2]) };
+}
+
+/**
+ * Changes for one user after `seq` within `epoch`, plus whether that offset
+ * is still servable. `false` means the offset is from another boot, predates
+ * the retained log, or runs ahead of the head — the client must refetch the
+ * whole shape.
  */
 export function shapeChangesSince(
+  epoch: number,
   seq: number,
   userId: string,
 ): {
@@ -79,6 +119,9 @@ export function shapeChangesSince(
   lastSeq: number;
   servicable: boolean;
 } {
+  if (epoch !== bootEpoch) {
+    return { entries: [], lastSeq, servicable: false };
+  }
   if (!Number.isInteger(seq) || seq < 0 || seq > lastSeq) {
     return { entries: [], lastSeq, servicable: false };
   }

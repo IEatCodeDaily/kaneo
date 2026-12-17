@@ -1,12 +1,14 @@
-import {
-  notificationShapeHandle,
-  shapeChangesSince,
-  shapeSnapshot,
-} from "../shape-log";
 import { Effect } from "effect";
 import {
-  getNotificationsEffect,
+  encodeShapeOffset,
+  notificationShapeHandle,
+  parseShapeOffset,
+  shapeChangesSince,
+  shapeHead,
+} from "../shape-log";
+import {
   type GetNotificationsOptions,
+  getNotificationsEffect,
 } from "./get-notifications";
 
 /** Same rows the list endpoint serves; the shape endpoint reuses them so
@@ -34,7 +36,7 @@ export type NotificationShapeResponse =
       offset: string;
       messages: ShapeMessage[];
     }
-  | { status: 409; messages: ShapeMessage[] };
+  | { status: 409; handle: string; messages: ShapeMessage[] };
 
 // Same window as the list endpoint: the shape is the inbox's data source.
 const INITIAL_SNAPSHOT_LIMIT = 50;
@@ -61,11 +63,34 @@ function upToDateMessage(): ShapeMessage {
   return { headers: { control: "up-to-date" } };
 }
 
+function mustRefetchResponse(handle: string): NotificationShapeResponse {
+  return {
+    status: 409,
+    handle,
+    messages: [{ headers: { control: "must-refetch" } }],
+  };
+}
+
+/** The log stopped serving this offset while a response was being built. */
+export class ShapeResetError extends Error {
+  constructor() {
+    super("the shape log can no longer serve this offset");
+    this.name = "ShapeResetError";
+  }
+}
+
 async function buildIncrementalMessages(
   userId: string,
+  epoch: number,
   since: number,
-): Promise<{ messages: ShapeMessage[]; offset: string; servicable: boolean }> {
-  const result = shapeChangesSince(since, userId);
+): Promise<{ messages: ShapeMessage[]; lastSeq: number }> {
+  const result = shapeChangesSince(epoch, since, userId);
+  if (!result.servicable) {
+    // The log restarted (or the offset aged out) while this response was
+    // being built: fail closed rather than serve the new log from the old
+    // position.
+    throw new ShapeResetError();
+  }
 
   // Collapse to one message per notification. The newest op wins, except:
   // a row the client has never seen must arrive as an insert (it cannot be
@@ -114,8 +139,10 @@ async function buildIncrementalMessages(
     return { key: entry.id, value: row, headers: { operation } };
   });
   messages.push(upToDateMessage());
-
-  return { messages, offset: String(result.lastSeq), servicable: true };
+  // The offset travels with the exact read that produced the messages: a
+  // later read's head could already cover entries this response never
+  // carried, and those would be skipped forever.
+  return { messages, lastSeq: result.lastSeq };
 }
 
 /**
@@ -124,72 +151,107 @@ async function buildIncrementalMessages(
  * offset=-1 serves the full snapshot; any other servable offset serves the
  * changes after it (long-polled when live=true); an offset the in-memory log
  * can no longer serve answers 409 must-refetch so the client refetches from
- * -1 (the Electric reset path — this also covers server restarts).
+ * -1 (the Electric reset path — restarts and other boots included).
+ *
+ * The request's electric-handle must match this process's handle whenever it
+ * is presented, and offsets minted by another boot always 409: stale clients
+ * fail closed instead of silently diverging. The 409 carries the CURRENT
+ * handle so the client's reset resumes against this process.
  */
 export default async function getNotificationShape({
   userId,
   offset,
+  handle,
   live = false,
   isAborted = () => false,
 }: {
   userId: string;
   offset: string;
+  handle?: string;
   live?: boolean;
   isAborted?: () => boolean;
 }): Promise<NotificationShapeResponse> {
+  const currentHandle = notificationShapeHandle();
+
+  // Validate the handle on every request that presents one; once the client
+  // holds an offset it must also present the handle it got with it. A fresh
+  // snapshot (offset=-1) or a "now" jump is the legitimate first contact
+  // without one.
+  if (handle !== undefined && handle !== currentHandle) {
+    return mustRefetchResponse(currentHandle);
+  }
+  if (handle === undefined && offset !== "-1" && offset !== "now") {
+    return mustRefetchResponse(currentHandle);
+  }
+
   if (offset === "now") {
     // Skip history: start live from the current head.
-    const { lastSeq } = shapeSnapshot();
     return {
       status: 200,
-      handle: notificationShapeHandle,
-      offset: String(lastSeq),
+      handle: currentHandle,
+      offset: shapeHead(),
       messages: [upToDateMessage()],
     };
   }
 
   if (offset !== "-1") {
-    const since = Number.parseInt(offset, 10);
-    let result = shapeChangesSince(since, userId);
+    const parsed = parseShapeOffset(offset);
+    if (!parsed) {
+      return mustRefetchResponse(currentHandle);
+    }
+    let result = shapeChangesSince(parsed.epoch, parsed.seq, userId);
     if (!result.servicable) {
-      return {
-        status: 409,
-        messages: [{ headers: { control: "must-refetch" } }],
-      };
+      return mustRefetchResponse(currentHandle);
     }
 
     if (live && result.entries.length === 0) {
       const deadline = Date.now() + LIVE_HOLD_MS;
       while (Date.now() < deadline && !isAborted()) {
         await sleep(LIVE_POLL_INTERVAL_MS);
-        result = shapeChangesSince(since, userId);
-        if (result.entries.length > 0) break;
+        result = shapeChangesSince(parsed.epoch, parsed.seq, userId);
+        if (!result.servicable || result.entries.length > 0) break;
       }
     }
+    if (!result.servicable) {
+      // The log restarted while this request was holding: the offset's epoch
+      // no longer matches, so anything served from the new log would be
+      // silent divergence.
+      return mustRefetchResponse(currentHandle);
+    }
 
-    const { messages, offset: nextOffset } = await buildIncrementalMessages(
-      userId,
-      since,
-    );
-    return {
-      status: 200,
-      handle: notificationShapeHandle,
-      offset: nextOffset,
-      messages,
-    };
+    try {
+      const { messages, lastSeq } = await buildIncrementalMessages(
+        userId,
+        parsed.epoch,
+        parsed.seq,
+      );
+      return {
+        status: 200,
+        handle: currentHandle,
+        offset: encodeShapeOffset(lastSeq),
+        messages,
+      };
+    } catch (error) {
+      if (error instanceof ShapeResetError) {
+        return mustRefetchResponse(currentHandle);
+      }
+      throw error;
+    }
   }
 
+  // Head read BEFORE the rows: anything appended mid-query lands after this
+  // offset, so the client's next incremental request re-delivers it — the
+  // client applies the overlap idempotently by key. Reading the head after
+  // the query would advance past a change the response never carried.
+  const head = shapeHead();
   const rows = await fetchEnrichedNotifications(userId, {
     limit: INITIAL_SNAPSHOT_LIMIT,
   });
-  // Head read after the rows: anything appended mid-query re-delivers as an
-  // incremental insert, which the client applies idempotently by key.
-  const { lastSeq } = shapeSnapshot();
   const messages: ShapeMessage[] = [...insertMessages(rows), upToDateMessage()];
   return {
     status: 200,
-    handle: notificationShapeHandle,
-    offset: String(lastSeq),
+    handle: currentHandle,
+    offset: head,
     messages,
   };
 }

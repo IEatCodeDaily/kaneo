@@ -745,28 +745,34 @@ async function workPageChecks(page, name, text, phone = false) {
 
 // Theme acceptance fixtures: reproduce the owner's 31 / 2 + 50 sidebar.
 async function themeInboxFixtures(ctx) {
-  // The unread badge derives from the TanStack DB collection, which syncs
-  // over the Electric shape endpoint — mock the shape, not the legacy list
-  // endpoints the collection no longer calls. 31 unread rows reproduce the
-  // owner's badge; the live resume answers up-to-date so the state settles.
+  // The inbox list syncs through the TanStack DB collection over the Electric
+  // shape endpoint — mock the shape, not the legacy list endpoints. The
+  // unread badge reads the uncapped /unread-count endpoint, so that gets its
+  // own mock with the full count (31). The live resume carries
+  // electric-cursor (the RC client throws MissingHeadersError without it);
+  // this fixture never answers 409, so there is no handle-on-409 case here.
+  await ctx.route("**/api/notification/unread-count*", (route) =>
+    route.fulfill({ json: { count: 31 } }),
+  );
   await ctx.route("**/api/notification/shape*", (route) => {
     const offset =
       new URL(route.request().url()).searchParams.get("offset") ?? "-1";
     const headers = {
       "electric-handle": "theme-shape",
-      "electric-offset": "1",
+      "electric-offset": "1750000000:1",
+      "electric-cursor": "1750000000:1",
       "electric-schema": JSON.stringify({
         id: { type: "text" },
-        user_id: { type: "text" },
+        userId: { type: "text" },
         title: { type: "text" },
         content: { type: "text" },
         type: { type: "text" },
-        event_data: { type: "jsonb" },
-        is_read: { type: "bool" },
-        resource_id: { type: "text" },
-        resource_type: { type: "text" },
-        created_at: { type: "timestamptz" },
-        updated_at: { type: "timestamptz" },
+        eventData: { type: "jsonb" },
+        isRead: { type: "bool" },
+        resourceId: { type: "text" },
+        resourceType: { type: "text" },
+        createdAt: { type: "timestamptz" },
+        updatedAt: { type: "timestamptz" },
       }),
       "access-control-allow-origin": "http://localhost:5173",
       "access-control-allow-credentials": "true",

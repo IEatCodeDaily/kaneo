@@ -1,18 +1,18 @@
-import useGetNotifications from "./use-get-notifications";
+import { useQuery } from "@tanstack/react-query";
+import getUnreadNotificationCount from "@/fetchers/notification/get-unread-notification-count";
 
 /**
- * Derived from the synced collection with the server's unread semantics
- * (every unread row except standing task_flag_raised alerts). The count is
- * scoped to the synced window — the shape endpoint's initial snapshot.
+ * The badge reads the UNCAPPED /api/notification/unread-count endpoint: the
+ * server's complete unread number, not one derived from the shape snapshot's
+ * 50-row window (SF6 review round). The synced collection invalidates this
+ * query key when the stream delivers a change, so the badge still updates
+ * without polling.
  */
 function useGetUnreadNotificationCount() {
-  const { data: notifications } = useGetNotifications();
-  const count = notifications.filter(
-    (notification) =>
-      !notification.isRead && notification.type !== "task_flag_raised",
-  ).length;
-
-  return { data: { count } };
+  return useQuery({
+    queryKey: ["notifications", "unread-count"],
+    queryFn: getUnreadNotificationCount,
+  });
 }
 
 export default useGetUnreadNotificationCount;

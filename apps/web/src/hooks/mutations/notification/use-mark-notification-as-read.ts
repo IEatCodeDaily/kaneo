@@ -1,10 +1,17 @@
-import { notificationsCollection } from "@/tanstack/notifications-collection";
-
+/**
+ * Optimistic mark-read through the synced collection. The collection module
+ * loads via dynamic import — no notification surface (route, dropdown) may
+ * keep the sync engine in the eager bundle (SF8 review round); by the time a
+ * list surface is mounted, the module is cached and this resolves in
+ * microtasks.
+ */
 function useMarkNotificationAsRead() {
   return {
     mutate: (id: string) => {
-      void notificationsCollection.update(id, (draft) => {
-        draft.isRead = true;
+      void import("@/tanstack/notifications-collection").then((module) => {
+        module.notificationsCollection.update(id, (draft) => {
+          draft.isRead = true;
+        });
       });
     },
   };

@@ -19,16 +19,14 @@ import useGetUnreadNotificationCount from "./use-get-unread-notification-count";
  * key the synced collection invalidates when the stream delivers a change.
  */
 
-function wrapper(): { wrapper: ({ children }: { children: ReactNode }) => ReactNode; client: QueryClient } {
+function mountHook() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return {
-    client,
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  };
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return { client, wrapper };
 }
 
 afterEach(() => {
@@ -39,20 +37,18 @@ afterEach(() => {
 describe("useGetUnreadNotificationCount (endpoint-backed)", () => {
   it("returns the endpoint's count, past the synced window's size", async () => {
     endpointMocks.unreadCount.mockResolvedValue({ count: 73 });
-    const { wrapper } = wrapper();
+    const { wrapper } = mountHook();
     const { result } = renderHook(() => useGetUnreadNotificationCount(), {
       wrapper,
     });
 
-    await waitFor(() =>
-      expect(result.current.data?.count).toBe(73),
-    );
+    await waitFor(() => expect(result.current.data?.count).toBe(73));
     expect(endpointMocks.unreadCount).toHaveBeenCalledTimes(1);
   });
 
   it("exposes loading while the endpoint has not answered", () => {
     endpointMocks.unreadCount.mockReturnValue(new Promise(() => {}));
-    const { wrapper } = wrapper();
+    const { wrapper } = mountHook();
     const { result } = renderHook(() => useGetUnreadNotificationCount(), {
       wrapper,
     });
