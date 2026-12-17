@@ -9,16 +9,18 @@ import deleteNotification from "@/fetchers/notification/delete-notification";
 import markNotificationAsRead from "@/fetchers/notification/mark-notification-as-read";
 import type { Notification } from "@/types/notification";
 
-// Same auth wiring as the hono client: session cookies plus the window id.
-const authedFetch: typeof fetch = (input, init) =>
-  fetch(input, {
-    ...init,
-    headers: {
-      ...init?.headers,
-      "X-Kaneo-Window-Id": windowId,
-    },
-    credentials: "include",
-  });
+/**
+ * The RC collection generics need the row to satisfy Row<unknown>; the hono
+ * response type has no implicit index signature, so the intersection carries
+ * it while keeping every Notification field.
+ */
+type SyncableNotification = Notification & Record<string, unknown>;
+
+// Same auth wiring as the hono client: session cookies ride every shape
+// request; the window id goes through shapeOptions.headers. (Bun's lib types
+// give `typeof fetch` a preconnect member the DOM lambda lacks.)
+const authedFetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+  fetch(input, { ...init, credentials: "include" })) as typeof fetch;
 
 const SYNC_TIMEOUT_MS = 5000;
 
@@ -35,12 +37,13 @@ const SYNC_TIMEOUT_MS = 5000;
  * loads today. A collection reset on session identity change is the upgrade.
  */
 export const notificationsCollection = createCollection(
-  electricCollectionOptions<Notification>({
+  electricCollectionOptions<SyncableNotification>({
     id: "notifications",
     shapeOptions: {
       url: getApiUrl("notification/shape"),
       params: { table: "notification" },
-      fetch: authedFetch,
+      headers: { "X-Kaneo-Window-Id": windowId },
+      fetchClient: authedFetch,
     },
     getKey: (notification) => notification.id,
     onUpdate: async ({ transaction, collection }) => {
