@@ -329,7 +329,9 @@ storage boundary, task-relation/project/repo inline guards sanctioned as
 the Hono contract layer, pure validators pattern-4-confirmed (each already
 has its Effect twin), `sync-gitea-repo.ts` verified as the error channel of
 `syncOnceEffect`'s `Effect.tryPromise`, and `maple.ts` receipt guards
-verified as fire-and-forget telemetry behind the events swallow chain.
+verified as fire-and-forget telemetry (`trackTaskCreated` invoked
+directly by `publishEvent` under `void`, contained by its own
+catch-warn).
 
 | File(s) | Sites | Class | Authority |
 |---|---|---|---|
@@ -360,6 +362,6 @@ verified as fire-and-forget telemetry behind the events swallow chain.
 | `project/index.ts`, `repo/repo-organization-access.ts`, `task-relation/index.ts` | 10 | inline `(c, next)` guard middleware resolving org context for the downstream permission middleware — the Hono contract layer permission middleware consumes | final sweep (this section) |
 | `project/controllers/create-project.ts`, `project/controllers/milestone-fields.ts`, `task/validate-task-fields.ts` | 8 | pure sync validators, each with its Effect twin (pattern 4 — twins consumed by the migrated cores) | conventions rule 4 |
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
-| `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, consumed by the events subscriber swallow chain) | final sweep (this section) |
+| `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
 Total: **233 sites / 65 files — census equals the sanctioned set exactly.**
