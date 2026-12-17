@@ -307,3 +307,61 @@ Rules for later waves:
   consumers as one unit and preserve the swallow semantics byte-for-byte;
   the broadcast's console.error-on-failure is a behavior contract, not
   noise to clean up.
+
+## The naked-throw census (final sweep — binding)
+
+End of program (KFL-429 final sweep, post E0–E5 merge). The census
+`grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
+measures **233 sites in 65 files**, and every one of them is sanctioned in
+the table below — there is **no unclassified naked throw** in the API tree.
+This table consolidates and supersedes the per-wave declaration lists
+(E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
+outside these classes (or removes one without migrating its group per
+conventions) is a review blocker. Groups lose their throws only by
+migrating the whole group (core + typed channel with real consumers),
+never piecemeal.
+
+Sweep method: the census was re-measured on merged main (per the E6
+brief's instruction to re-measure after E3+E4+E5, not diff the base list);
+the E6 §2 straggler list was resolved site-by-site — task's bulk-op
+defensive guards and asset-upload routes sanctioned over the declared-plain
+storage boundary, task-relation/project/repo inline guards sanctioned as
+the Hono contract layer, pure validators pattern-4-confirmed (each already
+has its Effect twin), `sync-gitea-repo.ts` verified as the error channel of
+`syncOnceEffect`'s `Effect.tryPromise`, and `maple.ts` receipt guards
+verified as fire-and-forget telemetry (`trackTaskCreated` invoked
+directly by `publishEvent` under `void`, contained by its own
+catch-warn).
+
+| File(s) | Sites | Class | Authority |
+|---|---|---|---|
+| `plugins/discord/client.ts`, `plugins/generic-webhook/client.ts`, `plugins/generic-webhook/config.ts`, `plugins/gitea/config.ts`, `plugins/gitea/utils/gitea-api.ts`, `plugins/github/services/link-manager.ts`, `plugins/github/utils/github-app.ts`, `plugins/registry.ts`, `plugins/slack/client.ts`, `plugins/telegram/client.ts` | 35 | integration-plugin boundary — fire-and-forget, swallow chain verified | E6 audit (README section above) |
+| `auth.ts`, `utils/authenticate-api-request.ts`, `utils/organization-access-middleware.ts`, `utils/require-organization-permission.ts`, `utils/teams-sso.ts`, `utils/teams-unfurl.ts`, `utils/validate-organization-access.ts` | 39 | Better Auth request glue + permission guard middleware | E3 carve-outs (README 'Migrated modules stay honest') |
+| `effect/test.ts` | 1 | test fake guard (unmocked-seam assertion) | E1 |
+| `repo/require-repos-enabled.ts` | 1 | Hono guard middleware | self-declared README carve-out (E2) |
+| `data-table/controllers.ts`, `data-table/csv.ts`, `data-table/fields.ts`, `data-table/index.ts`, `data-table/link-controllers.ts`, `data-table/migrate-links.ts`, `data-table/relations.ts`, `data-table/require-tables-enabled.ts`, `data-table/row-query.ts`, `data-table/store.ts`, `data-table/views.ts` | 41 | no-Effect-for-nothing: tx-scoped orchestration (typed errors must not throw through drizzle tx), rollback-control-flow SQL engines, pure validators, CsvResult pattern-8 marker (captured by importCsv core's Effect.try), feature-flag guard middleware | E4 PR #151 module table + tx carve-out rule |
+| `mcp/controllers/oauth-consent.ts`, `mcp/index.ts`, `mcp/tools.ts` | 11 | framework carve-outs: MCP SDK callback shape (errors structured as CallToolResult), transport handler, consent OAuth faces | E4 PR #151 module table |
+| `redis/index.ts` | 6 | no-Effect-for-nothing (client plumbing) | E4 PR #151 declared list |
+| `ws/index.ts` | 2 | no-Effect-for-nothing (WebSocket upgrade framework) | E4 PR #151 declared list (all 7 ws files) |
+| `storage/s3.ts` | 6 | no-Effect-for-nothing (S3 client plumbing; upload/input guards) | E4 PR #151 declared list |
+| `ai/index.ts`, `ai/secrets.ts` | 4 | provider JSON-parse guards keeping the pre-migration 500 face (raw-cause passthrough, declared) + env-key config guard | E4 PR #151 flagged deltas + env-flag rule |
+| `agent/index.ts` | 3 | `validatePermissions` sanctioned sync throw (pure input validation) | E4 PR #151 module table |
+| `notification-preferences/secrets.ts` | 3 | env-key config guards (500) | E4 module (same class as ai/secrets) |
+| `notification-preferences/delivery.ts` | 3 | delivery dispatch errors feed the notification fan-out; `deliverNotification` is a plain Promise face consumed by migrated `notification/controllers/create-notification.ts` (sanctioned seam) | E4 consumer map + seam rule |
+| `user/avatar.ts` | 5 | pure validator (`decodeAvatarUpload`) — pattern-4 sync throw | conventions rule 4 |
+| `user/controllers/delete-account-data.ts` | 2 | declared boundary faces: `RefusedDeletion` guard + `APIError CONFLICT` contract preserved | E3 PR #148 |
+| `organization/index.ts` | 3 | Effect.try-captured control-flow throw (adjacent catch maps to `IdentityNotFoundError`), instance-admin route guard, declared null→404 face over `saveOrganizationAvatarEffect` | E3 PR #148 + seam rule |
+| `organization-github/index.ts`, `organization-github/install-callback.ts` | 8 | install-callback state/HMAC/session/redirect glue + not-configured 503 guard | E3 PR #148 carve-out |
+| `oidc-team-sync/index.ts` | 2 | guard middleware stays plain Hono | E3 PR #148 module table |
+| `admin/index.ts` | 1 | `isInstanceAdmin` middleware stays plain Hono | E3 PR #148 module table |
+| `github-delegation/index.ts` | 5 | declared verbatim faces: `configuredClient` 503 (pattern 4), `currentSession` TaggedError throw in redirect faces, token-refresh/identity-lookup plain boundaries | E5 PR #150 |
+| `gitea-integration/controllers/import-gitea-issues.ts`, `gitea-integration/index.ts`, `github-integration/controllers/import-issues.ts`, `github-integration/index.ts` | 7 | inline import-guard middleware (plain Hono) + pagination/per-row loop bodies plain inside ONE `Effect.tryPromise` (per-row failures land in `errors[]`, never an HTTP face) | E5 PR #150 flagged deltas 3 + boundary list |
+| `telegram-integration/controllers/telegram-controller.ts`, `telegram-integration/index.ts` | 2 | `parseTelegramIntegrationConfig`/config-guard 500 faces (pattern 4), controller config guard | E5 PR #150 |
+| `index.ts` | 14 | public-form 413 trust cap (pre-parse byte cap on an anonymous endpoint), asset/avatar serving family (Better Auth bearer-or-cookie glue + declared-plain storage boundary + deliberate 404-masking privacy authz), `authenticateApiRequest` catch-mapping 500s in auth middleware and ws upgrade handlers (ws files declared no-Effect) | final sweep (this section) |
+| `task/index.ts` | 8 | bulk-ops handler's defensive 401 duplicate of upstream middleware guarantees + value-required request-shape guard ahead of the migrated `bulkUpdateTasksEffect` core; asset-upload routes (request+finalize) over declared-plain `storage/s3.ts` faces | final sweep (this section) |
+| `project/index.ts`, `repo/repo-organization-access.ts`, `task-relation/index.ts` | 10 | inline `(c, next)` guard middleware resolving org context for the downstream permission middleware — the Hono contract layer permission middleware consumes | final sweep (this section) |
+| `project/controllers/create-project.ts`, `project/controllers/milestone-fields.ts`, `task/validate-task-fields.ts` | 8 | pure sync validators, each with its Effect twin (pattern 4 — twins consumed by the migrated cores) | conventions rule 4 |
+| `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
+| `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
+
+Total: **233 sites / 65 files — census equals the sanctioned set exactly.**
