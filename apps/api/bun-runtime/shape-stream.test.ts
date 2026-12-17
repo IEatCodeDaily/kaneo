@@ -170,8 +170,17 @@ describe("ShapeStream against the real notification shape route", () => {
     resetShapeLogForTests();
     await createNotification(cookie, "after reboot");
     await createNotification(cookie, "after reboot two");
+    // Isolate the epoch rule: resume with the OLD offset but the NEW boot's
+    // handle (a fresh snapshot mints it). Resuming with the stale handle
+    // would 409 on the handle rule and prove nothing about the epoch.
+    const reboot = await fetch(
+      `${base}/api/notification/shape?offset=-1&table=notification`,
+      { headers: { cookie } },
+    );
+    const rebootHandle = reboot.headers.get("electric-handle") as string;
+    await reboot.json();
     const resumed = await fetch(
-      `${base}/api/notification/shape?offset=${encodeURIComponent(offset)}&handle=${encodeURIComponent(handle)}&table=notification`,
+      `${base}/api/notification/shape?offset=${encodeURIComponent(offset)}&handle=${encodeURIComponent(rebootHandle)}&table=notification`,
       { headers: { cookie } },
     );
     expect(resumed.status).toBe(409);

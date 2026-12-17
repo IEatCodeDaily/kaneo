@@ -67,7 +67,13 @@ async function createNotificationViaApi(
 }
 
 describe("notification shape endpoint", () => {
-  beforeEach(resetTestDatabase);
+  beforeEach(() => {
+    resetTestDatabase();
+    // The shape log is a module global: without this reset a stale seq from
+    // an earlier test exceeds the fresh head and 409s via the seq rule,
+    // masking the epoch rule under test (order-dependent pass).
+    resetShapeLogForTests();
+  });
 
   it("requires authentication", async () => {
     mockAnonymousSession();

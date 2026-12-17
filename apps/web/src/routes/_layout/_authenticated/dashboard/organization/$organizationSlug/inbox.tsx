@@ -9,6 +9,16 @@ const InboxView = lazy(() => import("@/components/notification/inbox-view"));
 export const Route = createFileRoute(
   "/_layout/_authenticated/dashboard/organization/$organizationSlug/inbox",
 )({
+  // Restored (SF review round): the drawer deep-link search params must be
+  // coerced — a numeric ?taskId=123 otherwise flows through as a number.
+  validateSearch: (search: Record<string, unknown>) => ({
+    taskId: typeof search.taskId === "string" ? search.taskId : undefined,
+    boardId: typeof search.boardId === "string" ? search.boardId : undefined,
+    organizationId:
+      typeof search.organizationId === "string"
+        ? search.organizationId
+        : undefined,
+  }),
   component: () => (
     <Suspense fallback={null}>
       <InboxView />

@@ -71,25 +71,27 @@ function mustRefetchResponse(handle: string): NotificationShapeResponse {
   };
 }
 
-/** The log stopped serving this offset while a response was being built. */
-export class ShapeResetError extends Error {
-  constructor() {
-    super("the shape log can no longer serve this offset");
-    this.name = "ShapeResetError";
-  }
-}
+/**
+ * The build outcome for an incremental request. `reset` means the log can
+ * no longer serve the requested offset (restart or aged-out): the caller
+ * answers 409 must-refetch. A discriminated result instead of a throw —
+ * naked control-flow throws are census violations (KFL-429 conventions).
+ */
+type IncrementalBuild =
+  | { status: "reset" }
+  | { status: "ok"; messages: ShapeMessage[]; lastSeq: number };
 
 async function buildIncrementalMessages(
   userId: string,
   epoch: number,
   since: number,
-): Promise<{ messages: ShapeMessage[]; lastSeq: number }> {
+): Promise<IncrementalBuild> {
   const result = shapeChangesSince(epoch, since, userId);
   if (!result.servicable) {
     // The log restarted (or the offset aged out) while this response was
     // being built: fail closed rather than serve the new log from the old
     // position.
-    throw new ShapeResetError();
+    return { status: "reset" };
   }
 
   // Collapse to one message per notification. The newest op wins, except:
@@ -142,7 +144,7 @@ async function buildIncrementalMessages(
   // The offset travels with the exact read that produced the messages: a
   // later read's head could already cover entries this response never
   // carried, and those would be skipped forever.
-  return { messages, lastSeq: result.lastSeq };
+  return { status: "ok", messages, lastSeq: result.lastSeq };
 }
 
 /**
@@ -215,28 +217,26 @@ export default async function getNotificationShape({
     if (!result.servicable) {
       // The log restarted while this request was holding: the offset's epoch
       // no longer matches, so anything served from the new log would be
-      // silent divergence.
-      return mustRefetchResponse(currentHandle);
+      // silent divergence. Re-read the handle: if this process died and a
+      // replacement is serving, the reset must carry the NEW process's
+      // handle, never the one captured before the hold.
+      return mustRefetchResponse(notificationShapeHandle());
     }
 
-    try {
-      const { messages, lastSeq } = await buildIncrementalMessages(
-        userId,
-        parsed.epoch,
-        parsed.seq,
-      );
-      return {
-        status: 200,
-        handle: currentHandle,
-        offset: encodeShapeOffset(lastSeq),
-        messages,
-      };
-    } catch (error) {
-      if (error instanceof ShapeResetError) {
-        return mustRefetchResponse(currentHandle);
-      }
-      throw error;
+    const built = await buildIncrementalMessages(
+      userId,
+      parsed.epoch,
+      parsed.seq,
+    );
+    if (built.status === "reset") {
+      return mustRefetchResponse(notificationShapeHandle());
     }
+    return {
+      status: 200,
+      handle: notificationShapeHandle(),
+      offset: encodeShapeOffset(built.lastSeq),
+      messages: built.messages,
+    };
   }
 
   // Head read BEFORE the rows: anything appended mid-query lands after this

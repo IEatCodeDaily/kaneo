@@ -78,8 +78,15 @@ export function useUserWebSocket() {
               queryKey: ["work", message.organizationId],
             });
           }
-          // NOTIFICATION_CREATED needs no handling: notifications sync
-          // through the TanStack DB collection (shape stream long-poll).
+          if (message.type === "NOTIFICATION_CREATED") {
+            // The collection syncs the list lazily (inbox/dropdown only),
+            // so outside those routes this invalidation is what keeps the
+            // unread badge live (SF review round: do not rely on the
+            // shape stream being subscribed).
+            void queryClient.invalidateQueries({
+              queryKey: ["notifications", "unread-count"],
+            });
+          }
           if (message.type === "REPO_SYNCED") {
             // A provider mirror finished (webhook, scheduler or manual
             // resync). Repo queries never poll, so this push is the only
