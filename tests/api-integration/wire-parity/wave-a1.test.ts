@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
+import { milestoneTable } from "../../../apps/api/src/database/schema";
 import { resetTestDatabase } from "../helpers/database";
 import {
   createBoardFixture,
@@ -319,7 +320,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       fixture: Awaited<ReturnType<typeof createBoardFixture>>,
     ) => {
       const inserted = await db
-        .insert(schema.milestoneTable)
+        .insert(milestoneTable)
         .values({
           boardId: fixture.board.id,
           name: "Wave A1 Milestone",

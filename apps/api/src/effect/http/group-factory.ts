@@ -87,7 +87,7 @@ const regexFor = (prefix: string, path: string): RegExp => {
         : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
     );
   return new RegExp(
-    `^${prefix}${segments.length ? "/" + segments.join("/") : ""}$`,
+    `^${escapedPrefix}${segments.length ? `/${segments.join("/")}` : ""}$`,
   );
 };
 
