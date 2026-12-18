@@ -1,5 +1,5 @@
-import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import { FileSystem, Layer, Path } from "effect";
+import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import { LabelApiLive } from "./label-group";
 
 /**
