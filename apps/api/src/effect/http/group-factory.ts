@@ -83,7 +83,7 @@ const regexFor = (prefix: string, path: string): RegExp => {
     .filter(Boolean)
     .map((segment) =>
       segment.startsWith(":")
-        ? "([^/]+)"
+        ? "([^/;]{1,100})"
         : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
     );
   return new RegExp(
@@ -106,6 +106,7 @@ const serveEndpoint =
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
           orgSources: spec.orgSources,
+          orgAccess: spec.orgAccess,
           permission: spec.permission,
           core: () => Effect.succeed(null),
         });

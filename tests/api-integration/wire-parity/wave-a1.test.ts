@@ -6,7 +6,12 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody } from "./harness";
+import {
+  effectFace,
+  honoFace,
+  normalizeBody,
+  sortedHeaders,
+} from "./harness";
 
 /**
  * F2-final wave A1 wire parity (KFL-438): workflow-rule, milestone,
@@ -290,6 +295,30 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(normalizeBody(postVolatile)(await effectDel.text())).toBe(
       normalizeBody(postVolatile)(await honoDel.text()),
     );
+    expect(sortedHeaders(effectDel)).toBe(sortedHeaders(honoDel));
+  });
+
+  it("milestone: unauthenticated POST gets the 401 middleware face, not the 410 literal", async () => {
+    const member = await createOrganizationMember();
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    const { mockAnonymousSession } = await import("../helpers/auth");
+    mockAnonymousSession();
+    const app = (await import("../../../apps/api/src/index")).createApp().app;
+    const hono = await honoFace(
+      `/api/milestone/board/${board.id}`,
+      jsonInit("POST", { name: "Nope" }),
+    );
+    const effect = await effectFace(
+      `/api/milestone/board/${board.id}`,
+      jsonInit("POST", { name: "Nope" }),
+    );
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(401);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effect.text()).toBe(await hono.text());
+    expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
   });
 
   it("wave A1: unknown shapes still fall through to the Hono face", async () => {
@@ -362,6 +391,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(normalizeBody(volatile)(effectText)).toBe(
       normalizeBody(volatile)(honoText),
     );
+    expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
     const honoRow = JSON.parse(honoText) as {
       name: string;
       description: string;
