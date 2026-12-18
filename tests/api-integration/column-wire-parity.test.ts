@@ -37,7 +37,7 @@ const normalizeBody =
   (body: string): string => {
     let out = body;
     for (const field of fields) {
-      out = out.replace(new RegExp(`"${field}":[^,\\}]*`), `"${field}":"V"`);
+      out = out.replace(new RegExp(`"${field}":[^,\\}]*`, "g"), `"${field}":"V"`);
     }
     return out;
   };
@@ -127,10 +127,11 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(hono.status).toBe(200);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     const volatile = ["id", "boardId", "createdAt", "updatedAt"];
+    const honoText = await hono.text();
     expect(normalizeBody(volatile)(await effect.text())).toBe(
-      normalizeBody(volatile)(await hono.text()),
+      normalizeBody(volatile)(honoText),
     );
-    const row = JSON.parse(await hono.text()) as { id: string };
+    const row = JSON.parse(honoText) as { id: string };
     const persisted = await db.query.columnTable.findFirst({
       where: eq(schema.columnTable.id, row.id),
     });
