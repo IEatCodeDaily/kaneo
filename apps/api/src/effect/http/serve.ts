@@ -119,8 +119,11 @@ export const createWireDispatchMiddleware =
     matches: (request: Request) => boolean,
     serve: (request: Request) => Promise<Response>,
   ) =>
-  async (c: Context, next: Next): Promise<Response | void> => {
-    if (!matches(c.req.raw)) return next();
+  async (c: Context, next: Next): Promise<Response | undefined> => {
+    if (!matches(c.req.raw)) {
+      await next();
+      return undefined;
+    }
     let thrown: unknown;
     let response: Response | undefined;
     try {
@@ -135,7 +138,8 @@ export const createWireDispatchMiddleware =
     if (!failed) return response;
     console.error("Effect HttpApi face failed:", thrown ?? "unmarked response");
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-      return next();
+      await next();
+      return undefined;
     }
     return handleAppError(
       (thrown as Error | undefined) ??

@@ -1,5 +1,4 @@
 import * as v from "valibot";
-import type { Effect } from "effect";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { eventContext } from "../../events";
