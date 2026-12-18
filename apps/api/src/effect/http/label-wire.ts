@@ -50,6 +50,7 @@ const makeWireContext = (
       vars.set(key, value);
     },
     req: {
+      raw: request,
       header: (name: string) => request.headers.get(name) ?? undefined,
       query: (key: string) =>
         new URL(request.url).searchParams.get(key) ?? undefined,
