@@ -244,10 +244,11 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(hono.status).toBe(200);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     const volatile = ["id", "boardId", "createdAt", "updatedAt"];
+    const honoText = await hono.text();
     expect(normalizeBody(volatile)(await effect.text())).toBe(
-      normalizeBody(volatile)(await hono.text()),
+      normalizeBody(volatile)(honoText),
     );
-    expect(JSON.parse(await hono.text())).toMatchObject({
+    expect(JSON.parse(honoText)).toMatchObject({
       name: "Renamed",
       showOnBoard: false,
     });
