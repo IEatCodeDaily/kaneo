@@ -278,8 +278,14 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
         showOnBoard: false,
       }),
     };
-    const createdA = await honoFace(`/api/column/${boardA.board.id}`, freshInit);
-    const createdB = await honoFace(`/api/column/${boardB.board.id}`, freshInit);
+    const createdA = await honoFace(
+      `/api/column/${boardA.board.id}`,
+      freshInit,
+    );
+    const createdB = await honoFace(
+      `/api/column/${boardB.board.id}`,
+      freshInit,
+    );
     expect(createdA.status).toBe(200);
     expect(createdB.status).toBe(200);
     const freshA = (await createdA.json()) as { id: string };
