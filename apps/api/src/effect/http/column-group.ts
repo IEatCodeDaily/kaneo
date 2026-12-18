@@ -143,13 +143,13 @@ export const ColumnHandlers = HttpApiBuilder.group(
           orgSources: columnSources,
           permission: { board: ["update"] },
           core: ({ body }) =>
-            updateColumnEffect(params.id ?? "", {
-              name: body.name as string | undefined,
-              icon: body.icon as string | null | undefined,
-              color: body.color as string | null | undefined,
-              statusType: body.statusType as string | undefined,
-              showOnBoard: body.showOnBoard as boolean | undefined,
-            }),
+            // Pass the validated body through exactly like the Hono face
+            // does - a key-by-key reconstruction would silently drop new
+            // schema fields.
+            updateColumnEffect(
+              params.id ?? "",
+              body as Parameters<typeof updateColumnEffect>[1],
+            ),
         })),
       )
       .handleRaw(

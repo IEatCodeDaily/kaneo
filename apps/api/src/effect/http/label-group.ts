@@ -26,7 +26,7 @@ import { serveWireRequest, type WireEndpointConfig } from "./wire-executor";
  *
  * The endpoint table mirrors the Hono face (src/label/index.ts) in the same
  * match order; handlers are `handleRaw` so responses come from the shared
- * wire executor (label-wire.ts) with byte-level parity. Every handler
+ * wire executor (wire-executor.ts) with byte-level parity. Every handler
  * consumes the SAME Effect core the Hono face consumes — no logic moves in
  * this wave.
  */

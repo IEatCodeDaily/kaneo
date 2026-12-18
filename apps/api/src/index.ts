@@ -809,8 +809,9 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
   // F2a dual-serve: the Effect HttpApi face shadows the 8 declared label
   // routes INSIDE the chain, so the app-level CORS and cross-site-cookie
   // guards above still run for every request, whichever face serves it.
-  // Registered BEFORE the auth middleware below: the Effect face performs
-  // its own authentication (the same authenticateApiRequest implementation).
+  // Effect HttpApi faces for the migrated contract groups (label, column),
+  // registered BEFORE the auth middleware below: each face performs its own
+  // authentication (the same authenticateApiRequest implementation).
   if (effectWireFaces) {
     api.use(
       "/label/*",

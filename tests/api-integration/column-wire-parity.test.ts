@@ -216,8 +216,15 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
 
   it("update: happy matches on both faces", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const { columns } = await createBoardFixture({
+    // Independent boards per face: a same-target second write would be
+    // idempotent and could mask a dropped field.
+    const fixtureA = await createBoardFixture({
       organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
     });
     mockAuthenticatedSession(member.user);
     const init = {
@@ -225,39 +232,64 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: "Renamed", showOnBoard: false }),
     };
-    const { honoBody, honoStatus } = await expectWireParity(
-      `/api/column/${columns.todo.id}`,
+    const hono = await honoFace(`/api/column/${fixtureA.columns.todo.id}`, init);
+    const effect = await effectFace(
+      `/api/column/${fixtureB.columns.todo.id}`,
       init,
-      ["updatedAt"],
     );
-    expect(honoStatus).toBe(200);
-    expect(JSON.parse(honoBody)).toMatchObject({ name: "Renamed" });
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    const volatile = ["id", "boardId", "createdAt", "updatedAt"];
+    expect(normalizeBody(volatile)(await effect.text())).toBe(
+      normalizeBody(volatile)(await hono.text()),
+    );
+    expect(JSON.parse(await hono.text())).toMatchObject({
+      name: "Renamed",
+      showOnBoard: false,
+    });
   });
 
   it("reorder: happy matches on both faces", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const { board, columns } = await createBoardFixture({
+    // Independent boards per face (same rationale as update).
+    const fixtureA = await createBoardFixture({
       organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
     });
     mockAuthenticatedSession(member.user);
-    const init = {
+    const payload = (f: ReturnType<typeof createBoardFixture>) => ({
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         columns: [
-          { id: columns.inReview.id, position: 1 },
-          { id: columns.inProgress.id, position: 2 },
+          { id: f.columns.inReview.id, position: 1 },
+          { id: f.columns.inProgress.id, position: 2 },
         ],
       }),
-    };
-    const { honoStatus } = await expectWireParity(
-      `/api/column/reorder/${board.id}`,
-      init,
-      ["updatedAt"],
+    });
+    const hono = await honoFace(
+      `/api/column/reorder/${fixtureA.board.id}`,
+      payload(fixtureA),
     );
-    expect(honoStatus).toBe(200);
+    const effect = await effectFace(
+      `/api/column/reorder/${fixtureB.board.id}`,
+      payload(fixtureB),
+    );
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    // The response lists the whole board - normalize everything volatile.
+    const volatile = ["id", "boardId", "createdAt", "updatedAt"];
+    expect(normalizeBody(volatile)(await effect.text())).toBe(
+      normalizeBody(volatile)(await hono.text()),
+    );
     const inReview = await db.query.columnTable.findFirst({
-      where: eq(schema.columnTable.id, columns.inReview.id),
+      where: eq(schema.columnTable.id, fixtureA.columns.inReview.id),
     });
     expect(inReview?.position).toBe(1);
   });
@@ -349,5 +381,117 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     });
     expect(response.status).toBe(404);
     expect(response.headers.get("x-kaneo-face")).toBeNull();
+  });
+
+  it("create: slug conflict is the same 409 face on both sides", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const init = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Review",
+        statusType: "unstarted",
+        showOnBoard: true,
+      }),
+    };
+    // Seed the slug once; the SECOND create on the same board is the 409
+    // face both faces must render identically.
+    const seeded = await honoFace(`/api/column/${board.id}`, init);
+    expect(seeded.status).toBe(200);
+    const { honoBody, honoStatus } = await expectWireParity(
+      `/api/column/${board.id}`,
+      init,
+    );
+    expect(honoStatus).toBe(409);
+    expect(honoBody).toContain("already exists");
+  });
+
+  it("delete: a column holding tasks is the same 409 face on both sides", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const seedTask = async (
+      fixture: Awaited<ReturnType<typeof createBoardFixture>>,
+    ) => {
+      const insertedTasks = await db
+        .insert(schema.taskTable)
+        .values({
+          boardId: fixture.board.id,
+          columnId: fixture.columns.todo.id,
+          userId: member.user.id,
+          title: "Blocker",
+          number: 1,
+          position: 0,
+        })
+        .returning();
+      const task = insertedTasks[0];
+      if (!task) throw new Error("task insert failed");
+    };
+    await seedTask(fixtureA);
+    await seedTask(fixtureB);
+    mockAuthenticatedSession(member.user);
+    const hono = await honoFace(`/api/column/${fixtureA.columns.todo.id}`, {
+      method: "DELETE",
+    });
+    const effect = await effectFace(`/api/column/${fixtureB.columns.todo.id}`, {
+      method: "DELETE",
+    });
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(409);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effect.text()).toBe(await hono.text());
+  });
+
+  it("board privilege: view-only grant sees GET but not POST, identically on both faces", async () => {
+    const member = await createOrganizationMember(); // role "member": no org-wide board access
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    const insertedGrants = await db
+      .insert(schema.resourceGrantTable)
+      .values({
+        organizationId: member.organization.id,
+        resourceType: "board",
+        resourceId: board.id,
+        userId: member.user.id,
+        privilege: "view",
+      })
+      .returning();
+    const grant = insertedGrants[0];
+    if (!grant) throw new Error("grant insert failed");
+    mockAuthenticatedSession(member.user);
+    // GET requires "view": the grant satisfies it on both faces.
+    await expectWireParity(`/api/column/${board.id}`, undefined, [
+      "id",
+      "boardId",
+      "createdAt",
+      "updatedAt",
+    ]);
+    // POST requires "edit": view-only is the 404 "Board not found" face on
+    // both faces (this is the c.req.method branch the F2a round-2 fix
+    // repaired; now pinned end-to-end).
+    const { honoBody, honoStatus } = await expectWireParity(
+      `/api/column/${board.id}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Blocked",
+          statusType: "unstarted",
+        }),
+      },
+    );
+    expect(honoStatus).toBe(404);
+    expect(honoBody).toBe("Board not found");
   });
 });
