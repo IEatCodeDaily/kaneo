@@ -201,7 +201,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
 
   it("update: happy matches on both faces", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const { board, columns } = await createBoardFixture({
+    const { columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
     mockAuthenticatedSession(member.user);
