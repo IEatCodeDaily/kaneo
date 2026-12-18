@@ -1,4 +1,5 @@
-import { HttpRouter } from "effect/http";
+import { Etag, HttpPlatform, HttpRouter } from "effect/http";
+import { FileSystem, Layer, Path } from "effect";
 import { LabelApiLive } from "./label-group";
 
 /**
@@ -37,10 +38,28 @@ export type ServeFallback = (
   server?: unknown,
 ) => Response | Promise<Response>;
 
-let wireHandler: ((request: Request) => Promise<Response>) | undefined;
+/**
+ * HttpApiBuilder.layer requires the server-side platform services (Etag
+ * Generator, FileSystem, HttpPlatform, Path) that a real server layer
+ * would provide; the web handler replaces the server, so provide the
+ * platform equivalents here. No label route touches file responses, so a
+ * no-op FileSystem is sufficient.
+ */
+const WebPlatformLive = Layer.mergeAll(
+  FileSystem.layerNoop({}),
+  Path.layer,
+  Etag.layerWeak,
+).pipe(Layer.provide(HttpPlatform.layer));
 
-const buildWireHandler = async () => {
-  const web = HttpRouter.toWebHandler(LabelApiLive, { disableLogger: true });
+type WireHandler = (request: Request, context?: unknown) => Promise<Response>;
+
+let wireHandler: WireHandler | undefined;
+
+const buildWireHandler = async (): Promise<WireHandler> => {
+  const web = HttpRouter.toWebHandler(
+    Layer.provide(LabelApiLive, WebPlatformLive),
+    { disableLogger: true },
+  );
   await web.ready();
   return web.handler;
 };
