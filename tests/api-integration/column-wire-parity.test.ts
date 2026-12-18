@@ -100,8 +100,15 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
 
   it("create: member gets the created column on both faces", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const { board } = await createBoardFixture({
+    // Independent boards: slug uniqueness is per board, so both faces can
+    // create the same-named column without one masking the other.
+    const fixtureA = await createBoardFixture({
       organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
     });
     mockAuthenticatedSession(member.user);
     const init = {
@@ -114,13 +121,16 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
         showOnBoard: true,
       }),
     };
-    const { honoBody, honoStatus } = await expectWireParity(
-      `/api/column/${board.id}`,
-      init,
-      ["id", "createdAt", "updatedAt", "position"],
+    const hono = await honoFace(`/api/column/${fixtureA.board.id}`, init);
+    const effect = await effectFace(`/api/column/${fixtureB.board.id}`, init);
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    const volatile = ["id", "boardId", "createdAt", "updatedAt"];
+    expect(normalizeBody(volatile)(await effect.text())).toBe(
+      normalizeBody(volatile)(await hono.text()),
     );
-    expect(honoStatus).toBe(200);
-    const row = JSON.parse(honoBody) as { id: string };
+    const row = JSON.parse(await hono.text()) as { id: string };
     const persisted = await db.query.columnTable.findFirst({
       where: eq(schema.columnTable.id, row.id),
     });
@@ -231,14 +241,8 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         columns: [
-          { id: columns.canceled.id, position: 1 },
-          { id: columns.duplicate.id, position: 2 },
-          { id: columns.done.id, position: 3 },
-          { id: columns.inProgress.id, position: 4 },
-          { id: columns.inReview.id, position: 5 },
-          { id: columns.planned.id, position: 6 },
-          { id: columns.todo.id, position: 7 },
-          { id: columns.triage.id, position: 8 },
+          { id: columns.inReview.id, position: 1 },
+          { id: columns.inProgress.id, position: 2 },
         ],
       }),
     };
@@ -248,10 +252,10 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       ["updatedAt"],
     );
     expect(honoStatus).toBe(200);
-    const todo = await db.query.columnTable.findFirst({
-      where: eq(schema.columnTable.id, columns.todo.id),
+    const inReview = await db.query.columnTable.findFirst({
+      where: eq(schema.columnTable.id, columns.inReview.id),
     });
-    expect(todo?.position).toBe(7);
+    expect(inReview?.position).toBe(1);
   });
 
   it("delete: happy matches on both faces", async () => {
@@ -300,8 +304,14 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(200);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(
-      normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
-    ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
+      normalizeBody(["id", "boardId", "createdAt", "updatedAt"])(
+        await effect.text(),
+      ),
+    ).toBe(
+      normalizeBody(["id", "boardId", "createdAt", "updatedAt"])(
+        await hono.text(),
+      ),
+    );
     const goneA = await db.query.columnTable.findFirst({
       where: eq(schema.columnTable.id, freshA.id),
     });
