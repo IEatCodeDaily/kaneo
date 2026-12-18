@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { runRoute } from "../effect/route";
-import { STATUS_TYPES } from "../task/status-taxonomy";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { createColumnEffect } from "./controllers/create-column";
@@ -10,6 +9,13 @@ import { deleteColumnEffect } from "./controllers/delete-column";
 import { getColumnsEffect } from "./controllers/get-columns";
 import { reorderColumnsEffect } from "./controllers/reorder-columns";
 import { updateColumnEffect } from "./controllers/update-column";
+import {
+  boardIdParamSchema,
+  createColumnBodySchema,
+  idParamSchema,
+  reorderColumnsBodySchema,
+  updateColumnBodySchema,
+} from "./wire-schemas";
 
 const column = new Hono<{
   Variables: {
@@ -31,7 +37,7 @@ const column = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ boardId: v.string() })),
+    validator("param", boardIdParamSchema),
     organizationAccess.fromBoard("boardId"),
     async (c) => {
       const { boardId } = c.req.valid("param");
@@ -54,18 +60,8 @@ const column = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ boardId: v.string() })),
-    validator(
-      "json",
-      v.object({
-        name: v.string(),
-        icon: v.optional(v.string()),
-        color: v.optional(v.string()),
-        // Required unless the name slugs to a seeded status (e.g. "Done").
-        statusType: v.optional(v.picklist(STATUS_TYPES)),
-        showOnBoard: v.optional(v.boolean()),
-      }),
-    ),
+    validator("param", boardIdParamSchema),
+    validator("json", createColumnBodySchema),
     organizationAccess.fromBoard("boardId"),
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {
@@ -100,18 +96,8 @@ const column = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ boardId: v.string() })),
-    validator(
-      "json",
-      v.object({
-        columns: v.array(
-          v.object({
-            id: v.string(),
-            position: v.number(),
-          }),
-        ),
-      }),
-    ),
+    validator("param", boardIdParamSchema),
+    validator("json", reorderColumnsBodySchema),
     organizationAccess.fromBoard("boardId"),
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {
@@ -136,17 +122,8 @@ const column = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
-    validator(
-      "json",
-      v.object({
-        name: v.optional(v.string()),
-        icon: v.optional(v.nullable(v.string())),
-        color: v.optional(v.nullable(v.string())),
-        statusType: v.optional(v.picklist(STATUS_TYPES)),
-        showOnBoard: v.optional(v.boolean()),
-      }),
-    ),
+    validator("param", idParamSchema),
+    validator("json", updateColumnBodySchema),
     organizationAccess.fromColumn("id"),
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {
@@ -171,7 +148,7 @@ const column = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
+    validator("param", idParamSchema),
     organizationAccess.fromColumn("id"),
     requireOrganizationPermission({ board: ["update"] }),
     async (c) => {

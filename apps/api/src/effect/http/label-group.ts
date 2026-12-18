@@ -19,14 +19,14 @@ import {
   createLabelBodySchema,
   updateLabelBodySchema,
 } from "../../label/wire-schemas";
-import { type LabelEndpointConfig, serveLabelRequest } from "./label-wire";
+import { serveWireRequest, type WireEndpointConfig } from "./wire-executor";
 
 /**
  * The label contract group on Effect HttpApi (F2a/KFL-436).
  *
  * The endpoint table mirrors the Hono face (src/label/index.ts) in the same
  * match order; handlers are `handleRaw` so responses come from the shared
- * wire executor (label-wire.ts) with byte-level parity. Every handler
+ * wire executor (wire-executor.ts) with byte-level parity. Every handler
  * consumes the SAME Effect core the Hono face consumes — no logic moves in
  * this wave.
  */
@@ -94,17 +94,17 @@ type RawRequest = {
   readonly request: { readonly source: object };
 };
 
-type EndpointSpec = Omit<LabelEndpointConfig, "params">;
+type EndpointSpec = Omit<WireEndpointConfig, "params">;
 
-const taskSources: LabelEndpointConfig["orgSources"] = [
+const taskSources: WireEndpointConfig["orgSources"] = [
   { type: "lookup", resource: "task", idKey: "taskId" },
   { type: "query", key: "organizationId" },
 ];
-const labelSources: LabelEndpointConfig["orgSources"] = [
+const labelSources: WireEndpointConfig["orgSources"] = [
   { type: "lookup", resource: "label", idKey: "id" },
   { type: "query", key: "organizationId" },
 ];
-const bodyOrgSource: LabelEndpointConfig["orgSources"] = [
+const bodyOrgSource: WireEndpointConfig["orgSources"] = [
   { type: "body", key: "organizationId" },
 ];
 
@@ -112,7 +112,7 @@ const serve =
   (spec: (params: Record<string, string>) => EndpointSpec) =>
   (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
     Effect.promise(async () => {
-      const response = await serveLabelRequest(raw.request.source as Request, {
+      const response = await serveWireRequest(raw.request.source as Request, {
         params: raw.params ?? {},
         ...spec(raw.params ?? {}),
       });
@@ -139,7 +139,7 @@ export const LabelHandlers = HttpApiBuilder.group(
         serve((params) => ({
           orgSources: [
             { type: "param", key: "organizationId" },
-          ] as LabelEndpointConfig["orgSources"],
+          ] as WireEndpointConfig["orgSources"],
           core: () =>
             getLabelsByOrganizationIdEffect(params.organizationId ?? ""),
         })),
