@@ -107,10 +107,7 @@ const serveEndpoint =
           core: () => Effect.succeed(null),
         });
         if (upstream.status === 200) {
-          response = new Response(JSON.stringify(inline.body), {
-            status: inline.status,
-            headers: { "content-type": "application/json" },
-          });
+          response = wireJson(inline.body, inline.status);
         } else {
           response = upstream;
         }
