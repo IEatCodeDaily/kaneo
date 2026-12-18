@@ -99,7 +99,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
   });
 
   it("create: member gets the created column on both faces", async () => {
-    const member = await createOrganizationMember();
+    const member = await createOrganizationMember({ role: "admin" });
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
     });
@@ -200,7 +200,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
   });
 
   it("update: happy matches on both faces", async () => {
-    const member = await createOrganizationMember();
+    const member = await createOrganizationMember({ role: "admin" });
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
@@ -220,7 +220,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
   });
 
   it("reorder: happy matches on both faces", async () => {
-    const member = await createOrganizationMember();
+    const member = await createOrganizationMember({ role: "admin" });
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
@@ -248,7 +248,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
   });
 
   it("delete: happy matches on both faces", async () => {
-    const member = await createOrganizationMember();
+    const member = await createOrganizationMember({ role: "admin" });
     // Independent boards per face: the first face's delete destroys the
     // column the second face would target, so each face deletes its own
     // board's column and the volatile id/createdAt/updatedAt values are
@@ -300,7 +300,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const app = createApp().app;
-    const response = await app.request("/api/column/no-such-shape", {
+    const response = await app.request("/api/column/x/y", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: "x" }),

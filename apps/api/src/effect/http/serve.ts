@@ -76,8 +76,8 @@ type WireHandler = (
 
 const wireHandlers = new Map<unknown, WireHandler>();
 
-const buildWireHandler = async (
-  apiLayer: Layer.Layer<never, never, never>,
+const buildWireHandler = async <R>(
+  apiLayer: Layer.Layer<never, never, R>,
 ): Promise<WireHandler> => {
   const web = HttpRouter.toWebHandler(
     Layer.provide(apiLayer, WebPlatformLive),
@@ -87,13 +87,13 @@ const buildWireHandler = async (
   return web.handler;
 };
 
-const wireHandlerFor = async (
-  apiLayer: Layer.Layer<never, never, never>,
+const wireHandlerFor = async <R>(
+  apiLayer: Layer.Layer<never, never, R>,
 ): Promise<WireHandler> => {
-  let handler = wireHandlers.get(apiLayer);
+  let handler = wireHandlers.get(apiLayer as object);
   if (!handler) {
     handler = await buildWireHandler(apiLayer);
-    wireHandlers.set(apiLayer, handler);
+    wireHandlers.set(apiLayer as object, handler);
   }
   return handler;
 };

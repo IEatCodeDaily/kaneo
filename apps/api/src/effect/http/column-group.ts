@@ -12,9 +12,7 @@ import { getColumnsEffect } from "../../column/controllers/get-columns";
 import { reorderColumnsEffect } from "../../column/controllers/reorder-columns";
 import { updateColumnEffect } from "../../column/controllers/update-column";
 import {
-  boardIdParamSchema,
   createColumnBodySchema,
-  idParamSchema,
   reorderColumnsBodySchema,
   updateColumnBodySchema,
 } from "../../column/wire-schemas";
