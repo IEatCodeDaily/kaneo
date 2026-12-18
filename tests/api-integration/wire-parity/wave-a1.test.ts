@@ -93,13 +93,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effectPut.headers.get("x-kaneo-face")).toBe("effect");
     const volatile = ["id", "boardId", "columnId", "createdAt", "updatedAt"];
     const honoPutText = await honoPut.text();
-    expect(normalizeBody(volatile)(await effectPut.text())).toBe(
+    const effectPutText = await effectPut.text();
+    expect(normalizeBody(volatile)(effectPutText)).toBe(
       normalizeBody(volatile)(honoPutText),
     );
 
     // DELETE the created rules (typed id from each face's response)
     const honoRule = JSON.parse(honoPutText) as { id: string };
-    const effectPutText = await effectPut.text();
     const effectRule = JSON.parse(effectPutText) as { id: string };
     const honoDel = await honoFace(`/api/workflow-rule/${honoRule.id}`, {
       method: "DELETE",
@@ -249,7 +249,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effectPost.status).toBe(honoPost.status);
     expect(honoPost.status).toBe(200);
     expect(effectPost.headers.get("x-kaneo-face")).toBe("effect");
-    const postVolatile = ["id", "taskId", "createdAt", "updatedAt"];
+    const postVolatile = [
+      "id",
+      "taskId",
+      "createdAt",
+      "updatedAt",
+      "editedAt",
+    ];
     const honoPostText = await honoPost.text();
     const effectPostText = await effectPost.text();
     expect(normalizeBody(postVolatile)(effectPostText)).toBe(
