@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import type { Effect } from "effect";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { eventContext } from "../../events";
@@ -64,7 +65,36 @@ const next = () => Promise.resolve();
 
 export type WireEndpointConfig = {
   params: Record<string, string>;
+  /** Valibot schema for the JSON body; the executor validates with the
+   * hono standard-validator and replays its failure face. */
   bodySchema?: v.GenericSchema | undefined;
+  orgSources: Parameters<typeof organizationAccessMiddleware>[0]["sources"];
+  permission?: Record<string, string[]>;
+  core: (inputs: {
+    params: Record<string, string>;
+    body: Record<string, unknown>;
+    userId: string;
+    organizationId: string;
+  }) => Effect.Effect<unknown, unknown, never>;
+};
+
+/** hono/validator's malformed-json face, verbatim. */
+const malformedJsonException = () =>
+  new HTTPException(400, {
+    message: "Malformed JSON in request body",
+  });
+
+export async function serveWireRequest(
+  request: Request,
+  config: WireEndpointConfig,
+): Promise<Response> {
+  // hono/validator reads the json body once, gated on content-type; the
+  // validator and the organizationAccess body source share the read. The
+  // read is LAZY and memoized: nothing touches the body before
+  // authenticateApiRequest passes (the hono chain authenticates first),
+  // and a malformed body can never leave an unhandled promise behind.
+  let bodyValue: unknown = {};
+  let bodyRead: Promise<unknown> | undefined;
   const readBody = () => {
     bodyRead ??= request.json();
     return bodyRead;
