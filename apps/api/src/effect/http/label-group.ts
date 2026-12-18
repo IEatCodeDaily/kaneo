@@ -111,14 +111,16 @@ const bodyOrgSource: LabelEndpointConfig["orgSources"] = [
 const serve =
   (spec: (params: Record<string, string>) => EndpointSpec) =>
   (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-    Effect.promise(async () =>
-      HttpServerResponse.raw(
-        await serveLabelRequest(raw.request.source as Request, {
-          params: raw.params ?? {},
-          ...spec(raw.params ?? {}),
-        }),
-      ),
-    );
+    Effect.promise(async () => {
+      const response = await serveLabelRequest(raw.request.source as Request, {
+        params: raw.params ?? {},
+        ...spec(raw.params ?? {}),
+      });
+      // Mount visibility: lets the parity suite (and operators during the
+      // migration) tell which face served a response.
+      response.headers.set("x-kaneo-face", "effect");
+      return HttpServerResponse.raw(response);
+    });
 
 export const LabelHandlers = HttpApiBuilder.group(
   labelHttpApi,

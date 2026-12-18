@@ -34,7 +34,7 @@ import db, { getDatabase, schema } from "./database";
 import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
-import { createDualServeHandler } from "./effect/http/serve";
+import { createLabelDispatchMiddleware } from "./effect/http/serve";
 import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
 import flag from "./flag";
@@ -189,7 +189,12 @@ function buildContentDisposition(filename: string, inline: boolean) {
   return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFilename}`;
 }
 
-export function createApp() {
+export function createApp(
+  options: { effectLabelFace?: boolean } = {},
+) {
+  // F2a dual-serve shadow switch: when false, /api/label/* is served by the
+  // Hono routes only (the wire-parity suite's hono-face harness uses this).
+  const effectLabelFace = options.effectLabelFace ?? true;
   const app = new Hono<AppVariables>();
 
   app.onError(handleAppError);
@@ -797,6 +802,15 @@ export function createApp() {
 
   api.route("/", mcpRoutes);
 
+  // F2a dual-serve: the Effect HttpApi face shadows the 8 declared label
+  // routes INSIDE the chain, so the app-level CORS and cross-site-cookie
+  // guards above still run for every request, whichever face serves it.
+  // Registered BEFORE the auth middleware below: the Effect face performs
+  // its own authentication (the same authenticateApiRequest implementation).
+  if (effectLabelFace) {
+    api.use("/label/*", createLabelDispatchMiddleware());
+  }
+
   api.use("*", async (c, next) => {
     const path = c.req.path;
     if (path.startsWith("/api/mcp") || path.startsWith("/api/.well-known/")) {
@@ -1149,7 +1163,7 @@ export function createServer(
   handler: (
     req: Request,
     server: Bun.Server<unknown>,
-  ) => Response | Promise<Response> = dualServeHandler,
+  ) => Response | Promise<Response> = app.fetch,
 ) {
   return Bun.serve({
     port,
@@ -1189,7 +1203,7 @@ export async function startServer(
       return new Response("Server shutting down", { status: 503 });
     activeRequests++;
     try {
-      const response = await dualServeHandler(request, bunServer);
+      const response = await app.fetch(request, bunServer);
       if (!shuttingDown && response) metrics?.record(response.status);
       return response;
     } finally {
@@ -1290,12 +1304,6 @@ const {
   organizationApi,
   oauthApi,
 } = createdApp;
-
-// F2a dual-serve: the Effect HttpApi face shadows /api/label/* first,
-// falling back to the Hono app for everything else.
-const dualServeHandler = createDualServeHandler((request, server) =>
-  app.fetch(request, server as Parameters<typeof app.fetch>[1]),
-);
 
 // `import.meta.main` is Bun's own entrypoint check (undefined under vitest/Node).
 if (import.meta.main) {

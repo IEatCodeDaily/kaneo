@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
-import { labelWireHandler } from "../../apps/api/src/effect/http/serve";
 import { createApp } from "../../apps/api/src/index";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -12,18 +11,28 @@ import {
 
 /**
  * F2a wire parity (KFL-436): the Effect HttpApi face of /api/label/* must
- * answer byte-identically to the Hono face it shadows — same status, same
- * body bytes, same content-type — on every face of the contract (happy,
- * 401, 403, 404-typed, validation-400, org-resolution-400 and the
- * empty-200 missing-row seam). Each case drives BOTH faces against the
- * same fixtures and asserts the raw responses are equal.
+ * answer identically to the Hono face it shadows — same status, same body
+ * bytes, same headers — on every face of the contract (happy, 401, 403,
+ * 404-typed, validation-400, org-resolution-400, the org-guard missing-row
+ * 400). BOTH faces are driven through the REAL app chain
+ * (createApp().app.request): the effect app carries the dual-serve
+ * dispatch middleware behind the app-level CORS + cross-site guards; the
+ * hono app ({effectLabelFace:false}) serves the Hono routes only. The only
+ * header that may differ is x-kaneo-face (which face served).
  */
 
 const honoFace = (path: string, init?: RequestInit) =>
-  createApp().app.request(path, init);
+  createApp({ effectLabelFace: false }).app.request(path, init);
 
 const effectFace = (path: string, init?: RequestInit) =>
-  labelWireHandler(new Request(`http://localhost${path}`, init));
+  createApp().app.request(path, init);
+
+const sortedHeaders = (response: Response): string =>
+  [...response.headers.entries()]
+    .filter(([key]) => key !== "x-kaneo-face")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n");
 
 /**
  * Mutating endpoints run once per face against shared state, so per-call
@@ -58,9 +67,7 @@ async function expectWireParity(
   expect(normalizeBody(volatileFields)(effectBody)).toBe(
     normalizeBody(volatileFields)(honoBody),
   );
-  expect(effect.headers.get("content-type")).toBe(
-    hono.headers.get("content-type"),
-  );
+  expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
   return { honoBody, honoStatus: hono.status };
 }
 
@@ -101,21 +108,70 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
   it("create: member gets the created row on both faces", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
-    const init = {
+    // Independent names per face: a same-name second insert would resolve
+    // through create's existing-row fallback and mask the create wire
+    // behind the first face's row (review SF3). The name value is volatile
+    // per fixture and normalized away; each row is asserted persisted.
+    const initFor = (name: string): RequestInit => ({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        name: "Bug",
+        name,
         color: "#ef4444",
         organizationId: member.organization.id,
       }),
-    };
-    const { honoBody } = await expectWireParity("/api/label", init);
-    const row = JSON.parse(honoBody) as { id: string };
-    const persisted = await db.query.labelTable.findFirst({
-      where: eq(schema.labelTable.id, row.id),
     });
-    expect(persisted).toMatchObject({ name: "Bug", color: "#ef4444" });
+    const hono = await honoFace("/api/label", initFor("Bug-hono"));
+    const effect = await effectFace("/api/label", initFor("Bug-effect"));
+    const [honoBody, effectBody] = await Promise.all([
+      hono.text(),
+      effect.text(),
+    ]);
+    expect(effect.status).toBe(hono.status);
+    expect(effect.status).toBe(200);
+    expect(normalizeBody(["id", "createdAt", "updatedAt", "name"])(effectBody)).toBe(
+      normalizeBody(["id", "createdAt", "updatedAt", "name"])(honoBody),
+    );
+    expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
+    const honoRow = JSON.parse(honoBody) as { id: string; name: string };
+    const effectRow = JSON.parse(effectBody) as { id: string; name: string };
+    expect(honoRow.name).toBe("Bug-hono");
+    expect(effectRow.name).toBe("Bug-effect");
+    const persistedHono = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, honoRow.id),
+    });
+    const persistedEffect = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, effectRow.id),
+    });
+    expect(persistedHono).toMatchObject({ name: "Bug-hono", color: "#ef4444" });
+    expect(persistedEffect).toMatchObject({
+      name: "Bug-effect",
+      color: "#ef4444",
+    });
+  });
+
+  it("mount: declared label routes are served by the Effect face", async () => {
+    const member = await createOrganizationMember();
+    mockAuthenticatedSession(member.user);
+    const app = createApp().app;
+    const response = await app.request(
+      `/api/label/organization/${member.organization.id}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-kaneo-face")).toBe("effect");
+  });
+
+  it("mount: unknown /api/label shapes fall through to the Hono face", async () => {
+    const member = await createOrganizationMember();
+    mockAuthenticatedSession(member.user);
+    const app = createApp().app;
+    const response = await app.request("/api/label/no-such-shape", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "x" }),
+    });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("x-kaneo-face")).toBeNull();
   });
 
   it("create: unauthenticated is 401 Unauthorized on both faces", async () => {

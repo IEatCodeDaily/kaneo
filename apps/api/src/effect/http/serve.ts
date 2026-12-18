@@ -1,18 +1,23 @@
-import { type Context, FileSystem, Layer, Path } from "effect";
+import type { Context, Next } from "hono";
+import type { Context as EffectContext } from "effect";
+import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import { LabelApiLive } from "./label-group";
 
 /**
  * Dual-serve mount (F2a/KFL-436): the Effect HttpApi face shadows the
- * label contract group inside the existing Bun.serve fetch chain. The
- * matcher dispatches ONLY the declared label routes to the Effect face —
- * every other request (including unknown /api/label/* shapes, Better Auth,
- * ws, MCP, openapi, unmigrated groups) falls through to the Hono app
- * untouched, so no 404-face can diverge. A failure inside the Effect face
- * falls back to Hono as well: the shadow can never take the API down.
+ * label contract group INSIDE the Hono chain (mounted in createApp as an
+ * api-level middleware after the app-level CORS and cross-site-cookie
+ * guards and before the auth middleware), so every request passes the root
+ * security/response middleware exactly once, whichever face serves it.
+ * Only the 8 declared label routes enter the Effect face — everything
+ * else (unknown /api/label/* shapes, Better Auth, ws, MCP, openapi,
+ * unmigrated groups) falls through to the Hono routes untouched; an
+ * Effect-face failure falls through as well.
  *
  * Byte parity between the faces is pinned by
- * tests/api-integration/label-wire-parity.test.ts.
+ * tests/api-integration/label-wire-parity.test.ts, which drives both faces
+ * through the real app chain.
  */
 
 const LABEL_ROUTES: readonly (readonly [string, RegExp])[] = [
@@ -26,17 +31,12 @@ const LABEL_ROUTES: readonly (readonly [string, RegExp])[] = [
   ["DELETE", /^\/api\/label\/([^/]+)$/],
 ];
 
-const matchesLabelRoute = (request: Request): boolean => {
+export const matchesLabelRoute = (request: Request): boolean => {
   const path = new URL(request.url).pathname;
   return LABEL_ROUTES.some(
     ([method, pattern]) => request.method === method && pattern.test(path),
   );
 };
-
-export type ServeFallback = (
-  request: Request,
-  server?: unknown,
-) => Response | Promise<Response>;
 
 /**
  * HttpApiBuilder.layer requires the server-side platform services (Etag
@@ -54,7 +54,7 @@ const WebPlatformLive = Layer.mergeAll(
 
 type WireHandler = (
   request: Request,
-  context?: Context.Context<never>,
+  context?: EffectContext.Context<never>,
 ) => Promise<Response>;
 
 let wireHandler: WireHandler | undefined;
@@ -78,14 +78,17 @@ export const labelWireHandler = async (request: Request): Promise<Response> => {
   return handler(request);
 };
 
-export const createDualServeHandler = (fallback: ServeFallback) => {
-  return async (request: Request, server?: unknown): Promise<Response> => {
-    if (!matchesLabelRoute(request)) return fallback(request, server);
+export const createLabelDispatchMiddleware = () => {
+  return async (
+    c: Context,
+    next: Next,
+  ): Promise<Response | void> => {
+    if (!matchesLabelRoute(c.req.raw)) return next();
     try {
-      return await labelWireHandler(request);
+      return await labelWireHandler(c.req.raw);
     } catch (error) {
       console.error("Effect HttpApi face failed; falling back to Hono:", error);
-      return fallback(request, server);
+      return next();
     }
   };
 };

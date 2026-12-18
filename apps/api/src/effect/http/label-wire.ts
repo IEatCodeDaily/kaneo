@@ -7,12 +7,12 @@ import type {
   createLabelBodySchema,
   updateLabelBodySchema,
 } from "../../label/wire-schemas";
+import { handleAppError } from "../../on-error";
 import { authenticateApiRequest } from "../../utils/authenticate-api-request";
 import { organizationAccessMiddleware } from "../../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
 import { runRoute } from "../route";
 import {
-  errorResponse,
   JSON_BODY_CONTENT_TYPE,
   wireJson,
   wireValidationFailure,
@@ -41,7 +41,7 @@ type HonoContextShim = {
 const makeWireContext = (
   request: Request,
   params: Record<string, string>,
-  bodyJson: Promise<unknown>,
+  readBody: () => Promise<unknown>,
 ): HonoContextShim => {
   const vars = new Map<string, unknown>();
   const context = {
@@ -55,8 +55,11 @@ const makeWireContext = (
       query: (key: string) =>
         new URL(request.url).searchParams.get(key) ?? undefined,
       param: (key: string) => params[key],
-      json: () => bodyJson,
+      json: () => readBody(),
     },
+    // app.onError(handleAppError) renders unhandled errors through c.json;
+    // wireJson is the byte-parity replica of hono's Context#json.
+    json: (object: unknown, status?: number) => wireJson(object, status ?? 200),
   };
   return { vars, context: context as unknown as Context };
 };
@@ -90,32 +93,32 @@ export async function serveLabelRequest(
   config: LabelEndpointConfig,
 ): Promise<Response> {
   // hono/validator reads the json body once, gated on content-type; the
-  // validator and the organizationAccess body source share the read.
+  // validator and the organizationAccess body source share the read. The
+  // read is LAZY and memoized: nothing touches the body before
+  // authenticateApiRequest passes (the hono chain authenticates first),
+  // and a malformed body can never leave an unhandled promise behind.
   let bodyValue: unknown = {};
   let bodyRead: Promise<unknown> | undefined;
-  if (config.bodySchema) {
-    const contentType = request.headers.get("content-type");
-    if (contentType && JSON_BODY_CONTENT_TYPE.test(contentType)) {
-      bodyRead = request.json().then((parsed) => {
-        bodyValue = parsed;
-        return parsed;
-      });
-    }
-  }
+  const readBody = () => {
+    bodyRead ??= request.json();
+    return bodyRead;
+  };
 
-  const { vars, context } = makeWireContext(
-    request,
-    config.params,
-    bodyRead ?? Promise.resolve({}),
-  );
+  const { vars, context } = makeWireContext(request, config.params, readBody);
 
   try {
     await authenticateApiRequest(context);
   } catch (error) {
-    if (error instanceof HTTPException) return error.getResponse();
-    // mirrors index.ts's api.use catch around authenticateApiRequest
-    console.error("API authentication failed:", error);
-    return new Response("Internal Server Error", { status: 500 });
+    // the hono chain's auth middleware rethrows non-HTTPExceptions as this
+    // exact HTTPException; app.onError(handleAppError) renders both.
+    if (!(error instanceof HTTPException)) {
+      console.error("API authentication failed:", error);
+      return handleAppError(
+        new HTTPException(500, { message: "Internal Server Error" }),
+        context,
+      );
+    }
+    return handleAppError(error, context);
   }
 
   const userId = (vars.get("userId") as string) ?? "";
@@ -134,10 +137,11 @@ export async function serveLabelRequest(
     if (config.bodySchema) {
       // validator("json", ...) face: parse failures are the malformed-json
       // 400 before schema validation even runs.
-      let raw = bodyValue;
-      if (bodyRead) {
+      const contentType = request.headers.get("content-type");
+      let raw: unknown = {};
+      if (contentType && JSON_BODY_CONTENT_TYPE.test(contentType)) {
         try {
-          raw = await bodyRead;
+          raw = await readBody();
         } catch {
           return malformedJsonResponse();
         }
@@ -155,14 +159,14 @@ export async function serveLabelRequest(
         next,
       );
     } catch (error) {
-      return errorResponse(error);
+      return handleAppError(error, context);
     }
 
     if (config.permission) {
       try {
         await requireOrganizationPermission(config.permission)(context, next);
       } catch (error) {
-        return errorResponse(error);
+        return handleAppError(error, context);
       }
     }
 
@@ -177,7 +181,7 @@ export async function serveLabelRequest(
       );
       return wireJson(result);
     } catch (error) {
-      return errorResponse(error);
+      return handleAppError(error, context);
     }
   });
 }
