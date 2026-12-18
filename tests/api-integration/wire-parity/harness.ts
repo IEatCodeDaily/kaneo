@@ -1,7 +1,10 @@
 import type * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../../apps/api/src/index";
-import { mockAnonymousSession, mockAuthenticatedSession } from "../helpers/auth";
+import {
+  mockAnonymousSession,
+  mockAuthenticatedSession,
+} from "../helpers/auth";
 
 /**
  * F2-final shared wire-parity harness (KFL-438): drives BOTH faces through
