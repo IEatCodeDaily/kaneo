@@ -64,6 +64,9 @@ async function expectWireParity(
     effect.text(),
   ]);
   expect(effect.status).toBe(hono.status);
+  // Every parity case must actually exercise the Effect face through the
+  // mount; otherwise the suite degenerates to Hono-vs-Hono.
+  expect(effect.headers.get("x-kaneo-face")).toBe("effect");
   expect(normalizeBody(volatileFields)(effectBody)).toBe(
     normalizeBody(volatileFields)(honoBody),
   );
@@ -133,6 +136,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       normalizeBody(["id", "createdAt", "updatedAt", "name"])(effectBody),
     ).toBe(normalizeBody(["id", "createdAt", "updatedAt", "name"])(honoBody));
     expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     const honoRow = JSON.parse(honoBody) as { id: string; name: string };
     const effectRow = JSON.parse(effectBody) as { id: string; name: string };
     expect(honoRow.name).toBe("Bug-hono");

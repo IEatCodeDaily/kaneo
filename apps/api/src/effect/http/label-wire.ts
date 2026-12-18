@@ -51,6 +51,7 @@ const makeWireContext = (
     },
     req: {
       raw: request,
+      method: request.method,
       header: (name: string) => request.headers.get(name) ?? undefined,
       query: (key: string) =>
         new URL(request.url).searchParams.get(key) ?? undefined,
@@ -83,10 +84,10 @@ export type LabelEndpointConfig = {
 };
 
 /** hono/validator's malformed-json face, verbatim. */
-const malformedJsonResponse = () =>
+const malformedJsonException = () =>
   new HTTPException(400, {
     message: "Malformed JSON in request body",
-  }).getResponse();
+  });
 
 export async function serveLabelRequest(
   request: Request,
@@ -143,7 +144,10 @@ export async function serveLabelRequest(
         try {
           raw = await readBody();
         } catch {
-          return malformedJsonResponse();
+          // hono/validator converts parse failures to this exact
+          // HTTPException before onError sees them; handleAppError is the
+          // onError face (passthrough + Sentry for >= 500).
+          return handleAppError(malformedJsonException(), context);
         }
       }
       const result = await config.bodySchema["~standard"].validate(raw);

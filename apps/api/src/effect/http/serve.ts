@@ -81,10 +81,27 @@ export const labelWireHandler = async (request: Request): Promise<Response> => {
 export const createLabelDispatchMiddleware = () => {
   return async (c: Context, next: Next): Promise<Response | void> => {
     if (!matchesLabelRoute(c.req.raw)) return next();
+    // An Effect failure after dispatch entry is ambiguous: the core may
+    // already have committed a mutation, so falling through to Hono would
+    // re-run it. Unsafe methods stop here with the handleAppError 500 JSON
+    // face; safe methods (reads) fall through.
     try {
-      return await labelWireHandler(c.req.raw);
+      const response = await labelWireHandler(c.req.raw);
+      return response;
     } catch (error) {
-      console.error("Effect HttpApi face failed; falling back to Hono:", error);
+      console.error("Effect HttpApi face failed:", error);
+      if (!["GET", "HEAD", "OPTIONS"].includes(c.req.raw.method)) {
+        return new Response(
+          JSON.stringify({
+            message: "Internal Server Error",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+          {
+            status: 500,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
       return next();
     }
   };
