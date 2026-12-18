@@ -37,6 +37,7 @@ import discordIntegration from "./discord-integration";
 import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
 import flag from "./flag";
+import { createDualServeHandler } from "./effect/http/serve";
 import genericWebhookIntegration from "./generic-webhook-integration";
 import giteaIntegration, { handleGiteaWebhookRoute } from "./gitea-integration";
 import githubDelegation, {
@@ -1148,7 +1149,7 @@ export function createServer(
   handler: (
     req: Request,
     server: Bun.Server<unknown>,
-  ) => Response | Promise<Response> = app.fetch,
+  ) => Response | Promise<Response> = dualServeHandler,
 ) {
   return Bun.serve({
     port,
@@ -1188,7 +1189,7 @@ export async function startServer(
       return new Response("Server shutting down", { status: 503 });
     activeRequests++;
     try {
-      const response = await app.fetch(request, bunServer);
+      const response = await dualServeHandler(request);
       if (!shuttingDown && response) metrics?.record(response.status);
       return response;
     } finally {
@@ -1254,8 +1255,7 @@ export async function startServer(
 }
 
 const createdApp = createApp();
-const {
-  app,
+const { app,
   activityApi,
   agentApi,
   aiApi,
@@ -1289,6 +1289,12 @@ const {
   organizationApi,
   oauthApi,
 } = createdApp;
+
+// F2a dual-serve: the Effect HttpApi face shadows /api/label/* first,
+// falling back to the Hono app for everything else.
+const dualServeHandler = createDualServeHandler((request) =>
+  app.fetch(request),
+);
 
 // `import.meta.main` is Bun's own entrypoint check (undefined under vitest/Node).
 if (import.meta.main) {
