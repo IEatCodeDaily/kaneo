@@ -25,7 +25,29 @@ const honoFace = (path: string, init?: RequestInit) =>
 const effectFace = (path: string, init?: RequestInit) =>
   labelWireHandler(new Request(`http://localhost${path}`, init));
 
-async function expectWireParity(path: string, init?: RequestInit) {
+/**
+ * Mutating endpoints run once per face against shared state, so per-call
+ * volatile values (updatedAt on a second write; id/createdAt/updatedAt on
+ * independent seeds for state-destroying calls) can never be byte-equal.
+ * The parity pin for those cases compares status + content-type + body
+ * bytes with the volatile VALUES normalized away — key order, field set,
+ * shape and encoding stay pinned.
+ */
+const normalizeBody =
+  (fields: readonly string[]) =>
+  (body: string): string => {
+    let out = body;
+    for (const field of fields) {
+      out = out.replace(new RegExp(`"${field}":"[^"]*"`), `"${field}":"V"`);
+    }
+    return out;
+  };
+
+async function expectWireParity(
+  path: string,
+  init?: RequestInit,
+  volatileFields: readonly string[] = [],
+) {
   const hono = await honoFace(path, init);
   const effect = await effectFace(path, init);
   const [honoBody, effectBody] = await Promise.all([
@@ -33,7 +55,9 @@ async function expectWireParity(path: string, init?: RequestInit) {
     effect.text(),
   ]);
   expect(effect.status).toBe(hono.status);
-  expect(effectBody).toBe(honoBody);
+  expect(normalizeBody(volatileFields)(effectBody)).toBe(
+    normalizeBody(volatileFields)(honoBody),
+  );
   expect(effect.headers.get("content-type")).toBe(
     hono.headers.get("content-type"),
   );
@@ -188,15 +212,18 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     await expectWireParity(`/api/label/${label.id}`);
   });
 
-  it("get by id: missing row is the empty-200 seam on both faces", async () => {
+  it("get by id: missing row is the org-guard 400 on both faces", async () => {
     const member = await createOrganizationMember();
     await seedLabel(member.organization.id);
     mockAuthenticatedSession(member.user);
+    // The current contract: orgAccess guards /:id BEFORE the core runs, so
+    // an unresolvable label id is the org-resolution 400 on both faces (the
+    // core-level empty-200 seam stays pinned in platform-parity.test.ts).
     const { honoBody, honoStatus } = await expectWireParity(
       "/api/label/no-such-label",
     );
-    expect(honoStatus).toBe(200);
-    expect(honoBody).toBe("");
+    expect(honoStatus).toBe(400);
+    expect(honoBody).toBe("Organization ID could not be determined");
   });
 
   it("list by organization matches on both faces", async () => {
@@ -244,6 +271,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const { honoBody, honoStatus } = await expectWireParity(
       `/api/label/${label.id}`,
       init,
+      ["updatedAt"],
     );
     expect(honoStatus).toBe(200);
     expect(JSON.parse(honoBody)).toMatchObject({
@@ -270,18 +298,31 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
 
   it("delete: happy matches on both faces", async () => {
     const member = await createOrganizationMember();
-    const label = await seedLabel(member.organization.id, "doomed", "#666");
+    // Independent seeds: the first face's delete destroys the row the
+    // second face would target, so each face deletes its own seed and the
+    // volatile id/createdAt/updatedAt values are normalized away.
+    const seedA = await seedLabel(member.organization.id, "doomed-a", "#666");
+    const seedB = await seedLabel(member.organization.id, "doomed-a", "#666");
     mockAuthenticatedSession(member.user);
-    const { honoBody, honoStatus } = await expectWireParity(
-      `/api/label/${label.id}`,
-      { method: "DELETE" },
-    );
-    expect(honoStatus).toBe(200);
-    const gone = await db.query.labelTable.findFirst({
-      where: eq(schema.labelTable.id, label.id),
+    const hono = await honoFace(`/api/label/${seedA.id}`, {
+      method: "DELETE",
     });
-    expect(gone).toBeUndefined();
-    expect(honoBody).toBe(JSON.stringify(gone));
+    const effect = await effectFace(`/api/label/${seedB.id}`, {
+      method: "DELETE",
+    });
+    expect(effect.status).toBe(hono.status);
+    expect(effect.status).toBe(200);
+    expect(
+      normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
+    ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
+    const goneA = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, seedA.id),
+    });
+    const goneB = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, seedB.id),
+    });
+    expect(goneA).toBeUndefined();
+    expect(goneB).toBeUndefined();
   });
 
   it("attach to task: happy matches on both faces", async () => {
@@ -300,6 +341,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const { honoBody, honoStatus } = await expectWireParity(
       `/api/label/${label.id}/task`,
       init,
+      ["updatedAt"],
     );
     expect(honoStatus).toBe(200);
     expect(JSON.parse(honoBody)).toMatchObject({ taskId: task.id });
@@ -326,20 +368,39 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       organizationId: member.organization.id,
     });
     const task = await createTask(member.user.id, board.id, columns.todo.id);
-    const label = await seedLabel(member.organization.id, "hooked", "#345");
+    // Independent seeds: detaching twice would leave the second face
+    // observing already-mutated state (the detach core 400s when the label
+    // is no longer attached), so each face detaches its own seed and the
+    // volatile id/createdAt/updatedAt values are normalized away.
+    const seedA = await seedLabel(member.organization.id, "hooked-a", "#345");
+    const seedB = await seedLabel(member.organization.id, "hooked-a", "#345");
     await db
       .update(schema.labelTable)
       .set({ taskId: task.id })
-      .where(eq(schema.labelTable.id, label.id));
+      .where(eq(schema.labelTable.id, seedA.id));
+    await db
+      .update(schema.labelTable)
+      .set({ taskId: task.id })
+      .where(eq(schema.labelTable.id, seedB.id));
     mockAuthenticatedSession(member.user);
-    const { honoStatus } = await expectWireParity(
-      `/api/label/${label.id}/task`,
-      { method: "DELETE" },
-    );
-    expect(honoStatus).toBe(200);
-    const persisted = await db.query.labelTable.findFirst({
-      where: eq(schema.labelTable.id, label.id),
+    const hono = await honoFace(`/api/label/${seedA.id}/task`, {
+      method: "DELETE",
     });
-    expect(persisted?.taskId).toBeNull();
+    const effect = await effectFace(`/api/label/${seedB.id}/task`, {
+      method: "DELETE",
+    });
+    expect(effect.status).toBe(hono.status);
+    expect(effect.status).toBe(200);
+    expect(
+      normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
+    ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
+    const persistedA = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, seedA.id),
+    });
+    const persistedB = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, seedB.id),
+    });
+    expect(persistedA?.taskId).toBeNull();
+    expect(persistedB?.taskId).toBeNull();
   });
 });
