@@ -37,7 +37,10 @@ const normalizeBody =
   (body: string): string => {
     let out = body;
     for (const field of fields) {
-      out = out.replace(new RegExp(`"${field}":[^,\\}]*`, "g"), `"${field}":"V"`);
+      out = out.replace(
+        new RegExp(`"${field}":[^,\\}]*`, "g"),
+        `"${field}":"V"`,
+      );
     }
     return out;
   };
