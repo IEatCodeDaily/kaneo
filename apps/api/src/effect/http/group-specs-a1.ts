@@ -1,0 +1,200 @@
+import { Effect } from "effect";
+import * as v from "valibot";
+import createComment from "../../comment/controllers/create-comment";
+import deleteComment from "../../comment/controllers/delete-comment";
+import { getCommentsEffect } from "../../comment/controllers/get-comments";
+import updateComment from "../../comment/controllers/update-comment";
+import { assignMilestoneToTaskEffect } from "../../milestone/controllers/assign-milestone-to-task";
+import { deleteMilestoneEffect } from "../../milestone/controllers/delete-milestone";
+import { getMilestoneEffect } from "../../milestone/controllers/get-milestone";
+import { getMilestonesByBoardIdEffect } from "../../milestone/controllers/get-milestones-by-board-id";
+import { updateMilestoneEffect } from "../../milestone/controllers/update-milestone";
+import { deleteWorkflowRuleEffect } from "../../workflow-rule/controllers/delete-workflow-rule";
+import { getWorkflowRulesEffect } from "../../workflow-rule/controllers/get-workflow-rules";
+import { upsertWorkflowRuleEffect } from "../../workflow-rule/controllers/upsert-workflow-rule";
+import type { GroupSpec } from "./group-factory";
+import type { WireEndpointConfig } from "./wire-executor";
+
+/**
+ * F2-final wave A1 specs (KFL-438): workflow-rule, milestone, comment.
+ * Every endpoint replays the SAME middleware implementations and consumes
+ * the SAME Effect core the Hono face consumes - plain-promise cores are
+ * wrapped in Effect.promise so runRoute normalizes both.
+ */
+
+const fromBoard: WireEndpointConfig["orgSources"] = [
+  { type: "lookup", resource: "board", idKey: "boardId" },
+];
+const fromComment: WireEndpointConfig["orgSources"] = [
+  { type: "lookup", resource: "comment", idKey: "id" },
+  { type: "query", key: "organizationId" },
+];
+const fromWorkflowRule: WireEndpointConfig["orgSources"] = [
+  { type: "lookup", resource: "workflowRule", idKey: "id" },
+  { type: "query", key: "organizationId" },
+];
+const fromTask: WireEndpointConfig["orgSources"] = [
+  { type: "lookup", resource: "task", idKey: "taskId" },
+];
+
+export const workflowRuleSpec: GroupSpec = {
+  id: "workflow-rule",
+  prefix: "/api/workflow-rule",
+  endpoints: [
+    {
+      id: "getWorkflowRules",
+      method: "GET",
+      path: "/:boardId",
+      orgSources: fromBoard,
+      core: ({ params }) => getWorkflowRulesEffect(params.boardId ?? ""),
+    },
+    {
+      id: "upsertWorkflowRule",
+      method: "PUT",
+      path: "/:boardId",
+      bodySchema: v.object({
+        integrationType: v.string(),
+        eventType: v.string(),
+        columnId: v.string(),
+      }),
+      orgSources: fromBoard,
+      permission: { board: ["update"] },
+      core: ({ params, body }) =>
+        upsertWorkflowRuleEffect({
+          boardId: params.boardId ?? "",
+          integrationType: body.integrationType as string,
+          eventType: body.eventType as string,
+          columnId: body.columnId as string,
+        }),
+    },
+    {
+      id: "deleteWorkflowRule",
+      method: "DELETE",
+      path: "/:id",
+      orgSources: fromWorkflowRule,
+      permission: { board: ["update"] },
+      core: ({ params }) => deleteWorkflowRuleEffect(params.id ?? ""),
+    },
+  ],
+};
+
+export const milestoneSpec: GroupSpec = {
+  id: "milestone",
+  prefix: "/api/milestone",
+  endpoints: [
+    {
+      id: "getMilestones",
+      method: "GET",
+      path: "/board/:boardId",
+      orgSources: fromBoard,
+      core: ({ params }) => getMilestonesByBoardIdEffect(params.boardId ?? ""),
+    },
+    {
+      id: "createMilestone",
+      method: "POST",
+      path: "/board/:boardId",
+      orgSources: fromBoard,
+      permission: { board: ["update"] },
+      inline: {
+        status: 410,
+        body: { error: "Create milestones in a Project." },
+      },
+      core: () => Effect.succeed(null),
+    },
+    {
+      id: "getMilestone",
+      method: "GET",
+      path: "/board/:boardId/:id",
+      orgSources: fromBoard,
+      core: ({ params }) =>
+        getMilestoneEffect(params.boardId ?? "", params.id ?? ""),
+    },
+    {
+      id: "assignTaskMilestone",
+      method: "PUT",
+      path: "/board/:boardId/task/:taskId",
+      bodySchema: v.object({ milestoneId: v.nullable(v.string()) }),
+      orgSources: fromBoard,
+      permission: { task: ["update"] },
+      core: ({ params, body }) =>
+        assignMilestoneToTaskEffect(
+          params.boardId ?? "",
+          params.taskId ?? "",
+          (body.milestoneId as string | null) ?? null,
+        ),
+    },
+    {
+      id: "updateMilestone",
+      method: "PUT",
+      path: "/board/:boardId/:id",
+      bodySchema: v.object({
+        name: v.optional(v.pipe(v.string(), v.minLength(1))),
+        dueDate: v.optional(v.nullable(v.string())),
+        status: v.optional(v.string()),
+        position: v.optional(v.number()),
+      }),
+      orgSources: fromBoard,
+      permission: { board: ["update"] },
+      core: ({ params, body }) =>
+        updateMilestoneEffect(params.boardId ?? "", params.id ?? "", body),
+    },
+    {
+      id: "deleteMilestone",
+      method: "DELETE",
+      path: "/board/:boardId/:id",
+      orgSources: fromBoard,
+      permission: { board: ["update"] },
+      core: ({ params }) =>
+        deleteMilestoneEffect(params.boardId ?? "", params.id ?? ""),
+    },
+  ],
+};
+
+const commentBody = v.object({ content: v.pipe(v.string(), v.minLength(1)) });
+
+export const commentSpec: GroupSpec = {
+  id: "comment",
+  prefix: "/api/comment",
+  endpoints: [
+    {
+      id: "getTaskComments",
+      method: "GET",
+      path: "/:taskId",
+      orgSources: fromTask,
+      core: ({ params }) => getCommentsEffect(params.taskId ?? ""),
+    },
+    {
+      id: "createTaskComment",
+      method: "POST",
+      path: "/:taskId",
+      bodySchema: commentBody,
+      orgSources: fromTask,
+      permission: { task: ["update"] },
+      core: ({ params, body, userId }) =>
+        Effect.promise(() =>
+          createComment(params.taskId ?? "", userId, body.content as string),
+        ),
+    },
+    {
+      id: "updateTaskComment",
+      method: "PUT",
+      path: "/:id",
+      bodySchema: commentBody,
+      orgSources: fromComment,
+      permission: { task: ["update"] },
+      core: ({ params, body, userId }) =>
+        Effect.promise(() =>
+          updateComment(userId, params.id ?? "", body.content as string),
+        ),
+    },
+    {
+      id: "deleteTaskComment",
+      method: "DELETE",
+      path: "/:id",
+      orgSources: fromComment,
+      permission: { task: ["update"] },
+      core: ({ params, userId }) =>
+        Effect.promise(() => deleteComment(userId, params.id ?? "")),
+    },
+  ],
+};

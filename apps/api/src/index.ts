@@ -35,11 +35,17 @@ import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
 import {
+  commentSpec,
+  milestoneSpec,
+  workflowRuleSpec,
+} from "./effect/http/group-specs-a1";
+import {
   columnWireHandler,
   createWireDispatchMiddleware,
   labelWireHandler,
   matchesColumnRoute,
   matchesLabelRoute,
+  registerFactoryGroup,
 } from "./effect/http/serve";
 import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
@@ -821,6 +827,13 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       "/column/*",
       createWireDispatchMiddleware(matchesColumnRoute, columnWireHandler),
     );
+    for (const spec of [workflowRuleSpec, milestoneSpec, commentSpec]) {
+      const group = registerFactoryGroup(spec);
+      api.use(
+        `${spec.prefix.replace("/api", "")}/*`,
+        createWireDispatchMiddleware(group.matches, group.serve),
+      );
+    }
   }
 
   api.use("*", async (c, next) => {

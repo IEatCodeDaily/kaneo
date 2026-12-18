@@ -3,6 +3,7 @@ import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import type { Context, Next } from "hono";
 import { handleAppError } from "../../on-error";
 import { ColumnApiLive } from "./column-group";
+import { buildGroupApi, type GroupSpec } from "./group-factory";
 import { LabelApiLive } from "./label-group";
 
 /**
@@ -103,6 +104,50 @@ export const columnWireHandler = async (
 ): Promise<Response> => {
   columnWireHandlerCache ??= await buildColumnWireHandler();
   return columnWireHandlerCache(request);
+};
+
+/**
+ * Factory-group faces (F2-final): one lazy handler + matcher per declared
+ * GroupSpec. The per-group live layer is built once, exactly like the
+ * concrete label/column faces above.
+ */
+const factoryGroups = new Map<
+  string,
+  {
+    matches: (request: Request) => boolean;
+    serve: (request: Request) => Promise<Response>;
+  }
+>();
+
+export const registerFactoryGroup = (
+  spec: GroupSpec,
+): {
+  matches: (request: Request) => boolean;
+  serve: (request: Request) => Promise<Response>;
+} => {
+  const existing = factoryGroups.get(spec.id);
+  if (existing) return existing;
+  const built = buildGroupApi(spec);
+  let handlerCache: WireHandler | undefined;
+  const entry = {
+    matches: built.matches,
+    serve: async (request: Request): Promise<Response> => {
+      handlerCache ??= await (async () => {
+        const web = HttpRouter.toWebHandler(
+          Layer.provide(
+            built.live as Layer.Layer<never, never, never>,
+            WebPlatformLive,
+          ),
+          { disableLogger: true },
+        );
+        await web.ready();
+        return web.handler as WireHandler;
+      })();
+      return handlerCache(request);
+    },
+  };
+  factoryGroups.set(spec.id, entry);
+  return entry;
 };
 
 /**

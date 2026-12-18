@@ -1,0 +1,302 @@
+import { beforeEach } from "vitest";
+import db, { schema } from "../../../apps/api/src/database";
+import { resetTestDatabase } from "../helpers/database";
+import {
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody } from "./harness";
+
+/**
+ * F2-final wave A1 wire parity (KFL-438): workflow-rule, milestone,
+ * comment. Both faces through the real app chain; the Effect face must
+ * serve every case (x-kaneo-face) with byte-identical bodies and headers.
+ */
+
+const seedTask = async (
+  boardId: string,
+  columnId: string,
+  userId: string,
+  number: number,
+) => {
+  const insertedTasks = await db
+    .insert(schema.taskTable)
+    .values({
+      boardId,
+      columnId,
+      userId,
+      title: "Wave A1 task",
+      number,
+      position: 0,
+    })
+    .returning();
+  const task = insertedTasks[0];
+  if (!task) throw new Error("task insert failed");
+  return task;
+};
+
+const jsonInit = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+describe("API integration: F2-final wave A1 wire parity", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("workflow-rule: GET list, PUT upsert, DELETE - both faces", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    const { user } = member;
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(user);
+
+    // GET empty list
+    const honoGet = await honoFace(`/api/workflow-rule/${board.id}`);
+    const effectGet = await effectFace(`/api/workflow-rule/${board.id}`);
+    expect(effectGet.status).toBe(honoGet.status);
+    expect(honoGet.status).toBe(200);
+    expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effectGet.text()).toBe(await honoGet.text());
+
+    // PUT upsert (independent boards per face)
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const putBody = {
+      integrationType: "slack",
+      eventType: "task_moved",
+      columnId: fixtureA.columns.todo.id,
+    };
+    const honoPut = await honoFace(
+      `/api/workflow-rule/${fixtureA.board.id}`,
+      jsonInit("PUT", putBody),
+    );
+    const effectPut = await effectFace(
+      `/api/workflow-rule/${fixtureB.board.id}`,
+      jsonInit("PUT", {
+        ...putBody,
+        columnId: fixtureB.columns.todo.id,
+      }),
+    );
+    expect(effectPut.status).toBe(honoPut.status);
+    expect(honoPut.status).toBe(200);
+    expect(effectPut.headers.get("x-kaneo-face")).toBe("effect");
+    const volatile = ["id", "boardId", "columnId", "createdAt", "updatedAt"];
+    expect(normalizeBody(volatile)(await effectPut.text())).toBe(
+      normalizeBody(volatile)(await honoPut.text()),
+    );
+
+    // DELETE the created rules (typed id from each face's response)
+    const honoRule = JSON.parse(await honoPut.text()) as { id: string };
+    const effectRule = JSON.parse(await effectPut.text()) as { id: string };
+    const honoDel = await honoFace(`/api/workflow-rule/${honoRule.id}`, {
+      method: "DELETE",
+    });
+    const effectDel = await effectFace(`/api/workflow-rule/${effectRule.id}`, {
+      method: "DELETE",
+    });
+    expect(effectDel.status).toBe(honoDel.status);
+    expect(honoDel.status).toBe(200);
+    expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
+    const delVolatile = ["id", "boardId", "columnId", "createdAt", "updatedAt"];
+    expect(normalizeBody(delVolatile)(await effectDel.text())).toBe(
+      normalizeBody(delVolatile)(await honoDel.text()),
+    );
+  });
+
+  it("milestone: GET list, POST 410 inline face, GET unknown - both faces", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+
+    const honoGet = await honoFace(`/api/milestone/board/${board.id}`);
+    const effectGet = await effectFace(`/api/milestone/board/${board.id}`);
+    expect(effectGet.status).toBe(honoGet.status);
+    expect(honoGet.status).toBe(200);
+    expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effectGet.text()).toBe(await honoGet.text());
+
+    const honoPost = await honoFace(
+      `/api/milestone/board/${board.id}`,
+      jsonInit("POST", { name: "Nope" }),
+    );
+    const effectPost = await effectFace(
+      `/api/milestone/board/${board.id}`,
+      jsonInit("POST", { name: "Nope" }),
+    );
+    expect(effectPost.status).toBe(honoPost.status);
+    expect(honoPost.status).toBe(410);
+    expect(effectPost.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effectPost.text()).toBe(await honoPost.text());
+
+    const hono404 = await honoFace(`/api/milestone/board/${board.id}/nope`);
+    const effect404 = await effectFace(`/api/milestone/board/${board.id}/nope`);
+    expect(effect404.status).toBe(hono404.status);
+    expect(effect404.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effect404.text()).toBe(await hono404.text());
+  });
+
+  it("milestone: assign to task matches on both faces (independent tasks)", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const taskA = await seedTask(
+      fixtureA.board.id,
+      fixtureA.columns.todo.id,
+      member.user.id,
+      1,
+    );
+    const taskB = await seedTask(
+      fixtureB.board.id,
+      fixtureB.columns.todo.id,
+      member.user.id,
+      2,
+    );
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+
+    const hono = await honoFace(
+      `/api/milestone/board/${fixtureA.board.id}/task/${taskA.id}`,
+      jsonInit("PUT", { milestoneId: null }),
+    );
+    const effect = await effectFace(
+      `/api/milestone/board/${fixtureB.board.id}/task/${taskB.id}`,
+      jsonInit("PUT", { milestoneId: null }),
+    );
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    const volatile = [
+      "id",
+      "boardId",
+      "columnId",
+      "milestoneId",
+      "createdAt",
+      "updatedAt",
+      "startDate",
+      "dueDate",
+      "orderId",
+    ];
+    expect(normalizeBody(volatile)(await effect.text())).toBe(
+      normalizeBody(volatile)(await hono.text()),
+    );
+  });
+
+  it("comment: GET empty, POST, PUT, DELETE match on both faces (independent tasks)", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const taskA = await seedTask(
+      fixtureA.board.id,
+      fixtureA.columns.todo.id,
+      member.user.id,
+      1,
+    );
+    const taskB = await seedTask(
+      fixtureB.board.id,
+      fixtureB.columns.todo.id,
+      member.user.id,
+      2,
+    );
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+
+    // GET empty lists
+    const honoGet = await honoFace(`/api/comment/${taskA.id}`);
+    const effectGet = await effectFace(`/api/comment/${taskB.id}`);
+    expect(effectGet.status).toBe(honoGet.status);
+    expect(honoGet.status).toBe(200);
+    expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effectGet.text()).toBe(await honoGet.text());
+
+    // POST create
+    const honoPost = await honoFace(
+      `/api/comment/${taskA.id}`,
+      jsonInit("POST", { content: "Wave A1 comment" }),
+    );
+    const effectPost = await effectFace(
+      `/api/comment/${taskB.id}`,
+      jsonInit("POST", { content: "Wave A1 comment" }),
+    );
+    expect(effectPost.status).toBe(honoPost.status);
+    expect(honoPost.status).toBe(200);
+    expect(effectPost.headers.get("x-kaneo-face")).toBe("effect");
+    const postVolatile = ["id", "taskId", "createdAt", "updatedAt"];
+    expect(normalizeBody(postVolatile)(await effectPost.text())).toBe(
+      normalizeBody(postVolatile)(await honoPost.text()),
+    );
+
+    // PUT update (own comment)
+    const honoComment = JSON.parse(await honoPost.text()) as { id: string };
+    const effectComment = JSON.parse(await effectPost.text()) as {
+      id: string;
+    };
+    const honoPut = await honoFace(
+      `/api/comment/${honoComment.id}`,
+      jsonInit("PUT", { content: "Edited" }),
+    );
+    const effectPut = await effectFace(
+      `/api/comment/${effectComment.id}`,
+      jsonInit("PUT", { content: "Edited" }),
+    );
+    expect(effectPut.status).toBe(honoPut.status);
+    expect(honoPut.status).toBe(200);
+    expect(effectPut.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody(postVolatile)(await effectPut.text())).toBe(
+      normalizeBody(postVolatile)(await honoPut.text()),
+    );
+
+    // DELETE (own comment)
+    const honoDel = await honoFace(`/api/comment/${honoComment.id}`, {
+      method: "DELETE",
+    });
+    const effectDel = await effectFace(`/api/comment/${effectComment.id}`, {
+      method: "DELETE",
+    });
+    expect(effectDel.status).toBe(honoDel.status);
+    expect(honoDel.status).toBe(200);
+    expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody(postVolatile)(await effectDel.text())).toBe(
+      normalizeBody(postVolatile)(await honoDel.text()),
+    );
+  });
+
+  it("wave A1: unknown shapes still fall through to the Hono face", async () => {
+    const member = await createOrganizationMember();
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+    const app = (await import("../../../apps/api/src/index")).createApp().app;
+    const response = await app.request("/api/workflow-rule/x/y", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "x" }),
+    });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("x-kaneo-face")).toBeNull();
+  });
+});
