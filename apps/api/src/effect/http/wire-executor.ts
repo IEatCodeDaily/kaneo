@@ -3,11 +3,6 @@ import type { Effect } from "effect";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { eventContext } from "../../events";
-import type {
-  attachTaskBodySchema,
-  createLabelBodySchema,
-  updateLabelBodySchema,
-} from "../../label/wire-schemas";
 import { handleAppError } from "../../on-error";
 import { authenticateApiRequest } from "../../utils/authenticate-api-request";
 import { organizationAccessMiddleware } from "../../utils/organization-access-middleware";
