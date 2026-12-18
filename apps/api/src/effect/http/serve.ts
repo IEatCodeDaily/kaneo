@@ -32,7 +32,10 @@ const matchesLabelRoute = (request: Request): boolean => {
   );
 };
 
-export type ServeFallback = (request: Request) => Response | Promise<Response>;
+export type ServeFallback = (
+  request: Request,
+  server?: unknown,
+) => Response | Promise<Response>;
 
 let wireHandler: ((request: Request) => Promise<Response>) | undefined;
 
@@ -53,13 +56,13 @@ export const labelWireHandler = async (request: Request): Promise<Response> => {
 };
 
 export const createDualServeHandler = (fallback: ServeFallback) => {
-  return async (request: Request): Promise<Response> => {
-    if (!matchesLabelRoute(request)) return fallback(request);
+  return async (request: Request, server?: unknown): Promise<Response> => {
+    if (!matchesLabelRoute(request)) return fallback(request, server);
     try {
       return await labelWireHandler(request);
     } catch (error) {
       console.error("Effect HttpApi face failed; falling back to Hono:", error);
-      return fallback(request);
+      return fallback(request, server);
     }
   };
 };

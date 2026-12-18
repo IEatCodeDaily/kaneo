@@ -1,17 +1,19 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import type { Effect } from "effect";
 import { eventContext } from "../../events";
-import type {
+import {
   attachTaskBodySchema,
   createLabelBodySchema,
   updateLabelBodySchema,
 } from "../../label/wire-schemas";
+import { runRoute } from "../route";
 import { authenticateApiRequest } from "../../utils/authenticate-api-request";
 import { organizationAccessMiddleware } from "../../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
 import {
-  errorResponse,
   JSON_BODY_CONTENT_TYPE,
+  errorResponse,
   wireJson,
   wireValidationFailure,
 } from "./wire";
@@ -73,7 +75,7 @@ export type LabelEndpointConfig = {
     body: Record<string, unknown>;
     userId: string;
     organizationId: string;
-  }) => Promise<unknown>;
+  }) => Effect.Effect<unknown, unknown, never>;
 };
 
 /** hono/validator's malformed-json face, verbatim. */
@@ -164,12 +166,14 @@ export async function serveLabelRequest(
     }
 
     try {
-      const result = await config.core({
-        params: config.params,
-        body: (bodyValue as Record<string, unknown>) ?? {},
-        userId,
-        organizationId: (vars.get("organizationId") as string) ?? "",
-      });
+      const result = await runRoute(
+        config.core({
+          params: config.params,
+          body: (bodyValue as Record<string, unknown>) ?? {},
+          userId,
+          organizationId: (vars.get("organizationId") as string) ?? "",
+        }),
+      );
       return wireJson(result);
     } catch (error) {
       return errorResponse(error);

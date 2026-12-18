@@ -90,7 +90,7 @@ export const labelHttpApi = HttpApi.make("kaneo-labels").add(
 /** What `handleRaw` hands us: decoded params + the web Request. */
 type RawRequest = {
   readonly params: Record<string, string>;
-  readonly request: { readonly source: Request };
+  readonly request: { readonly source: object };
 };
 
 type EndpointSpec = Omit<LabelEndpointConfig, "params">;
@@ -112,7 +112,7 @@ const serve =
   (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
     Effect.promise(async () =>
       HttpServerResponse.raw(
-        await serveLabelRequest(raw.request.source, {
+        await serveLabelRequest(raw.request.source as Request, {
           params: raw.params,
           ...spec(raw.params),
         }),

@@ -1184,12 +1184,12 @@ export async function startServer(
   let activeRequests = 0;
   const requestsDrained = deferred<void>();
   const metrics = startMapleMetrics();
-  const server = createServer(port, undefined, async (request) => {
+  const server = createServer(port, undefined, async (request, bunServer) => {
     if (shuttingDown)
       return new Response("Server shutting down", { status: 503 });
     activeRequests++;
     try {
-      const response = await dualServeHandler(request);
+      const response = await dualServeHandler(request, bunServer);
       if (!shuttingDown && response) metrics?.record(response.status);
       return response;
     } finally {
@@ -1293,8 +1293,8 @@ const {
 
 // F2a dual-serve: the Effect HttpApi face shadows /api/label/* first,
 // falling back to the Hono app for everything else.
-const dualServeHandler = createDualServeHandler((request) =>
-  app.fetch(request),
+const dualServeHandler = createDualServeHandler((request, server) =>
+  app.fetch(request, server as Parameters<typeof app.fetch>[1]),
 );
 
 // `import.meta.main` is Bun's own entrypoint check (undefined under vitest/Node).
