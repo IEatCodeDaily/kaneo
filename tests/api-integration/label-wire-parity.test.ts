@@ -288,11 +288,11 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       { method: "DELETE" },
     );
     expect(honoStatus).toBe(200);
+    expect(JSON.parse(honoBody)).toMatchObject({ id: label.id });
     const gone = await db.query.labelTable.findFirst({
       where: eq(schema.labelTable.id, label.id),
     });
     expect(gone).toBeUndefined();
-    expect(honoBody).toBe(JSON.stringify(gone));
   });
 
   it("attach to task: happy matches on both faces", async () => {
