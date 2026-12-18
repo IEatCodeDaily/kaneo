@@ -3,14 +3,6 @@ import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { runRoute } from "../effect/route";
 import { labelSchema } from "../schemas";
-import {
-  attachTaskBodySchema,
-  createLabelBodySchema,
-  idParamSchema,
-  organizationIdParamSchema,
-  taskIdParamSchema,
-  updateLabelBodySchema,
-} from "./wire-schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { assignLabelToTaskEffect } from "./controllers/assign-label-to-task";
@@ -21,6 +13,14 @@ import { getLabelsByOrganizationIdEffect } from "./controllers/get-labels-by-org
 import { getLabelsByTaskIdEffect } from "./controllers/get-labels-by-task-id";
 import { unassignLabelFromTaskEffect } from "./controllers/unassign-label-from-task";
 import { updateLabelEffect } from "./controllers/update-label";
+import {
+  attachTaskBodySchema,
+  createLabelBodySchema,
+  idParamSchema,
+  organizationIdParamSchema,
+  taskIdParamSchema,
+  updateLabelBodySchema,
+} from "./wire-schemas";
 
 const label = new Hono<{
   Variables: {

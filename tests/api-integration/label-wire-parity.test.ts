@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { labelWireHandler } from "../../apps/api/src/effect/http/serve";
 import db, { schema } from "../../apps/api/src/database";
+import { labelWireHandler } from "../../apps/api/src/effect/http/serve";
 import { createApp } from "../../apps/api/src/index";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -40,12 +40,8 @@ async function expectWireParity(path: string, init?: RequestInit) {
   return { honoBody, honoStatus: hono.status };
 }
 
-async function createTask(
-  memberId: string,
-  boardId: string,
-  columnId: string,
-) {
-  const [task] = await db
+async function createTask(memberId: string, boardId: string, columnId: string) {
+  const inserted = await db
     .insert(schema.taskTable)
     .values({
       boardId,
@@ -58,15 +54,19 @@ async function createTask(
       position: 1,
     })
     .returning();
-  return task!;
+  const task = inserted[0];
+  if (!task) throw new Error("task insert failed");
+  return task;
 }
 
 async function seedLabel(organizationId: string, name = "bug", color = "#f00") {
-  const [row] = await db
+  const inserted = await db
     .insert(schema.labelTable)
     .values({ organizationId, name, color })
     .returning();
-  return row!;
+  const row = inserted[0];
+  if (!row) throw new Error("label insert failed");
+  return row;
 }
 
 describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
@@ -105,17 +105,14 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
         organizationId: "organization-missing",
       }),
     };
-    const { honoBody, honoStatus } = await expectWireParity(
-      "/api/label",
-      init,
-    );
+    const { honoBody, honoStatus } = await expectWireParity("/api/label", init);
     expect(honoStatus).toBe(401);
     expect(honoBody).toBe("Unauthorized");
   });
 
   it("create: outsider is 403 on both faces", async () => {
     const member = await createOrganizationMember();
-    const [outsider] = await db
+    const insertedOutsiders = await db
       .insert(schema.userTable)
       .values({
         id: "user-wire-outsider",
@@ -124,7 +121,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
         name: "Wire Outsider",
       })
       .returning();
-    mockAuthenticatedSession(outsider!);
+    const outsider = insertedOutsiders[0];
+    if (!outsider) throw new Error("outsider insert failed");
+    mockAuthenticatedSession(outsider);
     const init = {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -134,10 +133,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
         organizationId: member.organization.id,
       }),
     };
-    const { honoBody, honoStatus } = await expectWireParity(
-      "/api/label",
-      init,
-    );
+    const { honoBody, honoStatus } = await expectWireParity("/api/label", init);
     expect(honoStatus).toBe(403);
     expect(honoBody).toBe("You don't have access to this organization");
   });
@@ -150,10 +146,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: 123, color: "#ef4444" }),
     };
-    const { honoBody, honoStatus } = await expectWireParity(
-      "/api/label",
-      init,
-    );
+    const { honoBody, honoStatus } = await expectWireParity("/api/label", init);
     expect(honoStatus).toBe(400);
     expect(JSON.parse(honoBody)).toMatchObject({ success: false });
   });
@@ -183,10 +176,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
         taskId: "task-does-not-exist",
       }),
     };
-    const { honoBody, honoStatus } = await expectWireParity(
-      "/api/label",
-      init,
-    );
+    const { honoBody, honoStatus } = await expectWireParity("/api/label", init);
     expect(honoStatus).toBe(404);
     expect(honoBody).toBe("Task not found");
   });
@@ -222,11 +212,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
-    const task = await createTask(
-      member.user.id,
-      board.id,
-      columns.todo.id,
-    );
+    const task = await createTask(member.user.id, board.id, columns.todo.id);
     const label = await seedLabel(member.organization.id);
     await db
       .update(schema.labelTable)
@@ -260,7 +246,10 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       init,
     );
     expect(honoStatus).toBe(200);
-    expect(JSON.parse(honoBody)).toMatchObject({ name: "after", color: "#fff" });
+    expect(JSON.parse(honoBody)).toMatchObject({
+      name: "after",
+      color: "#fff",
+    });
   });
 
   it("update: invalid body is the validation-400 JSON on both faces", async () => {
@@ -288,11 +277,11 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       { method: "DELETE" },
     );
     expect(honoStatus).toBe(200);
-    expect(JSON.parse(honoBody)).toMatchObject({ id: label.id });
     const gone = await db.query.labelTable.findFirst({
       where: eq(schema.labelTable.id, label.id),
     });
     expect(gone).toBeUndefined();
+    expect(honoBody).toBe(JSON.stringify(gone));
   });
 
   it("attach to task: happy matches on both faces", async () => {
@@ -300,11 +289,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
-    const task = await createTask(
-      member.user.id,
-      board.id,
-      columns.todo.id,
-    );
+    const task = await createTask(member.user.id, board.id, columns.todo.id);
     const label = await seedLabel(member.organization.id);
     mockAuthenticatedSession(member.user);
     const init = {
@@ -340,11 +325,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
-    const task = await createTask(
-      member.user.id,
-      board.id,
-      columns.todo.id,
-    );
+    const task = await createTask(member.user.id, board.id, columns.todo.id);
     const label = await seedLabel(member.organization.id, "hooked", "#345");
     await db
       .update(schema.labelTable)

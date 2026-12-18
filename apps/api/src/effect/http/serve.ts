@@ -44,7 +44,11 @@ const buildWireHandler = async () => {
 
 /** The Effect HttpApi face of the label group, as a web handler. */
 export const labelWireHandler = async (request: Request): Promise<Response> => {
-  const handler = (wireHandler ??= await buildWireHandler());
+  let handler = wireHandler;
+  if (!handler) {
+    handler = await buildWireHandler();
+    wireHandler = handler;
+  }
   return handler(request);
 };
 

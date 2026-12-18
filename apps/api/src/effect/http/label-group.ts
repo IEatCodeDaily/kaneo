@@ -19,7 +19,7 @@ import {
   createLabelBodySchema,
   updateLabelBodySchema,
 } from "../../label/wire-schemas";
-import { serveLabelRequest, type LabelEndpointConfig } from "./label-wire";
+import { type LabelEndpointConfig, serveLabelRequest } from "./label-wire";
 
 /**
  * The label contract group on Effect HttpApi (F2a/KFL-436).

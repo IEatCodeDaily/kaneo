@@ -34,10 +34,10 @@ import db, { getDatabase, schema } from "./database";
 import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
+import { createDualServeHandler } from "./effect/http/serve";
 import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
 import flag from "./flag";
-import { createDualServeHandler } from "./effect/http/serve";
 import genericWebhookIntegration from "./generic-webhook-integration";
 import giteaIntegration, { handleGiteaWebhookRoute } from "./gitea-integration";
 import githubDelegation, {
@@ -1184,7 +1184,7 @@ export async function startServer(
   let activeRequests = 0;
   const requestsDrained = deferred<void>();
   const metrics = startMapleMetrics();
-  const server = createServer(port, undefined, async (request, bunServer) => {
+  const server = createServer(port, undefined, async (request) => {
     if (shuttingDown)
       return new Response("Server shutting down", { status: 503 });
     activeRequests++;
@@ -1255,7 +1255,8 @@ export async function startServer(
 }
 
 const createdApp = createApp();
-const { app,
+const {
+  app,
   activityApi,
   agentApi,
   aiApi,

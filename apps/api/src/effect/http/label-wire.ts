@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { eventContext } from "../../events";
-import {
+import type {
   attachTaskBodySchema,
   createLabelBodySchema,
   updateLabelBodySchema,
@@ -10,8 +10,8 @@ import { authenticateApiRequest } from "../../utils/authenticate-api-request";
 import { organizationAccessMiddleware } from "../../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
 import {
-  JSON_BODY_CONTENT_TYPE,
   errorResponse,
+  JSON_BODY_CONTENT_TYPE,
   wireJson,
   wireValidationFailure,
 } from "./wire";
@@ -78,7 +78,9 @@ export type LabelEndpointConfig = {
 
 /** hono/validator's malformed-json face, verbatim. */
 const malformedJsonResponse = () =>
-  new HTTPException(400, { message: "Malformed JSON in request body" }).getResponse();
+  new HTTPException(400, {
+    message: "Malformed JSON in request body",
+  }).getResponse();
 
 export async function serveLabelRequest(
   request: Request,
@@ -137,8 +139,7 @@ export async function serveLabelRequest(
           return malformedJsonResponse();
         }
       }
-      const result =
-        await config.bodySchema["~standard"].validate(raw);
+      const result = await config.bodySchema["~standard"].validate(raw);
       if (result.issues) {
         return wireValidationFailure(raw, [...result.issues]);
       }
