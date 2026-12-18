@@ -299,14 +299,15 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
   it("delete: happy matches on both faces", async () => {
     const member = await createOrganizationMember();
     // Independent seeds: the first face's delete destroys the row the
-    // second face would target, so each face deletes its own seed and the
-    // volatile id/createdAt/updatedAt values are normalized away.
+    // second face would target, so face A runs first, THEN seed B is
+    // created (the org+name unique slot frees up) and deleted by face B.
+    // Volatile id/createdAt/updatedAt values normalize away.
     const seedA = await seedLabel(member.organization.id, "doomed-a", "#666");
-    const seedB = await seedLabel(member.organization.id, "doomed-a", "#666");
     mockAuthenticatedSession(member.user);
     const hono = await honoFace(`/api/label/${seedA.id}`, {
       method: "DELETE",
     });
+    const seedB = await seedLabel(member.organization.id, "doomed-a", "#666");
     const effect = await effectFace(`/api/label/${seedB.id}`, {
       method: "DELETE",
     });
@@ -370,22 +371,24 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const task = await createTask(member.user.id, board.id, columns.todo.id);
     // Independent seeds: detaching twice would leave the second face
     // observing already-mutated state (the detach core 400s when the label
-    // is no longer attached), so each face detaches its own seed and the
-    // volatile id/createdAt/updatedAt values are normalized away.
+    // is no longer attached). Face A runs first, its row is then removed
+    // (freeing the org+name unique slot), seed B takes the slot, face B
+    // detaches it. Volatile id/createdAt/updatedAt values normalize away.
     const seedA = await seedLabel(member.organization.id, "hooked-a", "#345");
-    const seedB = await seedLabel(member.organization.id, "hooked-a", "#345");
     await db
       .update(schema.labelTable)
       .set({ taskId: task.id })
       .where(eq(schema.labelTable.id, seedA.id));
-    await db
-      .update(schema.labelTable)
-      .set({ taskId: task.id })
-      .where(eq(schema.labelTable.id, seedB.id));
     mockAuthenticatedSession(member.user);
     const hono = await honoFace(`/api/label/${seedA.id}/task`, {
       method: "DELETE",
     });
+    await db.delete(schema.labelTable).where(eq(schema.labelTable.id, seedA.id));
+    const seedB = await seedLabel(member.organization.id, "hooked-a", "#345");
+    await db
+      .update(schema.labelTable)
+      .set({ taskId: task.id })
+      .where(eq(schema.labelTable.id, seedB.id));
     const effect = await effectFace(`/api/label/${seedB.id}/task`, {
       method: "DELETE",
     });
@@ -394,13 +397,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(
       normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
     ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
-    const persistedA = await db.query.labelTable.findFirst({
-      where: eq(schema.labelTable.id, seedA.id),
-    });
     const persistedB = await db.query.labelTable.findFirst({
       where: eq(schema.labelTable.id, seedB.id),
     });
-    expect(persistedA?.taskId).toBeNull();
     expect(persistedB?.taskId).toBeNull();
   });
 });
