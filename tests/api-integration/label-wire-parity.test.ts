@@ -383,7 +383,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     const hono = await honoFace(`/api/label/${seedA.id}/task`, {
       method: "DELETE",
     });
-    await db.delete(schema.labelTable).where(eq(schema.labelTable.id, seedA.id));
+    await db
+      .delete(schema.labelTable)
+      .where(eq(schema.labelTable.id, seedA.id));
     const seedB = await seedLabel(member.organization.id, "hooked-a", "#345");
     await db
       .update(schema.labelTable)
