@@ -1,6 +1,7 @@
 import type { Context as EffectContext } from "effect";
 import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
+import { handleAppError } from "../../on-error";
 import type { Context, Next } from "hono";
 import { LabelApiLive } from "./label-group";
 
@@ -83,26 +84,35 @@ export const createLabelDispatchMiddleware = () => {
     if (!matchesLabelRoute(c.req.raw)) return next();
     // An Effect failure after dispatch entry is ambiguous: the core may
     // already have committed a mutation, so falling through to Hono would
-    // re-run it. Unsafe methods stop here with the handleAppError 500 JSON
-    // face; safe methods (reads) fall through.
+    // re-run it. Effect v4 web handlers convert in-request defects into
+    // Responses rather than rejections — a matched-route response WITHOUT
+    // the face marker is exactly such a framework-level failure. Policy:
+    // unsafe methods stop at the dispatcher with the app's real error face
+    // (handleAppError: Sentry + tagged mapping + JSON 500); reads fall
+    // through to Hono (no side effects to duplicate).
+    let thrown: unknown;
+    let response: Response | undefined;
     try {
-      const response = await labelWireHandler(c.req.raw);
-      return response;
+      response = await labelWireHandler(c.req.raw);
     } catch (error) {
-      console.error("Effect HttpApi face failed:", error);
-      if (!["GET", "HEAD", "OPTIONS"].includes(c.req.raw.method)) {
-        return new Response(
-          JSON.stringify({
-            message: "Internal Server Error",
-            error: error instanceof Error ? error.message : String(error),
-          }),
-          {
-            status: 500,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      }
+      thrown = error;
+    }
+    const failed =
+      thrown !== undefined ||
+      response === undefined ||
+      !response.headers.get("x-kaneo-face");
+    if (!failed) return response;
+    console.error(
+      "Effect HttpApi face failed:",
+      thrown ?? "unmarked response",
+    );
+    if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       return next();
     }
+    return handleAppError(
+      (thrown as Error | undefined) ??
+        new Error("Effect HttpApi face failed before a face response"),
+      c,
+    );
   };
 };

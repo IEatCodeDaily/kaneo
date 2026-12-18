@@ -373,6 +373,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     });
     expect(effect.status).toBe(hono.status);
     expect(effect.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(
       normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
     ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
@@ -456,6 +457,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     });
     expect(effect.status).toBe(hono.status);
     expect(effect.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(
       normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
     ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
