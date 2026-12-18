@@ -1,7 +1,7 @@
-import type { Context, Next } from "hono";
 import type { Context as EffectContext } from "effect";
 import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
+import type { Context, Next } from "hono";
 import { LabelApiLive } from "./label-group";
 
 /**
@@ -79,10 +79,7 @@ export const labelWireHandler = async (request: Request): Promise<Response> => {
 };
 
 export const createLabelDispatchMiddleware = () => {
-  return async (
-    c: Context,
-    next: Next,
-  ): Promise<Response | void> => {
+  return async (c: Context, next: Next): Promise<Response | void> => {
     if (!matchesLabelRoute(c.req.raw)) return next();
     try {
       return await labelWireHandler(c.req.raw);

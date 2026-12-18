@@ -189,9 +189,7 @@ function buildContentDisposition(filename: string, inline: boolean) {
   return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFilename}`;
 }
 
-export function createApp(
-  options: { effectLabelFace?: boolean } = {},
-) {
+export function createApp(options: { effectLabelFace?: boolean } = {}) {
   // F2a dual-serve shadow switch: when false, /api/label/* is served by the
   // Hono routes only (the wire-parity suite's hono-face harness uses this).
   const effectLabelFace = options.effectLabelFace ?? true;

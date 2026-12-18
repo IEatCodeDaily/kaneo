@@ -129,9 +129,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     ]);
     expect(effect.status).toBe(hono.status);
     expect(effect.status).toBe(200);
-    expect(normalizeBody(["id", "createdAt", "updatedAt", "name"])(effectBody)).toBe(
-      normalizeBody(["id", "createdAt", "updatedAt", "name"])(honoBody),
-    );
+    expect(
+      normalizeBody(["id", "createdAt", "updatedAt", "name"])(effectBody),
+    ).toBe(normalizeBody(["id", "createdAt", "updatedAt", "name"])(honoBody));
     expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
     const honoRow = JSON.parse(honoBody) as { id: string; name: string };
     const effectRow = JSON.parse(effectBody) as { id: string; name: string };
