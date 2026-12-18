@@ -1,4 +1,3 @@
-import type { Context as EffectContext } from "effect";
 import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import type { Context, Next } from "hono";
@@ -69,42 +68,42 @@ const WebPlatformLive = Layer.mergeAll(
   HttpPlatform.layer,
 ).pipe(Layer.provide(FileSystem.layerNoop({})));
 
-type WireHandler = (
-  request: Request,
-  context?: EffectContext.Context<never>,
-) => Promise<Response>;
+type WireHandler = (request: Request) => Promise<Response>;
 
-const wireHandlers = new Map<unknown, WireHandler>();
+let labelWireHandlerCache: WireHandler | undefined;
+let columnWireHandlerCache: WireHandler | undefined;
 
-const buildWireHandler = async <R>(
-  apiLayer: Layer.Layer<never, never, R>,
-): Promise<WireHandler> => {
+const buildLabelWireHandler = async (): Promise<WireHandler> => {
   const web = HttpRouter.toWebHandler(
-    Layer.provide(apiLayer, WebPlatformLive),
+    Layer.provide(LabelApiLive, WebPlatformLive),
     { disableLogger: true },
   );
   await web.ready();
-  return web.handler;
+  return web.handler as WireHandler;
 };
 
-const wireHandlerFor = async <R>(
-  apiLayer: Layer.Layer<never, never, R>,
-): Promise<WireHandler> => {
-  let handler = wireHandlers.get(apiLayer as object);
-  if (!handler) {
-    handler = await buildWireHandler(apiLayer);
-    wireHandlers.set(apiLayer as object, handler);
-  }
-  return handler;
+const buildColumnWireHandler = async (): Promise<WireHandler> => {
+  const web = HttpRouter.toWebHandler(
+    Layer.provide(ColumnApiLive, WebPlatformLive),
+    { disableLogger: true },
+  );
+  await web.ready();
+  return web.handler as WireHandler;
 };
 
 /** The Effect HttpApi face of the label group, as a web handler. */
-export const labelWireHandler = async (request: Request): Promise<Response> =>
-  (await wireHandlerFor(LabelApiLive))(request);
+export const labelWireHandler = async (request: Request): Promise<Response> => {
+  labelWireHandlerCache ??= await buildLabelWireHandler();
+  return labelWireHandlerCache(request);
+};
 
 /** The Effect HttpApi face of the column group, as a web handler. */
-export const columnWireHandler = async (request: Request): Promise<Response> =>
-  (await wireHandlerFor(ColumnApiLive))(request);
+export const columnWireHandler = async (
+  request: Request,
+): Promise<Response> => {
+  columnWireHandlerCache ??= await buildColumnWireHandler();
+  return columnWireHandlerCache(request);
+};
 
 /**
  * Dispatch middleware for one Effect-face group: on a matched route, serve

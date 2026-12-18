@@ -110,6 +110,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       body: JSON.stringify({
         name: "Review",
         color: "#8b5cf6",
+        statusType: "unstarted",
         showOnBoard: true,
       }),
     };
@@ -230,8 +231,14 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         columns: [
-          { id: columns.todo.id, position: 3 },
+          { id: columns.canceled.id, position: 1 },
+          { id: columns.duplicate.id, position: 2 },
+          { id: columns.done.id, position: 3 },
           { id: columns.inProgress.id, position: 4 },
+          { id: columns.inReview.id, position: 5 },
+          { id: columns.planned.id, position: 6 },
+          { id: columns.todo.id, position: 7 },
+          { id: columns.triage.id, position: 8 },
         ],
       }),
     };
@@ -244,7 +251,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     const todo = await db.query.columnTable.findFirst({
       where: eq(schema.columnTable.id, columns.todo.id),
     });
-    expect(todo?.position).toBe(3);
+    expect(todo?.position).toBe(7);
   });
 
   it("delete: happy matches on both faces", async () => {
@@ -262,10 +269,25 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       name: "Board B",
     });
     mockAuthenticatedSession(member.user);
-    const hono = await honoFace(`/api/column/${boardA.columns.todo.id}`, {
+    const freshInit = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Deletable",
+        statusType: "unstarted",
+        showOnBoard: false,
+      }),
+    };
+    const createdA = await honoFace(`/api/column/${boardA.board.id}`, freshInit);
+    const createdB = await honoFace(`/api/column/${boardB.board.id}`, freshInit);
+    expect(createdA.status).toBe(200);
+    expect(createdB.status).toBe(200);
+    const freshA = (await createdA.json()) as { id: string };
+    const freshB = (await createdB.json()) as { id: string };
+    const hono = await honoFace(`/api/column/${freshA.id}`, {
       method: "DELETE",
     });
-    const effect = await effectFace(`/api/column/${boardB.columns.todo.id}`, {
+    const effect = await effectFace(`/api/column/${freshB.id}`, {
       method: "DELETE",
     });
     expect(effect.status).toBe(hono.status);
@@ -275,10 +297,10 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       normalizeBody(["id", "createdAt", "updatedAt"])(await effect.text()),
     ).toBe(normalizeBody(["id", "createdAt", "updatedAt"])(await hono.text()));
     const goneA = await db.query.columnTable.findFirst({
-      where: eq(schema.columnTable.id, boardA.columns.todo.id),
+      where: eq(schema.columnTable.id, freshA.id),
     });
     const goneB = await db.query.columnTable.findFirst({
-      where: eq(schema.columnTable.id, boardB.columns.todo.id),
+      where: eq(schema.columnTable.id, freshB.id),
     });
     expect(goneA).toBeUndefined();
     expect(goneB).toBeUndefined();
