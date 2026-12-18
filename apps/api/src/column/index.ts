@@ -2,13 +2,6 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { runRoute } from "../effect/route";
-import {
-  boardIdParamSchema,
-  createColumnBodySchema,
-  idParamSchema,
-  reorderColumnsBodySchema,
-  updateColumnBodySchema,
-} from "./wire-schemas";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { createColumnEffect } from "./controllers/create-column";
@@ -16,6 +9,13 @@ import { deleteColumnEffect } from "./controllers/delete-column";
 import { getColumnsEffect } from "./controllers/get-columns";
 import { reorderColumnsEffect } from "./controllers/reorder-columns";
 import { updateColumnEffect } from "./controllers/update-column";
+import {
+  boardIdParamSchema,
+  createColumnBodySchema,
+  idParamSchema,
+  reorderColumnsBodySchema,
+  updateColumnBodySchema,
+} from "./wire-schemas";
 
 const column = new Hono<{
   Variables: {

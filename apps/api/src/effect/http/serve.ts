@@ -133,10 +133,7 @@ export const createWireDispatchMiddleware =
       response === undefined ||
       !response.headers.get("x-kaneo-face");
     if (!failed) return response;
-    console.error(
-      "Effect HttpApi face failed:",
-      thrown ?? "unmarked response",
-    );
+    console.error("Effect HttpApi face failed:", thrown ?? "unmarked response");
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       return next();
     }
