@@ -19,14 +19,14 @@ import {
 } from "./wire";
 
 /**
- * Dual-serve wire executor for one label endpoint (F2a/KFL-436).
+ * Dual-serve wire executor for one contract-group endpoint (F2a/KFL-436, F2b/KFL-437).
  *
  * Replays the Hono face's middleware chain against a structural Context
  * shim so BOTH faces run the SAME auth/access/permission implementations:
  * authenticateApiRequest -> route validation -> organizationAccess ->
  * requireOrganizationPermission -> runRoute(core). Every failure face is
  * rendered by the same constructors as the Hono face (see wire.ts), and
- * the label wire-parity integration suite pins the byte equality.
+ * the wire-parity integration suites pin the byte equality.
  *
  * The shim only implements the Context surface those four functions use
  * (get/set + req.header/query/param/json); the cast at the call boundary
@@ -67,7 +67,7 @@ const makeWireContext = (
 
 const next = () => Promise.resolve();
 
-export type LabelEndpointConfig = {
+export type WireEndpointConfig = {
   params: Record<string, string>;
   bodySchema?:
     | typeof createLabelBodySchema
@@ -89,9 +89,9 @@ const malformedJsonException = () =>
     message: "Malformed JSON in request body",
   });
 
-export async function serveLabelRequest(
+export async function serveWireRequest(
   request: Request,
-  config: LabelEndpointConfig,
+  config: WireEndpointConfig,
 ): Promise<Response> {
   // hono/validator reads the json body once, gated on content-type; the
   // validator and the organizationAccess body source share the read. The

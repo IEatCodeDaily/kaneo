@@ -17,12 +17,12 @@ import {
  * 400). BOTH faces are driven through the REAL app chain
  * (createApp().app.request): the effect app carries the dual-serve
  * dispatch middleware behind the app-level CORS + cross-site guards; the
- * hono app ({effectLabelFace:false}) serves the Hono routes only. The only
+ * hono app ({effectWireFaces:false}) serves the Hono routes only. The only
  * header that may differ is x-kaneo-face (which face served).
  */
 
 const honoFace = (path: string, init?: RequestInit) =>
-  createApp({ effectLabelFace: false }).app.request(path, init);
+  createApp({ effectWireFaces: false }).app.request(path, init);
 
 const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);

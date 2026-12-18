@@ -34,7 +34,13 @@ import db, { getDatabase, schema } from "./database";
 import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
-import { createLabelDispatchMiddleware } from "./effect/http/serve";
+import {
+  columnWireHandler,
+  createWireDispatchMiddleware,
+  labelWireHandler,
+  matchesColumnRoute,
+  matchesLabelRoute,
+} from "./effect/http/serve";
 import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
 import flag from "./flag";
@@ -189,10 +195,10 @@ function buildContentDisposition(filename: string, inline: boolean) {
   return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFilename}`;
 }
 
-export function createApp(options: { effectLabelFace?: boolean } = {}) {
+export function createApp(options: { effectWireFaces?: boolean } = {}) {
   // F2a dual-serve shadow switch: when false, /api/label/* is served by the
   // Hono routes only (the wire-parity suite's hono-face harness uses this).
-  const effectLabelFace = options.effectLabelFace ?? true;
+  const effectWireFaces = options.effectWireFaces ?? true;
   const app = new Hono<AppVariables>();
 
   app.onError(handleAppError);
@@ -805,8 +811,15 @@ export function createApp(options: { effectLabelFace?: boolean } = {}) {
   // guards above still run for every request, whichever face serves it.
   // Registered BEFORE the auth middleware below: the Effect face performs
   // its own authentication (the same authenticateApiRequest implementation).
-  if (effectLabelFace) {
-    api.use("/label/*", createLabelDispatchMiddleware());
+  if (effectWireFaces) {
+    api.use(
+      "/label/*",
+      createWireDispatchMiddleware(matchesLabelRoute, labelWireHandler),
+    );
+    api.use(
+      "/column/*",
+      createWireDispatchMiddleware(matchesColumnRoute, columnWireHandler),
+    );
   }
 
   api.use("*", async (c, next) => {

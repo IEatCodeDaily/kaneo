@@ -3,24 +3,27 @@ import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import type { Context, Next } from "hono";
 import { handleAppError } from "../../on-error";
+import { ColumnApiLive } from "./column-group";
 import { LabelApiLive } from "./label-group";
 
 /**
- * Dual-serve mount (F2a/KFL-436): the Effect HttpApi face shadows the
- * label contract group INSIDE the Hono chain (mounted in createApp as an
- * api-level middleware after the app-level CORS and cross-site-cookie
- * guards and before the auth middleware), so every request passes the root
- * security/response middleware exactly once, whichever face serves it.
- * Only the 8 declared label routes enter the Effect face — everything
- * else (unknown /api/label/* shapes, Better Auth, ws, MCP, openapi,
- * unmigrated groups) falls through to the Hono routes untouched; an
- * Effect-face failure falls through as well.
+ * Dual-serve mount (F2a/KFL-436, F2b/KFL-437): the Effect HttpApi faces
+ * shadow their contract groups INSIDE the Hono chain (mounted in createApp
+ * as api-level dispatch middlewares after the app-level CORS and
+ * cross-site-cookie guards and before the auth middleware), so every
+ * request passes the root security/response middleware exactly once,
+ * whichever face serves it. Only the declared routes of each group enter
+ * the Effect face — everything else (unknown group shapes, Better Auth,
+ * ws, MCP, openapi, unmigrated groups) falls through to the Hono routes
+ * untouched; an Effect-face failure falls through as well (reads) or stops
+ * at the dispatcher (unsafe methods — a Hono re-run could duplicate a
+ * committed mutation).
  *
- * Byte parity between the faces is pinned by
- * tests/api-integration/label-wire-parity.test.ts, which drives both faces
- * through the real app chain.
+ * Byte parity between the faces is pinned by the wire-parity integration
+ * suites, which drive both faces through the real app chain.
  */
 
+// Route tables in match precedence order (prefix routes before /:id).
 const LABEL_ROUTES: readonly (readonly [string, RegExp])[] = [
   ["GET", /^\/api\/label\/task\/([^/]+)$/],
   ["GET", /^\/api\/label\/organization\/([^/]+)$/],
@@ -32,19 +35,32 @@ const LABEL_ROUTES: readonly (readonly [string, RegExp])[] = [
   ["DELETE", /^\/api\/label\/([^/]+)$/],
 ];
 
-export const matchesLabelRoute = (request: Request): boolean => {
-  const path = new URL(request.url).pathname;
-  return LABEL_ROUTES.some(
-    ([method, pattern]) => request.method === method && pattern.test(path),
-  );
+const COLUMN_ROUTES: readonly (readonly [string, RegExp])[] = [
+  ["GET", /^\/api\/column\/([^/]+)$/],
+  ["POST", /^\/api\/column\/([^/]+)$/],
+  ["PUT", /^\/api\/column\/reorder\/([^/]+)$/],
+  ["PUT", /^\/api\/column\/([^/]+)$/],
+  ["DELETE", /^\/api\/column\/([^/]+)$/],
+];
+
+const matchesAny = (routes: readonly (readonly [string, RegExp])[]) => {
+  return (request: Request): boolean => {
+    const path = new URL(request.url).pathname;
+    return routes.some(
+      ([method, pattern]) => request.method === method && pattern.test(path),
+    );
+  };
 };
+
+export const matchesLabelRoute = matchesAny(LABEL_ROUTES);
+export const matchesColumnRoute = matchesAny(COLUMN_ROUTES);
 
 /**
  * HttpApiBuilder.layer requires the server-side platform services (Etag
  * Generator, FileSystem, HttpPlatform, Path) that a real server layer
  * would provide; the web handler replaces the server, so provide the
- * platform equivalents here. No label route touches file responses, so a
- * no-op FileSystem is sufficient.
+ * platform equivalents here. No migrated route touches file responses, so
+ * a no-op FileSystem is sufficient.
  */
 const WebPlatformLive = Layer.mergeAll(
   FileSystem.layerNoop({}),
@@ -58,42 +74,57 @@ type WireHandler = (
   context?: EffectContext.Context<never>,
 ) => Promise<Response>;
 
-let wireHandler: WireHandler | undefined;
+const wireHandlers = new Map<unknown, WireHandler>();
 
-const buildWireHandler = async (): Promise<WireHandler> => {
+const buildWireHandler = async (
+  apiLayer: Layer.Layer<never, never, never>,
+): Promise<WireHandler> => {
   const web = HttpRouter.toWebHandler(
-    Layer.provide(LabelApiLive, WebPlatformLive),
+    Layer.provide(apiLayer, WebPlatformLive),
     { disableLogger: true },
   );
   await web.ready();
   return web.handler;
 };
 
-/** The Effect HttpApi face of the label group, as a web handler. */
-export const labelWireHandler = async (request: Request): Promise<Response> => {
-  let handler = wireHandler;
+const wireHandlerFor = async (
+  apiLayer: Layer.Layer<never, never, never>,
+): Promise<WireHandler> => {
+  let handler = wireHandlers.get(apiLayer);
   if (!handler) {
-    handler = await buildWireHandler();
-    wireHandler = handler;
+    handler = await buildWireHandler(apiLayer);
+    wireHandlers.set(apiLayer, handler);
   }
-  return handler(request);
+  return handler;
 };
 
-export const createLabelDispatchMiddleware = () => {
-  return async (c: Context, next: Next): Promise<Response | void> => {
-    if (!matchesLabelRoute(c.req.raw)) return next();
-    // An Effect failure after dispatch entry is ambiguous: the core may
-    // already have committed a mutation, so falling through to Hono would
-    // re-run it. Effect v4 web handlers convert in-request defects into
-    // Responses rather than rejections — a matched-route response WITHOUT
-    // the face marker is exactly such a framework-level failure. Policy:
-    // unsafe methods stop at the dispatcher with the app's real error face
-    // (handleAppError: Sentry + tagged mapping + JSON 500); reads fall
-    // through to Hono (no side effects to duplicate).
+/** The Effect HttpApi face of the label group, as a web handler. */
+export const labelWireHandler = async (request: Request): Promise<Response> =>
+  (await wireHandlerFor(LabelApiLive))(request);
+
+/** The Effect HttpApi face of the column group, as a web handler. */
+export const columnWireHandler = async (request: Request): Promise<Response> =>
+  (await wireHandlerFor(ColumnApiLive))(request);
+
+/**
+ * Dispatch middleware for one Effect-face group: on a matched route, serve
+ * from the Effect face; an ambiguous Effect failure (thrown or a response
+ * without the face marker — Effect v4 converts in-request defects into
+ * Responses) never falls through for unsafe methods, because the Hono
+ * re-run could duplicate a committed mutation. Reads fall through (no side
+ * effects to duplicate).
+ */
+export const createWireDispatchMiddleware =
+  (
+    matches: (request: Request) => boolean,
+    serve: (request: Request) => Promise<Response>,
+  ) =>
+  async (c: Context, next: Next): Promise<Response | void> => {
+    if (!matches(c.req.raw)) return next();
     let thrown: unknown;
     let response: Response | undefined;
     try {
-      response = await labelWireHandler(c.req.raw);
+      response = await serve(c.req.raw);
     } catch (error) {
       thrown = error;
     }
@@ -102,7 +133,10 @@ export const createLabelDispatchMiddleware = () => {
       response === undefined ||
       !response.headers.get("x-kaneo-face");
     if (!failed) return response;
-    console.error("Effect HttpApi face failed:", thrown ?? "unmarked response");
+    console.error(
+      "Effect HttpApi face failed:",
+      thrown ?? "unmarked response",
+    );
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       return next();
     }
@@ -112,4 +146,3 @@ export const createLabelDispatchMiddleware = () => {
       c,
     );
   };
-};

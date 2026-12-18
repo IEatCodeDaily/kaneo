@@ -15,12 +15,12 @@ import {
  * bytes (volatile values normalized), same headers — on every face of the
  * contract. BOTH faces are driven through the REAL app chain
  * (createApp().app.request): the effect app carries the dual-serve
- * dispatch middleware; the hono app ({effectLabelFace:false}) serves the
+ * dispatch middleware; the hono app ({effectWireFaces:false}) serves the
  * Hono routes only. Every effect response must carry x-kaneo-face.
  */
 
 const honoFace = (path: string, init?: RequestInit) =>
-  createApp({ effectLabelFace: false }).app.request(path, init);
+  createApp({ effectWireFaces: false }).app.request(path, init);
 
 const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);
