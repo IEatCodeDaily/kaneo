@@ -6,12 +6,7 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import {
-  effectFace,
-  honoFace,
-  normalizeBody,
-  sortedHeaders,
-} from "./harness";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave A1 wire parity (KFL-438): workflow-rule, milestone,
