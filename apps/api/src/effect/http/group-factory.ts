@@ -7,8 +7,8 @@ import {
   HttpApiGroup,
 } from "effect/http-api";
 import type * as v from "valibot";
-import { serveWireRequest, type WireEndpointConfig } from "./wire-executor";
 import { wireJson } from "./wire";
+import { serveWireRequest, type WireEndpointConfig } from "./wire-executor";
 
 /**
  * Declarative factory for contract-group Effect faces (F2-final/KFL-438).
