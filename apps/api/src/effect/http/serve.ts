@@ -1,8 +1,8 @@
 import type { Context as EffectContext } from "effect";
 import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
-import { handleAppError } from "../../on-error";
 import type { Context, Next } from "hono";
+import { handleAppError } from "../../on-error";
 import { LabelApiLive } from "./label-group";
 
 /**
@@ -102,10 +102,7 @@ export const createLabelDispatchMiddleware = () => {
       response === undefined ||
       !response.headers.get("x-kaneo-face");
     if (!failed) return response;
-    console.error(
-      "Effect HttpApi face failed:",
-      thrown ?? "unmarked response",
-    );
+    console.error("Effect HttpApi face failed:", thrown ?? "unmarked response");
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       return next();
     }
