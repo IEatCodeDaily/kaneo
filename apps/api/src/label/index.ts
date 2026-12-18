@@ -13,6 +13,14 @@ import { getLabelsByOrganizationIdEffect } from "./controllers/get-labels-by-org
 import { getLabelsByTaskIdEffect } from "./controllers/get-labels-by-task-id";
 import { unassignLabelFromTaskEffect } from "./controllers/unassign-label-from-task";
 import { updateLabelEffect } from "./controllers/update-label";
+import {
+  attachTaskBodySchema,
+  createLabelBodySchema,
+  idParamSchema,
+  organizationIdParamSchema,
+  taskIdParamSchema,
+  updateLabelBodySchema,
+} from "./wire-schemas";
 
 const label = new Hono<{
   Variables: {
@@ -34,7 +42,7 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ taskId: v.string() })),
+    validator("param", taskIdParamSchema),
     organizationAccess.fromTaskId(),
     async (c) => {
       const { taskId } = c.req.valid("param");
@@ -57,7 +65,7 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ organizationId: v.string() })),
+    validator("param", organizationIdParamSchema),
     organizationAccess.fromParam(),
     async (c) => {
       const { organizationId } = c.req.valid("param");
@@ -82,15 +90,7 @@ const label = new Hono<{
         },
       },
     }),
-    validator(
-      "json",
-      v.object({
-        name: v.string(),
-        color: v.string(),
-        organizationId: v.string(),
-        taskId: v.optional(v.string()),
-      }),
-    ),
+    validator("json", createLabelBodySchema),
     organizationAccess.fromBody(),
     requireOrganizationPermission({ label: ["create"] }),
     async (c) => {
@@ -117,7 +117,7 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
+    validator("param", idParamSchema),
     organizationAccess.fromLabel(),
     async (c) => {
       const { id } = c.req.valid("param");
@@ -140,8 +140,8 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
-    validator("json", v.object({ taskId: v.string() })),
+    validator("param", idParamSchema),
+    validator("json", attachTaskBodySchema),
     organizationAccess.fromLabel(),
     requireOrganizationPermission({ label: ["update"] }),
     async (c) => {
@@ -167,7 +167,7 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
+    validator("param", idParamSchema),
     organizationAccess.fromLabel(),
     requireOrganizationPermission({ label: ["update"] }),
     async (c) => {
@@ -192,14 +192,8 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
-    validator(
-      "json",
-      v.object({
-        name: v.string(),
-        color: v.string(),
-      }),
-    ),
+    validator("param", idParamSchema),
+    validator("json", updateLabelBodySchema),
     organizationAccess.fromLabel(),
     requireOrganizationPermission({ label: ["update"] }),
     async (c) => {
@@ -224,7 +218,7 @@ const label = new Hono<{
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
+    validator("param", idParamSchema),
     organizationAccess.fromLabel(),
     requireOrganizationPermission({ label: ["delete"] }),
     async (c) => {
