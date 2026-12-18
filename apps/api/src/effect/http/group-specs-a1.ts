@@ -9,6 +9,10 @@ import { deleteMilestoneEffect } from "../../milestone/controllers/delete-milest
 import { getMilestoneEffect } from "../../milestone/controllers/get-milestone";
 import { getMilestonesByBoardIdEffect } from "../../milestone/controllers/get-milestones-by-board-id";
 import { updateMilestoneEffect } from "../../milestone/controllers/update-milestone";
+import {
+  milestoneDueDateSchema,
+  milestoneStatusSchema,
+} from "../../milestone/index";
 import { deleteWorkflowRuleEffect } from "../../workflow-rule/controllers/delete-workflow-rule";
 import { getWorkflowRulesEffect } from "../../workflow-rule/controllers/get-workflow-rules";
 import { upsertWorkflowRuleEffect } from "../../workflow-rule/controllers/upsert-workflow-rule";
@@ -35,6 +39,7 @@ const fromWorkflowRule: WireEndpointConfig["orgSources"] = [
 ];
 const fromTask: WireEndpointConfig["orgSources"] = [
   { type: "lookup", resource: "task", idKey: "taskId" },
+  { type: "query", key: "organizationId" },
 ];
 
 export const workflowRuleSpec: GroupSpec = {
@@ -129,8 +134,9 @@ export const milestoneSpec: GroupSpec = {
       path: "/board/:boardId/:id",
       bodySchema: v.object({
         name: v.optional(v.pipe(v.string(), v.minLength(1))),
-        dueDate: v.optional(v.nullable(v.string())),
-        status: v.optional(v.string()),
+        description: v.optional(v.nullable(v.string())),
+        dueDate: v.optional(v.nullable(milestoneDueDateSchema)),
+        status: v.optional(milestoneStatusSchema),
         position: v.optional(v.number()),
       }),
       orgSources: fromBoard,

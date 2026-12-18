@@ -10,13 +10,13 @@ import { getMilestoneEffect } from "./controllers/get-milestone";
 import { getMilestonesByBoardIdEffect } from "./controllers/get-milestones-by-board-id";
 import { updateMilestoneEffect } from "./controllers/update-milestone";
 
-const milestoneStatusSchema = v.picklist([
+export const milestoneStatusSchema = v.picklist([
   "planned",
   "active",
   "completed",
   "archived",
 ]);
-const milestoneDueDateSchema = v.pipe(
+export const milestoneDueDateSchema = v.pipe(
   v.string(),
   v.regex(/^\d{4}-\d{2}-\d{2}$/, "dueDate must use YYYY-MM-DD"),
 );

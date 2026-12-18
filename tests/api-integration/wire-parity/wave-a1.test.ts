@@ -304,4 +304,91 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("x-kaneo-face")).toBeNull();
   });
+
+  it("milestone: update and delete match on both faces (independent milestones)", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const seedMilestone = async (
+      fixture: Awaited<ReturnType<typeof createBoardFixture>>,
+    ) => {
+      const inserted = await db
+        .insert(schema.milestoneTable)
+        .values({
+          boardId: fixture.board.id,
+          name: "Wave A1 Milestone",
+          description: "before",
+          status: "planned",
+          position: 0,
+        })
+        .returning();
+      const milestone = inserted[0];
+      if (!milestone) throw new Error("milestone insert failed");
+      return milestone;
+    };
+    const milestoneA = await seedMilestone(fixtureA);
+    const milestoneB = await seedMilestone(fixtureB);
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+
+    const updateInit = jsonInit("PUT", {
+      name: "Renamed",
+      description: "after",
+      dueDate: "2026-12-25",
+      status: "active",
+      position: 3,
+    });
+    const hono = await honoFace(
+      `/api/milestone/board/${fixtureA.board.id}/${milestoneA.id}`,
+      updateInit,
+    );
+    const effect = await effectFace(
+      `/api/milestone/board/${fixtureB.board.id}/${milestoneB.id}`,
+      updateInit,
+    );
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    const volatile = ["id", "boardId", "createdAt", "updatedAt"];
+    const honoText = await hono.text();
+    const effectText = await effect.text();
+    expect(normalizeBody(volatile)(effectText)).toBe(
+      normalizeBody(volatile)(honoText),
+    );
+    const honoRow = JSON.parse(honoText) as {
+      name: string;
+      description: string;
+      status: string;
+      position: number;
+    };
+    expect(honoRow).toMatchObject({
+      name: "Renamed",
+      description: "after",
+      status: "active",
+      position: 3,
+    });
+
+    // DELETE both
+    const honoDel = await honoFace(
+      `/api/milestone/board/${fixtureA.board.id}/${milestoneA.id}`,
+      { method: "DELETE" },
+    );
+    const effectDel = await effectFace(
+      `/api/milestone/board/${fixtureB.board.id}/${milestoneB.id}`,
+      { method: "DELETE" },
+    );
+    expect(effectDel.status).toBe(honoDel.status);
+    expect(honoDel.status).toBe(200);
+    expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
+    const honoDelText = await honoDel.text();
+    expect(normalizeBody(volatile)(await effectDel.text())).toBe(
+      normalizeBody(volatile)(honoDelText),
+    );
+  });
 });

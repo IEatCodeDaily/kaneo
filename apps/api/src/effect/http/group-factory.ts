@@ -42,6 +42,8 @@ export type EndpointSpec = {
   readonly orgSources: WireEndpointConfig["orgSources"];
   /** requireOrganizationPermission resource map, when the Hono face has one. */
   readonly permission?: Record<string, string[]>;
+  /** false = the Hono face mounts no organization middleware here. */
+  readonly orgAccess?: boolean | undefined;
   /** The SAME Effect core the Hono face consumes. */
   readonly core: WireEndpointConfig["core"];
   /** A literal response (the Hono handler body is a constant, e.g. the
@@ -75,6 +77,7 @@ const effectSchemaFor = (path: string): Schema.Schema<Record<string, string>> =>
 
 /** "/milestone/:id" -> /^\/api\/milestone\/([^/]+)$/ with group prefix. */
 const regexFor = (prefix: string, path: string): RegExp => {
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const segments = path
     .split("/")
     .filter(Boolean)
@@ -116,6 +119,7 @@ const serveEndpoint =
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
           orgSources: spec.orgSources,
+          orgAccess: spec.orgAccess,
           permission: spec.permission,
           core: spec.core,
         });
@@ -126,7 +130,9 @@ const serveEndpoint =
     });
 
 export const buildGroupApi = (spec: GroupSpec) => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: effect's HttpApiGroup
+  // accumulates a distinct table type per endpoint; dynamic loops cannot
+  // preserve that. Wire shapes are pinned by the parity suites.
   let group: any = HttpApiGroup.make(spec.id);
   const handlerEntries: Array<
     [
@@ -166,8 +172,11 @@ export const buildGroupApi = (spec: GroupSpec) => {
     );
     handlerEntries.push([endpoint.id, serveEndpoint(endpoint)]);
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const api = HttpApi.make(`kaneo-${spec.id}`).add(group.prefix(spec.prefix));
+  // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator
+  // note above.
+  const api: any = HttpApi.make(`kaneo-${spec.id}`).add(
+    group.prefix(spec.prefix),
+  );
   const handlers: any = HttpApiBuilder.group(api, spec.id, (handlers: any) => {
     let chain = handlers;
     for (const [id, serve] of handlerEntries) {
