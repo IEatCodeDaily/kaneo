@@ -232,7 +232,10 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: "Renamed", showOnBoard: false }),
     };
-    const hono = await honoFace(`/api/column/${fixtureA.columns.todo.id}`, init);
+    const hono = await honoFace(
+      `/api/column/${fixtureA.columns.todo.id}`,
+      init,
+    );
     const effect = await effectFace(
       `/api/column/${fixtureB.columns.todo.id}`,
       init,
