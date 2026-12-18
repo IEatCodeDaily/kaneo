@@ -1,4 +1,4 @@
-import { FileSystem, Layer, Path } from "effect";
+import { type Context, FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
 import { LabelApiLive } from "./label-group";
 
@@ -49,9 +49,13 @@ const WebPlatformLive = Layer.mergeAll(
   FileSystem.layerNoop({}),
   Path.layer,
   Etag.layerWeak,
-).pipe(Layer.provide(HttpPlatform.layer));
+  HttpPlatform.layer,
+).pipe(Layer.provide(FileSystem.layerNoop({})));
 
-type WireHandler = (request: Request, context?: unknown) => Promise<Response>;
+type WireHandler = (
+  request: Request,
+  context?: Context.Context<never>,
+) => Promise<Response>;
 
 let wireHandler: WireHandler | undefined;
 
