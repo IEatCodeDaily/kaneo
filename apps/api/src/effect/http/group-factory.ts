@@ -188,6 +188,26 @@ export const buildGroupApi = (spec: GroupSpec) => {
     );
     handlerEntries.push([endpoint.id, serveEndpoint(endpoint)]);
   }
+  // Root endpoints ("/") do not survive the effect router's registration
+  // (prefix + "/" is unmatchable); they are served DIRECTLY by the group
+  // entry instead - the same serveEndpoint, so the middleware chain and
+  // wire faces are identical. ponytail: direct dispatch for root endpoints
+  // only; fold into the router if effect supports root paths later.
+  const rootEndpoints = new Map<
+    string,
+    (raw: RawRequest) => Effect.Effect<HttpServerResponse.HttpServerResponse>
+  >();
+  const rootMatchers: Array<{ method: string; pattern: RegExp }> = [];
+  for (const endpoint of spec.endpoints) {
+    if (endpoint.path !== "/") {
+      continue;
+    }
+    rootEndpoints.set(endpoint.method, serveEndpoint(endpoint));
+    rootMatchers.push({
+      method: endpoint.method,
+      pattern: regexFor(spec.prefix, endpoint.path),
+    });
+  }
   // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator note above
   const api: any = HttpApi.make(`kaneo-${spec.id}`).add(
     group.prefix(spec.prefix),
