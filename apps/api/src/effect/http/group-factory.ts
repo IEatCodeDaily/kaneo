@@ -104,7 +104,7 @@ const serveEndpointRaw =
     // serve.
     if (spec.path === "/" && !request.url.endsWith("/")) {
       const url = new URL(request.url);
-      request = new Request(`${url.origin}${url.pathname}/`, {
+      request = new Request(`${url.origin}${url.pathname}/${url.search}`, {
         method: request.method,
         headers: request.headers,
         body: request.body,
