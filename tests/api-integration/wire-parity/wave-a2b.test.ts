@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { resetTestDatabase } from "../helpers/database";
-import { createBoardFixture, createOrganizationMember } from "../helpers/fixtures";
 import {
-  effectFace,
-  honoFace,
-  normalizeBody,
-  sortedHeaders,
-} from "./harness";
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave A2b wire parity (KFL-438): flag (8 routes) and activity
@@ -64,7 +62,9 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       name: "Board B",
     });
     mockAuthenticatedSession(memberA.user);
-    const honoList = await honoFace(`/api/flag/type/board/${fixtureA.board.id}`);
+    const honoList = await honoFace(
+      `/api/flag/type/board/${fixtureA.board.id}`,
+    );
     const honoListText = await honoList.text();
     mockAuthenticatedSession(memberB.user);
     const effectList = await effectFace(
@@ -327,9 +327,11 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     expect(effectList0.status).toBe(honoList0.status);
     expect(honoList0.status).toBe(200);
     expect(effectList0.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(["id", "taskId", "userId", "createdAt"])(
-      effectList0Text,
-    )).toBe(normalizeBody(["id", "taskId", "userId", "createdAt"])(honoList0Text));
+    expect(
+      normalizeBody(["id", "taskId", "userId", "createdAt"])(effectList0Text),
+    ).toBe(
+      normalizeBody(["id", "taskId", "userId", "createdAt"])(honoList0Text),
+    );
 
     // POST /create carries task:update permission on the hono face.
     mockAuthenticatedSession(memberA.user);

@@ -1,4 +1,9 @@
 import * as v from "valibot";
+import { createActivityEffect } from "../../activity/controllers/create-activity";
+import { createCommentEffect } from "../../activity/controllers/create-comment";
+import { deleteCommentEffect } from "../../activity/controllers/delete-comment";
+import { getActivitiesFromTaskIdEffect } from "../../activity/controllers/get-activities";
+import { updateCommentEffect } from "../../activity/controllers/update-comment";
 import { createFlagTypeEffect } from "../../flag/controllers/create-flag-type";
 import { deleteFlagTypeEffect } from "../../flag/controllers/delete-flag-type";
 import { getFlagTypesByBoardIdEffect } from "../../flag/controllers/get-flag-types-by-board-id";
@@ -7,13 +12,8 @@ import { getTaskFlagsEffect } from "../../flag/controllers/get-task-flags";
 import { raiseTaskFlagEffect } from "../../flag/controllers/raise-task-flag";
 import { resolveTaskFlagEffect } from "../../flag/controllers/resolve-task-flag";
 import { updateFlagTypeEffect } from "../../flag/controllers/update-flag-type";
-import { createActivityEffect } from "../../activity/controllers/create-activity";
-import { createCommentEffect } from "../../activity/controllers/create-comment";
-import { deleteCommentEffect } from "../../activity/controllers/delete-comment";
-import { getActivitiesFromTaskIdEffect } from "../../activity/controllers/get-activities";
-import { updateCommentEffect } from "../../activity/controllers/update-comment";
-import type { WireEndpointConfig } from "./wire-executor";
 import type { GroupSpec } from "./group-factory";
+import type { WireEndpointConfig } from "./wire-executor";
 
 /**
  * F2-final wave A2b specs (KFL-438): flag (8 routes) and activity (5
@@ -25,8 +25,12 @@ import type { GroupSpec } from "./group-factory";
 
 type Sources = WireEndpointConfig["orgSources"];
 
-const fromBoard: Sources = [{ type: "lookup", resource: "board", idKey: "boardId" }];
-const fromTaskId: Sources = [{ type: "lookup", resource: "task", idKey: "taskId" }];
+const fromBoard: Sources = [
+  { type: "lookup", resource: "board", idKey: "boardId" },
+];
+const fromTaskId: Sources = [
+  { type: "lookup", resource: "task", idKey: "taskId" },
+];
 const fromActivity: Sources = [
   { type: "lookup", resource: "activity", idKey: "activityId" },
 ];
@@ -72,8 +76,7 @@ export const flagSpec: GroupSpec = {
         icon: v.optional(v.nullable(v.string())),
         position: v.optional(v.number()),
       }),
-      core: ({ params, body }) =>
-        updateFlagTypeEffect(params.id ?? "", body),
+      core: ({ params, body }) => updateFlagTypeEffect(params.id ?? "", body),
     },
     {
       id: "deleteFlagType",
@@ -92,7 +95,10 @@ export const flagSpec: GroupSpec = {
       }),
       orgSources: fromTaskId,
       core: ({ params, query }) =>
-        getTaskFlagsEffect(params.taskId ?? "", query.includeResolved === "true"),
+        getTaskFlagsEffect(
+          params.taskId ?? "",
+          query.includeResolved === "true",
+        ),
     },
     {
       id: "raiseTaskFlag",
@@ -110,8 +116,10 @@ export const flagSpec: GroupSpec = {
           taskId: params.taskId ?? "",
           flagTypeId: body.flagTypeId as string,
           flaggedBy: userId,
-          targetUserId: (body.targetUserId as string | null | undefined) ?? null,
-          targetTeamId: (body.targetTeamId as string | null | undefined) ?? null,
+          targetUserId:
+            (body.targetUserId as string | null | undefined) ?? null,
+          targetTeamId:
+            (body.targetTeamId as string | null | undefined) ?? null,
           note: (body.note as string | null | undefined) ?? null,
         }),
     },
@@ -143,7 +151,10 @@ export const flagSpec: GroupSpec = {
       orgAccess: false,
       orgSources: [],
       core: ({ query, userId }) =>
-        getFlagsForUserEffect(userId, query.organizationId as string | undefined),
+        getFlagsForUserEffect(
+          userId,
+          query.organizationId as string | undefined,
+        ),
     },
   ],
 };
@@ -157,8 +168,7 @@ export const activitySpec: GroupSpec = {
       method: "GET",
       path: "/:taskId",
       orgSources: fromTaskId,
-      core: ({ params }) =>
-        getActivitiesFromTaskIdEffect(params.taskId ?? ""),
+      core: ({ params }) => getActivitiesFromTaskIdEffect(params.taskId ?? ""),
     },
     {
       id: "createActivity",
