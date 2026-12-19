@@ -110,8 +110,7 @@ const serveEndpointRaw =
     // router; normalize the incoming slash-less request so both spellings
     // serve.
     const wire: Request =
-      spec.path === "/" &&
-      !new URL(request.url).pathname.endsWith("/")
+      spec.path === "/" && !new URL(request.url).pathname.endsWith("/")
         ? (() => {
             const url = new URL(request.url);
             return new Request(`${url.origin}${url.pathname}/${url.search}`, {
@@ -256,11 +255,8 @@ export const buildGroupApi = (spec: GroupSpec) => {
   }));
   const matches = (request: Request): boolean => {
     const path = new URL(request.url).pathname;
-    return (
-      matchers.some(
-        ({ method, pattern }) =>
-          request.method === method && pattern.test(path),
-      )
+    return matchers.some(
+      ({ method, pattern }) => request.method === method && pattern.test(path),
     );
   };
   // Direct dispatch for root endpoints; returns undefined when the request
