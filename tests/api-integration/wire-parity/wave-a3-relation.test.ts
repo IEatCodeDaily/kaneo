@@ -85,6 +85,28 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
       4,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
+    // Probe: does the effect face serve ANY task-relation route?
+    mockAuthenticatedSession(memberB.user);
+    const probe = await effectFace(`/api/task-relation/board/${fixtureB.board.id}`);
+    console.log(
+      "GROUP-PROBE board-list",
+      probe.status,
+      (await probe.text()).slice(0, 120),
+    );
+    // Slash-vs-no-slash probe for the root endpoint.
+    const slashProbe = await effectFace(
+      `/api/task-relation/?organizationId=${memberB.organization.id}`,
+      jsonInit("POST", {
+        sourceTaskId: sourceB.id,
+        targetTaskId: targetB.id,
+        relationType: "subtask",
+      }),
+    );
+    console.log(
+      "SLASH-PROBE",
+      slashProbe.status,
+      (await slashProbe.text()).slice(0, 140),
+    );
     const relationVolatile = [
       "id",
       "sourceTaskId",

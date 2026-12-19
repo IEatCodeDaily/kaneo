@@ -95,7 +95,10 @@ const regexFor = (prefix: string, path: string): RegExp => {
 
 const serveEndpointRaw =
   (spec: EndpointSpec) =>
-  async (request: Request): Promise<Response> => {
+  async (
+    request: Request,
+    routeParams: Record<string, string> = {},
+  ): Promise<Response> => {
       // Root endpoints ("/") register with the trailing slash on the effect
       // router; normalize the incoming slash-less request so both spellings
       // serve.
@@ -116,7 +119,7 @@ const serveEndpointRaw =
         // executor reached the core (200 envelope) does the literal body
         // with the real status replace it.
         const upstream = await serveWireRequest(request, {
-          params: {},
+          params: routeParams,
           bodySchema: spec.bodySchema,
           querySchema: spec.querySchema,
           orgSources: spec.orgSources,
@@ -131,7 +134,7 @@ const serveEndpointRaw =
         }
       } else {
         response = await serveWireRequest(request, {
-          params: {},
+          params: routeParams,
           bodySchema: spec.bodySchema,
           querySchema: spec.querySchema,
           orgSources: spec.orgSources,
@@ -189,9 +192,12 @@ export const buildGroupApi = (spec: GroupSpec) => {
       endpoint.id,
       (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
         Effect.promise(async () =>
-          HttpServerResponse.raw(await serveEndpointRaw(endpoint)(
-            raw.request.source as Request,
-          )),
+          HttpServerResponse.raw(
+            await serveEndpointRaw(endpoint)(
+              raw.request.source as Request,
+              raw.params ?? {},
+            ),
+          ),
         ),
     ]);
   }
