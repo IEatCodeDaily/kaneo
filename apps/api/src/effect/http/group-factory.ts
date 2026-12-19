@@ -93,19 +93,18 @@ const regexFor = (prefix: string, path: string): RegExp => {
   );
 };
 
-const serveEndpoint =
+const serveEndpointRaw =
   (spec: EndpointSpec) =>
-  (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-    Effect.promise(async () => {
+  async (request: Request): Promise<Response> => {
       // Root endpoints ("/") register with the trailing slash on the effect
       // router; normalize the incoming slash-less request so both spellings
       // serve.
-      if (spec.path === "/" && !raw.request.source.url.endsWith("/")) {
-        const url = new URL(raw.request.source.url);
-        raw.request.source = new Request(`${url.origin}${url.pathname}/`, {
-          method: raw.request.source.method,
-          headers: raw.request.source.headers,
-          body: raw.request.source.body,
+      if (spec.path === "/" && !request.url.endsWith("/")) {
+        const url = new URL(request.url);
+        request = new Request(`${url.origin}${url.pathname}/`, {
+          method: request.method,
+          headers: request.headers,
+          body: request.body,
           duplex: "half",
         } as RequestInit);
       }
@@ -116,7 +115,7 @@ const serveEndpoint =
         // must still run and its faces must pass through: only when the
         // executor reached the core (200 envelope) does the literal body
         // with the real status replace it.
-        const upstream = await serveWireRequest(raw.request.source as Request, {
+        const upstream = await serveWireRequest(request, {
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
           querySchema: spec.querySchema,
@@ -131,7 +130,7 @@ const serveEndpoint =
           response = upstream;
         }
       } else {
-        response = await serveWireRequest(raw.request.source as Request, {
+        response = await serveWireRequest(request, {
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
           querySchema: spec.querySchema,
@@ -143,8 +142,8 @@ const serveEndpoint =
       }
       // Mount visibility: which face served a response.
       response.headers.set("x-kaneo-face", "effect");
-      return HttpServerResponse.raw(response);
-    });
+      return response;
+    };
 
 export const buildGroupApi = (spec: GroupSpec) => {
   // biome-ignore lint/suspicious/noExplicitAny: HttpApiGroup accumulates a distinct table type per endpoint; dynamic loops cannot preserve that (wire shapes are pinned by the parity suites)
@@ -186,7 +185,15 @@ export const buildGroupApi = (spec: GroupSpec) => {
     group = group.add(
       makeEndpoint(endpoint.method, endpoint.id, endpoint.path, options),
     );
-    handlerEntries.push([endpoint.id, serveEndpoint(endpoint)]);
+    handlerEntries.push([
+      endpoint.id,
+      (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+        Effect.promise(async () =>
+          HttpServerResponse.raw(await serveEndpointRaw(endpoint)(
+            raw.request.source as Request,
+          )),
+        ),
+    ]);
   }
   // Root endpoints ("/") do not survive the effect router's registration
   // (prefix + "/" is unmatchable); they are served DIRECTLY by the group
@@ -202,7 +209,7 @@ export const buildGroupApi = (spec: GroupSpec) => {
     if (endpoint.path !== "/") {
       continue;
     }
-    rootEndpoints.set(endpoint.method, serveEndpoint(endpoint));
+    rootEndpoints.set(endpoint.method, serveEndpointRaw(endpoint));
     rootMatchers.push({
       method: endpoint.method,
       pattern: regexFor(spec.prefix, endpoint.path),
@@ -241,9 +248,7 @@ export const buildGroupApi = (spec: GroupSpec) => {
       if (request.method === method && pattern.test(path)) {
         const serve = rootEndpoints.get(method);
         if (serve) {
-          return Effect.runPromise(
-            serve({ request: { source: request } }),
-          ) as unknown as Response;
+          return serve({ request: { source: request } });
         }
       }
     }
