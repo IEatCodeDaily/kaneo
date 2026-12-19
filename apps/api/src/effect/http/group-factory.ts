@@ -116,7 +116,7 @@ const serveEndpointRaw =
         // executor reached the core (200 envelope) does the literal body
         // with the real status replace it.
         const upstream = await serveWireRequest(request, {
-          params: raw.params ?? {},
+          params: {},
           bodySchema: spec.bodySchema,
           querySchema: spec.querySchema,
           orgSources: spec.orgSources,
@@ -131,7 +131,7 @@ const serveEndpointRaw =
         }
       } else {
         response = await serveWireRequest(request, {
-          params: raw.params ?? {},
+          params: {},
           bodySchema: spec.bodySchema,
           querySchema: spec.querySchema,
           orgSources: spec.orgSources,
