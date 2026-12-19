@@ -359,7 +359,14 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     expect(effectCreate.status).toBe(honoCreate.status);
     expect(honoCreate.status).toBe(200);
     expect(effectCreate.headers.get("x-kaneo-face")).toBe("effect");
-    const createVolatile = ["id", "taskId", "userId", "createdAt", "updatedAt"];
+    const createVolatile = [
+      "id",
+      "taskId",
+      "userId",
+      "createdAt",
+      "updatedAt",
+      "editedAt",
+    ];
     expect(normalizeBody(createVolatile)(effectCreateText)).toBe(
       normalizeBody(createVolatile)(honoCreateText),
     );
