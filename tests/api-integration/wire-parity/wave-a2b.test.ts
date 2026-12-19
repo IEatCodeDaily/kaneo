@@ -238,10 +238,14 @@ describe("API integration: F2-final wave A2b wire parity", () => {
 
     // List active flags (includeResolved omitted = false).
     mockAuthenticatedSession(memberA.user);
-    const honoGet = await honoFace(`/api/flag/task/${taskA.id}`);
+    const honoGet = await honoFace(
+      `/api/flag/task/${taskA.id}?includeResolved=false`,
+    );
     const honoGetText = await honoGet.text();
     mockAuthenticatedSession(memberB.user);
-    const effectGet = await effectFace(`/api/flag/task/${taskB.id}`);
+    const effectGet = await effectFace(
+      `/api/flag/task/${taskB.id}?includeResolved=false`,
+    );
     const effectGetText = await effectGet.text();
     expect(effectGet.status).toBe(honoGet.status);
     expect(honoGet.status).toBe(200);
@@ -530,7 +534,7 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       normalizeBody([])(honoBothText),
     );
 
-    // Valid raise targeting the other admin, then /mine on each face.
+    // Valid raise targeting the same face's admin, then /mine on each face.
     mockAuthenticatedSession(memberA.user);
     const honoRaise = await honoFace(
       `/api/flag/task/${taskA.id}`,
@@ -634,5 +638,7 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       normalizeBody(mineVolatile)(honoResolvedText),
     );
     expect(sortedHeaders(effectResolved)).toBe(sortedHeaders(honoResolved));
+    const resolvedShown = (JSON.parse(effectResolvedText) as unknown[]).length;
+    expect(resolvedShown, "the resolved flag must appear").toBeGreaterThan(0);
   });
 });

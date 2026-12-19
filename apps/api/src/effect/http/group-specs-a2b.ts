@@ -30,9 +30,11 @@ const fromBoard: Sources = [
 ];
 const fromTaskId: Sources = [
   { type: "lookup", resource: "task", idKey: "taskId" },
+  { type: "query", key: "organizationId" },
 ];
 const fromActivity: Sources = [
   { type: "lookup", resource: "activity", idKey: "activityId" },
+  { type: "query", key: "organizationId" },
 ];
 
 export const flagSpec: GroupSpec = {
@@ -76,7 +78,11 @@ export const flagSpec: GroupSpec = {
         icon: v.optional(v.nullable(v.string())),
         position: v.optional(v.number()),
       }),
-      core: ({ params, body }) => updateFlagTypeEffect(params.id ?? "", body),
+      core: ({ params, body }) =>
+        updateFlagTypeEffect(
+          params.id ?? "",
+          body as Parameters<typeof updateFlagTypeEffect>[1],
+        ),
     },
     {
       id: "deleteFlagType",
