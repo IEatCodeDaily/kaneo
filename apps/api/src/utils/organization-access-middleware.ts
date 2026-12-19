@@ -564,10 +564,14 @@ export const organizationAccess = {
   // spec's endpoints also set orgInline so the middleware replays the
   // inline faces (body-only id, 2-arg access check, no privilege check).
   fromSourceTask: (idKey = "sourceTaskId") =>
-    organizationAccessMiddleware({ sources: taskRelationSources("sourceTask", idKey) }),
+    organizationAccessMiddleware({
+      sources: taskRelationSources("sourceTask", idKey),
+    }),
 
   fromTaskRelation: (idKey = "id") =>
-    organizationAccessMiddleware({ sources: taskRelationSources("taskRelation", idKey) }),
+    organizationAccessMiddleware({
+      sources: taskRelationSources("taskRelation", idKey),
+    }),
 
   fromTask: (idKey = "id") =>
     organizationAccessMiddleware({

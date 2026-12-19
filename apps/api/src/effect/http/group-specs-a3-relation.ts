@@ -25,7 +25,10 @@ const fromTaskId: Sources = [
   { type: "query", key: "organizationId" },
 ];
 // ONE definition with the hono face: the exported taskRelationSources.
-const fromSourceTask: Sources = taskRelationSources("sourceTask", "sourceTaskId");
+const fromSourceTask: Sources = taskRelationSources(
+  "sourceTask",
+  "sourceTaskId",
+);
 const fromTaskRelation: Sources = taskRelationSources("taskRelation", "id");
 
 export const taskRelationSpec: GroupSpec = {
