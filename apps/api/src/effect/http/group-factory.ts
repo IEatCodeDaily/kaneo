@@ -102,15 +102,18 @@ const serveEndpointRaw =
     // Root endpoints ("/") register with the trailing slash on the effect
     // router; normalize the incoming slash-less request so both spellings
     // serve.
-    if (spec.path === "/" && !request.url.endsWith("/")) {
-      const url = new URL(request.url);
-      request = new Request(`${url.origin}${url.pathname}/${url.search}`, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-        duplex: "half",
-      } as RequestInit);
-    }
+    const wire: Request =
+      spec.path === "/" && !request.url.endsWith("/")
+        ? (() => {
+            const url = new URL(request.url);
+            return new Request(`${url.origin}${url.pathname}/${url.search}`, {
+              method: request.method,
+              headers: request.headers,
+              body: request.body,
+              duplex: "half",
+            } as RequestInit);
+          })()
+        : request;
     const inline = spec.inline;
     let response: Response;
     if (inline) {
@@ -118,7 +121,7 @@ const serveEndpointRaw =
       // must still run and its faces must pass through: only when the
       // executor reached the core (200 envelope) does the literal body
       // with the real status replace it.
-      const upstream = await serveWireRequest(request, {
+      const upstream = await serveWireRequest(wire, {
         params: routeParams,
         bodySchema: spec.bodySchema,
         querySchema: spec.querySchema,
@@ -133,7 +136,7 @@ const serveEndpointRaw =
         response = upstream;
       }
     } else {
-      response = await serveWireRequest(request, {
+      response = await serveWireRequest(wire, {
         params: routeParams,
         bodySchema: spec.bodySchema,
         querySchema: spec.querySchema,

@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { TaskNotFoundError } from "../task/errors";
-import { TaskRelationNotFoundError } from "../task-relation/errors";
 import db, { schema } from "../database";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
+import { TaskNotFoundError } from "../task/errors";
+import { TaskRelationNotFoundError } from "../task-relation/errors";
 import { validateOrganizationAccess } from "./validate-organization-access";
 
 type OrganizationIdSource =
@@ -402,8 +402,8 @@ async function lookupOrganizationId(
   } catch (error) {
     // Deliberate faces (the task-relation promotion's 404s) propagate;
     // unexpected lookup errors degrade to null like before.
-    const status = (error as { constructor?: { status?: unknown } })
-      .constructor?.status;
+    const status = (error as { constructor?: { status?: unknown } }).constructor
+      ?.status;
     if (typeof status === "number") {
       throw error;
     }

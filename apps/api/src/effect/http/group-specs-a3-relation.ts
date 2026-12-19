@@ -3,8 +3,8 @@ import { createTaskRelationEffect } from "../../task-relation/controllers/create
 import { deleteTaskRelationEffect } from "../../task-relation/controllers/delete-task-relation";
 import { getBoardTaskRelationsEffect } from "../../task-relation/controllers/get-board-task-relations";
 import { getTaskRelationsEffect } from "../../task-relation/controllers/get-task-relations";
-import type { WireEndpointConfig } from "./wire-executor";
 import type { GroupSpec } from "./group-factory";
+import type { WireEndpointConfig } from "./wire-executor";
 
 /**
  * F2-final wave A3 spec (KFL-438): task-relation (4 routes). The POST and
