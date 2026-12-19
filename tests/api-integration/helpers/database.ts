@@ -2,6 +2,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { drainEventHandlers } from "../../../apps/api/src/events";
 import { Client } from "pg";
 import db from "../../../apps/api/src/database";
 
@@ -136,6 +137,11 @@ export async function resetTestDatabase() {
   await lock.connect();
   await lock.query("SELECT pg_advisory_lock(727411)");
   try {
+    // Drain in-flight event-handler writes BEFORE truncating: they are
+    // fire-and-forget by design and would otherwise land after the
+    // truncate, violating FKs as unhandled rejections (and occasionally
+    // interleaving with the next test's inserts).
+    await drainEventHandlers();
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await db.execute(truncate);
