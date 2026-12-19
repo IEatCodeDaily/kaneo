@@ -329,10 +329,11 @@ describe("API integration: F2-final wave A2 wire parity", () => {
 
     // ftp: and javascript: schemes, whitespace-padded, >2048 chars: every
     // hono rejection must replay byte-for-byte on the Effect face.
+    // NOTE: whitespace-padded https URLs are VALID on both faces (the
+    // validator trims first), so they are not in this list.
     const cases = [
       { url: "ftp://example.com/file", title: "ftp" },
       { url: "javascript:alert(1)", title: "js" },
-      { url: "   https://example.com/pad   ", title: "padded" },
       { url: `https://example.com/${"a".repeat(2100)}`, title: "long" },
     ];
     for (const bad of cases) {
