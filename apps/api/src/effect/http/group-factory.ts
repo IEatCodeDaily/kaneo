@@ -256,7 +256,7 @@ export const buildGroupApi = (spec: GroupSpec) => {
   };
   // Direct dispatch for root endpoints; returns undefined when the request
   // is not one of them (the router handles everything else).
-  const serveRoot = (request: Request): Response | undefined => {
+  const serveRoot = async (request: Request): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
     for (const { method, pattern } of rootMatchers) {
       if (request.method === method && pattern.test(path)) {
