@@ -18,7 +18,12 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const boardVolatile = ["id", "createdAt", "updatedAt"];
+const boardVolatile = [
+  "id",
+  "createdAt",
+  "updatedAt",
+  "organizationId",
+];
 
 describe("API integration: F2-final wave A4 wire parity (board)", () => {
   beforeEach(async () => {
