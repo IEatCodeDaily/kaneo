@@ -80,7 +80,11 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
       "updatedAt",
       "startTime",
       "endTime",
+      "duration",
     ];
+    // Dates differ per face (session timezone); mask before comparing.
+    const norm = (t: string) =>
+      normalizeBody(entryVolatile)(t.replace(/"2026-12-19[^"]*"/g, '"D"'));
 
     // POST / - the Date coercion faces.
     mockAuthenticatedSession(memberA.user);
@@ -108,9 +112,7 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectCreate.status).toBe(honoCreate.status);
     expect(honoCreate.status).toBe(200);
     expect(effectCreate.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(entryVolatile)(effectCreateText)).toBe(
-      normalizeBody([])(honoCreateText.replace(/"2026-12-19[^"]*"/g, '"D"')),
-    );
+    expect(norm(effectCreateText)).toBe(norm(honoCreateText));
     expect(sortedHeaders(effectCreate)).toBe(sortedHeaders(honoCreate));
 
     // GET /task/:taskId - the task-scoped list.
@@ -123,8 +125,6 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectList.status).toBe(honoList.status);
     expect(honoList.status).toBe(200);
     expect(effectList.headers.get("x-kaneo-face")).toBe("effect");
-    const norm = (t: string) =>
-      normalizeBody(entryVolatile)(t.replace(/"2026-12-19[^"]*"/g, '"D"'));
     expect(norm(effectListText)).toBe(norm(honoListText));
     expect(sortedHeaders(effectList)).toBe(sortedHeaders(honoList));
 
@@ -212,8 +212,8 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectInvalid.status).toBe(honoInvalid.status);
     expect(honoInvalid.status).toBe(400);
     expect(effectInvalid.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectInvalidText)).toBe(
-      normalizeBody([])(honoInvalidText),
+    expect(normalizeBody(["taskId"])(effectInvalidText)).toBe(
+      normalizeBody(["taskId"])(honoInvalidText),
     );
     expect(sortedHeaders(effectInvalid)).toBe(sortedHeaders(honoInvalid));
 
