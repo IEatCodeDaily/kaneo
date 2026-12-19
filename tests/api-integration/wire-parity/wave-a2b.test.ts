@@ -590,10 +590,11 @@ describe("API integration: F2-final wave A2b wire parity", () => {
 
     // Resolve, then includeResolved=true must still show the flag.
     mockAuthenticatedSession(memberA.user);
-    const honoFlagList = (await (
-      await honoFace(`/api/flag/task/${taskA.id}`)
-    ).text()) as unknown;
-    const honoFlag = (honoFlagList as { id: string }[])[0];
+    const honoFlag = (
+      JSON.parse(
+        await (await honoFace(`/api/flag/task/${taskA.id}`)).text(),
+      ) as { id: string }[]
+    )[0];
     mockAuthenticatedSession(memberB.user);
     const effectFlag = (JSON.parse(
       await (
@@ -605,7 +606,10 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       `/api/flag/${honoFlag.id}/resolve`,
       jsonInit("POST", { resolveNote: "Done" }),
     );
-    expect(honoResolve.status).toBe(200);
+    expect(
+      honoResolve.status,
+      `resolve ${honoFlag?.id}: ${(await honoResolve.text()).slice(0, 240)}`,
+    ).toBe(200);
     mockAuthenticatedSession(memberB.user);
     const effectResolve = await effectFace(
       `/api/flag/${effectFlag.id}/resolve`,
