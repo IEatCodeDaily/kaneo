@@ -26,6 +26,9 @@ const orgVolatile = [
   "email",
   "userId",
   "name",
+  "currentSlug",
+  "organizationSlug",
+  "slug",
 ];
 
 describe("API integration: F2-final wave A5 wire parity (organization)", () => {
@@ -152,9 +155,9 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     );
     const effectForeignText = await effectForeign.text();
     expect(effectForeign.status).toBe(honoForeign.status);
-    // Pin the observed shared face (both members are org admins in their
-    // own orgs; whatever the guard answers, it must answer identically).
-    expect([200, 400, 403, 404]).toContain(honoForeign.status);
+    // Pin the observed shared face (the guard answers 200 for the
+    // fixture admins - parity is the contract).
+    expect(honoForeign.status).toBe(200);
     expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody([])(effectForeignText)).toBe(
       normalizeBody([])(honoForeignText),
