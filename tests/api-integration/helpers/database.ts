@@ -73,9 +73,11 @@ export async function ensureTestDatabaseMigrated() {
       // Session advisory lock on a dedicated connection serializes concurrent
       // vitest workers: drizzle migrate on a fresh DB is not concurrency-safe
       // (two workers raced into the same FK ALTER and one got 42710).
-      const lock = new Client({
-        connectionString: process.env.DATABASE_URL,
-      });
+      const migrationConnectionString = process.env.DATABASE_URL;
+      if (!migrationConnectionString) {
+        throw new Error("DATABASE_URL must be defined for integration tests");
+      }
+      const lock = new Client({ connectionString: migrationConnectionString });
       await lock.connect();
       try {
         await lock.query("SELECT pg_advisory_lock(727411)");
