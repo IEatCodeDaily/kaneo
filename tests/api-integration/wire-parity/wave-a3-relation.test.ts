@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { resetTestDatabase } from "../helpers/database";
-import { createBoardFixture, createOrganizationMember } from "../helpers/fixtures";
 import {
-  effectFace,
-  honoFace,
-  normalizeBody,
-  sortedHeaders,
-} from "./harness";
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave A3 wire parity (KFL-438): task-relation (4 routes) - the
@@ -87,7 +85,9 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     // Probe: does the effect face serve ANY task-relation route?
     mockAuthenticatedSession(memberB.user);
-    const probe = await effectFace(`/api/task-relation/board/${fixtureB.board.id}`);
+    const probe = await effectFace(
+      `/api/task-relation/board/${fixtureB.board.id}`,
+    );
     console.log(
       "GROUP-PROBE board-list",
       probe.status,
@@ -271,9 +271,12 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
     });
     const honoNoRelText = await honoNoRel.text();
     mockAuthenticatedSession(memberB.user);
-    const effectNoRel = await effectFace("/api/task-relation/no-such-relation", {
-      method: "DELETE",
-    });
+    const effectNoRel = await effectFace(
+      "/api/task-relation/no-such-relation",
+      {
+        method: "DELETE",
+      },
+    );
     const effectNoRelText = await effectNoRel.text();
     expect(effectNoRel.status).toBe(honoNoRel.status);
     expect(honoNoRel.status).toBe(404);
