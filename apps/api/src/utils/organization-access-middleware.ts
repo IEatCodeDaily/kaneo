@@ -405,15 +405,45 @@ async function lookupOrganizationId(
 }
 
 async function lookupBoardId(
-  resource: Exclude<
-    Extract<OrganizationIdSource, { type: "lookup" }>["resource"],
-    "label" | "project"
-  >,
+  resource:
+    | Exclude<
+        Extract<OrganizationIdSource, { type: "lookup" }>["resource"],
+        "label" | "project"
+      >
+    | "sourceTask"
+    | "taskRelation",
   id: string,
 ): Promise<string | null> {
   switch (resource) {
     case "board":
       return id;
+    // Task-relation promotion (KFL-438): the board-family privilege check
+    // resolves through the task (sourceTask) or through the relation's
+    // source task (taskRelation).
+    case "sourceTask": {
+      const [row] = await db
+        .select({ boardId: schema.taskTable.boardId })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, id))
+        .limit(1);
+      return row?.boardId ?? null;
+    }
+    case "taskRelation": {
+      const [rel] = await db
+        .select({ sourceTaskId: schema.taskRelationTable.sourceTaskId })
+        .from(schema.taskRelationTable)
+        .where(eq(schema.taskRelationTable.id, id))
+        .limit(1);
+      if (!rel) {
+        return null;
+      }
+      const [row] = await db
+        .select({ boardId: schema.taskTable.boardId })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, rel.sourceTaskId))
+        .limit(1);
+      return row?.boardId ?? null;
+    }
     case "task": {
       const [row] = await db
         .select({ boardId: schema.taskTable.boardId })
