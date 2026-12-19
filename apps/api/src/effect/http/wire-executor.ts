@@ -88,6 +88,8 @@ export type WireEndpointConfig = {
     query: Record<string, unknown>;
     /** The raw request - for cores that read query strings. */
     request: Request;
+    /** The raw hono-context shim (user/userEmail set by authn). */
+    context: HonoContextShim;
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
@@ -209,6 +211,7 @@ export async function serveWireRequest(
           userId,
           organizationId: (vars.get("organizationId") as string) ?? "",
           request,
+          context,
         }),
       );
       return wireJson(result);
