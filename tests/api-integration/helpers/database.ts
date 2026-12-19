@@ -73,8 +73,8 @@ export async function ensureTestDatabaseMigrated() {
       // vitest workers: drizzle migrate on a fresh DB is not concurrency-safe
       // (two workers raced into the same FK ALTER and one got 42710).
       const lock = new Client({
-    connectionString: process.env.DATABASE_URL,
-  });
+        connectionString: process.env.DATABASE_URL,
+      });
       await lock.connect();
       try {
         await lock.query("SELECT pg_advisory_lock(727411)");
