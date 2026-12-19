@@ -30,6 +30,11 @@ type OrganizationIdSource =
 
 type OrganizationAccessMiddlewareConfig = {
   sources: OrganizationIdSource[];
+  // The promoted task-relation helpers (KFL-438 wave A3) replay the former
+  // INLINE hono resolvers exactly: the lookup id comes from the validated
+  // JSON body only, validateOrganizationAccess is 2-arg (no apiKeyId), and
+  // the #366 board privilege check does not run.
+  inlineFaces?: boolean;
 };
 
 async function readJsonObjectBody(
@@ -67,8 +72,11 @@ export function organizationAccessMiddleware(
         const body = await readJsonObjectBody(c);
         const value = body[source.idKey];
         const idFromBody = typeof value === "string" ? value : null;
-        const id =
-          c.req.param(source.idKey) || c.req.query(source.idKey) || idFromBody;
+        const id = config.inlineFaces
+          ? idFromBody
+          : c.req.param(source.idKey) ||
+            c.req.query(source.idKey) ||
+            idFromBody;
         if (id) {
           organizationId = await lookupOrganizationId(source.resource, id);
         }
@@ -98,7 +106,11 @@ export function organizationAccessMiddleware(
     const apiKeyId = apiKey?.id;
 
     try {
-      await validateOrganizationAccess(userId, organizationId, apiKeyId);
+      await validateOrganizationAccess(
+        userId,
+        organizationId,
+        config.inlineFaces ? undefined : apiKeyId,
+      );
     } catch (error) {
       // Cross-organization access to a project route is indistinguishable
       // from a missing project: identical non-leaking 404 (KFL-370).
@@ -136,7 +148,7 @@ export function organizationAccessMiddleware(
       (source) => source.type === "lookup" && source.resource === "project",
     );
     const boardSource = guardedSource;
-    if (boardSource?.type === "lookup") {
+    if (boardSource?.type === "lookup" && !config.inlineFaces) {
       const body = await readJsonObjectBody(c);
       const value = body[boardSource.idKey];
       const resourceId =

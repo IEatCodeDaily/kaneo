@@ -19,7 +19,7 @@ Effect version: **4.2.1** (pinned). Effect 4 renamed `Context.Tag` →
   a held request whose control flow (reset-vs-ok) is a discriminated result,
   not a typed error channel, and `runRoute` does not wrap it. Its reads go
   through the Effect-migrated `getNotificationsEffect`; this boundary is
-  sanctioned the same way the tx-scoped carve-outs are (census still 233/65).
+  sanctioned the same way the tx-scoped carve-outs are (census still 236/65).
 
 Every migration is behavior-preserving: same routes, same valibot schemas,
 same OpenAPI output, same responses.

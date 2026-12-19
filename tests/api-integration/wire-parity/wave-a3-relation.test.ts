@@ -83,30 +83,6 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
       4,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    // Probe: does the effect face serve ANY task-relation route?
-    mockAuthenticatedSession(memberB.user);
-    const probe = await effectFace(
-      `/api/task-relation/board/${fixtureB.board.id}`,
-    );
-    console.log(
-      "GROUP-PROBE board-list",
-      probe.status,
-      (await probe.text()).slice(0, 120),
-    );
-    // Slash-vs-no-slash probe for the root endpoint.
-    const slashProbe = await effectFace(
-      `/api/task-relation/?organizationId=${memberB.organization.id}`,
-      jsonInit("POST", {
-        sourceTaskId: sourceB.id,
-        targetTaskId: targetB.id,
-        relationType: "subtask",
-      }),
-    );
-    console.log(
-      "SLASH-PROBE",
-      slashProbe.status,
-      (await slashProbe.text()).slice(0, 140),
-    );
     // The list payload nests the per-face task/board identity.
     const relationVolatile = [
       "id",
@@ -285,7 +261,36 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
       normalizeBody([])(honoNoRelText),
     );
     expect(sortedHeaders(effectNoRel)).toBe(sortedHeaders(honoNoRel));
-    void taskA;
-    void taskB;
+
+    // Foreign-task: memberB resolving through memberA's existing task - the
+    // org resolution finds the task but the access check rejects. Both
+    // faces must answer identically.
+    mockAuthenticatedSession(memberB.user);
+    const honoForeign = await honoFace(
+      "/api/task-relation",
+      jsonInit("POST", {
+        sourceTaskId: taskA.id,
+        targetTaskId: taskB.id,
+        relationType: "related",
+      }),
+    );
+    const honoForeignText = await honoForeign.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectForeign = await effectFace(
+      "/api/task-relation",
+      jsonInit("POST", {
+        sourceTaskId: taskA.id,
+        targetTaskId: taskB.id,
+        relationType: "related",
+      }),
+    );
+    const effectForeignText = await effectForeign.text();
+    expect(effectForeign.status).toBe(honoForeign.status);
+    expect([400, 403, 404]).toContain(honoForeign.status);
+    expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody([])(effectForeignText)).toBe(
+      normalizeBody([])(honoForeignText),
+    );
+    expect(sortedHeaders(effectForeign)).toBe(sortedHeaders(honoForeign));
   });
 });
