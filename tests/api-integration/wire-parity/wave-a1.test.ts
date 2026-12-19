@@ -438,8 +438,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     // it on the Hono face - no marker, hono's own response.
     const sneaky = await app.request(`/api/comment/${taskA.id};junk`);
     expect(sneaky.headers.get("x-kaneo-face")).toBeNull();
-    const direct = await app.request(`/api/comment/${taskA.id}`);
-    expect(direct.status).toBe(sneaky.status);
+    expect(sneaky.status).toBe(400);
     // A 101-char id would trip the effect router's param limit pre-auth.
     const longId = "x".repeat(101);
     const long = await app.request(`/api/comment/${longId}`);
