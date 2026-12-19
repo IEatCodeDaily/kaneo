@@ -438,7 +438,6 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     expect(sortedHeaders(effectDelete)).toBe(sortedHeaders(honoDelete));
   });
 
-
   it("flag: /mine lists a raised flag; includeResolved=true shows resolved; raise target 400s - both faces", async () => {
     const memberA = await createOrganizationMember({ role: "admin" });
     const memberB = await createOrganizationMember({ role: "admin" });
@@ -596,11 +595,11 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       ) as { id: string }[]
     )[0];
     mockAuthenticatedSession(memberB.user);
-    const effectFlag = (JSON.parse(
-      await (
-        await effectFace(`/api/flag/task/${taskB.id}`)
-      ).text(),
-    ) as { id: string }[])[0];
+    const effectFlag = (
+      JSON.parse(
+        await (await effectFace(`/api/flag/task/${taskB.id}`)).text(),
+      ) as { id: string }[]
+    )[0];
     mockAuthenticatedSession(memberA.user);
     const honoResolve = await honoFace(
       `/api/flag/${honoFlag.id}/resolve`,
