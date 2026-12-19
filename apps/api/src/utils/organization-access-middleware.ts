@@ -47,6 +47,17 @@ async function readJsonObjectBody(
   return raw as Record<string, unknown>;
 }
 
+export function taskRelationSources(
+  mode: "sourceTask" | "taskRelation",
+  idKey: string,
+): OrganizationIdSource[] {
+  return [
+    mode === "sourceTask"
+      ? { type: "lookup", resource: "sourceTask", idKey }
+      : { type: "lookup", resource: "taskRelation", idKey },
+  ];
+}
+
 export function organizationAccessMiddleware(
   config: OrganizationAccessMiddlewareConfig,
 ) {
@@ -545,16 +556,15 @@ export const organizationAccess = {
 
   // Task-relation promotion (KFL-438): the POST / body's sourceTaskId and
   // the DELETE /:id two-hop relation resolution, with the exact 404 faces
-  // the former inline resolvers threw.
+  // the former inline resolvers threw. The source arrays are exported for
+  // the Effect spec so both faces resolve through ONE definition; the
+  // spec's endpoints also set orgInline so the middleware replays the
+  // inline faces (body-only id, 2-arg access check, no privilege check).
   fromSourceTask: (idKey = "sourceTaskId") =>
-    organizationAccessMiddleware({
-      sources: [{ type: "lookup", resource: "sourceTask", idKey }],
-    }),
+    organizationAccessMiddleware({ sources: taskRelationSources("sourceTask", idKey) }),
 
   fromTaskRelation: (idKey = "id") =>
-    organizationAccessMiddleware({
-      sources: [{ type: "lookup", resource: "taskRelation", idKey }],
-    }),
+    organizationAccessMiddleware({ sources: taskRelationSources("taskRelation", idKey) }),
 
   fromTask: (idKey = "id") =>
     organizationAccessMiddleware({

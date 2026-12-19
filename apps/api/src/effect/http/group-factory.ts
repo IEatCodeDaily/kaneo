@@ -51,7 +51,14 @@ export type EndpointSpec = {
   /** A literal response (the Hono handler body is a constant, e.g. the
    * milestones "create in a Project" 410). The middleware chain still
    * runs; non-200 middleware faces (401/403/validation) pass through. */
-  readonly inline?: { readonly status: number; readonly body: unknown };
+  readonly inline?: {
+    readonly status: number;
+    readonly body: unknown;
+  };
+  /** The promoted task-relation endpoints replay the inline faces: the
+   * lookup id comes from the body only, the access check is 2-arg, and the
+   * #366 privilege check does not run. */
+  readonly orgInline?: boolean;
 };
 
 export type GroupSpec = {
@@ -103,7 +110,8 @@ const serveEndpointRaw =
     // router; normalize the incoming slash-less request so both spellings
     // serve.
     const wire: Request =
-      spec.path === "/" && !request.url.endsWith("/")
+      spec.path === "/" &&
+      !new URL(request.url).pathname.endsWith("/")
         ? (() => {
             const url = new URL(request.url);
             return new Request(`${url.origin}${url.pathname}/${url.search}`, {
@@ -122,6 +130,7 @@ const serveEndpointRaw =
       // executor reached the core (200 envelope) does the literal body
       // with the real status replace it.
       const upstream = await serveWireRequest(wire, {
+        orgInline: spec.orgInline === true,
         params: routeParams,
         bodySchema: spec.bodySchema,
         querySchema: spec.querySchema,
@@ -137,6 +146,7 @@ const serveEndpointRaw =
       }
     } else {
       response = await serveWireRequest(wire, {
+        orgInline: spec.orgInline === true,
         params: routeParams,
         bodySchema: spec.bodySchema,
         querySchema: spec.querySchema,
@@ -194,19 +204,14 @@ export const buildGroupApi = (spec: GroupSpec) => {
     handlerEntries.push([
       endpoint.id,
       (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-        Effect.promise(async () => {
-          const r = await serveEndpointRaw(endpoint)(
-            raw.request.source as Request,
-            raw.params ?? {},
-          );
-          console.log(
-            "HANDLER-DEBUG",
-            endpoint.id,
-            r.status,
-            r.headers.get("x-kaneo-face"),
-          );
-          return HttpServerResponse.raw(r);
-        }),
+        Effect.promise(async () =>
+          HttpServerResponse.raw(
+            await serveEndpointRaw(endpoint)(
+              raw.request.source as Request,
+              raw.params ?? {},
+            ),
+          ),
+        ),
     ]);
   }
   // Root endpoints ("/") do not survive the effect router's registration
@@ -253,10 +258,6 @@ export const buildGroupApi = (spec: GroupSpec) => {
     const path = new URL(request.url).pathname;
     return (
       matchers.some(
-        ({ method, pattern }) =>
-          request.method === method && pattern.test(path),
-      ) ||
-      rootMatchers.some(
         ({ method, pattern }) =>
           request.method === method && pattern.test(path),
       )

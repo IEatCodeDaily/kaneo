@@ -23,12 +23,9 @@ const fromTaskId: Sources = [
   { type: "lookup", resource: "task", idKey: "taskId" },
   { type: "query", key: "organizationId" },
 ];
-const fromSourceTask: Sources = [
-  { type: "lookup", resource: "sourceTask", idKey: "sourceTaskId" },
-];
-const fromTaskRelation: Sources = [
-  { type: "lookup", resource: "taskRelation", idKey: "id" },
-];
+// ONE definition with the hono face: the exported taskRelationSources.
+const fromSourceTask: Sources = taskRelationSources("sourceTask", "sourceTaskId");
+const fromTaskRelation: Sources = taskRelationSources("taskRelation", "id");
 
 export const taskRelationSpec: GroupSpec = {
   id: "task-relation",
@@ -64,6 +61,7 @@ export const taskRelationSpec: GroupSpec = {
         relationType: v.picklist(["subtask", "blocks", "related"]),
       }),
       orgSources: fromSourceTask,
+      orgInline: true,
       permission: { task: ["update"] },
       core: ({ body, userId, organizationId }) =>
         createTaskRelationEffect({
@@ -79,6 +77,7 @@ export const taskRelationSpec: GroupSpec = {
       method: "DELETE",
       path: "/:id",
       orgSources: fromTaskRelation,
+      orgInline: true,
       permission: { task: ["update"] },
       core: ({ params, userId }) =>
         deleteTaskRelationEffect(params.id ?? "", userId),
