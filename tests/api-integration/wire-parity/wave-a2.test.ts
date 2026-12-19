@@ -334,7 +334,7 @@ it("external-link: adversarial url/taskId validation matches on both faces", asy
     { url: "ftp://example.com/file", title: "ftp" },
     { url: "javascript:alert(1)", title: "js" },
     { url: "   https://example.com/pad   ", title: "padded" },
-    { url: "https://example.com/" + "a".repeat(2100), title: "long" },
+    { url: `https://example.com/${"a".repeat(2100)}`, title: "long" },
   ];
   for (const bad of cases) {
     const hono = await honoFace(

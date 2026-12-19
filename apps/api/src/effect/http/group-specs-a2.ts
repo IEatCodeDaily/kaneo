@@ -220,7 +220,10 @@ export const searchSpec: GroupSpec = {
           type: query.type as Parameters<typeof globalSearchEffect>[0]["type"],
           organizationId: query.organizationId as string | undefined,
           boardId: query.boardId as string | undefined,
-          limit: query.limit as string | number | undefined,
+          // hono's validator default ("20") bypasses the pipe, so an
+          // omitted limit arrives as the STRING "20" and the hono face
+          // passes it raw (the core coerces internally). Mirror that.
+          limit: query.limit as unknown as number | undefined,
         }),
     },
   ],
