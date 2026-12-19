@@ -238,6 +238,7 @@ describe("API integration: F2-final wave A2b wire parity", () => {
 
     // List active flags (includeResolved omitted = false).
     mockAuthenticatedSession(memberA.user);
+    // Explicit false: the same face an omitted parameter would take.
     const honoGet = await honoFace(
       `/api/flag/task/${taskA.id}?includeResolved=false`,
     );
@@ -595,7 +596,9 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     mockAuthenticatedSession(memberA.user);
     const honoFlag = (
       JSON.parse(
-        await (await honoFace(`/api/flag/task/${taskA.id}`)).text(),
+        await (
+          await honoFace(`/api/flag/task/${taskA.id}?includeResolved=false`)
+        ).text(),
       ) as { id: string }[]
     )[0];
     mockAuthenticatedSession(memberB.user);
@@ -640,5 +643,27 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     expect(sortedHeaders(effectResolved)).toBe(sortedHeaders(honoResolved));
     const resolvedShown = (JSON.parse(effectResolvedText) as unknown[]).length;
     expect(resolvedShown, "the resolved flag must appear").toBeGreaterThan(0);
+
+    // Query-fallback parity: an UNRESOLVABLE task id plus a valid
+    // organizationId query resolves through the fallback (organization-access
+    // middleware.ts:455-461) and reaches the core's empty/not-found face -
+    // without the fallback both faces would emit the org-resolution 400.
+    mockAuthenticatedSession(memberA.user);
+    const honoFallback = await honoFace(
+      `/api/flag/task/no-such-task?organizationId=${memberA.organization.id}`,
+    );
+    const honoFallbackText = await honoFallback.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectFallback = await effectFace(
+      `/api/flag/task/no-such-task?organizationId=${memberB.organization.id}`,
+    );
+    const effectFallbackText = await effectFallback.text();
+    expect(effectFallback.status).toBe(honoFallback.status);
+    expect(honoFallback.status).toBe(200);
+    expect(effectFallback.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody([])(effectFallbackText)).toBe(
+      normalizeBody([])(honoFallbackText),
+    );
+    expect(sortedHeaders(effectFallback)).toBe(sortedHeaders(honoFallback));
   });
 });
