@@ -3,8 +3,8 @@ import { createTimeEntryEffect } from "../../time-entry/controllers/create-time-
 import { getTimeEntriesByTaskIdEffect } from "../../time-entry/controllers/get-time-entries";
 import { getTimeEntryEffect } from "../../time-entry/controllers/get-time-entry";
 import { updateTimeEntryEffect } from "../../time-entry/controllers/update-time-entry";
-import type { WireEndpointConfig } from "./wire-executor";
 import type { GroupSpec } from "./group-factory";
+import type { WireEndpointConfig } from "./wire-executor";
 
 /**
  * F2-final wave A3b spec (KFL-438): time-entry (4 routes). The Date
