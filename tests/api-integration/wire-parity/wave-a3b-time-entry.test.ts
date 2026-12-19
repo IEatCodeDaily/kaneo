@@ -70,13 +70,7 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
       2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const entryVolatile = [
-      "id",
-      "taskId",
-      "userId",
-      "createdAt",
-      "updatedAt",
-    ];
+    const entryVolatile = ["id", "taskId", "userId", "createdAt", "updatedAt"];
     // Dates differ per face (session timezone); mask before comparing.
     const norm = (t: string) =>
       normalizeBody(entryVolatile)(t.replace(/"2026-12-19[^"]*"/g, '"D"'));
@@ -287,9 +281,11 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectEmpty.status).toBe(honoEmpty.status);
     expect(honoEmpty.status).toBe(200);
     expect(effectEmpty.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(["id", "taskId", "userId", "createdAt", "updatedAt"])(
-      effectEmptyText.replace(/"2026-12-19[^"]*"/g, '"D"'),
-    )).toBe(
+    expect(
+      normalizeBody(["id", "taskId", "userId", "createdAt", "updatedAt"])(
+        effectEmptyText.replace(/"2026-12-19[^"]*"/g, '"D"'),
+      ),
+    ).toBe(
       normalizeBody(["id", "taskId", "userId", "createdAt", "updatedAt"])(
         honoEmptyText.replace(/"2026-12-19[^"]*"/g, '"D"'),
       ),
