@@ -23,6 +23,7 @@ const boardVolatile = [
   "createdAt",
   "updatedAt",
   "organizationId",
+  "archivedAt",
 ];
 
 describe("API integration: F2-final wave A4 wire parity (board)", () => {
