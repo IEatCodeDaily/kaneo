@@ -19,7 +19,7 @@ Effect version: **4.2.1** (pinned). Effect 4 renamed `Context.Tag` →
   a held request whose control flow (reset-vs-ok) is a discriminated result,
   not a typed error channel, and `runRoute` does not wrap it. Its reads go
   through the Effect-migrated `getNotificationsEffect`; this boundary is
-  sanctioned the same way the tx-scoped carve-outs are (census still 233/65).
+  sanctioned the same way the tx-scoped carve-outs are (census still 236/65).
 
 Every migration is behavior-preserving: same routes, same valibot schemas,
 same OpenAPI output, same responses.
@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **233 sites in 65 files**, and every one of them is sanctioned in
+measures **236 sites in 65 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -342,7 +342,7 @@ catch-warn).
 | File(s) | Sites | Class | Authority |
 |---|---|---|---|
 | `plugins/discord/client.ts`, `plugins/generic-webhook/client.ts`, `plugins/generic-webhook/config.ts`, `plugins/gitea/config.ts`, `plugins/gitea/utils/gitea-api.ts`, `plugins/github/services/link-manager.ts`, `plugins/github/utils/github-app.ts`, `plugins/registry.ts`, `plugins/slack/client.ts`, `plugins/telegram/client.ts` | 35 | integration-plugin boundary — fire-and-forget, swallow chain verified | E6 audit (README section above) |
-| `auth.ts`, `utils/authenticate-api-request.ts`, `utils/organization-access-middleware.ts`, `utils/require-organization-permission.ts`, `utils/teams-sso.ts`, `utils/teams-unfurl.ts`, `utils/validate-organization-access.ts` | 39 | Better Auth request glue + permission guard middleware | E3 carve-outs (README 'Migrated modules stay honest') |
+| `auth.ts`, `utils/authenticate-api-request.ts`, `utils/organization-access-middleware.ts`, `utils/require-organization-permission.ts`, `utils/teams-sso.ts`, `utils/teams-unfurl.ts`, `utils/validate-organization-access.ts` | 42 | Better Auth request glue + permission guard middleware (+3 for the KFL-438 task-relation promotion: the sourceTask/taskRelation lookup cases throw the tagged 404 faces the former inline resolvers threw) | E3 carve-outs (README 'Migrated modules stay honest') + F2-final wave A3 |
 | `effect/test.ts` | 1 | test fake guard (unmocked-seam assertion) | E1 |
 | `repo/require-repos-enabled.ts` | 1 | Hono guard middleware | self-declared README carve-out (E2) |
 | `data-table/controllers.ts`, `data-table/csv.ts`, `data-table/fields.ts`, `data-table/index.ts`, `data-table/link-controllers.ts`, `data-table/migrate-links.ts`, `data-table/relations.ts`, `data-table/require-tables-enabled.ts`, `data-table/row-query.ts`, `data-table/store.ts`, `data-table/views.ts` | 41 | no-Effect-for-nothing: tx-scoped orchestration (typed errors must not throw through drizzle tx), rollback-control-flow SQL engines, pure validators, CsvResult pattern-8 marker (captured by importCsv core's Effect.try), feature-flag guard middleware | E4 PR #151 module table + tx carve-out rule |
@@ -370,4 +370,4 @@ catch-warn).
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **233 sites / 65 files — census equals the sanctioned set exactly.**
+Total: **236 sites / 65 files — census equals the sanctioned set exactly.**

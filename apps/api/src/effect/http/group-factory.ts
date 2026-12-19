@@ -51,7 +51,14 @@ export type EndpointSpec = {
   /** A literal response (the Hono handler body is a constant, e.g. the
    * milestones "create in a Project" 410). The middleware chain still
    * runs; non-200 middleware faces (401/403/validation) pass through. */
-  readonly inline?: { readonly status: number; readonly body: unknown };
+  readonly inline?: {
+    readonly status: number;
+    readonly body: unknown;
+  };
+  /** The promoted task-relation endpoints replay the inline faces: the
+   * lookup id comes from the body only, the access check is 2-arg, and the
+   * #366 privilege check does not run. */
+  readonly orgInline?: boolean;
 };
 
 export type GroupSpec = {
@@ -93,46 +100,65 @@ const regexFor = (prefix: string, path: string): RegExp => {
   );
 };
 
-const serveEndpoint =
+const serveEndpointRaw =
   (spec: EndpointSpec) =>
-  (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-    Effect.promise(async () => {
-      const inline = spec.inline;
-      let response: Response;
-      if (inline) {
-        // The middleware chain (authn, org access, permission, validation)
-        // must still run and its faces must pass through: only when the
-        // executor reached the core (200 envelope) does the literal body
-        // with the real status replace it.
-        const upstream = await serveWireRequest(raw.request.source as Request, {
-          params: raw.params ?? {},
-          bodySchema: spec.bodySchema,
-          querySchema: spec.querySchema,
-          orgSources: spec.orgSources,
-          orgAccess: spec.orgAccess,
-          permission: spec.permission,
-          core: () => Effect.succeed(null),
-        });
-        if (upstream.status === 200) {
-          response = wireJson(inline.body, inline.status);
-        } else {
-          response = upstream;
-        }
+  async (
+    request: Request,
+    routeParams: Record<string, string> = {},
+  ): Promise<Response> => {
+    // Root endpoints ("/") register with the trailing slash on the effect
+    // router; normalize the incoming slash-less request so both spellings
+    // serve.
+    const wire: Request =
+      spec.path === "/" && !new URL(request.url).pathname.endsWith("/")
+        ? (() => {
+            const url = new URL(request.url);
+            return new Request(`${url.origin}${url.pathname}/${url.search}`, {
+              method: request.method,
+              headers: request.headers,
+              body: request.body,
+              duplex: "half",
+            } as RequestInit);
+          })()
+        : request;
+    const inline = spec.inline;
+    let response: Response;
+    if (inline) {
+      // The middleware chain (authn, org access, permission, validation)
+      // must still run and its faces must pass through: only when the
+      // executor reached the core (200 envelope) does the literal body
+      // with the real status replace it.
+      const upstream = await serveWireRequest(wire, {
+        orgInline: spec.orgInline === true,
+        params: routeParams,
+        bodySchema: spec.bodySchema,
+        querySchema: spec.querySchema,
+        orgSources: spec.orgSources,
+        orgAccess: spec.orgAccess,
+        permission: spec.permission,
+        core: () => Effect.succeed(null),
+      });
+      if (upstream.status === 200) {
+        response = wireJson(inline.body, inline.status);
       } else {
-        response = await serveWireRequest(raw.request.source as Request, {
-          params: raw.params ?? {},
-          bodySchema: spec.bodySchema,
-          querySchema: spec.querySchema,
-          orgSources: spec.orgSources,
-          orgAccess: spec.orgAccess,
-          permission: spec.permission,
-          core: spec.core,
-        });
+        response = upstream;
       }
-      // Mount visibility: which face served a response.
-      response.headers.set("x-kaneo-face", "effect");
-      return HttpServerResponse.raw(response);
-    });
+    } else {
+      response = await serveWireRequest(wire, {
+        orgInline: spec.orgInline === true,
+        params: routeParams,
+        bodySchema: spec.bodySchema,
+        querySchema: spec.querySchema,
+        orgSources: spec.orgSources,
+        orgAccess: spec.orgAccess,
+        permission: spec.permission,
+        core: spec.core,
+      });
+    }
+    // Mount visibility: which face served a response.
+    response.headers.set("x-kaneo-face", "effect");
+    return response;
+  };
 
 export const buildGroupApi = (spec: GroupSpec) => {
   // biome-ignore lint/suspicious/noExplicitAny: HttpApiGroup accumulates a distinct table type per endpoint; dynamic loops cannot preserve that (wire shapes are pinned by the parity suites)
@@ -174,7 +200,41 @@ export const buildGroupApi = (spec: GroupSpec) => {
     group = group.add(
       makeEndpoint(endpoint.method, endpoint.id, endpoint.path, options),
     );
-    handlerEntries.push([endpoint.id, serveEndpoint(endpoint)]);
+    handlerEntries.push([
+      endpoint.id,
+      (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+        Effect.promise(async () =>
+          HttpServerResponse.raw(
+            await serveEndpointRaw(endpoint)(
+              raw.request.source as Request,
+              raw.params ?? {},
+            ),
+          ),
+        ),
+    ]);
+  }
+  // Root endpoints ("/") do not survive the effect router's registration
+  // (prefix + "/" is unmatchable); they are served DIRECTLY by the group
+  // entry instead - the same serveEndpoint, so the middleware chain and
+  // wire faces are identical. ponytail: direct dispatch for root endpoints
+  // only; fold into the router if effect supports root paths later.
+  const rootEndpoints = new Map<
+    string,
+    (
+      request: Request,
+      routeParams?: Record<string, string>,
+    ) => Promise<Response>
+  >();
+  const rootMatchers: Array<{ method: string; pattern: RegExp }> = [];
+  for (const endpoint of spec.endpoints) {
+    if (endpoint.path !== "/") {
+      continue;
+    }
+    rootEndpoints.set(endpoint.method, serveEndpointRaw(endpoint));
+    rootMatchers.push({
+      method: endpoint.method,
+      pattern: regexFor(spec.prefix, endpoint.path),
+    });
   }
   // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator note above
   const api: any = HttpApi.make(`kaneo-${spec.id}`).add(
@@ -199,5 +259,19 @@ export const buildGroupApi = (spec: GroupSpec) => {
       ({ method, pattern }) => request.method === method && pattern.test(path),
     );
   };
-  return { api, live, matches };
+  // Direct dispatch for root endpoints; returns undefined when the request
+  // is not one of them (the router handles everything else).
+  const serveRoot = async (request: Request): Promise<Response | undefined> => {
+    const path = new URL(request.url).pathname;
+    for (const { method, pattern } of rootMatchers) {
+      if (request.method === method && pattern.test(path)) {
+        const serve = rootEndpoints.get(method);
+        if (serve) {
+          return await serve(request);
+        }
+      }
+    }
+    return undefined;
+  };
+  return { api, live, matches, serveRoot };
 };

@@ -3,6 +3,8 @@ import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
+import { TaskNotFoundError } from "../task/errors";
+import { TaskRelationNotFoundError } from "../task-relation/errors";
 import { validateOrganizationAccess } from "./validate-organization-access";
 
 type OrganizationIdSource =
@@ -14,6 +16,8 @@ type OrganizationIdSource =
       resource:
         | "board"
         | "task"
+        | "sourceTask"
+        | "taskRelation"
         | "label"
         | "timeEntry"
         | "activity"
@@ -22,10 +26,18 @@ type OrganizationIdSource =
         | "workflowRule"
         | "project";
       idKey: string;
+      /** The promoted task-relation POST reads the id from the validated
+       * JSON body only (the inline resolver face). */
+      from?: "body";
     };
 
 type OrganizationAccessMiddlewareConfig = {
   sources: OrganizationIdSource[];
+  // The promoted task-relation helpers (KFL-438 wave A3) replay the former
+  // INLINE hono resolvers exactly: the lookup id comes from the validated
+  // JSON body only, validateOrganizationAccess is 2-arg (no apiKeyId), and
+  // the #366 board privilege check does not run.
+  inlineFaces?: boolean;
 };
 
 async function readJsonObjectBody(
@@ -36,6 +48,17 @@ async function readJsonObjectBody(
     return {};
   }
   return raw as Record<string, unknown>;
+}
+
+export function taskRelationSources(
+  mode: "sourceTask" | "taskRelation",
+  idKey: string,
+): OrganizationIdSource[] {
+  return [
+    mode === "sourceTask"
+      ? { type: "lookup", resource: "sourceTask", idKey, from: "body" as const }
+      : { type: "lookup", resource: "taskRelation", idKey },
+  ];
 }
 
 export function organizationAccessMiddleware(
@@ -63,8 +86,14 @@ export function organizationAccessMiddleware(
         const body = await readJsonObjectBody(c);
         const value = body[source.idKey];
         const idFromBody = typeof value === "string" ? value : null;
+        // from:"body" = the inline POST resolvers read only the validated
+        // JSON body; without it the id may come from the route param/query.
         const id =
-          c.req.param(source.idKey) || c.req.query(source.idKey) || idFromBody;
+          source.from === "body"
+            ? idFromBody
+            : c.req.param(source.idKey) ||
+              c.req.query(source.idKey) ||
+              idFromBody;
         if (id) {
           organizationId = await lookupOrganizationId(source.resource, id);
         }
@@ -94,7 +123,11 @@ export function organizationAccessMiddleware(
     const apiKeyId = apiKey?.id;
 
     try {
-      await validateOrganizationAccess(userId, organizationId, apiKeyId);
+      await validateOrganizationAccess(
+        userId,
+        organizationId,
+        config.inlineFaces ? undefined : apiKeyId,
+      );
     } catch (error) {
       // Cross-organization access to a project route is indistinguishable
       // from a missing project: identical non-leaking 404 (KFL-370).
@@ -132,7 +165,7 @@ export function organizationAccessMiddleware(
       (source) => source.type === "lookup" && source.resource === "project",
     );
     const boardSource = guardedSource;
-    if (boardSource?.type === "lookup") {
+    if (boardSource?.type === "lookup" && !config.inlineFaces) {
       const body = await readJsonObjectBody(c);
       const value = body[boardSource.idKey];
       const resourceId =
@@ -201,6 +234,8 @@ async function lookupOrganizationId(
   resource:
     | "board"
     | "task"
+    | "sourceTask"
+    | "taskRelation"
     | "label"
     | "timeEntry"
     | "activity"
@@ -228,6 +263,50 @@ async function lookupOrganizationId(
           .where(eq(schema.projectTable.id, id))
           .limit(1);
         return project?.organizationId || null;
+      }
+
+      // Task-relation routes (KFL-438 core promotion): these cases preserve
+      // the faces the former inline resolvers threw byte-for-byte.
+      case "sourceTask": {
+        const [task] = await db
+          .select({ organizationId: schema.boardTable.organizationId })
+          .from(schema.taskTable)
+          .innerJoin(
+            schema.boardTable,
+            eq(schema.taskTable.boardId, schema.boardTable.id),
+          )
+          .where(eq(schema.taskTable.id, id))
+          .limit(1);
+        if (!task) {
+          throw new TaskNotFoundError({ message: "Source task not found" });
+        }
+        return task.organizationId;
+      }
+
+      case "taskRelation": {
+        const [rel] = await db
+          .select({ sourceTaskId: schema.taskRelationTable.sourceTaskId })
+          .from(schema.taskRelationTable)
+          .where(eq(schema.taskRelationTable.id, id))
+          .limit(1);
+        if (!rel) {
+          throw new TaskRelationNotFoundError({
+            message: "Task relation not found",
+          });
+        }
+        const [task] = await db
+          .select({ organizationId: schema.boardTable.organizationId })
+          .from(schema.taskTable)
+          .innerJoin(
+            schema.boardTable,
+            eq(schema.taskTable.boardId, schema.boardTable.id),
+          )
+          .where(eq(schema.taskTable.id, rel.sourceTaskId))
+          .limit(1);
+        if (!task) {
+          throw new TaskNotFoundError({ message: "Task not found" });
+        }
+        return task.organizationId;
       }
 
       case "task": {
@@ -350,21 +429,58 @@ async function lookupOrganizationId(
         return null;
     }
   } catch (error) {
+    // Deliberate faces (the task-relation promotion's 404s) propagate;
+    // unexpected lookup errors degrade to null like before.
+    const status = (error as { constructor?: { status?: unknown } }).constructor
+      ?.status;
+    if (typeof status === "number") {
+      throw error;
+    }
     console.error(`Error looking up organizationId for ${resource}:`, error);
     return null;
   }
 }
 
 async function lookupBoardId(
-  resource: Exclude<
-    Extract<OrganizationIdSource, { type: "lookup" }>["resource"],
-    "label" | "project"
-  >,
+  resource:
+    | Exclude<
+        Extract<OrganizationIdSource, { type: "lookup" }>["resource"],
+        "label" | "project"
+      >
+    | "sourceTask"
+    | "taskRelation",
   id: string,
 ): Promise<string | null> {
   switch (resource) {
     case "board":
       return id;
+    // Task-relation promotion (KFL-438): the board-family privilege check
+    // resolves through the task (sourceTask) or through the relation's
+    // source task (taskRelation).
+    case "sourceTask": {
+      const [row] = await db
+        .select({ boardId: schema.taskTable.boardId })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, id))
+        .limit(1);
+      return row?.boardId ?? null;
+    }
+    case "taskRelation": {
+      const [rel] = await db
+        .select({ sourceTaskId: schema.taskRelationTable.sourceTaskId })
+        .from(schema.taskRelationTable)
+        .where(eq(schema.taskRelationTable.id, id))
+        .limit(1);
+      if (!rel) {
+        return null;
+      }
+      const [row] = await db
+        .select({ boardId: schema.taskTable.boardId })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, rel.sourceTaskId))
+        .limit(1);
+      return row?.boardId ?? null;
+    }
     case "task": {
       const [row] = await db
         .select({ boardId: schema.taskTable.boardId })
@@ -442,6 +558,22 @@ export const organizationAccess = {
   fromProject: (idKey = "id") =>
     organizationAccessMiddleware({
       sources: [{ type: "lookup", resource: "project", idKey }],
+    }),
+
+  // Task-relation promotion (KFL-438): the POST / body's sourceTaskId and
+  // the DELETE /:id two-hop relation resolution, with the exact 404 faces
+  // the former inline resolvers threw. The source arrays are exported for
+  // the Effect spec so both faces resolve through ONE definition; the
+  // spec's endpoints also set orgInline so the middleware replays the
+  // inline faces (body-only id, 2-arg access check, no privilege check).
+  fromSourceTask: (idKey = "sourceTaskId") =>
+    organizationAccessMiddleware({
+      sources: taskRelationSources("sourceTask", idKey),
+    }),
+
+  fromTaskRelation: (idKey = "id") =>
+    organizationAccessMiddleware({
+      sources: taskRelationSources("taskRelation", idKey),
     }),
 
   fromTask: (idKey = "id") =>

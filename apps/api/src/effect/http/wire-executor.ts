@@ -73,6 +73,8 @@ export type WireEndpointConfig = {
    * face. The validated value reaches the core as `query`. */
   querySchema?: v.GenericSchema | undefined;
   orgSources: Parameters<typeof organizationAccessMiddleware>[0]["sources"];
+  /** inlineFaces replay for the promoted task-relation endpoints. */
+  orgInline?: boolean | undefined;
   /** false = the Hono face mounts no organization middleware here (e.g.
    * user-scoped avatar routes); the executor then skips it too. */
   orgAccess?: boolean | undefined;
@@ -181,10 +183,10 @@ export async function serveWireRequest(
 
     if (config.orgAccess !== false) {
       try {
-        await organizationAccessMiddleware({ sources: config.orgSources })(
-          context,
-          next,
-        );
+        await organizationAccessMiddleware({
+          sources: config.orgSources,
+          inlineFaces: config.orgInline === true,
+        })(context, next);
       } catch (error) {
         return handleAppError(error, context);
       }
