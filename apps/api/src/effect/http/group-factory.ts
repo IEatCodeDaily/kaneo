@@ -208,7 +208,10 @@ export const buildGroupApi = (spec: GroupSpec) => {
   // only; fold into the router if effect supports root paths later.
   const rootEndpoints = new Map<
     string,
-    (raw: RawRequest) => Effect.Effect<HttpServerResponse.HttpServerResponse>
+    (
+      request: Request,
+      routeParams?: Record<string, string>,
+    ) => Promise<Response>
   >();
   const rootMatchers: Array<{ method: string; pattern: RegExp }> = [];
   for (const endpoint of spec.endpoints) {

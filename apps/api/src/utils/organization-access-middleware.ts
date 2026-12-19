@@ -14,6 +14,8 @@ type OrganizationIdSource =
       resource:
         | "board"
         | "task"
+        | "sourceTask"
+        | "taskRelation"
         | "label"
         | "timeEntry"
         | "activity"
