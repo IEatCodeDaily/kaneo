@@ -45,12 +45,13 @@ describe("API integration: F2-final wave A3d wire parity (user avatar)", () => {
     expect(effectSave.status).toBe(honoSave.status);
     expect(honoSave.status).toBe(200);
     expect(effectSave.headers.get("x-kaneo-face")).toBe("effect");
-    // The URL embeds per-face storage paths; the keys must match.
-    expect(Object.keys(JSON.parse(effectSaveText))).toEqual(
-      Object.keys(JSON.parse(honoSaveText)),
-    );
-    expect(effectSaveText).toContain("http");
-    expect(honoSaveText).toContain("http");
+    // The response shape is {id, url, size}; the url is the app-relative
+    // avatar route (no per-face storage path leaks in the test env).
+    const savedKeys = Object.keys(JSON.parse(effectSaveText)).sort();
+    expect(savedKeys).toEqual(Object.keys(JSON.parse(honoSaveText)).sort());
+    expect(savedKeys).toEqual(["id", "size", "url"]);
+    expect(JSON.parse(effectSaveText).url).toContain("/api/user/avatar/");
+    expect(JSON.parse(effectSaveText).size).toBe(70);
 
     // Re-save (replace) keeps both faces green.
     mockAuthenticatedSession(memberA.user);
