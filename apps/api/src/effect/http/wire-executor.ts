@@ -34,6 +34,8 @@ type HonoContextShim = {
   readonly context: Context;
 };
 
+type WireContext = ReturnType<typeof makeWireContext>["context"];
+
 const makeWireContext = (
   request: Request,
   params: Record<string, string>,
@@ -89,7 +91,7 @@ export type WireEndpointConfig = {
     /** The raw request - for cores that read query strings. */
     request: Request;
     /** The raw hono-context shim (user/userEmail set by authn). */
-    context: HonoContextShim;
+    context: WireContext;
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
