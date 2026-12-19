@@ -34,15 +34,16 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
     const memberB = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
-    // GET / (query org + includeArchived).
+    // GET / (query org + the includeArchived true/false conversions +
+    // teamId threading).
     mockAuthenticatedSession(memberA.user);
     const honoList = await honoFace(
-      `/api/board?organizationId=${memberA.organization.id}`,
+      `/api/board?organizationId=${memberA.organization.id}&includeArchived=true`,
     );
     const honoListText = await honoList.text();
     mockAuthenticatedSession(memberB.user);
     const effectList = await effectFace(
-      `/api/board?organizationId=${memberB.organization.id}`,
+      `/api/board?organizationId=${memberB.organization.id}&includeArchived=true`,
     );
     const effectListText = await effectList.text();
     expect(effectList.status).toBe(honoList.status);
@@ -159,6 +160,42 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
     );
     expect(sortedHeaders(effectUpdate)).toBe(sortedHeaders(honoUpdate));
 
+    // The subtaskDepthLimit pipe (1..4, integer) - the same exact labels on
+    // both faces for 0, 5, and 1.5.
+    for (const bad of [0, 5, 1.5]) {
+      mockAuthenticatedSession(memberA.user);
+      const h = await honoFace(`/api/board/${honoBoard.id}`, {
+        ...jsonInit("PUT", {
+          name: "A4 board v2",
+          icon: "🚀",
+          slug: "a4-board-v2",
+          description: "updated",
+          isPublic: false,
+          subtaskDepthLimit: bad,
+          defaultAssigneeId: null,
+          defaultAssigneeTeamId: null,
+        }),
+      });
+      const hText = await h.text();
+      mockAuthenticatedSession(memberB.user);
+      const e = await effectFace(`/api/board/${effectBoard.id}`, {
+        ...jsonInit("PUT", {
+          name: "A4 board v2",
+          icon: "🚀",
+          slug: "a4-board-v2",
+          description: "updated",
+          isPublic: false,
+          subtaskDepthLimit: bad,
+          defaultAssigneeId: null,
+          defaultAssigneeTeamId: null,
+        }),
+      });
+      const eText = await e.text();
+      expect(e.status).toBe(h.status);
+      expect(h.status).toBe(400);
+      expect(eText).toBe(hText);
+    }
+
     // PUT /:id/archive then /:id/unarchive
     mockAuthenticatedSession(memberA.user);
     const honoArchive = await honoFace(`/api/board/${honoBoard.id}/archive`, {
@@ -180,6 +217,9 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
       normalizeBody(boardVolatile)(honoArchiveText),
     );
     expect(sortedHeaders(effectArchive)).toBe(sortedHeaders(honoArchive));
+    // The archive wiring: archivedAt must be SET after archiving (the mask
+    // cannot see present-vs-null, so assert it directly).
+    expect(JSON.parse(effectArchiveText).archivedAt).toBeTruthy();
 
     mockAuthenticatedSession(memberA.user);
     const honoUnarchive = await honoFace(
@@ -200,6 +240,7 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
       normalizeBody(boardVolatile)(honoUnarchiveText),
     );
     expect(sortedHeaders(effectUnarchive)).toBe(sortedHeaders(honoUnarchive));
+    expect(JSON.parse(effectUnarchiveText).archivedAt).toBeNull();
 
     // DELETE /:id
     mockAuthenticatedSession(memberA.user);
