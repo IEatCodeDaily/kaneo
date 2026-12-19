@@ -301,90 +301,89 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     expect(await effect.text()).toBe(await hono.text());
     expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
   });
-});
 
-it("external-link: adversarial url/taskId validation matches on both faces", async () => {
-  const member = await createOrganizationMember({ role: "admin" });
-  const fixtureA = await createBoardFixture({
-    organizationId: member.organization.id,
-    name: "Board A",
-  });
-  const fixtureB = await createBoardFixture({
-    organizationId: member.organization.id,
-    name: "Board B",
-  });
-  const taskA = await seedTask(
-    fixtureA.board.id,
-    fixtureA.columns.todo.id,
-    member.user.id,
-    3,
-  );
-  const taskB = await seedTask(
-    fixtureB.board.id,
-    fixtureB.columns.todo.id,
-    member.user.id,
-    4,
-  );
-  const { mockAuthenticatedSession } = await import("../helpers/auth");
-  mockAuthenticatedSession(member.user);
+  it("external-link: adversarial url/taskId validation matches on both faces", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const taskA = await seedTask(
+      fixtureA.board.id,
+      fixtureA.columns.todo.id,
+      member.user.id,
+      3,
+    );
+    const taskB = await seedTask(
+      fixtureB.board.id,
+      fixtureB.columns.todo.id,
+      member.user.id,
+      4,
+    );
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
 
-  // ftp: and javascript: schemes, whitespace-padded, >2048 chars: every
-  // hono rejection must replay byte-for-byte on the Effect face.
-  const cases = [
-    { url: "ftp://example.com/file", title: "ftp" },
-    { url: "javascript:alert(1)", title: "js" },
-    { url: "   https://example.com/pad   ", title: "padded" },
-    { url: `https://example.com/${"a".repeat(2100)}`, title: "long" },
-  ];
-  for (const bad of cases) {
+    // ftp: and javascript: schemes, whitespace-padded, >2048 chars: every
+    // hono rejection must replay byte-for-byte on the Effect face.
+    const cases = [
+      { url: "ftp://example.com/file", title: "ftp" },
+      { url: "javascript:alert(1)", title: "js" },
+      { url: "   https://example.com/pad   ", title: "padded" },
+      { url: `https://example.com/${"a".repeat(2100)}`, title: "long" },
+    ];
+    for (const bad of cases) {
+      const hono = await honoFace(
+        "/api/external-link",
+        jsonInit("POST", { ...bad, taskId: taskA.id }),
+      );
+      const honoText = await hono.text();
+      const effect = await effectFace(
+        "/api/external-link",
+        jsonInit("POST", { ...bad, taskId: taskB.id }),
+      );
+      const effectText = await effect.text();
+      expect(effect.status).toBe(hono.status);
+      expect(hono.status).toBe(400);
+      expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+      expect(normalizeBody([])(effectText)).toBe(normalizeBody([])(honoText));
+      expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
+    }
+
+    // DELETE without taskId: the hono face's query validator must 400 and
+    // the Effect face must replay that (not an org-access 404).
+    const honoDel = await honoFace("/api/external-link/some-id", {
+      method: "DELETE",
+    });
+    const effectDel = await effectFace("/api/external-link/some-id", {
+      method: "DELETE",
+    });
+    expect(effectDel.status).toBe(honoDel.status);
+    expect(honoDel.status).toBe(400);
+    expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody([])(await effectDel.text())).toBe(
+      normalizeBody([])(await honoDel.text()),
+    );
+    expect(sortedHeaders(effectDel)).toBe(sortedHeaders(honoDel));
+  });
+
+  it("search: limit defaults to the hono validator's 20 on both faces", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
     const hono = await honoFace(
-      "/api/external-link",
-      jsonInit("POST", { ...bad, taskId: taskA.id }),
+      `/api/search?q=limit-default&organizationId=${member.organization.id}`,
     );
-    const honoText = await hono.text();
     const effect = await effectFace(
-      "/api/external-link",
-      jsonInit("POST", { ...bad, taskId: taskB.id }),
+      `/api/search?q=limit-default&organizationId=${member.organization.id}`,
     );
-    const effectText = await effect.text();
     expect(effect.status).toBe(hono.status);
-    expect(hono.status).toBe(400);
+    expect(hono.status).toBe(200);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectText)).toBe(normalizeBody([])(honoText));
+    expect(await effect.text()).toBe(await hono.text());
     expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
-  }
-
-  // DELETE without taskId: the hono face's query validator must 400 and
-  // the Effect face must replay that (not an org-access 404).
-  const honoDel = await honoFace("/api/external-link/some-id", {
-    method: "DELETE",
   });
-  const effectDel = await effectFace("/api/external-link/some-id", {
-    method: "DELETE",
-  });
-  expect(effectDel.status).toBe(honoDel.status);
-  expect(honoDel.status).toBe(400);
-  expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
-  expect(normalizeBody([])(await effectDel.text())).toBe(
-    normalizeBody([])(await honoDel.text()),
-  );
-  expect(sortedHeaders(effectDel)).toBe(sortedHeaders(honoDel));
-});
-
-it("search: limit defaults to the hono validator's 20 on both faces", async () => {
-  const member = await createOrganizationMember({ role: "admin" });
-  const { mockAuthenticatedSession } = await import("../helpers/auth");
-  mockAuthenticatedSession(member.user);
-  const hono = await honoFace(
-    `/api/search?q=limit-default&organizationId=${member.organization.id}`,
-  );
-  const effect = await effectFace(
-    `/api/search?q=limit-default&organizationId=${member.organization.id}`,
-  );
-  expect(effect.status).toBe(hono.status);
-  expect(hono.status).toBe(200);
-  expect(effect.headers.get("x-kaneo-face")).toBe("effect");
-  expect(await effect.text()).toBe(await hono.text());
-  expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
-});
 });
