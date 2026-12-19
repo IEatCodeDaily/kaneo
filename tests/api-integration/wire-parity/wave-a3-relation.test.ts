@@ -286,7 +286,7 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
     );
     const effectForeignText = await effectForeign.text();
     expect(effectForeign.status).toBe(honoForeign.status);
-    expect([400, 403, 404]).toContain(honoForeign.status);
+    expect(honoForeign.status).toBe(403);
     expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody([])(effectForeignText)).toBe(
       normalizeBody([])(honoForeignText),
