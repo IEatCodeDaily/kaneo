@@ -26,6 +26,9 @@ type OrganizationIdSource =
         | "workflowRule"
         | "project";
       idKey: string;
+      /** The promoted task-relation POST reads the id from the validated
+       * JSON body only (the inline resolver face). */
+      from?: "body";
     };
 
 type OrganizationAccessMiddlewareConfig = {
@@ -53,7 +56,7 @@ export function taskRelationSources(
 ): OrganizationIdSource[] {
   return [
     mode === "sourceTask"
-      ? { type: "lookup", resource: "sourceTask", idKey, from: "body" }
+      ? { type: "lookup", resource: "sourceTask", idKey, from: "body" as const }
       : { type: "lookup", resource: "taskRelation", idKey },
   ];
 }
@@ -86,7 +89,7 @@ export function organizationAccessMiddleware(
         // from:"body" = the inline POST resolvers read only the validated
         // JSON body; without it the id may come from the route param/query.
         const id =
-          (source as { from?: string }).from === "body"
+          source.from === "body"
             ? idFromBody
             : c.req.param(source.idKey) ||
               c.req.query(source.idKey) ||
