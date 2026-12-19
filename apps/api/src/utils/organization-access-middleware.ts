@@ -53,7 +53,7 @@ export function taskRelationSources(
 ): OrganizationIdSource[] {
   return [
     mode === "sourceTask"
-      ? { type: "lookup", resource: "sourceTask", idKey }
+      ? { type: "lookup", resource: "sourceTask", idKey, from: "body" }
       : { type: "lookup", resource: "taskRelation", idKey },
   ];
 }
@@ -83,11 +83,14 @@ export function organizationAccessMiddleware(
         const body = await readJsonObjectBody(c);
         const value = body[source.idKey];
         const idFromBody = typeof value === "string" ? value : null;
-        const id = config.inlineFaces
-          ? idFromBody
-          : c.req.param(source.idKey) ||
-            c.req.query(source.idKey) ||
-            idFromBody;
+        // from:"body" = the inline POST resolvers read only the validated
+        // JSON body; without it the id may come from the route param/query.
+        const id =
+          (source as { from?: string }).from === "body"
+            ? idFromBody
+            : c.req.param(source.idKey) ||
+              c.req.query(source.idKey) ||
+              idFromBody;
         if (id) {
           organizationId = await lookupOrganizationId(source.resource, id);
         }
