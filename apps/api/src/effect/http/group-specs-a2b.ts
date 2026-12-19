@@ -164,7 +164,7 @@ export const activitySpec: GroupSpec = {
   prefix: "/api/activity",
   endpoints: [
     {
-      id: "getActivitiesFromTaskId",
+      id: "getActivities",
       method: "GET",
       path: "/:taskId",
       orgSources: fromTaskId,
