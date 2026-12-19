@@ -157,14 +157,16 @@ export const externalLinkSpec: GroupSpec = {
       id: "deleteManualLink",
       method: "DELETE",
       path: "/:id",
+      // The hono face requires taskId in the query string (its comment
+      // documents why: the DELETE handler is fire-and-forget, so the
+      // middleware cannot see c.set() values). The validator face replays
+      // through querySchema; the core consumes the VALIDATED query value.
+      querySchema: v.object({ taskId: v.string() }),
       orgSources: fromTaskIdWithQuery,
-      core: ({ params, request }) =>
+      core: ({ params, query }) =>
         deleteManualLinkEffect({
           id: params.id ?? "",
-          // DELETE /:id carries taskId in the query string (the hono face's
-          // comment documents why); the validated query object is empty
-          // here because this endpoint declares no querySchema.
-          taskId: new URL(request.url).searchParams.get("taskId") ?? "",
+          taskId: (query.taskId as string) ?? "",
         }),
     },
   ],
