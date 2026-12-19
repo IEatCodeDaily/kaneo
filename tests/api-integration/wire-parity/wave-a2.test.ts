@@ -347,8 +347,8 @@ describe("API integration: F2-final wave A2 wire parity", () => {
         jsonInit("POST", { ...bad, taskId: taskB.id }),
       );
       const effectText = await effect.text();
-      expect(effect.status).toBe(hono.status);
-      expect(hono.status).toBe(400);
+      expect(effect.status, `effect face for ${bad.title}`).toBe(hono.status);
+      expect(hono.status, `hono face for ${bad.title}`).toBe(400);
       expect(effect.headers.get("x-kaneo-face")).toBe("effect");
       // the failure payload echoes the raw input incl. the per-face taskId
       expect(normalizeBody(["taskId"])(effectText)).toBe(
