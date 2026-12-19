@@ -33,13 +33,13 @@ describe("API integration: F2-final wave A3d wire parity (user avatar)", () => {
     mockAuthenticatedSession(memberA.user);
     const honoSave = await honoFace(
       "/api/user/avatar",
-      jsonInit("POST", { contentType: "image/png", data: PNG }),
+      jsonInit("PUT", { contentType: "image/png", data: PNG }),
     );
     const honoSaveText = await honoSave.text();
     mockAuthenticatedSession(memberB.user);
     const effectSave = await effectFace(
       "/api/user/avatar",
-      jsonInit("POST", { contentType: "image/png", data: PNG }),
+      jsonInit("PUT", { contentType: "image/png", data: PNG }),
     );
     const effectSaveText = await effectSave.text();
     expect(effectSave.status).toBe(honoSave.status);
@@ -56,13 +56,13 @@ describe("API integration: F2-final wave A3d wire parity (user avatar)", () => {
     mockAuthenticatedSession(memberA.user);
     const honoResave = await honoFace(
       "/api/user/avatar",
-      jsonInit("POST", { contentType: "image/png", data: PNG }),
+      jsonInit("PUT", { contentType: "image/png", data: PNG }),
     );
     expect(honoResave.status).toBe(200);
     mockAuthenticatedSession(memberB.user);
     const effectResave = await effectFace(
       "/api/user/avatar",
-      jsonInit("POST", { contentType: "image/png", data: PNG }),
+      jsonInit("PUT", { contentType: "image/png", data: PNG }),
     );
     expect(effectResave.status).toBe(200);
     expect(effectResave.headers.get("x-kaneo-face")).toBe("effect");
@@ -91,13 +91,13 @@ describe("API integration: F2-final wave A3d wire parity (user avatar)", () => {
     mockAuthenticatedSession(memberA.user);
     const hono = await honoFace(
       "/api/user/avatar",
-      jsonInit("POST", { contentType: "image/gif", data: PNG }),
+      jsonInit("PUT", { contentType: "image/gif", data: PNG }),
     );
     const honoText = await hono.text();
     mockAuthenticatedSession(memberB.user);
     const effect = await effectFace(
       "/api/user/avatar",
-      jsonInit("POST", { contentType: "image/gif", data: PNG }),
+      jsonInit("PUT", { contentType: "image/gif", data: PNG }),
     );
     const effectText = await effect.text();
     expect(effect.status).toBe(hono.status);

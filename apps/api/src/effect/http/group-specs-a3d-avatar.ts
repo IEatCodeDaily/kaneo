@@ -13,7 +13,7 @@ export const avatarSpec: GroupSpec = {
   endpoints: [
     {
       id: "saveAvatar",
-      method: "POST",
+      method: "PUT",
       path: "/avatar",
       bodySchema: v.object({
         contentType: v.string(),
