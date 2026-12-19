@@ -147,6 +147,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(honoPost.status).toBe(410);
     expect(effectPost.headers.get("x-kaneo-face")).toBe("effect");
     expect(await effectPost.text()).toBe(await honoPost.text());
+    expect(sortedHeaders(effectPost)).toBe(sortedHeaders(honoPost));
 
     const hono404 = await honoFace(`/api/milestone/board/${board.id}/nope`);
     const effect404 = await effectFace(`/api/milestone/board/${board.id}/nope`);
@@ -240,6 +241,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(honoGet.status).toBe(200);
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     expect(await effectGet.text()).toBe(await honoGet.text());
+    expect(sortedHeaders(effectGet)).toBe(sortedHeaders(honoGet));
 
     // POST create
     const honoPost = await honoFace(
@@ -526,6 +528,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(normalizeBody([])(await effect.text())).toBe(
       normalizeBody([])(await hono.text()),
     );
+    expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
   });
 
   it("comment: read-after-write GET pins list serialization on both faces", async () => {

@@ -202,8 +202,9 @@ function buildContentDisposition(filename: string, inline: boolean) {
 }
 
 export function createApp(options: { effectWireFaces?: boolean } = {}) {
-  // F2a dual-serve shadow switch: when false, /api/label/* is served by the
-  // Hono routes only (the wire-parity suite's hono-face harness uses this).
+  // Dual-serve shadow switch: when false, ALL migrated groups (label,
+  // column, and the factory groups) are served by the Hono routes only
+  // (the wire-parity suites' hono-face harness uses this).
   const effectWireFaces = options.effectWireFaces ?? true;
   const app = new Hono<AppVariables>();
 
