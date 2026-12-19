@@ -188,22 +188,31 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       ).text(),
     ) as { id: string };
 
+    // The raise rule requires exactly one target (user XOR team).
     const raiseBody = {
       flagTypeId: "",
-      targetUserId: null,
+      targetUserId: "",
       targetTeamId: null,
       note: "Blocking on vendor",
     };
     mockAuthenticatedSession(memberA.user);
     const honoRaise = await honoFace(
       `/api/flag/task/${taskA.id}`,
-      jsonInit("POST", { ...raiseBody, flagTypeId: typeA.id }),
+      jsonInit("POST", {
+        ...raiseBody,
+        flagTypeId: typeA.id,
+        targetUserId: memberA.user.id,
+      }),
     );
     const honoRaiseText = await honoRaise.text();
     mockAuthenticatedSession(memberB.user);
     const effectRaise = await effectFace(
       `/api/flag/task/${taskB.id}`,
-      jsonInit("POST", { ...raiseBody, flagTypeId: typeB.id }),
+      jsonInit("POST", {
+        ...raiseBody,
+        flagTypeId: typeB.id,
+        targetUserId: memberB.user.id,
+      }),
     );
     const effectRaiseText = await effectRaise.text();
     expect(effectRaise.status).toBe(honoRaise.status);
