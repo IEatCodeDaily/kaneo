@@ -24,6 +24,10 @@ import type { WireEndpointConfig } from "./wire-executor";
  * Every endpoint replays the SAME middleware implementations and consumes
  * the SAME Effect core the Hono face consumes - plain-promise cores are
  * wrapped in Effect.promise so runRoute normalizes both.
+ *
+ * Exception: the milestone inline endpoint (createMilestone) declares a
+ * stub core that the factory NEVER invokes - inline endpoints respond with
+ * their literal body after the middleware chain, so no core runs.
  */
 
 const fromBoard: WireEndpointConfig["orgSources"] = [
@@ -104,6 +108,8 @@ export const milestoneSpec: GroupSpec = {
         status: 410,
         body: { error: "Create milestones in a Project." },
       },
+      // Never invoked: inline endpoints are handled by the factory's
+      // literal-body path after the middleware chain (see the file doc).
       core: () => Effect.succeed(null),
     },
     {
