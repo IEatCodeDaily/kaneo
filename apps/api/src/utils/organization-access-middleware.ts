@@ -1,6 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { TaskNotFoundError } from "../task/errors";
+import { TaskRelationNotFoundError } from "../task-relation/errors";
 import db, { schema } from "../database";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { validateOrganizationAccess } from "./validate-organization-access";
@@ -247,7 +249,7 @@ async function lookupOrganizationId(
           .where(eq(schema.taskTable.id, id))
           .limit(1);
         if (!task) {
-          throw new HTTPException(404, { message: "Source task not found" });
+          throw new TaskNotFoundError({ message: "Source task not found" });
         }
         return task.organizationId;
       }
@@ -259,7 +261,9 @@ async function lookupOrganizationId(
           .where(eq(schema.taskRelationTable.id, id))
           .limit(1);
         if (!rel) {
-          throw new HTTPException(404, { message: "Task relation not found" });
+          throw new TaskRelationNotFoundError({
+            message: "Task relation not found",
+          });
         }
         const [task] = await db
           .select({ organizationId: schema.boardTable.organizationId })
@@ -271,7 +275,7 @@ async function lookupOrganizationId(
           .where(eq(schema.taskTable.id, rel.sourceTaskId))
           .limit(1);
         if (!task) {
-          throw new HTTPException(404, { message: "Task not found" });
+          throw new TaskNotFoundError({ message: "Task not found" });
         }
         return task.organizationId;
       }
@@ -398,7 +402,9 @@ async function lookupOrganizationId(
   } catch (error) {
     // Deliberate faces (the task-relation promotion's 404s) propagate;
     // unexpected lookup errors degrade to null like before.
-    if (error instanceof HTTPException) {
+    const status = (error as { constructor?: { status?: unknown } })
+      .constructor?.status;
+    if (typeof status === "number") {
       throw error;
     }
     console.error(`Error looking up organizationId for ${resource}:`, error);

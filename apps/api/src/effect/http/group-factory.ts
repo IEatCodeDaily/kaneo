@@ -262,7 +262,7 @@ export const buildGroupApi = (spec: GroupSpec) => {
       if (request.method === method && pattern.test(path)) {
         const serve = rootEndpoints.get(method);
         if (serve) {
-          return serve(request);
+          return await serve(request);
         }
       }
     }
