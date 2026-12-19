@@ -128,12 +128,14 @@ export async function resetTestDatabase() {
   // advisory lock the migration uses: two workers truncating concurrently
   // race each other's fixtures mid-test (FK/unique violations surface as
   // random cross-suite failures).
-  const lock = new Client({
-    connectionString: process.env.DATABASE_URL,
-  });
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("DATABASE_URL must be defined for integration tests");
+  }
+  const lock = new Client({ connectionString });
   await lock.connect();
+  await lock.query("SELECT pg_advisory_lock(727411)");
   try {
-    await lock.query("SELECT pg_advisory_lock(727411)");
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await db.execute(truncate);
@@ -153,7 +155,10 @@ export async function resetTestDatabase() {
       }
     }
   } finally {
-    await lock.query("SELECT pg_advisory_unlock(727411)");
-    await lock.end();
+    try {
+      await lock.query("SELECT pg_advisory_unlock(727411)");
+    } finally {
+      await lock.end();
+    }
   }
 }

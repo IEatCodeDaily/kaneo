@@ -69,9 +69,8 @@ export type WireEndpointConfig = {
    * hono standard-validator and replays its failure face. */
   bodySchema?: v.GenericSchema | undefined;
   /** Valibot schema for the query string (hono validator("query", ...));
-   * validated before the body, producing the same failure face. The
-   * validated value reaches the core through `request` query access or
-   * `queryValue`. */
+   * validated after authn, before the body, producing the same failure
+   * face. The validated value reaches the core as `query`. */
   querySchema?: v.GenericSchema | undefined;
   orgSources: Parameters<typeof organizationAccessMiddleware>[0]["sources"];
   /** false = the Hono face mounts no organization middleware here (e.g.
@@ -145,8 +144,9 @@ export async function serveWireRequest(
   return eventContext.run({ initiatorId }, async () => {
     if (config.querySchema) {
       // validator("query", ...) face: the search params as a plain record,
-      // validated BEFORE authn (hono mounts query validators with the
-      // route, ahead of the auth middleware).
+      // validated after authn (the hono chain authenticates first, then the
+      // route's query validator runs). Duplicate query keys: last wins,
+      // matching Object.fromEntries over the entries.
       const queryRecord = Object.fromEntries(
         new URL(request.url).searchParams.entries(),
       );

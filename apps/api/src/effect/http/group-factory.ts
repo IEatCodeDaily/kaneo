@@ -107,6 +107,7 @@ const serveEndpoint =
         const upstream = await serveWireRequest(raw.request.source as Request, {
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
+          querySchema: spec.querySchema,
           orgSources: spec.orgSources,
           orgAccess: spec.orgAccess,
           permission: spec.permission,

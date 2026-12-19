@@ -13,8 +13,9 @@ import type { WireEndpointConfig } from "./wire-executor";
 /**
  * F2-final wave A2 specs (KFL-438): task-template, external-link, search.
  * Same middleware implementations and the same cores as the Hono faces.
- * The search query validator replays hono's validator("query", ...) through
- * the executor's querySchema (validated before authn, same failure face).
+ * The search/external-link query validators replay hono's
+ * validator("query", ...) through the executor's querySchema (validated
+ * after authn, same failure face).
  */
 
 type Sources = WireEndpointConfig["orgSources"];
@@ -104,9 +105,27 @@ export const taskTemplateSpec: GroupSpec = {
   ],
 };
 
+// The hono face's httpUrl (external-link/index.ts): trim, 1..2048, and
+// http(s)-only - javascript:/data: URLs would be a stored-XSS vector in
+// the Resources list.
+const httpUrl = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "A URL is required"),
+  v.maxLength(2048, "URL is too long"),
+  v.check((value: string) => {
+    try {
+      const { protocol } = new URL(value);
+      return protocol === "http:" || protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Must be a valid http(s) URL"),
+);
+
 const externalLinkBody = v.object({
   taskId: v.string(),
-  url: v.pipe(v.string(), v.url()),
+  url: httpUrl,
   title: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(512)))),
 });
 
@@ -178,6 +197,7 @@ const searchQuery = v.object({
       v.minValue(1, "Limit must be at least 1"),
       v.maxValue(50, "Limit must not exceed 50"),
     ),
+    "20",
   ),
   userEmail: v.optional(v.pipe(v.string(), v.email())),
 });
@@ -200,7 +220,7 @@ export const searchSpec: GroupSpec = {
           type: query.type as Parameters<typeof globalSearchEffect>[0]["type"],
           organizationId: query.organizationId as string | undefined,
           boardId: query.boardId as string | undefined,
-          limit: query.limit as number | undefined,
+          limit: query.limit as string | number | undefined,
         }),
     },
   ],
