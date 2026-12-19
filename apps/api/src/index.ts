@@ -46,6 +46,7 @@ import {
 } from "./effect/http/group-specs-a2";
 import { activitySpec, flagSpec } from "./effect/http/group-specs-a2b";
 import { taskRelationSpec } from "./effect/http/group-specs-a3-relation";
+import { timeEntrySpec } from "./effect/http/group-specs-a3b-time-entry";
 import {
   columnWireHandler,
   createWireDispatchMiddleware,
@@ -846,6 +847,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       flagSpec,
       activitySpec,
       taskRelationSpec,
+      timeEntrySpec,
     ]) {
       const group = registerFactoryGroup(spec);
       api.use(
