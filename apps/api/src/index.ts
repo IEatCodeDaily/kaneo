@@ -45,6 +45,10 @@ import {
   taskTemplateSpec,
 } from "./effect/http/group-specs-a2";
 import {
+  activitySpec,
+  flagSpec,
+} from "./effect/http/group-specs-a2b";
+import {
   columnWireHandler,
   createWireDispatchMiddleware,
   labelWireHandler,
@@ -841,6 +845,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       taskTemplateSpec,
       externalLinkSpec,
       searchSpec,
+      flagSpec,
+      activitySpec,
     ]) {
       const group = registerFactoryGroup(spec);
       api.use(
