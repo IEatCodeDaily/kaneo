@@ -590,11 +590,11 @@ describe("API integration: F2-final wave A2b wire parity", () => {
 
     // Resolve, then includeResolved=true must still show the flag.
     mockAuthenticatedSession(memberA.user);
-    const honoFlag = JSON.parse(
-      await (
-        await honoFace(`/api/flag/task/${taskA.id}`)
-      ).text(),
-    ) as { id: string };
+    const honoFlagListText = await (
+      await honoFace(`/api/flag/task/${taskA.id}`)
+    ).text();
+    console.log("FLAGLIST-A", honoFlagListText.slice(0, 260));
+    const honoFlag = JSON.parse(honoFlagListText) as { id: string };
     mockAuthenticatedSession(memberB.user);
     const effectFlag = JSON.parse(
       await (
