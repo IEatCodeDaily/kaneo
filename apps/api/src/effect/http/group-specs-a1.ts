@@ -108,8 +108,9 @@ export const milestoneSpec: GroupSpec = {
         status: 410,
         body: { error: "Create milestones in a Project." },
       },
-      // Never invoked: inline endpoints are handled by the factory's
-      // literal-body path after the middleware chain (see the file doc).
+      // Never reached: inline endpoints are handled by the factory's
+      // literal-body path - the factory still invokes this stub to
+      // establish the 200 envelope before substituting (see the file doc).
       core: () => Effect.succeed(null),
     },
     {
