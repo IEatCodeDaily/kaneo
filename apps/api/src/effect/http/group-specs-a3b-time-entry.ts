@@ -64,10 +64,7 @@ export const timeEntrySpec: GroupSpec = {
           taskId: body.taskId as string,
           userId,
           startTime: new Date(body.startTime as string),
-          endTime:
-            typeof body.endTime === "string"
-              ? new Date(body.endTime)
-              : undefined,
+          endTime: body.endTime ? new Date(body.endTime as string) : undefined,
           description: body.description as string | undefined,
         }),
     },
@@ -82,10 +79,7 @@ export const timeEntrySpec: GroupSpec = {
         updateTimeEntryEffect({
           timeEntryId: params.id ?? "",
           startTime: new Date(body.startTime as string),
-          endTime:
-            typeof body.endTime === "string"
-              ? new Date(body.endTime)
-              : undefined,
+          endTime: body.endTime ? new Date(body.endTime as string) : undefined,
           description: body.description as string | undefined,
         }),
     },

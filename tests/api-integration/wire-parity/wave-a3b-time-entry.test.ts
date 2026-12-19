@@ -76,9 +76,6 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
       "userId",
       "createdAt",
       "updatedAt",
-      "startTime",
-      "endTime",
-      "duration",
     ];
     // Dates differ per face (session timezone); mask before comparing.
     const norm = (t: string) =>
@@ -111,6 +108,10 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(honoCreate.status).toBe(200);
     expect(effectCreate.headers.get("x-kaneo-face")).toBe("effect");
     expect(norm(effectCreateText)).toBe(norm(honoCreateText));
+    // The Date coercion is pinned exactly: the stored Date re-serializes to
+    // the same UTC instant the client sent.
+    expect(effectCreateText).toContain("2026-12-19T09:00:00.000Z");
+    expect(effectCreateText).toContain("2026-12-19T11:30:00.000Z");
     expect(sortedHeaders(effectCreate)).toBe(sortedHeaders(honoCreate));
 
     // GET /task/:taskId - the task-scoped list.
@@ -171,7 +172,7 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(sortedHeaders(effectUpdate)).toBe(sortedHeaders(honoUpdate));
   });
 
-  it("error faces: validation 400, nonexistent entry 404, foreign-task create - both faces", async () => {
+  it("error faces: validation 400, nonexistent-entry org-resolution 400, foreign-task 403 - both faces", async () => {
     const memberA = await createOrganizationMember({ role: "admin" });
     const memberB = await createOrganizationMember({ role: "admin" });
     const fixtureA = await createBoardFixture({
@@ -217,7 +218,7 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     );
     expect(sortedHeaders(effectInvalid)).toBe(sortedHeaders(honoInvalid));
 
-    // GET /:id for a nonexistent entry is the same 404.
+    // GET /:id for a nonexistent entry is the org-resolution 400.
     mockAuthenticatedSession(memberA.user);
     const honoMissing = await honoFace("/api/time-entry/no-such-entry");
     const honoMissingText = await honoMissing.text();
@@ -254,11 +255,45 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     );
     const effectForeignText = await effectForeign.text();
     expect(effectForeign.status).toBe(honoForeign.status);
-    expect([400, 403, 404]).toContain(honoForeign.status);
+    expect(honoForeign.status).toBe(403);
     expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody([])(effectForeignText)).toBe(
       normalizeBody([])(honoForeignText),
     );
     expect(sortedHeaders(effectForeign)).toBe(sortedHeaders(honoForeign));
+
+    // endTime:"" must mean ABSENT (the hono truthiness conversion), not an
+    // Invalid Date - the empty coercion parity pin.
+    mockAuthenticatedSession(memberB.user);
+    const honoEmpty = await honoFace(
+      "/api/time-entry",
+      jsonInit("POST", {
+        taskId: taskB.id,
+        startTime: "2026-12-19T09:00:00.000Z",
+        endTime: "",
+      }),
+    );
+    const honoEmptyText = await honoEmpty.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectEmpty = await effectFace(
+      "/api/time-entry",
+      jsonInit("POST", {
+        taskId: taskB.id,
+        startTime: "2026-12-19T09:00:00.000Z",
+        endTime: "",
+      }),
+    );
+    const effectEmptyText = await effectEmpty.text();
+    expect(effectEmpty.status).toBe(honoEmpty.status);
+    expect(honoEmpty.status).toBe(200);
+    expect(effectEmpty.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody(["id", "taskId", "userId", "createdAt", "updatedAt"])(
+      effectEmptyText.replace(/"2026-12-19[^"]*"/g, '"D"'),
+    )).toBe(
+      normalizeBody(["id", "taskId", "userId", "createdAt", "updatedAt"])(
+        honoEmptyText.replace(/"2026-12-19[^"]*"/g, '"D"'),
+      ),
+    );
+    expect(sortedHeaders(effectEmpty)).toBe(sortedHeaders(honoEmpty));
   });
 });
