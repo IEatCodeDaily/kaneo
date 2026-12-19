@@ -107,12 +107,18 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
       slashProbe.status,
       (await slashProbe.text()).slice(0, 140),
     );
+    // The list payload nests the per-face task/board identity.
     const relationVolatile = [
       "id",
       "sourceTaskId",
       "targetTaskId",
       "createdAt",
       "updatedAt",
+      "taskNumber",
+      "boardId",
+      "boardName",
+      "organizationId",
+      "userId",
     ];
 
     // POST / (the promoted fromSourceTask resolution).
