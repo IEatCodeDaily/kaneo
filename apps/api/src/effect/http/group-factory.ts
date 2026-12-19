@@ -75,7 +75,7 @@ const effectSchemaFor = (path: string): Schema.Schema<Record<string, string>> =>
     ),
   );
 
-/** "/milestone/:id" -> /^\/api\/milestone\/([^/]+)$/ with group prefix. */
+/** "/milestone/:id" -> /^\/api\/milestone\/([^/;]{1,100})$/ with group prefix. */
 const regexFor = (prefix: string, path: string): RegExp => {
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const segments = path
@@ -180,6 +180,9 @@ export const buildGroupApi = (spec: GroupSpec) => {
   const api: any = HttpApi.make(`kaneo-${spec.id}`).add(
     group.prefix(spec.prefix),
   );
+  // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator
+  // note above - HttpApiBuilder.group's handler-chain type is equally
+  // table-internal.
   const handlers: any = HttpApiBuilder.group(api, spec.id, (handlers: any) => {
     let chain = handlers;
     for (const [id, serve] of handlerEntries) {

@@ -63,6 +63,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(honoGet.status).toBe(200);
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     expect(await effectGet.text()).toBe(await honoGet.text());
+    expect(sortedHeaders(effectGet)).toBe(sortedHeaders(honoGet));
 
     // PUT upsert (independent boards per face)
     const fixtureA = await createBoardFixture({
@@ -132,6 +133,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(honoGet.status).toBe(200);
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     expect(await effectGet.text()).toBe(await honoGet.text());
+    expect(sortedHeaders(effectGet)).toBe(sortedHeaders(honoGet));
 
     const honoPost = await honoFace(
       `/api/milestone/board/${board.id}`,
@@ -440,9 +442,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(sneaky.headers.get("x-kaneo-face")).toBeNull();
     expect(sneaky.status).toBe(400);
     // A 101-char id would trip the effect router's param limit pre-auth.
-    const longId = "x".repeat(101);
-    const long = await app.request(`/api/comment/${longId}`);
+    // DELETE (unsafe): if the matcher let it through, the dispatcher would
+    // answer an unmarked 500; hono serving its own face proves the bypass.
+    const long = await app.request(`/api/comment/${longId}`, {
+      method: "DELETE",
+    });
     expect(long.headers.get("x-kaneo-face")).toBeNull();
+    expect(long.status).not.toBe(500);
   });
 
   it("comment: malformed JSON is the same 400 face on both sides", async () => {
@@ -539,12 +545,16 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
     const init = jsonInit("POST", { content: "list serialization probe" });
-    await honoFace(`/api/comment/${taskA.id}`, init);
-    await effectFace(`/api/comment/${taskB.id}`, init);
+    const postA = await honoFace(`/api/comment/${taskA.id}`, init);
+    const postB = await effectFace(`/api/comment/${taskB.id}`, init);
+    expect(postA.status).toBe(200);
+    expect(postB.status).toBe(200);
     const hono = await honoFace(`/api/comment/${taskA.id}`);
     const effect = await effectFace(`/api/comment/${taskB.id}`);
     expect(effect.status).toBe(hono.status);
     expect(hono.status).toBe(200);
+    const honoList = JSON.parse(await hono.text()) as unknown[];
+    expect(honoList.length).toBeGreaterThan(0);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     const volatile = ["id", "taskId", "createdAt", "updatedAt", "editedAt"];
     expect(normalizeBody(volatile)(await effect.text())).toBe(
