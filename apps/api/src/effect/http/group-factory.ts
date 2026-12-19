@@ -209,7 +209,25 @@ export const buildGroupApi = (spec: GroupSpec) => {
     const path = new URL(request.url).pathname;
     return matchers.some(
       ({ method, pattern }) => request.method === method && pattern.test(path),
+    ) || rootMatchers.some(
+      ({ method, pattern }) => request.method === method && pattern.test(path),
     );
   };
-  return { api, live, matches };
+  // Direct dispatch for root endpoints; returns undefined when the request
+  // is not one of them (the router handles everything else).
+  const serveRoot = (request: Request): Response | undefined => {
+    const path = new URL(request.url).pathname;
+    for (const { method, pattern } of rootMatchers) {
+      if (request.method === method && pattern.test(path)) {
+        const serve = rootEndpoints.get(method);
+        if (serve) {
+          return Effect.runPromise(
+            serve({ request: { source: request } }),
+          ) as unknown as Response;
+        }
+      }
+    }
+    return undefined;
+  };
+  return { api, live, matches, serveRoot };
 };
