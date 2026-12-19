@@ -35,11 +35,17 @@ import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
 import {
+  commentSpec,
+  milestoneSpec,
+  workflowRuleSpec,
+} from "./effect/http/group-specs-a1";
+import {
   columnWireHandler,
   createWireDispatchMiddleware,
   labelWireHandler,
   matchesColumnRoute,
   matchesLabelRoute,
+  registerFactoryGroup,
 } from "./effect/http/serve";
 import { drainEventHandlers, eventContext, shutdownEventBus } from "./events";
 import externalLink from "./external-link";
@@ -196,8 +202,9 @@ function buildContentDisposition(filename: string, inline: boolean) {
 }
 
 export function createApp(options: { effectWireFaces?: boolean } = {}) {
-  // F2a dual-serve shadow switch: when false, /api/label/* is served by the
-  // Hono routes only (the wire-parity suite's hono-face harness uses this).
+  // Dual-serve shadow switch: when false, ALL migrated groups (label,
+  // column, and the factory groups) are served by the Hono routes only
+  // (the wire-parity suites' hono-face harness uses this).
   const effectWireFaces = options.effectWireFaces ?? true;
   const app = new Hono<AppVariables>();
 
@@ -809,8 +816,9 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
   // F2a dual-serve: the Effect HttpApi face shadows the 8 declared label
   // routes INSIDE the chain, so the app-level CORS and cross-site-cookie
   // guards above still run for every request, whichever face serves it.
-  // Effect HttpApi faces for the migrated contract groups (label, column),
-  // registered BEFORE the auth middleware below: each face performs its own
+  // Effect HttpApi faces for the migrated contract groups - label, column,
+  // and the factory-declared workflow-rule, milestone and comment groups -
+  // registered BEFORE the auth middleware: each face performs its own
   // authentication (the same authenticateApiRequest implementation).
   if (effectWireFaces) {
     api.use(
@@ -821,6 +829,13 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       "/column/*",
       createWireDispatchMiddleware(matchesColumnRoute, columnWireHandler),
     );
+    for (const spec of [workflowRuleSpec, milestoneSpec, commentSpec]) {
+      const group = registerFactoryGroup(spec);
+      api.use(
+        `${spec.prefix.replace("/api", "")}/*`,
+        createWireDispatchMiddleware(group.matches, group.serve),
+      );
+    }
   }
 
   api.use("*", async (c, next) => {

@@ -69,12 +69,17 @@ export type WireEndpointConfig = {
    * hono standard-validator and replays its failure face. */
   bodySchema?: v.GenericSchema | undefined;
   orgSources: Parameters<typeof organizationAccessMiddleware>[0]["sources"];
+  /** false = the Hono face mounts no organization middleware here (e.g.
+   * user-scoped avatar routes); the executor then skips it too. */
+  orgAccess?: boolean | undefined;
   permission?: Record<string, string[]>;
   core: (inputs: {
     params: Record<string, string>;
     body: Record<string, unknown>;
     userId: string;
     organizationId: string;
+    /** The raw request - for cores that read query strings. */
+    request: Request;
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
@@ -152,13 +157,15 @@ export async function serveWireRequest(
       bodyValue = result.value;
     }
 
-    try {
-      await organizationAccessMiddleware({ sources: config.orgSources })(
-        context,
-        next,
-      );
-    } catch (error) {
-      return handleAppError(error, context);
+    if (config.orgAccess !== false) {
+      try {
+        await organizationAccessMiddleware({ sources: config.orgSources })(
+          context,
+          next,
+        );
+      } catch (error) {
+        return handleAppError(error, context);
+      }
     }
 
     if (config.permission) {
@@ -176,6 +183,7 @@ export async function serveWireRequest(
           body: (bodyValue as Record<string, unknown>) ?? {},
           userId,
           organizationId: (vars.get("organizationId") as string) ?? "",
+          request,
         }),
       );
       return wireJson(result);
