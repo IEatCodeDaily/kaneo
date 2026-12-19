@@ -553,6 +553,7 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     );
     expect(effectRaise.status).toBe(200);
     expect(effectRaise.headers.get("x-kaneo-face")).toBe("effect");
+    // The /mine payload echoes the per-face task/board/org identity.
     const mineVolatile = [
       "id",
       "taskId",
@@ -563,6 +564,10 @@ describe("API integration: F2-final wave A2b wire parity", () => {
       "createdAt",
       "updatedAt",
       "resolvedAt",
+      "boardId",
+      "boardName",
+      "organizationId",
+      "taskNumber",
     ];
 
     mockAuthenticatedSession(memberA.user);
