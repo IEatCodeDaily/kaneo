@@ -72,7 +72,9 @@ export async function ensureTestDatabaseMigrated() {
       // Session advisory lock on a dedicated connection serializes concurrent
       // vitest workers: drizzle migrate on a fresh DB is not concurrency-safe
       // (two workers raced into the same FK ALTER and one got 42710).
-      const lock = new Client({ connectionString });
+      const lock = new Client({
+    connectionString: process.env.DATABASE_URL,
+  });
       await lock.connect();
       try {
         await lock.query("SELECT pg_advisory_lock(727411)");
@@ -122,22 +124,36 @@ export async function resetTestDatabase() {
       END $$;
     `);
 
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await db.execute(truncate);
-      return;
-    } catch (error) {
-      const cause = error instanceof Error ? error.cause : undefined;
-      const code =
-        cause && typeof cause === "object" && "code" in cause
-          ? cause.code
-          : undefined;
-      if (code !== "40P01" || attempt === 3) throw error;
+  // Serialize resets across concurrent vitest workers with the same
+  // advisory lock the migration uses: two workers truncating concurrently
+  // race each other's fixtures mid-test (FK/unique violations surface as
+  // random cross-suite failures).
+  const lock = new Client({
+    connectionString: process.env.DATABASE_URL,
+  });
+  await lock.connect();
+  try {
+    await lock.query("SELECT pg_advisory_lock(727411)");
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await db.execute(truncate);
+        return;
+      } catch (error) {
+        const cause = error instanceof Error ? error.cause : undefined;
+        const code =
+          cause && typeof cause === "object" && "code" in cause
+            ? cause.code
+            : undefined;
+        if (code !== "40P01" || attempt === 3) throw error;
 
-      // PostgreSQL deadlocks are transaction-retry conditions. Fire-and-forget
-      // event work can briefly race the next test's ACCESS EXCLUSIVE locks;
-      // back off until that work releases its relation locks.
-      await new Promise((resolve) => setTimeout(resolve, attempt * 250));
+        // PostgreSQL deadlocks are transaction-retry conditions. Fire-and-forget
+        // event work can briefly race the next test's ACCESS EXCLUSIVE locks;
+        // back off until that work releases its relation locks.
+        await new Promise((resolve) => setTimeout(resolve, attempt * 250));
+      }
     }
+  } finally {
+    await lock.query("SELECT pg_advisory_unlock(727411)");
+    await lock.end();
   }
 }
