@@ -115,6 +115,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(normalizeBody(delVolatile)(await effectDel.text())).toBe(
       normalizeBody(delVolatile)(await honoDel.text()),
     );
+    expect(sortedHeaders(effectDel)).toBe(sortedHeaders(honoDel));
   });
 
   it("milestone: GET list, POST 410 inline face, GET unknown - both faces", async () => {
@@ -300,7 +301,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     });
     const { mockAnonymousSession } = await import("../helpers/auth");
     mockAnonymousSession();
-    const app = (await import("../../../apps/api/src/index")).createApp().app;
     const hono = await honoFace(
       `/api/milestone/board/${board.id}`,
       jsonInit("POST", { name: "Nope" }),
@@ -320,8 +320,8 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     const member = await createOrganizationMember();
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
-    const app = (await import("../../../apps/api/src/index")).createApp().app;
-    const response = await app.request("/api/workflow-rule/x/y", {
+    const { createApp } = await import("../../../apps/api/src/index");
+    const response = await createApp().app.request("/api/workflow-rule/x/y", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: "x" }),
@@ -416,5 +416,141 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(normalizeBody(volatile)(await effectDel.text())).toBe(
       normalizeBody(volatile)(honoDelText),
     );
+  });
+
+  it("router parity: ';'-suffixed and over-long ids bypass the Effect dispatch", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const taskA = await seedTask(
+      fixtureA.board.id,
+      fixtureA.columns.todo.id,
+      member.user.id,
+      1,
+    );
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+    const app = (await import("../../../apps/api/src/index")).createApp().app;
+    // A ';' in the id would be delimiter-split by the effect router (serving
+    // <task> where hono sees <task>;junk); the matcher's [^/;] guard keeps
+    // it on the Hono face - no marker, hono's own response.
+    const sneaky = await app.request(`/api/comment/${taskA.id};junk`);
+    expect(sneaky.headers.get("x-kaneo-face")).toBeNull();
+    const direct = await app.request(`/api/comment/${taskA.id}`);
+    expect(direct.status).toBe(sneaky.status);
+    // A 101-char id would trip the effect router's param limit pre-auth.
+    const longId = "x".repeat(101);
+    const long = await app.request(`/api/comment/${longId}`);
+    expect(long.headers.get("x-kaneo-face")).toBeNull();
+  });
+
+  it("comment: malformed JSON is the same 400 face on both sides", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const taskA = await seedTask(
+      fixtureA.board.id,
+      fixtureA.columns.todo.id,
+      member.user.id,
+      1,
+    );
+    const taskB = await seedTask(
+      fixtureB.board.id,
+      fixtureB.columns.todo.id,
+      member.user.id,
+      2,
+    );
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+    const hono = await honoFace(`/api/comment/${taskA.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{oops",
+    });
+    const effect = await effectFace(`/api/comment/${taskB.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{oops",
+    });
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(400);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(await effect.text()).toBe(await hono.text());
+    expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
+  });
+
+  it("workflow-rule: invalid body is the same validation-400 on both sides", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+    const hono = await honoFace(
+      `/api/workflow-rule/${fixtureA.board.id}`,
+      jsonInit("PUT", { integrationType: 42, eventType: "x", columnId: "y" }),
+    );
+    const effect = await effectFace(
+      `/api/workflow-rule/${fixtureB.board.id}`,
+      jsonInit("PUT", { integrationType: 42, eventType: "x", columnId: "y" }),
+    );
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(400);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody([])(await effect.text())).toBe(
+      normalizeBody([])(await hono.text()),
+    );
+  });
+
+  it("comment: read-after-write GET pins list serialization on both faces", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board B",
+    });
+    const taskA = await seedTask(
+      fixtureA.board.id,
+      fixtureA.columns.todo.id,
+      member.user.id,
+      1,
+    );
+    const taskB = await seedTask(
+      fixtureB.board.id,
+      fixtureB.columns.todo.id,
+      member.user.id,
+      2,
+    );
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    mockAuthenticatedSession(member.user);
+    const init = jsonInit("POST", { content: "list serialization probe" });
+    await honoFace(`/api/comment/${taskA.id}`, init);
+    await effectFace(`/api/comment/${taskB.id}`, init);
+    const hono = await honoFace(`/api/comment/${taskA.id}`);
+    const effect = await effectFace(`/api/comment/${taskB.id}`);
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(200);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    const volatile = ["id", "taskId", "createdAt", "updatedAt", "editedAt"];
+    expect(normalizeBody(volatile)(await effect.text())).toBe(
+      normalizeBody(volatile)(await hono.text()),
+    );
+    expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
   });
 });

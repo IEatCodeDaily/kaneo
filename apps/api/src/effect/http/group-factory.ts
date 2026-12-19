@@ -149,6 +149,8 @@ export const buildGroupApi = (spec: GroupSpec) => {
       params: Schema.Schema<Record<string, string>>;
       success: Schema.Schema<void>;
     },
+  // biome-ignore lint/suspicious/noExplicitAny: constructed endpoint type
+  // is table-internal (see the accumulator note).
   ): any => {
     switch (method) {
       case "GET":

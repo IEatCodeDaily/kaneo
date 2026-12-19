@@ -38,6 +38,46 @@ export const normalizeBody =
     return out;
   };
 
+mport type * as v from "valibot";
+import { describe, expect, it } from "vitest";
+import { createApp } from "../../../apps/api/src/index";
+import {
+  mockAnonymousSession,
+  mockAuthenticatedSession,
+} from "../helpers/auth";
+
+/**
+ * F2-final shared wire-parity harness (KFL-438): drives BOTH faces through
+ * the real app chain for a declared case table. Every parity suite in the
+ * bulk waves is data; the mechanics live here once.
+ */
+
+export const honoFace = (path: string, init?: RequestInit) =>
+  createApp({ effectWireFaces: false }).app.request(path, init);
+
+export const effectFace = (path: string, init?: RequestInit) =>
+  createApp().app.request(path, init);
+
+export const sortedHeaders = (response: Response): string =>
+  [...response.headers.entries()]
+    .filter(([key]) => key !== "x-kaneo-face")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n");
+
+export const normalizeBody =
+  (fields: readonly string[]) =>
+  (body: string): string => {
+    let out = body;
+    for (const field of fields) {
+      out = out.replace(
+        new RegExp(`"${field}":[^,\\}]*`, "g"),
+        `"${field}":"V"`,
+      );
+    }
+    return out;
+  };
+
 export type WireCase = {
   /** Case name (assertion message). */
   readonly name: string;

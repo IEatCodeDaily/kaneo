@@ -142,7 +142,11 @@ export const milestoneSpec: GroupSpec = {
       orgSources: fromBoard,
       permission: { board: ["update"] },
       core: ({ params, body }) =>
-        updateMilestoneEffect(params.boardId ?? "", params.id ?? "", body),
+        updateMilestoneEffect(
+          params.boardId ?? "",
+          params.id ?? "",
+          body as Parameters<typeof updateMilestoneEffect>[2],
+        ),
     },
     {
       id: "deleteMilestone",
