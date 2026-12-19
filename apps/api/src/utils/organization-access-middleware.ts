@@ -394,6 +394,11 @@ async function lookupOrganizationId(
         return null;
     }
   } catch (error) {
+    // Deliberate faces (the task-relation promotion's 404s) propagate;
+    // unexpected lookup errors degrade to null like before.
+    if (error instanceof HTTPException) {
+      throw error;
+    }
     console.error(`Error looking up organizationId for ${resource}:`, error);
     return null;
   }
