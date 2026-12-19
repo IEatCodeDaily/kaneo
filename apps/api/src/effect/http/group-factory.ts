@@ -191,14 +191,19 @@ export const buildGroupApi = (spec: GroupSpec) => {
     handlerEntries.push([
       endpoint.id,
       (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-        Effect.promise(async () =>
-          HttpServerResponse.raw(
-            await serveEndpointRaw(endpoint)(
-              raw.request.source as Request,
-              raw.params ?? {},
-            ),
-          ),
-        ),
+        Effect.promise(async () => {
+          const r = await serveEndpointRaw(endpoint)(
+            raw.request.source as Request,
+            raw.params ?? {},
+          );
+          console.log(
+            "HANDLER-DEBUG",
+            endpoint.id,
+            r.status,
+            r.headers.get("x-kaneo-face"),
+          );
+          return HttpServerResponse.raw(r);
+        }),
     ]);
   }
   // Root endpoints ("/") do not survive the effect router's registration
