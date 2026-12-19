@@ -68,6 +68,10 @@ export type WireEndpointConfig = {
   /** Valibot schema for the JSON body; the executor validates with the
    * hono standard-validator and replays its failure face. */
   bodySchema?: v.GenericSchema | undefined;
+  /** Valibot schema for the query string (hono validator("query", ...));
+   * validated after authn, before the body, producing the same failure
+   * face. The validated value reaches the core as `query`. */
+  querySchema?: v.GenericSchema | undefined;
   orgSources: Parameters<typeof organizationAccessMiddleware>[0]["sources"];
   /** false = the Hono face mounts no organization middleware here (e.g.
    * user-scoped avatar routes); the executor then skips it too. */
@@ -78,6 +82,8 @@ export type WireEndpointConfig = {
     body: Record<string, unknown>;
     userId: string;
     organizationId: string;
+    /** The validated query object (querySchema), {} when absent. */
+    query: Record<string, unknown>;
     /** The raw request - for cores that read query strings. */
     request: Request;
   }) => Effect.Effect<unknown, unknown, never>;
@@ -99,6 +105,7 @@ export async function serveWireRequest(
   // authenticateApiRequest passes (the hono chain authenticates first),
   // and a malformed body can never leave an unhandled promise behind.
   let bodyValue: unknown = {};
+  let queryValue: Record<string, unknown> = {};
   let bodyRead: Promise<unknown> | undefined;
   const readBody = () => {
     bodyRead ??= request.json();
@@ -135,6 +142,21 @@ export async function serveWireRequest(
         : userId;
 
   return eventContext.run({ initiatorId }, async () => {
+    if (config.querySchema) {
+      // validator("query", ...) face: the search params as a plain record,
+      // validated after authn (the hono chain authenticates first, then the
+      // route's query validator runs). Duplicate query keys: last wins,
+      // matching Object.fromEntries over the entries.
+      const queryRecord = Object.fromEntries(
+        new URL(request.url).searchParams.entries(),
+      );
+      const queryResult =
+        await config.querySchema["~standard"].validate(queryRecord);
+      if (queryResult.issues) {
+        return wireValidationFailure(queryRecord, [...queryResult.issues]);
+      }
+      queryValue = queryResult.value as Record<string, unknown>;
+    }
     if (config.bodySchema) {
       // validator("json", ...) face: parse failures are the malformed-json
       // 400 before schema validation even runs.
@@ -181,6 +203,7 @@ export async function serveWireRequest(
         config.core({
           params: config.params,
           body: (bodyValue as Record<string, unknown>) ?? {},
+          query: queryValue,
           userId,
           organizationId: (vars.get("organizationId") as string) ?? "",
           request,

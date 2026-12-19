@@ -40,6 +40,11 @@ import {
   workflowRuleSpec,
 } from "./effect/http/group-specs-a1";
 import {
+  externalLinkSpec,
+  searchSpec,
+  taskTemplateSpec,
+} from "./effect/http/group-specs-a2";
+import {
   columnWireHandler,
   createWireDispatchMiddleware,
   labelWireHandler,
@@ -829,7 +834,14 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       "/column/*",
       createWireDispatchMiddleware(matchesColumnRoute, columnWireHandler),
     );
-    for (const spec of [workflowRuleSpec, milestoneSpec, commentSpec]) {
+    for (const spec of [
+      workflowRuleSpec,
+      milestoneSpec,
+      commentSpec,
+      taskTemplateSpec,
+      externalLinkSpec,
+      searchSpec,
+    ]) {
       const group = registerFactoryGroup(spec);
       api.use(
         `${spec.prefix.replace("/api", "")}/*`,

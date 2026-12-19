@@ -38,6 +38,8 @@ export type EndpointSpec = {
   readonly path: string;
   /** Valibot schema for the JSON body, when the endpoint reads one. */
   readonly bodySchema?: v.GenericSchema | undefined;
+  /** Valibot schema for the query string (hono validator("query", ...)). */
+  readonly querySchema?: v.GenericSchema | undefined;
   /** organizationAccess sources, same shape as the Hono face's call. */
   readonly orgSources: WireEndpointConfig["orgSources"];
   /** requireOrganizationPermission resource map, when the Hono face has one. */
@@ -105,6 +107,7 @@ const serveEndpoint =
         const upstream = await serveWireRequest(raw.request.source as Request, {
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
+          querySchema: spec.querySchema,
           orgSources: spec.orgSources,
           orgAccess: spec.orgAccess,
           permission: spec.permission,
@@ -119,6 +122,7 @@ const serveEndpoint =
         response = await serveWireRequest(raw.request.source as Request, {
           params: raw.params ?? {},
           bodySchema: spec.bodySchema,
+          querySchema: spec.querySchema,
           orgSources: spec.orgSources,
           orgAccess: spec.orgAccess,
           permission: spec.permission,
@@ -131,9 +135,7 @@ const serveEndpoint =
     });
 
 export const buildGroupApi = (spec: GroupSpec) => {
-  // biome-ignore lint/suspicious/noExplicitAny: effect's HttpApiGroup
-  // accumulates a distinct table type per endpoint; dynamic loops cannot
-  // preserve that. Wire shapes are pinned by the parity suites.
+  // biome-ignore lint/suspicious/noExplicitAny: HttpApiGroup accumulates a distinct table type per endpoint; dynamic loops cannot preserve that (wire shapes are pinned by the parity suites)
   let group: any = HttpApiGroup.make(spec.id);
   const handlerEntries: Array<
     [
@@ -149,8 +151,7 @@ export const buildGroupApi = (spec: GroupSpec) => {
       params: Schema.Schema<Record<string, string>>;
       success: Schema.Schema<void>;
     },
-    // biome-ignore lint/suspicious/noExplicitAny: constructed endpoint type
-    // is table-internal (see the accumulator note).
+    // biome-ignore lint/suspicious/noExplicitAny: constructed endpoint type is table-internal (see the accumulator note)
   ): any => {
     switch (method) {
       case "GET":
@@ -175,14 +176,11 @@ export const buildGroupApi = (spec: GroupSpec) => {
     );
     handlerEntries.push([endpoint.id, serveEndpoint(endpoint)]);
   }
-  // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator
-  // note above.
+  // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator note above
   const api: any = HttpApi.make(`kaneo-${spec.id}`).add(
     group.prefix(spec.prefix),
   );
-  // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator
-  // note above - HttpApiBuilder.group's handler-chain type is equally
-  // table-internal.
+  // biome-ignore lint/suspicious/noExplicitAny: see the group accumulator note above; HttpApiBuilder.group's handler-chain type is equally table-internal
   const handlers: any = HttpApiBuilder.group(api, spec.id, (handlers: any) => {
     let chain = handlers;
     for (const [id, serve] of handlerEntries) {
