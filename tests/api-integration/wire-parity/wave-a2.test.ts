@@ -349,7 +349,10 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       expect(effect.status).toBe(hono.status);
       expect(hono.status).toBe(400);
       expect(effect.headers.get("x-kaneo-face")).toBe("effect");
-      expect(normalizeBody([])(effectText)).toBe(normalizeBody([])(honoText));
+      // the failure payload echoes the raw input incl. the per-face taskId
+      expect(normalizeBody(["taskId"])(effectText)).toBe(
+        normalizeBody(["taskId"])(honoText),
+      );
       expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
     }
 
