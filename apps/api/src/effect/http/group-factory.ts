@@ -99,54 +99,54 @@ const serveEndpointRaw =
     request: Request,
     routeParams: Record<string, string> = {},
   ): Promise<Response> => {
-      // Root endpoints ("/") register with the trailing slash on the effect
-      // router; normalize the incoming slash-less request so both spellings
-      // serve.
-      if (spec.path === "/" && !request.url.endsWith("/")) {
-        const url = new URL(request.url);
-        request = new Request(`${url.origin}${url.pathname}/`, {
-          method: request.method,
-          headers: request.headers,
-          body: request.body,
-          duplex: "half",
-        } as RequestInit);
-      }
-      const inline = spec.inline;
-      let response: Response;
-      if (inline) {
-        // The middleware chain (authn, org access, permission, validation)
-        // must still run and its faces must pass through: only when the
-        // executor reached the core (200 envelope) does the literal body
-        // with the real status replace it.
-        const upstream = await serveWireRequest(request, {
-          params: routeParams,
-          bodySchema: spec.bodySchema,
-          querySchema: spec.querySchema,
-          orgSources: spec.orgSources,
-          orgAccess: spec.orgAccess,
-          permission: spec.permission,
-          core: () => Effect.succeed(null),
-        });
-        if (upstream.status === 200) {
-          response = wireJson(inline.body, inline.status);
-        } else {
-          response = upstream;
-        }
+    // Root endpoints ("/") register with the trailing slash on the effect
+    // router; normalize the incoming slash-less request so both spellings
+    // serve.
+    if (spec.path === "/" && !request.url.endsWith("/")) {
+      const url = new URL(request.url);
+      request = new Request(`${url.origin}${url.pathname}/`, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+        duplex: "half",
+      } as RequestInit);
+    }
+    const inline = spec.inline;
+    let response: Response;
+    if (inline) {
+      // The middleware chain (authn, org access, permission, validation)
+      // must still run and its faces must pass through: only when the
+      // executor reached the core (200 envelope) does the literal body
+      // with the real status replace it.
+      const upstream = await serveWireRequest(request, {
+        params: routeParams,
+        bodySchema: spec.bodySchema,
+        querySchema: spec.querySchema,
+        orgSources: spec.orgSources,
+        orgAccess: spec.orgAccess,
+        permission: spec.permission,
+        core: () => Effect.succeed(null),
+      });
+      if (upstream.status === 200) {
+        response = wireJson(inline.body, inline.status);
       } else {
-        response = await serveWireRequest(request, {
-          params: routeParams,
-          bodySchema: spec.bodySchema,
-          querySchema: spec.querySchema,
-          orgSources: spec.orgSources,
-          orgAccess: spec.orgAccess,
-          permission: spec.permission,
-          core: spec.core,
-        });
+        response = upstream;
       }
-      // Mount visibility: which face served a response.
-      response.headers.set("x-kaneo-face", "effect");
-      return response;
-    };
+    } else {
+      response = await serveWireRequest(request, {
+        params: routeParams,
+        bodySchema: spec.bodySchema,
+        querySchema: spec.querySchema,
+        orgSources: spec.orgSources,
+        orgAccess: spec.orgAccess,
+        permission: spec.permission,
+        core: spec.core,
+      });
+    }
+    // Mount visibility: which face served a response.
+    response.headers.set("x-kaneo-face", "effect");
+    return response;
+  };
 
 export const buildGroupApi = (spec: GroupSpec) => {
   // biome-ignore lint/suspicious/noExplicitAny: HttpApiGroup accumulates a distinct table type per endpoint; dynamic loops cannot preserve that (wire shapes are pinned by the parity suites)
@@ -240,10 +240,15 @@ export const buildGroupApi = (spec: GroupSpec) => {
   }));
   const matches = (request: Request): boolean => {
     const path = new URL(request.url).pathname;
-    return matchers.some(
-      ({ method, pattern }) => request.method === method && pattern.test(path),
-    ) || rootMatchers.some(
-      ({ method, pattern }) => request.method === method && pattern.test(path),
+    return (
+      matchers.some(
+        ({ method, pattern }) =>
+          request.method === method && pattern.test(path),
+      ) ||
+      rootMatchers.some(
+        ({ method, pattern }) =>
+          request.method === method && pattern.test(path),
+      )
     );
   };
   // Direct dispatch for root endpoints; returns undefined when the request
