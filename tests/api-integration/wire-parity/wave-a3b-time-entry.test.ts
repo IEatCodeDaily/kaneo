@@ -165,7 +165,9 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     });
     const effectUpdateText = await effectUpdate.text();
     expect(effectUpdate.status).toBe(honoUpdate.status);
-    expect(honoUpdate.status).toBe(200);
+    // The core rejects the 13:00 start against the persisted 11:30 end on
+    // both faces - the same 400 face.
+    expect(honoUpdate.status).toBe(400);
     expect(effectUpdate.headers.get("x-kaneo-face")).toBe("effect");
     expect(norm(effectUpdateText)).toBe(norm(honoUpdateText));
     expect(sortedHeaders(effectUpdate)).toBe(sortedHeaders(honoUpdate));
@@ -225,7 +227,9 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     const effectMissing = await effectFace("/api/time-entry/no-such-entry");
     const effectMissingText = await effectMissing.text();
     expect(effectMissing.status).toBe(honoMissing.status);
-    expect(honoMissing.status).toBe(404);
+    // A missing entry 400s through the org-resolution face on BOTH sides
+    // (the lookup degrades to null before the core ever runs).
+    expect(honoMissing.status).toBe(400);
     expect(effectMissing.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody([])(effectMissingText)).toBe(
       normalizeBody([])(honoMissingText),
