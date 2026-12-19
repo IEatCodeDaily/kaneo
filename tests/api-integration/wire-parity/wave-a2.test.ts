@@ -387,4 +387,4 @@ it("search: limit defaults to the hono validator's 20 on both faces", async () =
   expect(await effect.text()).toBe(await hono.text());
   expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
 });
-})
+});
