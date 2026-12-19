@@ -589,11 +589,13 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     expect(sortedHeaders(effectMine)).toBe(sortedHeaders(honoMine));
 
     // Resolve, then includeResolved=true must still show the flag.
+    mockAuthenticatedSession(memberA.user);
     const honoFlag = JSON.parse(
       await (
         await honoFace(`/api/flag/task/${taskA.id}`)
       ).text(),
     ) as { id: string };
+    mockAuthenticatedSession(memberB.user);
     const effectFlag = JSON.parse(
       await (
         await effectFace(`/api/flag/task/${taskB.id}`)
