@@ -659,7 +659,8 @@ describe("API integration: F2-final wave A2b wire parity", () => {
     );
     const effectFallbackText = await effectFallback.text();
     expect(effectFallback.status).toBe(honoFallback.status);
-    expect(honoFallback.status).toBe(200);
+    // The core's not-found face (the fallback let it reach the task query).
+    expect(honoFallback.status).toBe(404);
     expect(effectFallback.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody([])(effectFallbackText)).toBe(
       normalizeBody([])(honoFallbackText),
