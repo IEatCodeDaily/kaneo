@@ -844,6 +844,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       searchSpec,
       flagSpec,
       activitySpec,
+      taskRelationSpec,
     ]) {
       const group = registerFactoryGroup(spec);
       api.use(

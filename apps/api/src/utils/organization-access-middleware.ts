@@ -201,6 +201,8 @@ async function lookupOrganizationId(
   resource:
     | "board"
     | "task"
+    | "sourceTask"
+    | "taskRelation"
     | "label"
     | "timeEntry"
     | "activity"
@@ -228,6 +230,48 @@ async function lookupOrganizationId(
           .where(eq(schema.projectTable.id, id))
           .limit(1);
         return project?.organizationId || null;
+      }
+
+      // Task-relation routes (KFL-438 core promotion): these cases preserve
+      // the faces the former inline resolvers threw byte-for-byte.
+      case "sourceTask": {
+        const [task] = await db
+          .select({ organizationId: schema.boardTable.organizationId })
+          .from(schema.taskTable)
+          .innerJoin(
+            schema.boardTable,
+            eq(schema.taskTable.boardId, schema.boardTable.id),
+          )
+          .where(eq(schema.taskTable.id, id))
+          .limit(1);
+        if (!task) {
+          throw new HTTPException(404, { message: "Source task not found" });
+        }
+        return task.organizationId;
+      }
+
+      case "taskRelation": {
+        const [rel] = await db
+          .select({ sourceTaskId: schema.taskRelationTable.sourceTaskId })
+          .from(schema.taskRelationTable)
+          .where(eq(schema.taskRelationTable.id, id))
+          .limit(1);
+        if (!rel) {
+          throw new HTTPException(404, { message: "Task relation not found" });
+        }
+        const [task] = await db
+          .select({ organizationId: schema.boardTable.organizationId })
+          .from(schema.taskTable)
+          .innerJoin(
+            schema.boardTable,
+            eq(schema.taskTable.boardId, schema.boardTable.id),
+          )
+          .where(eq(schema.taskTable.id, rel.sourceTaskId))
+          .limit(1);
+        if (!task) {
+          throw new HTTPException(404, { message: "Task not found" });
+        }
+        return task.organizationId;
       }
 
       case "task": {
@@ -442,6 +486,19 @@ export const organizationAccess = {
   fromProject: (idKey = "id") =>
     organizationAccessMiddleware({
       sources: [{ type: "lookup", resource: "project", idKey }],
+    }),
+
+  // Task-relation promotion (KFL-438): the POST / body's sourceTaskId and
+  // the DELETE /:id two-hop relation resolution, with the exact 404 faces
+  // the former inline resolvers threw.
+  fromSourceTask: (idKey = "sourceTaskId") =>
+    organizationAccessMiddleware({
+      sources: [{ type: "lookup", resource: "sourceTask", idKey }],
+    }),
+
+  fromTaskRelation: (idKey = "id") =>
+    organizationAccessMiddleware({
+      sources: [{ type: "lookup", resource: "taskRelation", idKey }],
     }),
 
   fromTask: (idKey = "id") =>
