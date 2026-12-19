@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import * as v from "valibot";
-import { renameBoardKey } from "../../identity/rename-identity";
 import { archiveBoardEffect } from "../../board/controllers/archive-board";
 import { createBoardEffect } from "../../board/controllers/create-board";
 import { deleteBoardEffect } from "../../board/controllers/delete-board";
@@ -8,8 +7,9 @@ import { getBoardEffect } from "../../board/controllers/get-board";
 import { getBoardsEffect } from "../../board/controllers/get-boards";
 import { unarchiveBoardEffect } from "../../board/controllers/unarchive-board";
 import { updateBoardEffect } from "../../board/controllers/update-board";
-import type { WireEndpointConfig } from "./wire-executor";
+import { renameBoardKey } from "../../identity/rename-identity";
 import type { GroupSpec } from "./group-factory";
+import type { WireEndpointConfig } from "./wire-executor";
 
 /**
  * F2-final wave A4 spec (KFL-438): board (8 routes). renameBoardKey is the
@@ -92,11 +92,7 @@ export const boardSpec: GroupSpec = {
       permission: { board: ["update"] },
       core: ({ params, organizationId, body }) =>
         Effect.promise(() =>
-          renameBoardKey(
-            params.id ?? "",
-            organizationId,
-            body.key as string,
-          ),
+          renameBoardKey(params.id ?? "", organizationId, body.key as string),
         ),
     },
     {

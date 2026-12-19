@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetTestDatabase } from "../helpers/database";
-import { createBoardFixture, createOrganizationMember } from "../helpers/fixtures";
 import {
-  effectFace,
-  honoFace,
-  normalizeBody,
-  sortedHeaders,
-} from "./harness";
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave A4 wire parity (KFL-438): board (8 routes).
@@ -168,9 +166,12 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
     });
     const honoArchiveText = await honoArchive.text();
     mockAuthenticatedSession(memberB.user);
-    const effectArchive = await effectFace(`/api/board/${effectBoard.id}/archive`, {
-      method: "PUT",
-    });
+    const effectArchive = await effectFace(
+      `/api/board/${effectBoard.id}/archive`,
+      {
+        method: "PUT",
+      },
+    );
     const effectArchiveText = await effectArchive.text();
     expect(effectArchive.status).toBe(honoArchive.status);
     expect(honoArchive.status).toBe(200);
