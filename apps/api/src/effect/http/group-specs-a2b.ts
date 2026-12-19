@@ -54,7 +54,10 @@ export const flagSpec: GroupSpec = {
         position: v.optional(v.number()),
       }),
       orgSources: fromBoard,
-      core: ({ body }) => createFlagTypeEffect(body),
+      core: ({ body }) =>
+        createFlagTypeEffect(
+          body as Parameters<typeof createFlagTypeEffect>[0],
+        ),
     },
     {
       id: "updateFlagType",
