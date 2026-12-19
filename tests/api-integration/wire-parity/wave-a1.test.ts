@@ -445,6 +445,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(sneaky.status).toBe(sneakyHono.status);
     expect(await sneaky.text()).toBe(await sneakyHono.text());
     // A 101-char id would trip the effect router's param limit pre-auth.
+    const longId = "x".repeat(101);
     // DELETE (unsafe): if the matcher let it through, the dispatcher would
     // answer an unmarked 500; hono serving its own face proves the bypass.
     const long = await app.request(`/api/comment/${longId}`, {
