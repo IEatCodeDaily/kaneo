@@ -97,6 +97,18 @@ const serveEndpoint =
   (spec: EndpointSpec) =>
   (raw: RawRequest): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
     Effect.promise(async () => {
+      // Root endpoints ("/") register with the trailing slash on the effect
+      // router; normalize the incoming slash-less request so both spellings
+      // serve.
+      if (spec.path === "/" && !raw.request.source.url.endsWith("/")) {
+        const url = new URL(raw.request.source.url);
+        raw.request.source = new Request(`${url.origin}${url.pathname}/`, {
+          method: raw.request.source.method,
+          headers: raw.request.source.headers,
+          body: raw.request.source.body,
+          duplex: "half",
+        } as RequestInit);
+      }
       const inline = spec.inline;
       let response: Response;
       if (inline) {
@@ -171,11 +183,8 @@ export const buildGroupApi = (spec: GroupSpec) => {
       params: effectSchemaFor(endpoint.path),
       success: Schema.Void,
     };
-    // A root endpoint ("/") must not produce "prefix + /" - the effect
-    // router registers the trailing slash and serves nothing without it.
-    const effectPath = endpoint.path === "/" ? "" : endpoint.path;
     group = group.add(
-      makeEndpoint(endpoint.method, endpoint.id, effectPath, options),
+      makeEndpoint(endpoint.method, endpoint.id, endpoint.path, options),
     );
     handlerEntries.push([endpoint.id, serveEndpoint(endpoint)]);
   }
