@@ -132,6 +132,14 @@ export const registerFactoryGroup = (
   const entry = {
     matches: built.matches,
     serve: async (request: Request): Promise<Response> => {
+      // Root endpoints bypass the effect router (their registration is
+      // unmatchable); the direct dispatch replays the identical chain.
+      const direct = built.serveRoot
+        ? await built.serveRoot(request)
+        : undefined;
+      if (direct) {
+        return direct;
+      }
       handlerCache ??= await (async () => {
         const web = HttpRouter.toWebHandler(
           Layer.provide(
