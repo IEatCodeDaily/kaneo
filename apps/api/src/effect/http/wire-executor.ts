@@ -34,6 +34,8 @@ type HonoContextShim = {
   readonly context: Context;
 };
 
+type WireContext = ReturnType<typeof makeWireContext>["context"];
+
 const makeWireContext = (
   request: Request,
   params: Record<string, string>,
@@ -88,6 +90,8 @@ export type WireEndpointConfig = {
     query: Record<string, unknown>;
     /** The raw request - for cores that read query strings. */
     request: Request;
+    /** The raw hono-context shim (user/userEmail set by authn). */
+    context: WireContext;
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
@@ -209,6 +213,7 @@ export async function serveWireRequest(
           userId,
           organizationId: (vars.get("organizationId") as string) ?? "",
           request,
+          context,
         }),
       );
       return wireJson(result);
