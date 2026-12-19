@@ -439,16 +439,23 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     // <task> where hono sees <task>;junk); the matcher's [^/;] guard keeps
     // it on the Hono face - no marker, hono's own response.
     const sneaky = await app.request(`/api/comment/${taskA.id};junk`);
+    const sneakyHono = await honoFace(`/api/comment/${taskA.id};junk`);
     expect(sneaky.headers.get("x-kaneo-face")).toBeNull();
-    expect(sneaky.status).toBe(400);
+    expect(sneakyHono.headers.get("x-kaneo-face")).toBeNull();
+    expect(sneaky.status).toBe(sneakyHono.status);
+    expect(await sneaky.text()).toBe(await sneakyHono.text());
     // A 101-char id would trip the effect router's param limit pre-auth.
     // DELETE (unsafe): if the matcher let it through, the dispatcher would
     // answer an unmarked 500; hono serving its own face proves the bypass.
     const long = await app.request(`/api/comment/${longId}`, {
       method: "DELETE",
     });
+    const longHono = await honoFace(`/api/comment/${longId}`, {
+      method: "DELETE",
+    });
     expect(long.headers.get("x-kaneo-face")).toBeNull();
-    expect(long.status).not.toBe(500);
+    expect(longHono.headers.get("x-kaneo-face")).toBeNull();
+    expect(long.status).toBe(longHono.status);
   });
 
   it("comment: malformed JSON is the same 400 face on both sides", async () => {
@@ -553,12 +560,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     const effect = await effectFace(`/api/comment/${taskB.id}`);
     expect(effect.status).toBe(hono.status);
     expect(hono.status).toBe(200);
-    const honoList = JSON.parse(await hono.text()) as unknown[];
+    const honoListText = await hono.text();
+    const honoList = JSON.parse(honoListText) as unknown[];
     expect(honoList.length).toBeGreaterThan(0);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     const volatile = ["id", "taskId", "createdAt", "updatedAt", "editedAt"];
     expect(normalizeBody(volatile)(await effect.text())).toBe(
-      normalizeBody(volatile)(await hono.text()),
+      normalizeBody(volatile)(honoListText),
     );
     expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
   });
