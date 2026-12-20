@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **238 sites in 67 files**, and every one of them is sanctioned in
+measures **240 sites in 70 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -364,10 +364,12 @@ catch-warn).
 | `gitea-integration/controllers/import-gitea-issues.ts`, `gitea-integration/index.ts`, `github-integration/controllers/import-issues.ts`, `github-integration/index.ts` | 7 | inline import-guard middleware (plain Hono) + pagination/per-row loop bodies plain inside ONE `Effect.tryPromise` (per-row failures land in `errors[]`, never an HTTP face) | E5 PR #150 flagged deltas 3 + boundary list |
 | `telegram-integration/controllers/telegram-controller.ts`, `telegram-integration/index.ts` | 2 | `parseTelegramIntegrationConfig`/config-guard 500 faces (pattern 4), controller config guard | E5 PR #150 |
 | `index.ts` | 14 | public-form 413 trust cap (pre-parse byte cap on an anonymous endpoint), asset/avatar serving family (Better Auth bearer-or-cookie glue + declared-plain storage boundary + deliberate 404-masking privacy authz), `authenticateApiRequest` catch-mapping 500s in auth middleware and ws upgrade handlers (ws files declared no-Effect) | final sweep (this section) |
-| `task/index.ts` | 8 | bulk-ops handler's defensive 401 duplicate of upstream middleware guarantees + value-required request-shape guard ahead of the migrated `bulkUpdateTasksEffect` core; asset-upload routes (request+finalize) over declared-plain `storage/s3.ts` faces | final sweep (this section) |
+| `task/index.ts` | 2 | bulk-ops handler's defensive 401 duplicate of upstream middleware guarantees + value-required request-shape guard ahead of the migrated `bulkUpdateTasksEffect` core (asset-upload faces moved to the promoted wave-A6 controllers) | final sweep (this section) |
+| `task/controllers/create-task-image-upload.ts`, `task/controllers/finalize-task-image-upload.ts` | 6 | asset-upload request/finalize faces (400 validation, 404 task context, 503 storage, 400 key-context) verbatim-moved out of the hono face by the wave-A6 code-motion promotion — both faces replay the same controllers | F2-final wave A6 |
+| `effect/http/group-specs-a6-task.ts` | 2 | the bulk guards replayed at the spec site (the hono face keeps its inline originals; each face runs its own copy of one shared logic, pinned by the parity suite) | F2-final wave A6 (sanctioned spec-site class, as A5's instance-admin gate) |
 | `project/index.ts`, `repo/repo-organization-access.ts`, `task-relation/index.ts` | 10 | inline `(c, next)` guard middleware resolving org context for the downstream permission middleware — the Hono contract layer permission middleware consumes | final sweep (this section) |
 | `project/controllers/create-project.ts`, `project/controllers/milestone-fields.ts`, `task/validate-task-fields.ts` | 8 | pure sync validators, each with its Effect twin (pattern 4 — twins consumed by the migrated cores) | conventions rule 4 |
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **238 sites / 67 files — census equals the sanctioned set exactly.**
+Total: **240 sites / 70 files — census equals the sanctioned set exactly.**
