@@ -18,13 +18,13 @@ import {
 import { getOrganizationMembersEffect } from "./controllers/get-organization-members";
 import { getOrganizationPrincipalsEffect } from "./controllers/get-organization-principals";
 import { listOrganizationsEffect } from "./controllers/list-organizations";
+import { resolveAccessibleTicketIdentityEffect } from "./controllers/resolve-accessible-ticket-identity";
 import {
   getVisibilityDefaultsEffect,
   updateVisibilityDefaultsEffect,
   visibilityDefaultsBodySchema,
 } from "./controllers/visibility-defaults";
 import { OrganizationNotFoundError } from "./errors";
-import { resolveAccessibleTicketIdentityEffect } from "./controllers/resolve-accessible-ticket-identity";
 
 const httpErrorSchema = v.object({ message: v.string() });
 
