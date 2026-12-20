@@ -37,6 +37,7 @@ const VOLATILE = [
   "sourceProjectId",
   "sourceBoardId",
   "destinationBoardId",
+  "slug",
 ] as const;
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -599,33 +600,8 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       memberB.user.id,
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoMove = await honoFace(
-      `/api/task/move/${taskA.id}`,
-      jsonInit("PUT", {
-        destinationBoardId: boardA2.board.id,
-        destinationStatus: "to-do",
-      }),
-    );
-    const honoMoveText = await honoMove.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectMove = await effectFace(
-      `/api/task/move/${taskB.id}`,
-      jsonInit("PUT", {
-        destinationBoardId: boardB2.board.id,
-        destinationStatus: "to-do",
-      }),
-    );
-    const effectMoveText = await effectMove.text();
-    compare(
-      "move",
-      honoMove.status,
-      effectMove.status,
-      honoMoveText,
-      effectMoveText,
-      effectMove.headers.get("x-kaneo-face"),
-    );
-
+    // Reorder + import run while the task is still on the source board;
+    // the move runs LAST (the reorder core rejects tasks on other boards).
     mockAuthenticatedSession(memberA.user);
     const honoReorder = await honoFace(
       `/api/task/reorder/${boardA1.board.id}`,
@@ -689,6 +665,34 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       effectImportText,
       effectImport.headers.get("x-kaneo-face"),
     );
+
+    // Move runs last: the task is on the source board until now.
+    mockAuthenticatedSession(memberA.user);
+    const honoMove = await honoFace(
+      `/api/task/move/${taskA.id}`,
+      jsonInit("PUT", {
+        destinationBoardId: boardA2.board.id,
+        destinationStatus: "to-do",
+      }),
+    );
+    const honoMoveText = await honoMove.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectMove = await effectFace(
+      `/api/task/move/${taskB.id}`,
+      jsonInit("PUT", {
+        destinationBoardId: boardB2.board.id,
+        destinationStatus: "to-do",
+      }),
+    );
+    const effectMoveText = await effectMove.text();
+    compare(
+      "move",
+      honoMove.status,
+      effectMove.status,
+      honoMoveText,
+      effectMoveText,
+      effectMove.headers.get("x-kaneo-face"),
+    );
   });
 
   it("trash lifecycle: soft delete, trash lists show it, restore, permanent delete - both faces", async () => {
@@ -701,24 +705,40 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       organizationId: memberB.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const taskA = await seedTask(
+    // Two tasks per face: one stays in trash for the permanent delete, the
+    // other comes back out for the restore.
+    const taskA1 = await seedTask(
       boardA.board.id,
       boardA.columns.todo.id,
       memberA.user.id,
+      { title: "Purge me" },
     );
-    const taskB = await seedTask(
+    const taskA2 = await seedTask(
+      boardA.board.id,
+      boardA.columns.todo.id,
+      memberA.user.id,
+      { title: "Restore me", number: 2 },
+    );
+    const taskB1 = await seedTask(
       boardB.board.id,
       boardB.columns.todo.id,
       memberB.user.id,
+      { title: "Purge me" },
+    );
+    const taskB2 = await seedTask(
+      boardB.board.id,
+      boardB.columns.todo.id,
+      memberB.user.id,
+      { title: "Restore me", number: 2 },
     );
 
     mockAuthenticatedSession(memberA.user);
-    const honoDelete = await honoFace(`/api/task/${taskA.id}`, {
+    const honoDelete = await honoFace(`/api/task/${taskA1.id}`, {
       method: "DELETE",
     });
     const honoDeleteText = await honoDelete.text();
     mockAuthenticatedSession(memberB.user);
-    const effectDelete = await effectFace(`/api/task/${taskB.id}`, {
+    const effectDelete = await effectFace(`/api/task/${taskB1.id}`, {
       method: "DELETE",
     });
     const effectDeleteText = await effectDelete.text();
@@ -730,6 +750,17 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       effectDeleteText,
       effectDelete.headers.get("x-kaneo-face"),
     );
+
+    mockAuthenticatedSession(memberA.user);
+    const honoDelete2 = await honoFace(`/api/task/${taskA2.id}`, {
+      method: "DELETE",
+    });
+    await honoDelete2.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectDelete2 = await effectFace(`/api/task/${taskB2.id}`, {
+      method: "DELETE",
+    });
+    await effectDelete2.text();
 
     mockAuthenticatedSession(memberA.user);
     const honoTrashList = await honoFace(
@@ -752,13 +783,13 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
 
     mockAuthenticatedSession(memberA.user);
     const honoRestore = await honoFace(
-      `/api/task/trash/${taskA.id}/restore`,
+      `/api/task/trash/${taskA2.id}/restore`,
       jsonInit("POST", {}),
     );
     const honoRestoreText = await honoRestore.text();
     mockAuthenticatedSession(memberB.user);
     const effectRestore = await effectFace(
-      `/api/task/trash/${taskB.id}/restore`,
+      `/api/task/trash/${taskB2.id}/restore`,
       jsonInit("POST", {}),
     );
     const effectRestoreText = await effectRestore.text();
@@ -772,12 +803,12 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     );
 
     mockAuthenticatedSession(memberA.user);
-    const honoPurge = await honoFace(`/api/task/trash/${taskA.id}`, {
+    const honoPurge = await honoFace(`/api/task/trash/${taskA1.id}`, {
       method: "DELETE",
     });
     const honoPurgeText = await honoPurge.text();
     mockAuthenticatedSession(memberB.user);
-    const effectPurge = await effectFace(`/api/task/trash/${taskB.id}`, {
+    const effectPurge = await effectFace(`/api/task/trash/${taskB1.id}`, {
       method: "DELETE",
     });
     const effectPurgeText = await effectPurge.text();
