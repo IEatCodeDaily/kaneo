@@ -34,6 +34,17 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+const firstDiff = (a: string, b: string): string => {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    if (a[i] !== b[i]) {
+      const lo = Math.max(0, i - 60);
+      return `at ${i}\n  effect: ...${a.slice(lo, i + 60)}...\n  hono:   ...${b.slice(lo, i + 60)}...`;
+    }
+  }
+  return a === b ? "equal" : `length ${a.length} vs ${b.length}`;
+};
+
 const compare = (
   label: string,
   honoStatus: number,
@@ -46,10 +57,12 @@ const compare = (
   expect(effectStatus, `status for ${label}`).toBe(honoStatus);
   expect(honoStatus, `expected ${label}`).toBe(expectedStatus);
   expect(effectMarker, `marker for ${label}`).toBe("effect");
+  const effectNormalized = normalizeBody(VOLATILE)(effectText);
+  const honoNormalized = normalizeBody(VOLATILE)(honoText);
   expect(
-    normalizeBody(VOLATILE)(effectText),
-    `body for ${label}`,
-  ).toBe(normalizeBody(VOLATILE)(honoText));
+    effectNormalized,
+    `body for ${label} differs ${firstDiff(effectNormalized, honoNormalized)}`,
+  ).toBe(honoNormalized);
 };
 
 const seedTask = async (
@@ -818,13 +831,16 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       }),
     );
     const effectPresignText = await effectPresign.text();
-    compare(
-      "image presign",
-      honoPresign.status,
-      effectPresign.status,
-      honoPresignText,
-      effectPresignText,
-      effectPresign.headers.get("x-kaneo-face"),
+    // key/url embed per-call timestamps + random ids: mask them for the
+    // byte compare (the wrong-key 400 and finalize/asset checks below pin
+    // the security-relevant key context).
+    const storageVolatile = (body: string) =>
+      normalizeBody([...VOLATILE, "key", "url"])(body);
+    expect(effectPresign.status).toBe(honoPresign.status);
+    expect(honoPresign.status).toBe(200);
+    expect(effectPresign.headers.get("x-kaneo-face")).toBe("effect");
+    expect(storageVolatile(effectPresignText)).toBe(
+      storageVolatile(honoPresignText),
     );
 
     // finalize: key must embed the task context. Wrong key -> 400 both faces.
@@ -890,8 +906,9 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     );
     const effectFinalizeText = await effectFinalize.text();
     // The url embeds the asset id and the request origin (identical here);
-    // normalize the asset id itself.
-    const finalizeVolatile = normalizeBody(VOLATILE);
+    // normalize the asset id itself plus the per-call storage key.
+    const finalizeVolatile = (body: string) =>
+      normalizeBody([...VOLATILE, "key", "url"])(body);
     expect(effectFinalize.status).toBe(honoFinalize.status);
     expect(honoFinalize.status).toBe(200);
     expect(effectFinalize.headers.get("x-kaneo-face")).toBe("effect");
@@ -998,6 +1015,7 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       honoGuardText,
       effectGuardText,
       effectGuard.headers.get("x-kaneo-face"),
+      400,
     );
     expect(honoGuard.status).toBe(400);
     expect(honoGuardText).toContain("Value is required");
