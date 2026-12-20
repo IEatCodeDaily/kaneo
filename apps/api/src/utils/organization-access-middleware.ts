@@ -555,6 +555,16 @@ export const organizationAccess = {
       sources: [{ type: "lookup", resource: "board", idKey }],
     }),
 
+  // Task-group spec (wave A6): the exported source arrays so the Effect
+  // face resolves org through ONE definition with the hono helpers.
+  taskBoardSources: (idKey = "boardId"): OrganizationIdSource[] => [
+    { type: "lookup", resource: "board", idKey },
+  ],
+  taskSources: (idKey = "id"): OrganizationIdSource[] => [
+    { type: "lookup", resource: "task", idKey },
+    { type: "query", key: "organizationId" },
+  ],
+
   fromProject: (idKey = "id") =>
     organizationAccessMiddleware({
       sources: [{ type: "lookup", resource: "project", idKey }],

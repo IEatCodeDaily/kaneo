@@ -1,36 +1,24 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
-import {
-  assetTable,
-  boardTable,
-  organizationTable,
-  taskTable,
-} from "../database/schema";
 import { runRoute } from "../effect/route";
 import { getTaskRepoItemLinks } from "../repo/controllers/repo-task-links";
 import { taskSchema } from "../schemas";
-import {
-  assertTaskImageKeyMatchesContext,
-  createTaskImageUploadUrl,
-  isImageContentType,
-  validateTaskAssetUploadInput,
-} from "../storage/s3";
-import { normalizeApiServerUrl } from "../utils/openapi-spec";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
 import { bulkUpdateTasksEffect } from "./controllers/bulk-update-tasks";
 import { createTaskEffect } from "./controllers/create-task";
+import { createTaskImageUpload } from "./controllers/create-task-image-upload";
 import { deleteTaskEffect } from "./controllers/delete-task";
 import { exportTasksEffect } from "./controllers/export-tasks";
+import { finalizeTaskImageUpload } from "./controllers/finalize-task-image-upload";
 import { getMyTasksEffect } from "./controllers/get-my-tasks";
 import { getTaskEffect } from "./controllers/get-task";
 import { getTasksEffect } from "./controllers/get-tasks";
 import { getTrashedTasksEffect } from "./controllers/get-trashed-tasks";
 import { importTasksEffect } from "./controllers/import-tasks";
+import { listParentCandidates } from "./controllers/list-parent-candidates";
 import { moveTaskEffect } from "./controllers/move-task";
 import { permanentlyDeleteTaskEffect } from "./controllers/permanently-delete-task";
 import { reorderTasksEffect } from "./controllers/reorder-tasks";
@@ -61,26 +49,7 @@ const task = new Hono<{
     organizationAccess.fromParam("organizationId"),
     async (c) => {
       const { organizationId } = c.req.valid("param");
-      return c.json(
-        await db
-          .select({
-            id: taskTable.id,
-            title: taskTable.title,
-            number: taskTable.number,
-            boardId: boardTable.id,
-            boardName: boardTable.name,
-            boardSlug: boardTable.slug,
-          })
-          .from(taskTable)
-          .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-          .where(
-            and(
-              eq(boardTable.organizationId, organizationId),
-              isNull(taskTable.deletedAt),
-            ),
-          )
-          .orderBy(asc(boardTable.name), asc(taskTable.number)),
-      );
+      return c.json(await listParentCandidates(organizationId));
     },
   )
   .get(
@@ -1064,55 +1033,13 @@ const task = new Hono<{
       const { id } = c.req.valid("param");
       const { filename, contentType, size, surface } = c.req.valid("json");
 
-      try {
-        validateTaskAssetUploadInput(contentType, size);
-      } catch (error) {
-        throw new HTTPException(400, {
-          message:
-            error instanceof Error
-              ? error.message
-              : "Invalid image upload request",
-        });
-      }
-
-      const [taskContext] = await db
-        .select({
-          taskId: taskTable.id,
-          boardId: taskTable.boardId,
-          organizationId: organizationTable.id,
-        })
-        .from(taskTable)
-        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-        .innerJoin(
-          organizationTable,
-          eq(boardTable.organizationId, organizationTable.id),
-        )
-        .where(eq(taskTable.id, id))
-        .limit(1);
-
-      if (!taskContext) {
-        throw new HTTPException(404, { message: "Task not found" });
-      }
-
-      try {
-        const upload = await createTaskImageUploadUrl({
-          organizationId: taskContext.organizationId,
-          boardId: taskContext.boardId,
-          taskId: taskContext.taskId,
-          surface,
-          filename,
-          contentType,
-        });
-
-        return c.json(upload);
-      } catch (error) {
-        throw new HTTPException(503, {
-          message:
-            error instanceof Error
-              ? error.message
-              : "Image uploads are not configured",
-        });
-      }
+      const upload = await createTaskImageUpload(id, {
+        filename,
+        contentType,
+        size,
+        surface,
+      });
+      return c.json(upload);
     },
   )
   .post(
@@ -1149,99 +1076,13 @@ const task = new Hono<{
       const { key, filename, contentType, size, surface } = c.req.valid("json");
       const userId = c.get("userId");
 
-      try {
-        validateTaskAssetUploadInput(contentType, size);
-      } catch (error) {
-        throw new HTTPException(400, {
-          message:
-            error instanceof Error
-              ? error.message
-              : "Invalid image upload request",
-        });
-      }
-
-      const [taskContext] = await db
-        .select({
-          taskId: taskTable.id,
-          boardId: taskTable.boardId,
-          organizationId: organizationTable.id,
-        })
-        .from(taskTable)
-        .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
-        .innerJoin(
-          organizationTable,
-          eq(boardTable.organizationId, organizationTable.id),
-        )
-        .where(eq(taskTable.id, id))
-        .limit(1);
-
-      if (!taskContext) {
-        throw new HTTPException(404, { message: "Task not found" });
-      }
-
-      const normalizedKey = key.trim();
-      if (
-        !assertTaskImageKeyMatchesContext(normalizedKey, {
-          organizationId: taskContext.organizationId,
-          boardId: taskContext.boardId,
-          taskId: taskContext.taskId,
-          surface,
-        })
-      ) {
-        throw new HTTPException(400, {
-          message: "Image upload key does not match the task context.",
-        });
-      }
-
-      const [existingAsset] = await db
-        .select({ id: assetTable.id })
-        .from(assetTable)
-        .where(eq(assetTable.objectKey, normalizedKey))
-        .limit(1);
-
-      const [asset] = existingAsset
-        ? await db
-            .update(assetTable)
-            .set({
-              organizationId: taskContext.organizationId,
-              boardId: taskContext.boardId,
-              taskId: taskContext.taskId,
-              filename,
-              mimeType: contentType,
-              size,
-              kind: isImageContentType(contentType) ? "image" : "attachment",
-              surface,
-              createdBy: userId || null,
-            })
-            .where(eq(assetTable.id, existingAsset.id))
-            .returning({
-              id: assetTable.id,
-            })
-        : await db
-            .insert(assetTable)
-            .values({
-              organizationId: taskContext.organizationId,
-              boardId: taskContext.boardId,
-              taskId: taskContext.taskId,
-              objectKey: normalizedKey,
-              filename,
-              mimeType: contentType,
-              size,
-              kind: isImageContentType(contentType) ? "image" : "attachment",
-              surface,
-              createdBy: userId || null,
-            })
-            .returning({
-              id: assetTable.id,
-            });
-
-      const apiBaseUrl = normalizeApiServerUrl(
-        process.env.KANEO_API_URL || new URL(c.req.url).origin,
+      const asset = await finalizeTaskImageUpload(
+        id,
+        { key, filename, contentType, size, surface },
+        userId,
+        new URL(c.req.url).origin,
       );
-      return c.json({
-        id: asset.id,
-        url: `${apiBaseUrl}/asset/${asset.id}`,
-      });
+      return c.json(asset);
     },
   )
   .put(
