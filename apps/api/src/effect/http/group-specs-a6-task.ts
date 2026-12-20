@@ -508,16 +508,20 @@ export const taskSpec: GroupSpec = {
       orgSources: fromTask(),
       permission: { task: ["update"] },
       core: ({ params, body }) =>
-        // Promoted controller; its HTTPException faces (400/404/503) pass
-        // through runRoute's toHttpException exactly like the hono face.
-        Effect.tryPromise(() =>
-          createTaskImageUpload(params.id ?? "", {
-            filename: body.filename as string,
-            contentType: body.contentType as string,
-            size: body.size as number,
-            surface: body.surface as "description" | "comment",
-          }),
-        ),
+        // Promoted controller; the object form keeps its HTTPException faces
+        // (400/404/503) on the error channel so runRoute maps them through
+        // toHttpException exactly like the hono face (the shorthand turns
+        // rejections into UnknownError defects -> 500).
+        Effect.tryPromise({
+          try: () =>
+            createTaskImageUpload(params.id ?? "", {
+              filename: body.filename as string,
+              contentType: body.contentType as string,
+              size: body.size as number,
+              surface: body.surface as "description" | "comment",
+            }),
+          catch: (error: unknown) => error,
+        }),
     },
     {
       id: "finalizeTaskImageUpload",
@@ -533,20 +537,22 @@ export const taskSpec: GroupSpec = {
       orgSources: fromTask(),
       permission: { task: ["update"] },
       core: ({ params, body, userId, request }) =>
-        Effect.tryPromise(() =>
-          finalizeTaskImageUpload(
-            params.id ?? "",
-            {
-              key: body.key as string,
-              filename: body.filename as string,
-              contentType: body.contentType as string,
-              size: body.size as number,
-              surface: body.surface as "description" | "comment",
-            },
-            userId,
-            new URL(request.url).origin,
-          ),
-        ),
+        Effect.tryPromise({
+          try: () =>
+            finalizeTaskImageUpload(
+              params.id ?? "",
+              {
+                key: body.key as string,
+                filename: body.filename as string,
+                contentType: body.contentType as string,
+                size: body.size as number,
+                surface: body.surface as "description" | "comment",
+              },
+              userId,
+              new URL(request.url).origin,
+            ),
+          catch: (error: unknown) => error,
+        }),
     },
     {
       id: "updateTaskDescription",
