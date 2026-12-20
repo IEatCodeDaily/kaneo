@@ -43,14 +43,12 @@ export const organizationSpec: GroupSpec = {
       orgSources: [],
       orgAccess: false,
       core: ({ params, userId, context }) =>
-        resolveAccessibleTicketIdentityEffect(
+        (resolveAccessibleTicketIdentityEffect(
           params.organizationSlug ?? "",
           params.ticketKey ?? "",
           userId,
-          (
-            context.get("apiKey") as { id: string } | null | undefined
-          )?.id,
-        ),
+          (context.get("apiKey") as { id: string } | null | undefined)?.id,
+        ) as unknown as Effect.Effect<unknown, unknown, never>),
     },
     {
       id: "listIdentityAliases",
