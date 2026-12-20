@@ -187,7 +187,9 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     );
     const effectSlugText = await effectSlug.text();
     expect(effectSlug.status).toBe(honoSlug.status);
-    expect(honoSlug.status).toBe(200);
+    // Fixture users are never instance admins: both faces answer the
+    // promoted inline gate's 403.
+    expect(honoSlug.status).toBe(403);
     expect(effectSlug.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody(orgVolatile.concat(["slug"]))(effectSlugText)).toBe(
       normalizeBody(orgVolatile.concat(["slug"]))(honoSlugText),
