@@ -1,18 +1,19 @@
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
-import { listParentCandidates } from "../../task/controllers/list-parent-candidates";
-import { createTaskImageUpload } from "../../task/controllers/create-task-image-upload";
-import { finalizeTaskImageUpload } from "../../task/controllers/finalize-task-image-upload";
+import { getTaskRepoItemLinksEffect } from "../../repo/controllers/repo-task-links";
 import { bulkUpdateTasksEffect } from "../../task/controllers/bulk-update-tasks";
 import { createTaskEffect } from "../../task/controllers/create-task";
+import { createTaskImageUpload } from "../../task/controllers/create-task-image-upload";
 import { deleteTaskEffect } from "../../task/controllers/delete-task";
 import { exportTasksEffect } from "../../task/controllers/export-tasks";
+import { finalizeTaskImageUpload } from "../../task/controllers/finalize-task-image-upload";
 import { getMyTasksEffect } from "../../task/controllers/get-my-tasks";
 import { getTaskEffect } from "../../task/controllers/get-task";
 import { getTasksEffect } from "../../task/controllers/get-tasks";
 import { getTrashedTasksEffect } from "../../task/controllers/get-trashed-tasks";
 import { importTasksEffect } from "../../task/controllers/import-tasks";
+import { listParentCandidates } from "../../task/controllers/list-parent-candidates";
 import { moveTaskEffect } from "../../task/controllers/move-task";
 import { permanentlyDeleteTaskEffect } from "../../task/controllers/permanently-delete-task";
 import { reorderTasksEffect } from "../../task/controllers/reorder-tasks";
@@ -29,7 +30,6 @@ import { updateTaskDueDateEffect } from "../../task/controllers/update-task-due-
 import { updateTaskPriorityEffect } from "../../task/controllers/update-task-priority";
 import { updateTaskStatusEffect } from "../../task/controllers/update-task-status";
 import { updateTaskTitleEffect } from "../../task/controllers/update-task-title";
-import { getTaskRepoItemLinksEffect } from "../../repo/controllers/repo-task-links";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
 import { organizationAccess } from "../../utils/organization-access-middleware";
 import type { GroupSpec } from "./group-factory";
@@ -118,8 +118,7 @@ export const taskSpec: GroupSpec = {
           dueAfter: v.optional(v.string()),
         }),
       ),
-      core: ({ params, query }) =>
-        getTasksEffect(params.boardId ?? "", query),
+      core: ({ params, query }) => getTasksEffect(params.boardId ?? "", query),
     },
     {
       id: "reorderTasks",
@@ -353,8 +352,7 @@ export const taskSpec: GroupSpec = {
       path: "/trash/:id/restore",
       orgSources: fromTask(),
       permission: { task: ["delete"] },
-      core: ({ params, userId }) =>
-        restoreTaskEffect(params.id ?? "", userId),
+      core: ({ params, userId }) => restoreTaskEffect(params.id ?? "", userId),
     },
     {
       id: "permanentlyDeleteTask",

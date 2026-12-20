@@ -354,9 +354,7 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       );
       const honoResText = await honoRes.text();
       const effectBody =
-        testCase.label === "assignee user"
-          ? { userId: memberB.user.id }
-          : body;
+        testCase.label === "assignee user" ? { userId: memberB.user.id } : body;
       mockAuthenticatedSession(memberB.user);
       const effectRes = await effectFace(
         testCase.path(taskB.id),
@@ -521,9 +519,7 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     );
 
     mockAuthenticatedSession(memberA.user);
-    const honoTrashOrg = await honoFace(
-      `/api/task/trash/organization/${orgA}`,
-    );
+    const honoTrashOrg = await honoFace(`/api/task/trash/organization/${orgA}`);
     const honoTrashOrgText = await honoTrashOrg.text();
     mockAuthenticatedSession(memberB.user);
     const effectTrashOrg = await effectFace(
@@ -1183,9 +1179,7 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
 
     // Org-resolution face: unknown board id.
     mockAuthenticatedSession(memberA.user);
-    const honoUnknownBoard = await honoFace(
-      `/api/task/tasks/${randomUUID()}`,
-    );
+    const honoUnknownBoard = await honoFace(`/api/task/tasks/${randomUUID()}`);
     const honoUnknownBoardText = await honoUnknownBoard.text();
     mockAuthenticatedSession(memberB.user);
     const effectUnknownBoard = await effectFace(
