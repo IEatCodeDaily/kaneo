@@ -1,8 +1,7 @@
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
-import { publishEvent } from "../../events";
-import { OrganizationNotFoundError } from "../../organization/errors";
 import * as v from "valibot";
+import { publishEvent } from "../../events";
 import { listIdentityAliasesEffect } from "../../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../../identity/rename-identity";
 import {
@@ -18,6 +17,7 @@ import {
   updateVisibilityDefaultsEffect,
   visibilityDefaultsBodySchema,
 } from "../../organization/controllers/visibility-defaults";
+import { OrganizationNotFoundError } from "../../organization/errors";
 import { isInstanceAdmin } from "../../utils/is-instance-admin";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";

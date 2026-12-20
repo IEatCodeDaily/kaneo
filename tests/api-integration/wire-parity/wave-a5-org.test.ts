@@ -253,9 +253,9 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     expect(effectSlug.status).toBe(honoSlug.status);
     expect(honoSlug.status).toBe(200);
     expect(effectSlug.headers.get("x-kaneo-face")).toBe("effect");
-    expect(
-      normalizeBody(orgVolatile.concat(["slug"]))(effectSlugText),
-    ).toBe(normalizeBody(orgVolatile.concat(["slug"]))(honoSlugText));
+    expect(normalizeBody(orgVolatile.concat(["slug"]))(effectSlugText)).toBe(
+      normalizeBody(orgVolatile.concat(["slug"]))(honoSlugText),
+    );
     expect(sortedHeaders(effectSlug)).toBe(sortedHeaders(honoSlug));
 
     // Avatar save/delete on each face.
