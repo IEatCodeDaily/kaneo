@@ -315,12 +315,15 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     // Give each board a KEY ALIAS + a numbered task; the ticket key is
     // <alias>-<number>.
     const { eq } = await import("drizzle-orm");
-    await db.insert(schema.boardKeyAliasTable).values({
+    const { boardKeyAliasTable } = await import(
+      "../../../apps/api/src/database/schema"
+    );
+    await db.insert(boardKeyAliasTable).values({
       organizationId: memberA.organization.id,
       boardId: fixtureA.board.id,
       key: "A5X",
     });
-    await db.insert(schema.boardKeyAliasTable).values({
+    await db.insert(boardKeyAliasTable).values({
       organizationId: memberB.organization.id,
       boardId: fixtureB.board.id,
       key: "A5X",
