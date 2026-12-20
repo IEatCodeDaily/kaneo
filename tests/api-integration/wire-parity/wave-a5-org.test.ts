@@ -312,17 +312,35 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
-    // Give each board a key + a numbered task; the ticket key is
-    // <boardKey>-<number>.
+    // Give each board a KEY ALIAS + a numbered task; the ticket key is
+    // <alias>-<number>.
     const { eq } = await import("drizzle-orm");
-    await db
-      .update(schema.boardTable)
-      .set({ key: "A5X" })
-      .where(eq(schema.boardTable.id, fixtureA.board.id));
-    await db
-      .update(schema.boardTable)
-      .set({ key: "A5X" })
-      .where(eq(schema.boardTable.id, fixtureB.board.id));
+    await db.insert(schema.boardKeyAliasTable).values({
+      organizationId: memberA.organization.id,
+      boardId: fixtureA.board.id,
+      key: "A5X",
+    });
+    await db.insert(schema.boardKeyAliasTable).values({
+      organizationId: memberB.organization.id,
+      boardId: fixtureB.board.id,
+      key: "A5X",
+    });
+    await db.insert(schema.taskTable).values({
+      boardId: fixtureA.board.id,
+      columnId: fixtureA.columns.todo.id,
+      userId: memberA.user.id,
+      title: "A5 ticket task",
+      number: 1,
+      position: 0,
+    });
+    await db.insert(schema.taskTable).values({
+      boardId: fixtureB.board.id,
+      columnId: fixtureB.columns.todo.id,
+      userId: memberB.user.id,
+      title: "A5 ticket task",
+      number: 1,
+      position: 0,
+    });
     const slugA = fixtureA.organization.slug;
     const slugB = fixtureB.organization.slug;
 
