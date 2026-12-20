@@ -370,6 +370,7 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
         "organizationId",
         "boardId",
         "title",
+        "key",
       ])(effectTicketText),
     ).toBe(
       normalizeBody([
@@ -380,6 +381,7 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
         "organizationId",
         "boardId",
         "title",
+        "key",
       ])(honoTicketText),
     );
     expect(sortedHeaders(effectTicket)).toBe(sortedHeaders(honoTicket));
