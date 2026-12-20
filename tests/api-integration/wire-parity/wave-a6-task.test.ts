@@ -41,6 +41,7 @@ const VOLATILE = [
   "boardSlug",
   "detailVersion",
   "importedAt",
+  "exportedAt",
 ] as const;
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
