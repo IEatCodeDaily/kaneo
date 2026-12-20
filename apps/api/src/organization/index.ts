@@ -5,15 +5,11 @@ import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { runRoute } from "../effect/route";
 import { publishEvent } from "../events";
-import { IdentityNotFoundError } from "../identity/errors";
 import { listIdentityAliasesEffect } from "../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../identity/rename-identity";
-import { resolveTicketIdentityEffect } from "../identity/resolve-ticket-identity";
-import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { isInstanceAdmin } from "../utils/is-instance-admin";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import { validateOrganizationAccess } from "../utils/validate-organization-access";
 import {
   deleteOrganizationAvatarEffect,
   MAX_AVATAR_BYTES,
@@ -22,6 +18,7 @@ import {
 import { getOrganizationMembersEffect } from "./controllers/get-organization-members";
 import { getOrganizationPrincipalsEffect } from "./controllers/get-organization-principals";
 import { listOrganizationsEffect } from "./controllers/list-organizations";
+import { resolveAccessibleTicketIdentityEffect } from "./controllers/resolve-accessible-ticket-identity";
 import {
   getVisibilityDefaultsEffect,
   updateVisibilityDefaultsEffect,
@@ -36,44 +33,6 @@ const httpErrorSchema = v.object({ message: v.string() });
  * denied, resource hidden, db error alike) into a bare 404 "Ticket not
  * found" — the typed wrapper keeps that face byte-identically.
  */
-const resolveAccessibleTicketIdentityEffect = Effect.fn(
-  "organization.resolveAccessibleTicketIdentity",
-)(function* (
-  organizationSlug: string,
-  ticketKey: string,
-  userId: string,
-  apiKeyId: string | undefined,
-) {
-  // The pre-migration resolve ran OUTSIDE the handler's try/catch: a db
-  // failure surfaces raw (500), only access-check failures collapse to 404.
-  const identity = yield* resolveTicketIdentityEffect(
-    organizationSlug,
-    ticketKey,
-  );
-  if (!identity) {
-    return yield* new IdentityNotFoundError({ message: "Ticket not found" });
-  }
-  yield* Effect.tryPromise({
-    try: async () => {
-      await validateOrganizationAccess(
-        userId,
-        identity.organization.id,
-        apiKeyId,
-      );
-      const privilege = await getResourcePrivilege({
-        organizationId: identity.organization.id,
-        resourceType: "board",
-        resourceId: identity.board.id,
-        userId,
-      });
-      if (!privilegeAllows(privilege, "view")) throw new Error("denied");
-      return true;
-    },
-    catch: () => new IdentityNotFoundError({ message: "Ticket not found" }),
-  });
-  return identity;
-});
-
 const avatarResponseSchema = v.object({
   id: v.string(),
   url: v.string(),
