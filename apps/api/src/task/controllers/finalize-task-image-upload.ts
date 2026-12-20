@@ -37,9 +37,7 @@ export async function finalizeTaskImageUpload(
   } catch (error) {
     throw new HTTPException(400, {
       message:
-        error instanceof Error
-          ? error.message
-          : "Invalid image upload request",
+        error instanceof Error ? error.message : "Invalid image upload request",
     });
   }
 
