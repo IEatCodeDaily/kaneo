@@ -13,6 +13,7 @@ import { getTaskEffect } from "../../task/controllers/get-task";
 import { getTasksEffect } from "../../task/controllers/get-tasks";
 import { getTrashedTasksEffect } from "../../task/controllers/get-trashed-tasks";
 import { importTasksEffect } from "../../task/controllers/import-tasks";
+import type { ImportTask } from "../../task/controllers/import-tasks";
 import { listParentCandidates } from "../../task/controllers/list-parent-candidates";
 import { moveTaskEffect } from "../../task/controllers/move-task";
 import { permanentlyDeleteTaskEffect } from "../../task/controllers/permanently-delete-task";
@@ -85,7 +86,14 @@ export const taskSpec: GroupSpec = {
         getMyTasksEffect({
           userId,
           organizationId: query.organizationId as string | undefined,
-          relation: (query.relation as string | undefined) ?? "all",
+          relation:
+            (query.relation as
+              | "assigned"
+              | "created"
+              | "team"
+              | "followed"
+              | "all"
+              | undefined) ?? "all",
           includeCompleted: query.includeCompleted === "true",
           limit: query.limit as number | undefined,
           offset: query.offset as number | undefined,
@@ -326,7 +334,7 @@ export const taskSpec: GroupSpec = {
       core: ({ params, body, userId }) =>
         importTasksEffect(
           params.boardId ?? "",
-          body.tasks as Array<Record<string, unknown>>,
+          body.tasks as ImportTask[],
           userId,
         ),
     },
