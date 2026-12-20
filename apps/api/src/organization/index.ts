@@ -7,11 +7,9 @@ import { runRoute } from "../effect/route";
 import { publishEvent } from "../events";
 import { listIdentityAliasesEffect } from "../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../identity/rename-identity";
-import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { isInstanceAdmin } from "../utils/is-instance-admin";
 import { organizationAccess } from "../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../utils/require-organization-permission";
-import { validateOrganizationAccess } from "../utils/validate-organization-access";
 import {
   deleteOrganizationAvatarEffect,
   MAX_AVATAR_BYTES,
