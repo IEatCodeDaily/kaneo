@@ -1,5 +1,7 @@
 import { Effect } from "effect";
+import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
+import { isInstanceAdmin } from "../../utils/is-instance-admin";
 import { listIdentityAliasesEffect } from "../../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../../identity/rename-identity";
 import { deleteOrganizationAvatarEffect } from "../../organization/avatar";
@@ -64,8 +66,20 @@ export const organizationSpec: GroupSpec = {
       path: "/:organizationId/slug",
       bodySchema: v.object({ slug: v.string() }),
       orgSources: fromParamOrg,
-      core: ({ organizationId, body }) =>
-        renameOrganizationSlugEffect(organizationId, body.slug as string),
+      core: ({ organizationId, body, context }) =>
+        Effect.promise(async () => {
+          // The hono face's inline instance-admin gate (403 "Instance
+          // administrator required") precedes the rename.
+          if (!(await isInstanceAdmin(context))) {
+            throw new HTTPException(403, {
+              message: "Instance administrator required",
+            });
+          }
+          return renameOrganizationSlugEffect(
+            organizationId,
+            body.slug as string,
+          );
+        }),
     },
     {
       id: "listOrganizations",

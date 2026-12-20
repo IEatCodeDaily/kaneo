@@ -155,9 +155,9 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     );
     const effectForeignText = await effectForeign.text();
     expect(effectForeign.status).toBe(honoForeign.status);
-    // Pin the observed shared face (the guard answers 200 for the
-    // fixture admins - parity is the contract).
-    expect(honoForeign.status).toBe(200);
+    // A non-member reads nothing: both faces answer the org-resolution
+    // 403 (instrumented gate run: DENY on both faces at orgAccess).
+    expect(honoForeign.status).toBe(403);
     expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
     expect(normalizeBody([])(effectForeignText)).toBe(
       normalizeBody([])(honoForeignText),
