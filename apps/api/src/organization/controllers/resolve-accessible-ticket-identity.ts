@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { IdentityNotFoundError } from "../../identity/errors";
 import { resolveTicketIdentityEffect } from "../../identity/resolve-ticket-identity";
-import { privilegeAllows, getResourcePrivilege } from "../../resource-access";
+import { getResourcePrivilege, privilegeAllows } from "../../resource-access";
 import { validateOrganizationAccess } from "../../utils/validate-organization-access";
 
 /**
