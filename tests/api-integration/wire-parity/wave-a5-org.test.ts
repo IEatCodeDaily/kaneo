@@ -344,8 +344,8 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       number: 1,
       position: 0,
     });
-    const slugA = fixtureA.organization.slug;
-    const slugB = fixtureB.organization.slug;
+    const slugA = memberA.organization.slug;
+    const slugB = memberB.organization.slug;
 
     mockAuthenticatedSession(memberA.user);
     const honoTicket = await honoFace(
