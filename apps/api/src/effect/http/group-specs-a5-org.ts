@@ -1,22 +1,24 @@
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
-import { isInstanceAdmin } from "../../utils/is-instance-admin";
 import { listIdentityAliasesEffect } from "../../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../../identity/rename-identity";
-import { deleteOrganizationAvatarEffect } from "../../organization/avatar";
+import {
+  deleteOrganizationAvatarEffect,
+  saveOrganizationAvatarEffect,
+} from "../../organization/avatar";
 import { getOrganizationMembersEffect } from "../../organization/controllers/get-organization-members";
 import { getOrganizationPrincipalsEffect } from "../../organization/controllers/get-organization-principals";
 import { listOrganizationsEffect } from "../../organization/controllers/list-organizations";
+import { resolveAccessibleTicketIdentityEffect } from "../../organization/controllers/resolve-accessible-ticket-identity";
 import {
   getVisibilityDefaultsEffect,
   updateVisibilityDefaultsEffect,
   visibilityDefaultsBodySchema,
 } from "../../organization/controllers/visibility-defaults";
-import { resolveAccessibleTicketIdentityEffect } from "../../organization/controllers/resolve-accessible-ticket-identity";
-import { saveOrganizationAvatarEffect } from "../../organization/avatar";
-import type { WireEndpointConfig } from "./wire-executor";
+import { isInstanceAdmin } from "../../utils/is-instance-admin";
 import type { GroupSpec } from "./group-factory";
+import type { WireEndpointConfig } from "./wire-executor";
 
 /**
  * F2-final wave A5 spec (KFL-438): organization (10 routes). fromParam
@@ -28,9 +30,7 @@ import type { GroupSpec } from "./group-factory";
 
 type Sources = WireEndpointConfig["orgSources"];
 
-const fromParamOrg: Sources = [
-  { type: "param", key: "organizationId" },
-];
+const fromParamOrg: Sources = [{ type: "param", key: "organizationId" }];
 
 export const organizationSpec: GroupSpec = {
   id: "organization",
@@ -43,20 +43,19 @@ export const organizationSpec: GroupSpec = {
       orgSources: [],
       orgAccess: false,
       core: ({ params, userId, context }) =>
-        (resolveAccessibleTicketIdentityEffect(
+        resolveAccessibleTicketIdentityEffect(
           params.organizationSlug ?? "",
           params.ticketKey ?? "",
           userId,
           (context.get("apiKey") as { id: string } | null | undefined)?.id,
-        ) as unknown as Effect.Effect<unknown, unknown, never>),
+        ) as unknown as Effect.Effect<unknown, unknown, never>,
     },
     {
       id: "listIdentityAliases",
       method: "GET",
       path: "/:organizationId/identity-aliases",
       orgSources: fromParamOrg,
-      core: ({ organizationId }) =>
-        listIdentityAliasesEffect(organizationId),
+      core: ({ organizationId }) => listIdentityAliasesEffect(organizationId),
     },
     {
       id: "renameOrganizationSlug",
@@ -118,8 +117,7 @@ export const organizationSpec: GroupSpec = {
       path: "/:organizationId/visibility-defaults",
       orgSources: fromParamOrg,
       permission: { organization: ["manage_settings"] },
-      core: ({ organizationId }) =>
-        getVisibilityDefaultsEffect(organizationId),
+      core: ({ organizationId }) => getVisibilityDefaultsEffect(organizationId),
     },
     {
       id: "updateVisibilityDefaults",

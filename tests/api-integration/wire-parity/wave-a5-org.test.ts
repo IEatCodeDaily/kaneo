@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetTestDatabase } from "../helpers/database";
-import { createBoardFixture, createOrganizationMember } from "../helpers/fixtures";
 import {
-  effectFace,
-  honoFace,
-  normalizeBody,
-  sortedHeaders,
-} from "./harness";
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave A5 wire parity (KFL-438): organization (10 routes).
