@@ -38,6 +38,7 @@ const VOLATILE = [
   "sourceBoardId",
   "destinationBoardId",
   "slug",
+  "boardSlug",
   "detailVersion",
   "importedAt",
 ] as const;
@@ -919,6 +920,7 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       honoBadKeyText,
       effectBadKeyText,
       effectBadKey.headers.get("x-kaneo-face"),
+      400,
     );
     expect(honoBadKey.status).toBe(400);
 
