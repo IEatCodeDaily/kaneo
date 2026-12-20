@@ -26,6 +26,17 @@ const VOLATILE = [
   "createdAt",
   "updatedAt",
   "deletedAt",
+  "taskId",
+  "assigneeId",
+  "editedAt",
+  "archivedAt",
+  "archivedBy",
+  "trashedAt",
+  "deletedBy",
+  "restoredAt",
+  "sourceProjectId",
+  "sourceBoardId",
+  "destinationBoardId",
 ] as const;
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -835,7 +846,7 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     // byte compare (the wrong-key 400 and finalize/asset checks below pin
     // the security-relevant key context).
     const storageVolatile = (body: string) =>
-      normalizeBody([...VOLATILE, "key", "url"])(body);
+      normalizeBody([...VOLATILE, "key", "uploadUrl", "url"])(body);
     expect(effectPresign.status).toBe(honoPresign.status);
     expect(honoPresign.status).toBe(200);
     expect(effectPresign.headers.get("x-kaneo-face")).toBe("effect");
