@@ -358,10 +358,29 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     );
     const effectTicketText = await effectTicket.text();
     expect(effectTicket.status).toBe(honoTicket.status);
-    expect([200, 400, 404]).toContain(honoTicket.status);
+    expect(honoTicket.status).toBe(200);
     expect(effectTicket.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectTicketText)).toBe(
-      normalizeBody([])(honoTicketText),
+    // The resolved identity echoes per-face ids/slugs/keys.
+    expect(
+      normalizeBody([
+        "ticketId",
+        "ticketKey",
+        "id",
+        "slug",
+        "organizationId",
+        "boardId",
+        "title",
+      ])(effectTicketText),
+    ).toBe(
+      normalizeBody([
+        "ticketId",
+        "ticketKey",
+        "id",
+        "slug",
+        "organizationId",
+        "boardId",
+        "title",
+      ])(honoTicketText),
     );
     expect(sortedHeaders(effectTicket)).toBe(sortedHeaders(honoTicket));
   });
