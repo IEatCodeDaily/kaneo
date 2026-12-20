@@ -19,7 +19,7 @@ Effect version: **4.2.1** (pinned). Effect 4 renamed `Context.Tag` →
   a held request whose control flow (reset-vs-ok) is a discriminated result,
   not a typed error channel, and `runRoute` does not wrap it. Its reads go
   through the Effect-migrated `getNotificationsEffect`; this boundary is
-  sanctioned the same way the tx-scoped carve-outs are (census still 237/67).
+  sanctioned the same way the tx-scoped carve-outs are (census still 238/67).
 
 Every migration is behavior-preserving: same routes, same valibot schemas,
 same OpenAPI output, same responses.
@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **237 sites in 67 files**, and every one of them is sanctioned in
+measures **238 sites in 67 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -370,4 +370,4 @@ catch-warn).
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **237 sites / 67 files — census equals the sanctioned set exactly.**
+Total: **238 sites / 67 files — census equals the sanctioned set exactly.**

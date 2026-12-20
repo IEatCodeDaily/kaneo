@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
+import { publishEvent } from "../../events";
+import { OrganizationNotFoundError } from "../../organization/errors";
 import * as v from "valibot";
 import { listIdentityAliasesEffect } from "../../identity/list-identity-aliases";
 import { renameOrganizationSlugEffect } from "../../identity/rename-identity";
@@ -55,7 +57,14 @@ export const organizationSpec: GroupSpec = {
       method: "GET",
       path: "/:organizationId/identity-aliases",
       orgSources: fromParamOrg,
-      core: ({ organizationId }) => listIdentityAliasesEffect(organizationId),
+      core: ({ organizationId }) =>
+        Effect.mapError(
+          listIdentityAliasesEffect(organizationId),
+          () =>
+            new OrganizationNotFoundError({
+              message: "Organization not found",
+            }),
+        ),
     },
     {
       id: "renameOrganizationSlug",
@@ -64,15 +73,16 @@ export const organizationSpec: GroupSpec = {
       bodySchema: v.object({ slug: v.string() }),
       orgSources: fromParamOrg,
       core: ({ organizationId, body, context }) =>
-        Effect.promise(async () => {
+        Effect.gen(function* () {
           // The hono face's inline instance-admin gate (403 "Instance
           // administrator required") precedes the rename.
-          if (!(await isInstanceAdmin(context))) {
+          const admin = yield* Effect.promise(() => isInstanceAdmin(context));
+          if (!admin) {
             throw new HTTPException(403, {
               message: "Instance administrator required",
             });
           }
-          return renameOrganizationSlugEffect(
+          return yield* renameOrganizationSlugEffect(
             organizationId,
             body.slug as string,
           );
@@ -127,12 +137,20 @@ export const organizationSpec: GroupSpec = {
       orgSources: fromParamOrg,
       permission: { organization: ["manage_settings"] },
       core: ({ organizationId, body }) =>
-        updateVisibilityDefaultsEffect(
-          organizationId,
-          body as unknown as Parameters<
-            typeof updateVisibilityDefaultsEffect
-          >[1],
-        ),
+        Effect.gen(function* () {
+          const updated = yield* updateVisibilityDefaultsEffect(
+            organizationId,
+            body as unknown as Parameters<
+              typeof updateVisibilityDefaultsEffect
+            >[1],
+          );
+          yield* Effect.promise(() =>
+            Promise.resolve(
+              publishEvent("resource-access.changed", { organizationId }),
+            ),
+          );
+          return updated;
+        }),
     },
     {
       id: "saveOrganizationAvatar",
@@ -145,10 +163,18 @@ export const organizationSpec: GroupSpec = {
       orgSources: fromParamOrg,
       permission: { organization: ["manage_settings"] },
       core: ({ organizationId, body }) =>
-        saveOrganizationAvatarEffect({
-          organizationId,
-          contentType: body.contentType as string,
-          data: body.data as string,
+        Effect.gen(function* () {
+          const saved = yield* saveOrganizationAvatarEffect({
+            organizationId,
+            contentType: body.contentType as string,
+            data: body.data as string,
+          });
+          if (!saved) {
+            throw new HTTPException(404, {
+              message: "Organization not found",
+            });
+          }
+          return saved;
         }),
     },
     {

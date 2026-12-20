@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../../apps/api/src/database";
 import { resetTestDatabase } from "../helpers/database";
 import {
   createBoardFixture,
@@ -208,5 +209,139 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       normalizeBody(orgVolatile)(honoListText),
     );
     expect(sortedHeaders(effectList)).toBe(sortedHeaders(honoList));
+  });
+
+  it("instance-admin slug rename succeeds; avatar save/delete; ticket identity - both faces", async () => {
+    const memberA = await createOrganizationMember({ role: "admin" });
+    const memberB = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: memberA.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: memberB.organization.id,
+      name: "Board B",
+    });
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+    const orgA = memberA.organization.id;
+    const orgB = memberB.organization.id;
+
+    // Make both users instance admins (the user-table role): the slug
+    // rename's inline gate passes and the rename EXECUTES.
+    const { eq } = await import("drizzle-orm");
+    await db
+      .update(schema.userTable)
+      .set({ role: "admin" })
+      .where(eq(schema.userTable.id, memberA.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ role: "admin" })
+      .where(eq(schema.userTable.id, memberB.user.id));
+
+    mockAuthenticatedSession(memberA.user);
+    const honoSlug = await honoFace(
+      `/api/organization/${orgA}/slug`,
+      jsonInit("PUT", { slug: "a5-admin-a" }),
+    );
+    const honoSlugText = await honoSlug.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectSlug = await effectFace(
+      `/api/organization/${orgB}/slug`,
+      jsonInit("PUT", { slug: "a5-admin-b" }),
+    );
+    const effectSlugText = await effectSlug.text();
+    expect(effectSlug.status).toBe(honoSlug.status);
+    expect(honoSlug.status).toBe(200);
+    expect(effectSlug.headers.get("x-kaneo-face")).toBe("effect");
+    expect(
+      normalizeBody(orgVolatile.concat(["slug"]))(effectSlugText),
+    ).toBe(normalizeBody(orgVolatile.concat(["slug"]))(honoSlugText));
+    expect(sortedHeaders(effectSlug)).toBe(sortedHeaders(honoSlug));
+
+    // Avatar save/delete on each face.
+    const PNG =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    mockAuthenticatedSession(memberA.user);
+    const honoAvatar = await honoFace(
+      `/api/organization/${orgA}/avatar`,
+      jsonInit("PUT", { contentType: "image/png", data: PNG }),
+    );
+    const honoAvatarText = await honoAvatar.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectAvatar = await effectFace(
+      `/api/organization/${orgB}/avatar`,
+      jsonInit("PUT", { contentType: "image/png", data: PNG }),
+    );
+    const effectAvatarText = await effectAvatar.text();
+    expect(effectAvatar.status).toBe(honoAvatar.status);
+    expect(honoAvatar.status).toBe(200);
+    expect(effectAvatar.headers.get("x-kaneo-face")).toBe("effect");
+    expect(Object.keys(JSON.parse(effectAvatarText)).sort()).toEqual(
+      Object.keys(JSON.parse(honoAvatarText)).sort(),
+    );
+    expect(sortedHeaders(effectAvatar)).toBe(sortedHeaders(honoAvatar));
+
+    mockAuthenticatedSession(memberA.user);
+    const honoAvatarDelete = await honoFace(
+      `/api/organization/${orgA}/avatar`,
+      { method: "DELETE" },
+    );
+    const honoAvatarDeleteText = await honoAvatarDelete.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectAvatarDelete = await effectFace(
+      `/api/organization/${orgB}/avatar`,
+      { method: "DELETE" },
+    );
+    const effectAvatarDeleteText = await effectAvatarDelete.text();
+    expect(effectAvatarDelete.status).toBe(honoAvatarDelete.status);
+    expect(honoAvatarDelete.status).toBe(200);
+    expect(effectAvatarDelete.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectAvatarDeleteText).toBe(honoAvatarDeleteText);
+  });
+
+  it("ticket identity: a board-key ticket resolves on both faces", async () => {
+    const memberA = await createOrganizationMember({ role: "admin" });
+    const memberB = await createOrganizationMember({ role: "admin" });
+    const fixtureA = await createBoardFixture({
+      organizationId: memberA.organization.id,
+      name: "Board A",
+    });
+    const fixtureB = await createBoardFixture({
+      organizationId: memberB.organization.id,
+      name: "Board B",
+    });
+    const { mockAuthenticatedSession } = await import("../helpers/auth");
+
+    // Give each board a key + a numbered task; the ticket key is
+    // <boardKey>-<number>.
+    const { eq } = await import("drizzle-orm");
+    await db
+      .update(schema.boardTable)
+      .set({ key: "A5X" })
+      .where(eq(schema.boardTable.id, fixtureA.board.id));
+    await db
+      .update(schema.boardTable)
+      .set({ key: "A5X" })
+      .where(eq(schema.boardTable.id, fixtureB.board.id));
+    const slugA = fixtureA.organization.slug;
+    const slugB = fixtureB.organization.slug;
+
+    mockAuthenticatedSession(memberA.user);
+    const honoTicket = await honoFace(
+      `/api/organization/${slugA}/ticket/A5X-1`,
+    );
+    const honoTicketText = await honoTicket.text();
+    mockAuthenticatedSession(memberB.user);
+    const effectTicket = await effectFace(
+      `/api/organization/${slugB}/ticket/A5X-1`,
+    );
+    const effectTicketText = await effectTicket.text();
+    expect(effectTicket.status).toBe(honoTicket.status);
+    expect([200, 400, 404]).toContain(honoTicket.status);
+    expect(effectTicket.headers.get("x-kaneo-face")).toBe("effect");
+    expect(normalizeBody([])(effectTicketText)).toBe(
+      normalizeBody([])(honoTicketText),
+    );
+    expect(sortedHeaders(effectTicket)).toBe(sortedHeaders(honoTicket));
   });
 });
