@@ -52,6 +52,7 @@ import { avatarSpec } from "./effect/http/group-specs-a3d-avatar";
 import { boardSpec } from "./effect/http/group-specs-a4-board";
 import { organizationSpec } from "./effect/http/group-specs-a5-org";
 import { taskSpec } from "./effect/http/group-specs-a6-task";
+import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
 import {
   columnWireHandler,
   createWireDispatchMiddleware,
@@ -858,6 +859,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       boardSpec,
       organizationSpec,
       taskSpec,
+      dataTableSpec,
     ]) {
       const group = registerFactoryGroup(spec);
       api.use(

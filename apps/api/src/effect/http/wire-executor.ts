@@ -81,6 +81,12 @@ export type WireEndpointConfig = {
    * user-scoped avatar routes); the executor then skips it too. */
   orgAccess?: boolean | undefined;
   permission?: Record<string, string[]>;
+  /** Feature guards replaying the hono face's group-level `.use()`
+   * middleware (e.g. assertTablesEnabled keyed off the organizationId
+   * param): run after authn, BEFORE validation, in array order — the
+   * hono chain's exact position. Thrown HTTPExceptions render through
+   * handleAppError (404 feature-disabled faces survive). */
+  preGuards?: Array<(params: Record<string, string>) => Promise<void>>;
   core: (inputs: {
     params: Record<string, string>;
     body: Record<string, unknown>;
@@ -100,6 +106,84 @@ const malformedJsonException = () =>
   new HTTPException(400, {
     message: "Malformed JSON in request body",
   });
+
+/**
+ * hono's query parser (utils/url.js tryDecode/_decodeURI/_getQueryParam),
+ * verbatim - the executor's query replay must parse EXACTLY like the hono
+ * Context so validation-failure data bytes, duplicate-key arrays,
+ * empty-name skipping, and prototype-key behavior match byte-for-byte.
+ */
+const tryDecode = (str: string, decoder: (input: string) => string): string => {
+  try {
+    return decoder(str);
+  } catch {
+    return str.replace(/(?:%[0-9A-Fa-f]{2})+/g, (match) => {
+      try {
+        return decoder(match);
+      } catch {
+        return match;
+      }
+    });
+  }
+};
+
+const decodeQueryValue = (raw: string): string => {
+  let value = raw;
+  if (!/[%+]/.test(value)) {
+    return value;
+  }
+  if (value.indexOf("+") !== -1) {
+    value = value.replace(/\+/g, " ");
+  }
+  return value.indexOf("%") !== -1
+    ? tryDecode(value, decodeURIComponent)
+    : value;
+};
+
+const getQueryParams = (url: string): Record<string, string[]> => {
+  const results: Record<string, string[]> = {};
+  const encoded = /[%+]/.test(url);
+  let keyIndex = url.indexOf("?", 8);
+  while (keyIndex !== -1) {
+    const nextKeyIndex = url.indexOf("&", keyIndex + 1);
+    let valueIndex = url.indexOf("=", keyIndex);
+    if (valueIndex > nextKeyIndex && nextKeyIndex !== -1) {
+      valueIndex = -1;
+    }
+    let name = url.slice(
+      keyIndex + 1,
+      valueIndex === -1
+        ? nextKeyIndex === -1
+          ? undefined
+          : nextKeyIndex
+        : valueIndex,
+    );
+    if (encoded) {
+      name = decodeQueryValue(name);
+    }
+    keyIndex = nextKeyIndex;
+    if (name === "") {
+      continue;
+    }
+    let value: string;
+    if (valueIndex === -1) {
+      value = "";
+    } else {
+      value = url.slice(
+        valueIndex + 1,
+        nextKeyIndex === -1 ? undefined : nextKeyIndex,
+      );
+      if (encoded) {
+        value = decodeQueryValue(value);
+      }
+    }
+    if (!(results[name] && Array.isArray(results[name]))) {
+      results[name] = [];
+    }
+    results[name]?.push(value);
+  }
+  return results;
+};
 
 export async function serveWireRequest(
   request: Request,
@@ -148,13 +232,28 @@ export async function serveWireRequest(
         : userId;
 
   return eventContext.run({ initiatorId }, async () => {
+    for (const guard of config.preGuards ?? []) {
+      try {
+        await guard(config.params);
+      } catch (error) {
+        return handleAppError(error, context);
+      }
+    }
     if (config.querySchema) {
       // validator("query", ...) face: the search params as a plain record,
       // validated after authn (the hono chain authenticates first, then the
-      // route's query validator runs). Duplicate query keys: last wins,
-      // matching Object.fromEntries over the entries.
-      const queryRecord = Object.fromEntries(
-        new URL(request.url).searchParams.entries(),
+      // route's query validator runs). The input comes from the hono query
+      // parser port above: duplicate keys collapse into arrays and single
+      // keys stay scalars, matching validator.js exactly.
+      // hono's validator("query") input construction, verbatim (hono
+      // validator.js): duplicate keys collapse into ARRAYS, so a schema
+      // expecting a string rejects them with 400 exactly like the hono
+      // face. (Single keys stay strings; the earlier last-wins flatten
+      // diverged from hono and split authorization from the validated id.)
+      const queryRecord: Record<string, unknown> = Object.fromEntries(
+        Object.entries(getQueryParams(request.url)).map(([key, values]) =>
+          values.length === 1 ? [key, values[0]] : [key, values],
+        ),
       );
       const queryResult =
         await config.querySchema["~standard"].validate(queryRecord);

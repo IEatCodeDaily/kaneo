@@ -44,6 +44,10 @@ export type EndpointSpec = {
   readonly orgSources: WireEndpointConfig["orgSources"];
   /** requireOrganizationPermission resource map, when the Hono face has one. */
   readonly permission?: Record<string, string[]>;
+  /** Feature guards replaying the hono face's group-level `.use()`
+   * middleware: run after authn, BEFORE validation (the hono chain's
+   * exact position). See WireEndpointConfig.preGuards. */
+  readonly preGuards?: Array<(params: Record<string, string>) => Promise<void>>;
   /** false = the Hono face mounts no organization middleware here. */
   readonly orgAccess?: boolean | undefined;
   /** The SAME Effect core the Hono face consumes. */
@@ -136,6 +140,7 @@ const serveEndpointRaw =
         orgSources: spec.orgSources,
         orgAccess: spec.orgAccess,
         permission: spec.permission,
+        preGuards: spec.preGuards,
         core: () => Effect.succeed(null),
       });
       if (upstream.status === 200) {
@@ -152,6 +157,7 @@ const serveEndpointRaw =
         orgSources: spec.orgSources,
         orgAccess: spec.orgAccess,
         permission: spec.permission,
+        preGuards: spec.preGuards,
         core: spec.core,
       });
     }
