@@ -24,6 +24,7 @@ import { renameProjectSlugControllerEffect } from "../../project/controllers/ren
 import { reopenProjectMilestoneEffect } from "../../project/controllers/reopen-project-milestone";
 import { resolveProjectEffect } from "../../project/controllers/resolve-project";
 import { createProjectResourceLinkEffect } from "../../project/controllers/resources/create-project-resource-link";
+import { deleteProjectResourceLinkEffect } from "../../project/controllers/resources/delete-project-resource-link";
 import { listProjectResourcesEffect } from "../../project/controllers/resources/list-project-resources";
 import { updateProjectResourceLinkEffect } from "../../project/controllers/resources/update-project-resource-link";
 import { unarchiveProjectEffect } from "../../project/controllers/unarchive-project";
@@ -367,6 +368,24 @@ export const projectSpec: GroupSpec = {
           linkId: params.linkId ?? "",
           userId,
           ...(body as v.InferOutput<typeof linkEditSchema>),
+        }),
+    },
+    {
+      id: "deleteProjectResourceLink",
+      method: "DELETE",
+      path: "/:id/resources/:linkId",
+      orgSources: fromProject,
+      permission: update,
+      // The hono handler awaits the core and returns a bare
+      // new Response(null, {status: 204}); the executor's emptyResponse
+      // hook replays that exact empty success.
+      emptyResponse: true,
+      core: ({ params, organizationId, userId }) =>
+        deleteProjectResourceLinkEffect({
+          organizationId,
+          projectId: params.id ?? "",
+          linkId: params.linkId ?? "",
+          userId,
         }),
     },
     {

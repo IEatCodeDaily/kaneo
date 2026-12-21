@@ -103,10 +103,8 @@ function routes({
   ];
 }
 
-// The factory has no empty 204 success renderer after running a core.
-const onHono = (method: string, suffix: string) =>
-  method === "DELETE" && suffix.includes("/resources/");
-
+// Every declared route answers from the Effect face; the resource-link
+// DELETE replays its bare 204 via the executor's emptyResponse hook.
 async function request(
   face: typeof honoFace,
   method: string,
@@ -118,7 +116,7 @@ async function request(
   const text = await response.text();
   const label = `${method} ${root}${suffix}`;
   expect(response.headers.get("x-kaneo-face"), label).toBe(
-    face === effectFace && !onHono(method, suffix) ? "effect" : null,
+    face === effectFace ? "effect" : null,
   );
   expect(response.status, `${label}: ${text}`).toBe(status);
   return { status: response.status, headers: sortedHeaders(response), text };
@@ -168,7 +166,10 @@ async function lifecycle(face: typeof honoFace) {
   const ids = [org, user.id, board.id, task.id];
   const responses: Awaited<ReturnType<typeof request>>[] = [];
   async function send(method: string, suffix: string, body?: unknown) {
-    const status = onHono(method, suffix) ? 204 : 200;
+    // The resource-link DELETE answers a bare 204 on both faces (the
+    // executor's emptyResponse replay); everything else is a JSON envelope.
+    const status =
+      method === "DELETE" && suffix.includes("/resources/") ? 204 : 200;
     const result = await request(face, method, suffix, body, status);
     if (status === 204) expect(result.text).toBe("");
     const value = status === 204 ? null : JSON.parse(result.text);
