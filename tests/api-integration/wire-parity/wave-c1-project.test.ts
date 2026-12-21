@@ -1,0 +1,352 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../../apps/api/src/database";
+import {
+  mockAnonymousSession,
+  mockAuthenticatedSession,
+} from "../helpers/auth";
+import { resetTestDatabase } from "../helpers/database";
+import {
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+
+const root = "/api/project";
+const json = (method: string, body?: unknown): RequestInit =>
+  body === undefined
+    ? { method }
+    : {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      };
+const create = (organizationId: string, leadUserId: string) => ({
+  organizationId,
+  leadUserId,
+  name: "Wire project",
+  summary: "Launch",
+  slug: "wire-project",
+});
+const edit = (leadUserId: string) => ({
+  leadUserId,
+  name: "Updated",
+  summary: "Launch",
+  status: "started",
+  priority: "high",
+  icon: null,
+  color: null,
+  description: null,
+  successCriteria: null,
+  leadTeamId: null,
+  startDate: null,
+  targetDate: null,
+  orgPrivilege: "view",
+});
+const update = { content: "  On schedule  ", health: "on-track" };
+const milestone = { name: "Launch", rank: 3 };
+const resource = { relationship: "context", rank: 1 };
+
+async function seed() {
+  const { user, organization } = await createOrganizationMember({
+    role: "owner",
+  });
+  const org = organization.id;
+  mockAuthenticatedSession(user);
+  const data = create(org, user.id);
+  const response = await honoFace(root, json("POST", data));
+  expect(response.status).toBe(200);
+  const { id } = (await response.json()) as { id: string };
+  expect(id).toBeTruthy();
+  return { org, user, data, id };
+}
+
+function routes({
+  org,
+  user,
+  data,
+  id,
+}: Awaited<ReturnType<typeof seed>>): [string, string, unknown?][] {
+  const project = `/${id}`;
+  return [
+    ["GET", `/sidebar?organizationId=${org}`],
+    ["GET", `?organizationId=${org}`],
+    ["POST", "", data],
+    ["GET", `/resolve?organizationId=${org}&slug=${data.slug}`],
+    ["GET", project],
+    ["PUT", project, edit(user.id)],
+    ["PUT", `${project}/slug`, { slug: "renamed" }],
+    ["PUT", `${project}/archive`],
+    ["PUT", `${project}/unarchive`],
+    ["GET", `${project}/tickets`],
+    ["POST", `${project}/tickets`, { taskId: "task" }],
+    ["DELETE", `${project}/tickets/task`],
+    ["GET", `${project}/resources`],
+    [
+      "POST",
+      `${project}/resources`,
+      { ...resource, resourceType: "board", resourceId: "board" },
+    ],
+    ["PUT", `${project}/resources/link`, resource],
+    ["DELETE", `${project}/resources/link`],
+    ["GET", `${project}/milestones`],
+    ["POST", `${project}/milestones`, milestone],
+    ["PUT", `${project}/milestones/milestone`, milestone],
+    ["DELETE", `${project}/milestones/milestone`],
+    ["PUT", `${project}/milestones/milestone/complete`],
+    ["PUT", `${project}/milestones/milestone/reopen`],
+    ["PUT", `${project}/tickets/task`, { projectMilestoneId: null }],
+    ["GET", `${project}/updates`],
+    ["POST", `${project}/updates`, update],
+    ["PUT", `${project}/updates/update`, update],
+    ["DELETE", `${project}/updates/update`],
+  ];
+}
+
+// The factory has no empty 204 success renderer after running a core.
+const onHono = (method: string, suffix: string) =>
+  method === "DELETE" && suffix.includes("/resources/");
+
+async function request(
+  face: typeof honoFace,
+  method: string,
+  suffix: string,
+  body: unknown,
+  status: number,
+) {
+  const response = await face(root + suffix, json(method, body));
+  const text = await response.text();
+  const label = `${method} ${root}${suffix}`;
+  expect(response.headers.get("x-kaneo-face"), label).toBe(
+    face === effectFace && !onHono(method, suffix) ? "effect" : null,
+  );
+  expect(response.status, `${label}: ${text}`).toBe(status);
+  return { status: response.status, headers: sortedHeaders(response), text };
+}
+
+async function compare(
+  method: string,
+  suffix: string,
+  status: number,
+  body?: unknown,
+) {
+  const hono = await request(honoFace, method, suffix, body, status);
+  const effect = await request(effectFace, method, suffix, body, status);
+  expect(effect, `${method} ${suffix}`).toEqual(hono);
+  return effect.text;
+}
+
+// Replay with independent organizations. Only substitute actual generated
+// identities (including references) and non-null timestamps, never slug or content.
+const timestamps = normalizeBody([
+  "createdAt",
+  "updatedAt",
+  "addedAt",
+  "editedAt",
+]);
+async function lifecycle(face: typeof honoFace) {
+  const { user, organization } = await createOrganizationMember({
+    role: "owner",
+  });
+  const org = organization.id;
+  mockAuthenticatedSession(user);
+  const { board, columns } = await createBoardFixture({
+    organizationId: org,
+    slug: "wire",
+  });
+  if (!board) throw new Error("Missing board");
+  const [task] = await db
+    .insert(schema.taskTable)
+    .values({
+      boardId: board.id,
+      columnId: columns.todo.id,
+      title: "Scoped",
+      number: 1,
+    })
+    .returning();
+  if (!task) throw new Error("Missing task");
+  const ids = [org, user.id, board.id, task.id];
+  const responses: Awaited<ReturnType<typeof request>>[] = [];
+  async function send(method: string, suffix: string, body?: unknown) {
+    const status = onHono(method, suffix) ? 204 : 200;
+    const result = await request(face, method, suffix, body, status);
+    if (status === 204) expect(result.text).toBe("");
+    const value = status === 204 ? null : JSON.parse(result.text);
+    if (method === "POST" && !suffix.endsWith("/tickets")) {
+      expect(value.id).toEqual(expect.any(String));
+      expect(ids).not.toContain(value.id);
+      ids.push(value.id);
+    }
+    const text = ids.reduce(
+      (out, id, i) => out.replaceAll(JSON.stringify(id), `"@${i}"`),
+      result.text,
+    );
+    responses.push({
+      ...result,
+      text: timestamps(text).replace(
+        /"(archivedAt|completedAt)":"[^"]+"/g,
+        '"$1":"V"',
+      ),
+    });
+    return value;
+  }
+  const data = create(org, user.id);
+  const project = await send("POST", "", data);
+  expect(project).toMatchObject({
+    organizationId: org,
+    createdBy: user.id,
+    slug: data.slug,
+  });
+  const path = `/${project.id}`;
+  const query = `?organizationId=${org}`;
+  expect(await send("GET", `/sidebar${query}`)).toMatchObject([
+    { id: project.id },
+  ]);
+  await send("PUT", path, edit(user.id));
+  await send("PUT", `${path}/slug`, { slug: "renamed" });
+  expect(await send("GET", `/resolve${query}&slug=${data.slug}`)).toMatchObject(
+    { id: project.id, slug: "renamed", usedSlugAlias: true },
+  );
+  expect(await send("GET", path)).toMatchObject({
+    id: project.id,
+    name: "Updated",
+  });
+
+  const ms = `${path}/milestones`;
+  const m = await send("POST", ms, milestone);
+  const mpath = `${ms}/${m.id}`;
+  await send("PUT", mpath, { ...milestone, name: "Beta" });
+  expect(await send("GET", ms)).toMatchObject([{ id: m.id, name: "Beta" }]);
+  const tickets = `${path}/tickets`;
+  const ticketPath = `${tickets}/${task.id}`;
+  expect(
+    await send("POST", tickets, { taskId: task.id, rank: 2 }),
+  ).toMatchObject({ id: task.id, rank: 2 });
+  await send("PUT", ticketPath, { projectMilestoneId: m.id });
+  expect(await send("GET", tickets)).toMatchObject({
+    tickets: [{ id: task.id, projectMilestoneId: m.id }],
+  });
+  expect(await send("DELETE", ticketPath)).toEqual({ ok: true });
+  expect((await send("GET", tickets)).tickets).toEqual([]);
+  expect((await send("PUT", `${mpath}/complete`)).completedBy.id).toBe(user.id);
+  expect((await send("PUT", `${mpath}/reopen`)).completedAt).toBeNull();
+  expect(await send("DELETE", mpath)).toEqual({ ok: true });
+  expect(await send("GET", ms)).toEqual([]);
+
+  const resources = `${path}/resources`;
+  const link = await send("POST", resources, {
+    ...resource,
+    resourceType: "board",
+    resourceId: board.id,
+  });
+  const linkPath = `${resources}/${link.id}`;
+  await send("PUT", linkPath, { relationship: "deliverable" });
+  expect(await send("GET", resources)).toMatchObject([
+    { id: link.id, resourceId: board.id, relationship: "deliverable" },
+  ]);
+  await send("DELETE", linkPath);
+  expect(await send("GET", resources)).toEqual([]);
+
+  const updates = `${path}/updates`;
+  const post = await send("POST", updates, update);
+  expect(post).toMatchObject({ content: "On schedule", authorId: user.id });
+  const postPath = `${updates}/${post.id}`;
+  await send("PUT", postPath, { content: "Delayed", health: "at-risk" });
+  expect(await send("GET", updates)).toMatchObject([
+    {
+      id: post.id,
+      content: "Delayed",
+      editHistory: [{ content: "On schedule" }],
+    },
+  ]);
+  expect(await send("DELETE", postPath)).toEqual({ success: true });
+  expect(await send("GET", updates)).toEqual([]);
+
+  await send("PUT", `${path}/archive`);
+  expect(await send("GET", query)).toEqual([]);
+  expect(await send("GET", `${query}&includeArchived=true`)).toMatchObject([
+    { id: project.id, archivedBy: user.id },
+  ]);
+  await send("PUT", `${path}/unarchive`);
+  expect(await send("GET", query)).toMatchObject([
+    { id: project.id, archivedAt: null },
+  ]);
+  return responses;
+}
+
+describe("API integration: F2-final wave C1 project wire parity", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+  it("authenticates every route and hides project ids from outsiders", async () => {
+    const fixture = await seed();
+    const cases = routes(fixture);
+    mockAnonymousSession();
+    for (const [method, suffix, body] of cases) {
+      expect(await compare(method, suffix, 401, body)).toBe("Unauthorized");
+    }
+    mockAuthenticatedSession((await createOrganizationMember()).user);
+    for (const [method, suffix, body] of cases) {
+      const byId = suffix.startsWith(`/${fixture.id}`);
+      expect(await compare(method, suffix, byId ? 404 : 403, body)).toBe(
+        byId
+          ? "Project not found"
+          : "You don't have access to this organization",
+      );
+    }
+  });
+  it("replays the project, milestone, ticket, resource and health update lifecycle", async () => {
+    const hono = await lifecycle(honoFace);
+    expect(await lifecycle(effectFace)).toEqual(hono);
+  });
+  it("preserves validator, missing project and typed conflict faces", async () => {
+    const { id, org, data } = await seed();
+    await compare("GET", `?organizationId=${org}&organizationId=other`, 400);
+    await compare("POST", `/${id}/updates`, 400, { ...update, content: "   " });
+    expect(await compare("GET", "/missing", 404)).toBe("Project not found");
+    expect(await compare("POST", "", 409, data)).toBe(
+      "Project slug is already reserved",
+    );
+  });
+  it("checks milestone validation before privilege, then organization permission", async () => {
+    const { id, org } = await seed();
+    const { user } = await createOrganizationMember();
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId: org,
+      userId: user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    mockAuthenticatedSession(user);
+    const path = `/${id}/milestones`;
+    await db
+      .update(schema.projectTable)
+      .set({ orgPrivilege: "view" })
+      .where(eq(schema.projectTable.id, id));
+    expect(await compare("GET", path, 200)).toBe("[]");
+    expect(await compare("POST", path, 404, milestone)).toBe(
+      "Project not found",
+    );
+    await compare("POST", `/${id}/updates`, 404, update);
+    await db
+      .update(schema.projectTable)
+      .set({ orgPrivilege: "edit" })
+      .where(eq(schema.projectTable.id, id));
+    await compare("POST", path, 400, {});
+    expect(await compare("POST", path, 403, milestone)).toBe(
+      "Insufficient permissions",
+    );
+  });
+  it("also requires task:update on each ticket mutation", async () => {
+    const { org, id } = await seed();
+    await db.insert(schema.organizationRoleTable).values({
+      organizationId: org,
+      role: "owner",
+      permission: JSON.stringify({ project: ["update"] }),
+    });
+    const path = `/${id}/tickets`;
+    await compare("POST", path, 403, { taskId: "missing" });
+    await compare("DELETE", `${path}/missing`, 403);
+    await compare("PUT", `${path}/missing`, 403, { projectMilestoneId: null });
+  });
+});
