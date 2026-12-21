@@ -173,7 +173,12 @@ export async function serveWireRequest(
       // diverged from hono and split authorization from the validated id.)
       const queries: Record<string, string[]> = {};
       for (const [key, value] of new URL(request.url).searchParams.entries()) {
-        (queries[key] ??= []).push(value);
+        const bucket = queries[key];
+        if (bucket === undefined) {
+          queries[key] = [value];
+        } else {
+          bucket.push(value);
+        }
       }
       const queryRecord: Record<string, unknown> = Object.fromEntries(
         Object.entries(queries).map(([key, values]) =>
