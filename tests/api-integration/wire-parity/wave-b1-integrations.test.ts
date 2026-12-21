@@ -294,7 +294,13 @@ describe("API integration: F2-final wave B1 wire parity (integrations)", () => {
     );
     // SF1: the seeded repository must actually surface (a missing
     // listReposAccessibleToInstallation mock silently empties the list).
-    expect(JSON.parse(honoRepos.honoText)).toEqual(
+    expect(
+      (
+        JSON.parse(honoRepos.honoText) as {
+          repositories: Array<Record<string, string>>;
+        }
+      ).repositories,
+    ).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "kaneo", full_name: "octo/kaneo" }),
       ]),
