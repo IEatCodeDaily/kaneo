@@ -61,6 +61,7 @@ import {
   telegramIntegrationSpec,
 } from "./effect/http/group-specs-b1-integrations";
 import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
+import { projectSpec } from "./effect/http/group-specs-c1-project";
 import {
   columnWireHandler,
   createWireDispatchMiddleware,
@@ -874,6 +875,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       slackIntegrationSpec,
       discordIntegrationSpec,
       genericWebhookIntegrationSpec,
+      projectSpec,
     ]) {
       const group = registerFactoryGroup(spec);
       api.use(
