@@ -52,6 +52,7 @@ export type EndpointSpec = {
    * permission, before runRoute) — see WireEndpointConfig.probe. The
    * resolved value reaches the core as `probeResult`. */
   readonly probe?: WireEndpointConfig["probe"];
+  readonly emptyResponse?: WireEndpointConfig["emptyResponse"];
   /** false = the Hono face mounts no organization middleware here. */
   readonly orgAccess?: boolean | undefined;
   /** The SAME Effect core the Hono face consumes. */
@@ -146,6 +147,7 @@ const serveEndpointRaw =
         permission: spec.permission,
         preGuards: spec.preGuards,
         probe: spec.probe,
+        emptyResponse: spec.emptyResponse,
         core: () => Effect.succeed(null),
       });
       if (upstream.status === 200) {
@@ -164,6 +166,7 @@ const serveEndpointRaw =
         permission: spec.permission,
         preGuards: spec.preGuards,
         probe: spec.probe,
+        emptyResponse: spec.emptyResponse,
         core: spec.core,
       });
     }

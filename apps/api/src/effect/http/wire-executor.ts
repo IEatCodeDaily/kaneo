@@ -87,6 +87,9 @@ export type WireEndpointConfig = {
    * hono chain's exact position. Thrown HTTPExceptions render through
    * handleAppError (404 feature-disabled faces survive). */
   preGuards?: Array<(params: Record<string, string>) => Promise<void>>;
+  /** Replay the hono face's bare empty success (new Response(null,
+   * {status: 204})) instead of JSON-rendering the core result. */
+  emptyResponse?: true;
   /** Async probe run in the HANDLER-BODY position: after authn, org
    * access, permission, and validation, but BEFORE runRoute. Rejections
    * reach handleAppError directly (JSON 500 like the hono face's
@@ -344,7 +347,9 @@ export async function serveWireRequest(
           probeResult,
         }),
       );
-      return wireJson(result);
+      return config.emptyResponse
+        ? new Response(null, { status: 204 })
+        : wireJson(result);
     } catch (error) {
       return handleAppError(error, context);
     }
