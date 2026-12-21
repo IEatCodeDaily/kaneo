@@ -127,7 +127,8 @@ const tryDecode = (str: string, decoder: (input: string) => string): string => {
   }
 };
 
-const decodeQueryValue = (value: string): string => {
+const decodeQueryValue = (raw: string): string => {
+  let value = raw;
   if (!/[%+]/.test(value)) {
     return value;
   }
@@ -250,9 +251,8 @@ export async function serveWireRequest(
       // face. (Single keys stay strings; the earlier last-wins flatten
       // diverged from hono and split authorization from the validated id.)
       const queryRecord: Record<string, unknown> = Object.fromEntries(
-        Object.entries(getQueryParams(request.url)).map(
-          ([key, values]) =>
-            values.length === 1 ? [key, values[0]] : [key, values],
+        Object.entries(getQueryParams(request.url)).map(([key, values]) =>
+          values.length === 1 ? [key, values[0]] : [key, values],
         ),
       );
       const queryResult =
