@@ -166,8 +166,19 @@ export async function serveWireRequest(
       // validated after authn (the hono chain authenticates first, then the
       // route's query validator runs). Duplicate query keys: last wins,
       // matching Object.fromEntries over the entries.
-      const queryRecord = Object.fromEntries(
-        new URL(request.url).searchParams.entries(),
+      // hono's validator("query") input construction, verbatim (hono
+      // validator.js): duplicate keys collapse into ARRAYS, so a schema
+      // expecting a string rejects them with 400 exactly like the hono
+      // face. (Single keys stay strings; the earlier last-wins flatten
+      // diverged from hono and split authorization from the validated id.)
+      const queries: Record<string, string[]> = {};
+      for (const [key, value] of new URL(request.url).searchParams.entries()) {
+        (queries[key] ??= []).push(value);
+      }
+      const queryRecord: Record<string, unknown> = Object.fromEntries(
+        Object.entries(queries).map(([key, values]) =>
+          values.length === 1 ? [key, values[0]] : [key, values],
+        ),
       );
       const queryResult =
         await config.querySchema["~standard"].validate(queryRecord);

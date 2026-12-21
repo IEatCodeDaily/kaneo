@@ -442,6 +442,25 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
       await compare(path + suffix, json(method, body), status);
   });
 
+  it("rejects duplicate query keys exactly like the hono validator", async () => {
+    const { path, user, org } = await seed();
+    const { task } = await ticket(org);
+    mockAuthenticatedSession(user);
+    // hono's validator turns duplicate query keys into ARRAYS and
+    // v.string() rejects them -> 400 BEFORE any access check, on both
+    // faces. The executor replay builds the same array shape, so a
+    // last-wins flatten cannot split authorization from the validated id.
+    const dup = `${path}/rows-for-ticket?taskId=${task.id}&taskId=${task.id}`;
+    const hono = await honoFace(dup);
+    const effect = await effectFace(dup);
+    const honoText = await hono.text();
+    const effectText = await effect.text();
+    expect(effect.status).toBe(hono.status);
+    expect(hono.status).toBe(400);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectText).toBe(honoText);
+  });
+
   it("returns 401 anonymous and 403 outsider for every declared method/path", async () => {
     const { path, org } = await seed();
     const { task } = await ticket(org);
