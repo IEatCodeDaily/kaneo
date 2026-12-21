@@ -2,14 +2,10 @@ import { Effect } from "effect";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import { assetTable } from "../database/schema";
-import { Database } from "../database/service";
 import { runRoute } from "../effect/route";
 import { listAccessibleResourceIds } from "../resource-access";
 import {
-  assertRepoMediaKeyMatchesContext,
   createRepoMediaUploadUrl,
-  isImageContentType,
   validateTaskAssetUploadInput,
 } from "../storage/s3";
 import { organizationAccess } from "../utils/organization-access-middleware";
@@ -67,13 +63,16 @@ import {
 } from "./controllers/repo-task-links";
 import { syncTaskFromIssueEffect } from "./controllers/sync-task-from-issue";
 import { updateRepoEffect } from "./controllers/update-repo";
+import {
+  finalizeRepoMediaUploadWire,
+  syncRepoWire,
+} from "./controllers/wire-faces";
 import { RepoOperationError } from "./errors";
 import { repoOrganizationAccess } from "./repo-organization-access";
 import {
   areReposEnabledEffect,
   requireReposEnabled,
 } from "./require-repos-enabled";
-import { syncRepo, syncRepoEffect } from "./services/sync-gitea-repo";
 
 // NOTE: the permission statement vocabulary in @kaneo/permissions is
 // `board` | `task` | `label` | `organization` — there is no `repo` verb yet.
@@ -1082,54 +1081,22 @@ const repo = new Hono<{
     ),
     repoOrganizationAccess(),
     requireOrganizationPermission({ board: ["update"] }),
-    async (c) =>
-      runRoute(
-        Effect.gen(function* () {
-          const { id } = c.req.valid("param");
-          const input = c.req.valid("json");
-          validateTaskAssetUploadInput(input.contentType, input.size);
-          if (
-            !assertRepoMediaKeyMatchesContext(input.key.trim(), {
-              organizationId: c.get("organizationId"),
-              repoId: id,
-              surface: input.surface,
-            })
-          ) {
-            return c.json(
-              { message: "Upload key does not match repo context" },
-              400,
-            );
-          }
-          const database = yield* Database;
-          const [asset] = yield* database.query((db) =>
-            db
-              .insert(assetTable)
-              .values({
-                organizationId: c.get("organizationId"),
-                repoId: id,
-                boardId: null,
-                objectKey: input.key.trim(),
-                filename: input.filename,
-                mimeType: input.contentType,
-                size: input.size,
-                kind: isImageContentType(input.contentType)
-                  ? "image"
-                  : "attachment",
-                surface: input.surface,
-                createdBy: c.get("userId"),
-              })
-              .returning({ id: assetTable.id }),
-          );
-          if (!asset) {
-            return c.json({ message: "Failed to create asset record" }, 500);
-          }
-          return c.json({
-            id: asset.id,
-            repoId: id,
-            url: `/api/asset/${asset.id}`,
-          });
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const input = c.req.valid("json");
+      return runRoute(
+        finalizeRepoMediaUploadWire({
+          organizationId: c.get("organizationId"),
+          repoId: id,
+          userId: c.get("userId"),
+          key: input.key,
+          filename: input.filename,
+          contentType: input.contentType,
+          size: input.size,
+          surface: input.surface,
         }),
-      ),
+      );
+    },
   )
   .post(
     "/:id/synced-issues",
@@ -1298,24 +1265,9 @@ const repo = new Hono<{
     requireOrganizationPermission({ board: ["update"] }),
     async (c) =>
       runRoute(
-        Effect.gen(function* () {
-          const { id } = c.req.valid("param");
-          const background = c.req.valid("query")?.background === "true";
-
-          // Connecting a repository must not hang on the first mirror. A real
-          // repository's full issue+PR pagination runs well past the 60s an edge
-          // proxy will hold a request open, which surfaced as a 504 on connect even
-          // though the repo row had already been created. Kick the mirror off and
-          // let the repo populate; failures are logged, never surfaced as a failed
-          // connect for work that is still in flight.
-          if (background) {
-            void syncRepo(id).catch((error) => {
-              console.error(`Background sync failed for repo ${id}:`, error);
-            });
-            return c.json({ started: true }, 202);
-          }
-
-          return c.json(yield* syncRepoEffect(id));
+        syncRepoWire({
+          repoId: c.req.valid("param").id,
+          background: c.req.valid("query")?.background === "true",
         }),
       ),
   )

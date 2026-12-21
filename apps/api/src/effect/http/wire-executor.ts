@@ -347,6 +347,13 @@ export async function serveWireRequest(
           probeResult,
         }),
       );
+      // A hono handler's Effect may return a fully-formed Response on its
+      // SUCCESS channel (c.json(...) with a result-dependent status, e.g.
+      // the repo sync 202 and media-finalize 400 branches). Hono passes it
+      // through verbatim; the executor must too.
+      if (result instanceof Response) {
+        return result;
+      }
       return config.emptyResponse
         ? new Response(null, { status: 204 })
         : wireJson(result);

@@ -62,6 +62,7 @@ import {
 } from "./effect/http/group-specs-b1-integrations";
 import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
 import { projectSpec } from "./effect/http/group-specs-c1-project";
+import { repoSpec } from "./effect/http/group-specs-c2-repo";
 import {
   columnWireHandler,
   createWireDispatchMiddleware,
@@ -869,13 +870,14 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       organizationSpec,
       taskSpec,
       dataTableSpec,
+      projectSpec,
+      repoSpec,
       githubIntegrationSpec,
       giteaIntegrationSpec,
       telegramIntegrationSpec,
       slackIntegrationSpec,
       discordIntegrationSpec,
       genericWebhookIntegrationSpec,
-      projectSpec,
     ]) {
       const group = registerFactoryGroup(spec);
       api.use(
