@@ -41,7 +41,8 @@ import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
 // KFL-438 C1: project/index.ts registration order. DELETE /:id/resources/:linkId
-// stays on Hono: it runs the delete and returns an empty 204, not JSON.
+// runs on the Effect face too: the core is awaited and emptyResponse replays the
+// hono face's bare new Response(null, {status: 204}).
 type Sources = WireEndpointConfig["orgSources"];
 const fromQuery: Sources = [{ type: "query", key: "organizationId" }];
 const fromBody: Sources = [{ type: "body", key: "organizationId" }];

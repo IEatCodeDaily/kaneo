@@ -4876,7 +4876,7 @@ const shotW6Toasts = async (page, shot, fails, errors) => {
 // that will not expand fails the shot instead of shipping a false collapsed
 // pair (the review's SF3: the expanded geometry was never evidenced).
 const shotW6ToastsExpanded = async (page, shot, fails, errors) => {
-  const region = page.locator(W6_REGION_SEL);
+  const _region = page.locator(W6_REGION_SEL);
   const title = page.locator(W6_TITLES_SEL).last();
   // F6 (the region shortcut) expands the stack deterministically. Hovering
   // the front toast raced the SDK's own toast re-renders: the hover retries
