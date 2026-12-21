@@ -144,6 +144,11 @@ export async function resetTestDatabase() {
     // truncate, violating FKs as unhandled rejections (and occasionally
     // interleaving with the next test's inserts).
     await drainEventHandlers();
+    // A handler's synchronous tail can spawn follow-up work that only
+    // registers as pending on the next macrotask; flush and drain again
+    // so the truncate sees a fully quiesced bus.
+    await new Promise((resolve) => setImmediate(resolve));
+    await drainEventHandlers();
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await db.execute(truncate);

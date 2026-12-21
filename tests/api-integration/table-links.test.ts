@@ -387,7 +387,12 @@ describe("table links: real PostgreSQL graph", () => {
     );
     await db.execute(
       sql.raw(
-        "CREATE TRIGGER reject_link_audit BEFORE INSERT ON data_table_activity FOR EACH ROW EXECUTE FUNCTION reject_link_audit()",
+        // Deferred CONSTRAINT trigger: both mirrored audit writes succeed
+        // during the transaction and the failure surfaces ONCE at COMMIT -
+        // inside the route's awaited transaction - instead of leaving
+        // drizzle's second query promise as a stray unhandled rejection
+        // attributed to whichever test file runs next.
+        "CREATE CONSTRAINT TRIGGER reject_link_audit AFTER INSERT ON data_table_activity DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_link_audit()",
       ),
     );
     try {

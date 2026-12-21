@@ -1,0 +1,658 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../../apps/api/src/database";
+import {
+  mockAnonymousSession,
+  mockAuthenticatedSession,
+} from "../helpers/auth";
+import { resetTestDatabase } from "../helpers/database";
+import {
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
+import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+
+/**
+ * F2-final wave C2 wire parity (KFL-438): repo. The suite drives both
+ * faces through the real app chain. Registration order and the two scoped-out
+ * executor gaps are documented in group-specs-c2-repo.ts; negative coverage
+ * below enumerates every declared method/path.
+ */
+
+const json = (method: string, body?: unknown): RequestInit =>
+  body === undefined
+    ? { method }
+    : {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      };
+
+const normalize = normalizeBody([
+  "id",
+  "organizationId",
+  "repoId",
+  "repoIssueId",
+  "repoPullRequestId",
+  "taskId",
+  "boardId",
+  "columnId",
+  "createdAt",
+  "updatedAt",
+  "lastSyncedAt",
+  "syncBrokenAt",
+]);
+
+async function enableRepos(organizationId: string, enabled = true) {
+  await db
+    .update(schema.organizationTable)
+    .set({ reposEnabled: enabled })
+    .where(eq(schema.organizationTable.id, organizationId));
+}
+
+async function seed(enabled = true) {
+  const member = await createOrganizationMember({ role: "admin" });
+  await enableRepos(member.organization.id, enabled);
+  return { ...member, org: member.organization.id };
+}
+
+async function seedRepo(organizationId: string, name = "wire-repo") {
+  const [repo] = await db
+    .insert(schema.repoTable)
+    .values({
+      organizationId,
+      provider: "gitea",
+      owner: "octo",
+      name,
+      slug: name,
+      url: `https://gitea.example.com/octo/${name}`,
+      description: "Wire parity repository",
+      defaultBranch: "main",
+      isPrivate: false,
+      config: {
+        accessToken: "secret-token",
+        webhookSecret: "secret-webhook",
+        installationId: 42,
+      },
+      isActive: true,
+    })
+    .returning();
+  if (!repo) throw new Error("Missing repo fixture");
+  return repo;
+}
+
+const finalizeBody = {
+  key: "other-org/asset/sneaky.png",
+  filename: "sneaky.png",
+  contentType: "image/png",
+  size: 100,
+  surface: "description",
+};
+
+const fixedDate = new Date("2025-01-01T00:00:00.000Z");
+
+async function seedIssue(repoId: string, number = 1) {
+  const [issue] = await db
+    .insert(schema.repoIssueTable)
+    .values({
+      repoId,
+      number,
+      externalId: String(1000 + number),
+      title: `Mirrored issue ${number}`,
+      body: "Issue body",
+      state: "open",
+      authorLogin: "octo",
+      authorAvatarUrl: "https://avatars.example.com/octo.png",
+      assigneeLogins: ["octo"],
+      labels: [{ name: "bug", color: "ff0000" }],
+      commentCount: 2,
+      url: `https://gitea.example.com/octo/wire-repo/issues/${number}`,
+      externalCreatedAt: fixedDate,
+      externalUpdatedAt: fixedDate,
+    })
+    .returning();
+  if (!issue) throw new Error("Missing issue fixture");
+  return issue;
+}
+
+async function seedPullRequest(repoId: string, number = 1) {
+  const [pullRequest] = await db
+    .insert(schema.repoPullRequestTable)
+    .values({
+      repoId,
+      number,
+      externalId: String(2000 + number),
+      title: `Mirrored pull request ${number}`,
+      body: "Pull request body",
+      state: "open",
+      isDraft: false,
+      authorLogin: "octo",
+      authorAvatarUrl: "https://avatars.example.com/octo.png",
+      headBranch: "feature",
+      baseBranch: "main",
+      labels: [{ name: "review", color: "0000ff" }],
+      commentCount: 3,
+      url: `https://gitea.example.com/octo/wire-repo/pulls/${number}`,
+      externalCreatedAt: fixedDate,
+      externalUpdatedAt: fixedDate,
+    })
+    .returning();
+  if (!pullRequest) throw new Error("Missing pull request fixture");
+  return pullRequest;
+}
+
+async function seedTask(boardId: string, columnId: string) {
+  const [task] = await db
+    .insert(schema.taskTable)
+    .values({
+      boardId,
+      columnId,
+      title: "Wire linked task",
+      status: "to-do",
+      number: 1,
+      position: 1,
+    })
+    .returning();
+  if (!task) throw new Error("Missing task fixture");
+  return task;
+}
+
+async function request(
+  face: typeof honoFace,
+  path: string,
+  init: RequestInit,
+  status: number,
+) {
+  const response = await face(path, init);
+  const text = await response.text();
+  const label = `${init.method} ${path}`;
+  expect(response.headers.get("x-kaneo-face"), label).toBe(
+    face === effectFace ? "effect" : null,
+  );
+  expect(response.status, `${label}: ${text}`).toBe(status);
+  return { status: response.status, headers: sortedHeaders(response), text };
+}
+
+async function compare(path: string, init: RequestInit, status: number) {
+  const hono = await request(honoFace, path, init, status);
+  const effect = await request(effectFace, path, init, status);
+  expect(effect, path).toEqual(hono);
+  return effect.text;
+}
+
+type Send = <T = unknown>(
+  method: string,
+  suffix: string,
+  body?: unknown,
+  status?: number,
+) => Promise<T>;
+
+async function lifecycle(
+  run: (send: Send, org: string, userId: string) => Promise<void>,
+) {
+  async function replay(face: typeof honoFace) {
+    const { user, org } = await seed();
+    mockAuthenticatedSession(user);
+    const responses: (Awaited<ReturnType<typeof request>> & {
+      method: string;
+    })[] = [];
+    const send: Send = async <T>(
+      method: string,
+      suffix: string,
+      body?: unknown,
+      status = 200,
+    ): Promise<T> => {
+      const result = await request(
+        face,
+        `/api/repo${suffix}`,
+        json(method, body),
+        status,
+      );
+      let value: unknown = null;
+      try {
+        value = JSON.parse(result.text);
+      } catch {
+        // Plain-text error faces are intentional; lifecycle callers only parse JSON successes.
+      }
+      responses.push({
+        ...result,
+        method,
+        text: normalize(result.text),
+      });
+      return value as T;
+    };
+    await run(send, org, user.id);
+    return responses;
+  }
+  const hono = await replay(honoFace);
+  const effect = await replay(effectFace);
+  expect(effect).toEqual(hono);
+}
+
+const createBody = (organizationId: string) => ({
+  organizationId,
+  provider: "gitea",
+  owner: "octo",
+  name: "wire-repo",
+  url: "https://gitea.example.com/octo/wire-repo",
+  description: "Wire parity repository",
+  defaultBranch: "main",
+  isPrivate: false,
+  config: {
+    accessToken: "secret-token",
+    webhookSecret: "secret-webhook",
+  },
+});
+
+describe("API integration: F2-final wave C2 wire parity (repo)", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("creates, lists, reads, updates and deletes a gitea repository", async () => {
+    await lifecycle(async (send, org) => {
+      const repo = await send<{ id: string }>("POST", "", createBody(org));
+      const path = `/${repo.id}`;
+      expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
+        { id: repo.id, name: "wire-repo" },
+      ]);
+      expect(await send("GET", path)).toMatchObject({
+        id: repo.id,
+        config: {},
+      });
+      expect(
+        await send("PATCH", path, {
+          description: "Updated repository",
+          isActive: false,
+          config: { icon: "git" },
+        }),
+      ).toMatchObject({ description: "Updated repository", isActive: false });
+      await send("DELETE", path);
+      expect(await send("GET", `?organizationId=${org}`)).toEqual([]);
+      await send("GET", path, undefined, 404);
+    });
+  });
+
+  it("reads mirrored items and replays task-link and synced-task mutations", async () => {
+    await lifecycle(async (send, org) => {
+      const repo = await send<{ id: string }>("POST", "", createBody(org));
+      await seedIssue(repo.id, 1);
+      await seedIssue(repo.id, 2);
+      await seedPullRequest(repo.id, 1);
+      const repoPath = `/${repo.id}`;
+      const { board, columns } = await createBoardFixture({
+        organizationId: org,
+        slug: "wire-board",
+      });
+      if (!board) throw new Error("Missing board fixture");
+      const task = await seedTask(board.id, columns.todo.id);
+
+      expect(await send("GET", `${repoPath}/issues`)).toMatchObject({
+        data: [{ number: 2 }, { number: 1 }],
+        pagination: { total: 2 },
+      });
+      expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
+        number: 1,
+        taskLinks: [],
+      });
+      expect(await send("GET", `${repoPath}/pull-requests`)).toMatchObject({
+        data: [{ number: 1 }],
+      });
+      expect(await send("GET", `${repoPath}/pull-requests/1`)).toMatchObject({
+        number: 1,
+        taskLinks: [],
+      });
+
+      await send("POST", `${repoPath}/issues/1/task-links`, {
+        taskId: task.id,
+      });
+      expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
+        taskLinks: [{ taskId: task.id, syncEnabled: false }],
+      });
+      await send("DELETE", `${repoPath}/issues/1/task-links/${task.id}`);
+      expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
+        taskLinks: [],
+      });
+
+      const synced = await send<{ id: string }>(
+        "POST",
+        `${repoPath}/issues/2/synced-tasks`,
+        { boardId: board.id, columnId: columns.todo.id },
+      );
+      expect(await send("GET", `${repoPath}/issues/2`)).toMatchObject({
+        taskLinks: [{ taskId: synced.id, syncEnabled: true }],
+      });
+      await send(
+        "POST",
+        `${repoPath}/issues/2/synced-tasks/${synced.id}/retry`,
+        undefined,
+        400,
+      );
+      await send("DELETE", `${repoPath}/issues/2/synced-tasks/${synced.id}`);
+      expect(await send("GET", `${repoPath}/issues/2`)).toMatchObject({
+        taskLinks: [{ taskId: synced.id, syncEnabled: false }],
+      });
+    });
+  });
+
+  it("covers local provider-gated read faces without external network calls", async () => {
+    await lifecycle(async (send, org) => {
+      const repo = await send<{ id: string }>("POST", "", createBody(org));
+      const path = `/${repo.id}`;
+      await seedIssue(repo.id, 1);
+      await seedPullRequest(repo.id, 1);
+
+      expect(await send("GET", `${path}/releases`)).toEqual([]);
+      expect(await send("GET", `${path}/packages`)).toEqual([]);
+      expect(await send("GET", `${path}/github-metadata`)).toEqual({
+        labels: [],
+        assignableUsers: [],
+        milestones: [],
+      });
+
+      // The remaining provider-backed routes reject a Gitea repository before
+      // any network use. These are real wire faces, not provider mocks.
+      await send("GET", `${path}/contents`, undefined, 400);
+      await send("GET", `${path}/tree`, undefined, 400);
+      await send("GET", `${path}/pull-requests/1/files`, undefined, 400);
+      await send("GET", `${path}/pull-requests/1/commits`, undefined, 400);
+      await send("GET", `${path}/pull-requests/1/checks`, undefined, 400);
+      await send("GET", `${path}/pull-requests/1/reviews`, undefined, 400);
+      await send(
+        "POST",
+        `${path}/pull-requests/1/reviews`,
+        { event: "APPROVE" },
+        400,
+      );
+      await send(
+        "POST",
+        `${path}/pull-requests/1/review-comments/7/replies`,
+        { body: "Reply" },
+        400,
+      );
+      await send("GET", `${path}/milestones`, undefined, 400);
+      await send("POST", `${path}/milestones`, { title: "v1" }, 400);
+      await send("PATCH", `${path}/milestones/1`, {}, 400);
+      await send(
+        "POST",
+        `${path}/issues/1/close`,
+        { reason: "completed" },
+        400,
+      );
+      await send("POST", `${path}/issues/1/reopen`, undefined, 400);
+      await send(
+        "POST",
+        `${path}/issues/1/sub-issues`,
+        { subIssueNumber: 2 },
+        400,
+      );
+      await send("DELETE", `${path}/issues/1/sub-issues/2`, undefined, 400);
+      await send(
+        "POST",
+        `${path}/issues/1/duplicate`,
+        { canonicalNumber: 2 },
+        400,
+      );
+      await send("DELETE", `${path}/issues/1/duplicate`, undefined, 400);
+      await send("PATCH", `${path}/issues/1`, { title: "Updated" }, 400);
+      await send("POST", `${path}/issues/1/comments`, { body: "Comment" }, 400);
+      await send("PATCH", `${path}/pull-requests/1`, { title: "Updated" }, 400);
+      await send(
+        "POST",
+        `${path}/pull-requests/1/comments`,
+        { body: "Comment" },
+        400,
+      );
+      await send("POST", `${path}/pull-requests/1/merge`, {}, 400);
+    });
+  });
+
+  it("preserves feature-gate, validation, and permission ordering", async () => {
+    const { org, user } = await seed(false);
+    mockAuthenticatedSession(user);
+    expect(
+      await compare(`/api/repo?organizationId=${org}`, json("GET"), 200),
+    ).toBe("[]");
+    await compare("/api/repo", json("POST", createBody(org)), 404);
+    const repo = await seedRepo(org);
+    expect(await compare(`/api/repo/${repo.id}`, json("GET"), 404)).toBe(
+      "Repos is not enabled for this organization",
+    );
+    const viewerUser = (await createOrganizationMember()).user;
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId: org,
+      userId: viewerUser.id,
+      role: "viewer",
+      joinedAt: new Date(),
+    });
+    // The feature gate sits before permission middleware: even a viewer sees
+    // the non-leaking disabled face rather than a permission failure.
+    mockAuthenticatedSession(viewerUser);
+    await compare("/api/repo", json("POST", createBody(org)), 404);
+    await compare(`/api/repo/${repo.id}`, json("PATCH", {}), 404);
+
+    mockAuthenticatedSession(user);
+    await enableRepos(org);
+    const malformed = { ...json("POST", {}), body: "{" };
+    expect(await compare("/api/repo", malformed, 400)).toBe(
+      "Malformed JSON in request body",
+    );
+    await compare("/api/repo", json("POST", { organizationId: org }), 400);
+    await compare(
+      `/api/repo/${repo.id}`,
+      json("PATCH", { isActive: "yes" }),
+      400,
+    );
+    expect(await compare("/api/repo/missing-repo", json("GET"), 404)).toBe(
+      "Repo not found",
+    );
+
+    mockAuthenticatedSession(viewerUser);
+    expect(await compare("/api/repo", json("POST", createBody(org)), 403)).toBe(
+      "Insufficient permissions",
+    );
+    expect(await compare(`/api/repo/${repo.id}`, json("PATCH", {}), 403)).toBe(
+      "Insufficient permissions",
+    );
+  });
+
+  it("rejects invalid body shapes at validation before access", async () => {
+    const { org, user } = await seed();
+    const repo = await seedRepo(org);
+    mockAuthenticatedSession(user);
+    const path = `/${repo.id}`;
+    const invalid: [string, string, unknown?][] = [
+      ["POST", "", { ...createBody(org), provider: "gitea", url: undefined }],
+      ["PATCH", `/${repo.id}`, { config: { icon: 4 } }],
+      ["POST", `${path}/pull-requests/1/reviews`, { event: "LGTM" }],
+      [
+        "POST",
+        `${path}/pull-requests/1/review-comments/7/replies`,
+        { body: "" },
+      ],
+      ["POST", `${path}/issues/1/task-links`, {}],
+      ["PUT", `${path}/media-upload`, { filename: "x" }],
+      ["POST", `${path}/synced-issues`, {}],
+      ["POST", `${path}/issues/1/synced-tasks`, {}],
+      ["POST", `${path}/milestones`, { title: "" }],
+      ["POST", `${path}/issues/1/close`, { reason: "done" }],
+      ["POST", `${path}/issues/1/sub-issues`, { subIssueNumber: 0 }],
+      ["POST", `${path}/issues/1/duplicate`, { canonicalNumber: 0 }],
+      ["PATCH", `${path}/issues/1`, { state: "merged" }],
+      ["POST", `${path}/issues/1/comments`, { body: "" }],
+      ["POST", `${path}/pull-requests/1/merge`, { method: "fast-forward" }],
+    ];
+    for (const [method, suffix, body] of invalid) {
+      await compare(`/api/repo${suffix}`, json(method, body), 400);
+    }
+  });
+
+  it("replays numeric path validation and non-strict numeric coercion", async () => {
+    const { org, user } = await seed();
+    const repo = await seedRepo(org);
+    mockAuthenticatedSession(user);
+
+    await compare(
+      `/api/repo/${repo.id}/pull-requests/abc/files`,
+      json("GET"),
+      400,
+    );
+    await compare(
+      `/api/repo/${repo.id}/issues/0/close`,
+      json("POST", { reason: "completed" }),
+      400,
+    );
+    await compare(
+      `/api/repo/${repo.id}/issues/abc/synced-tasks`,
+      json("POST", { boardId: "board" }),
+      400,
+    );
+    // The detail validators only transform Number(...) without integer/min
+    // constraints, so the hono face reaches the mirrored-row lookup with NaN;
+    // Postgres rejects that comparison before a row lookup can answer 404.
+    await compare(`/api/repo/${repo.id}/issues/abc`, json("GET"), 500);
+  });
+
+  it("returns 401 anonymous and 403 outsider for every declared method/path", async () => {
+    const { org } = await seed();
+    const repo = await seedRepo(org);
+    const outsider = await createOrganizationMember();
+    const path = `/${repo.id}`;
+    const cases: [string, string, unknown?][] = [
+      ["GET", `?organizationId=${org}`],
+      ["POST", "", createBody(org)],
+      ["GET", `/${repo.id}`],
+      ["PATCH", `/${repo.id}`, {}],
+      ["DELETE", `/${repo.id}`],
+      ["GET", `${path}/contents`],
+      ["GET", `${path}/tree`],
+      ["GET", `${path}/issues/1`],
+      ["GET", `${path}/pull-requests/1`],
+      ["GET", `${path}/issues`],
+      ["GET", `${path}/pull-requests`],
+      ["GET", `${path}/pull-requests/1/files`],
+      ["GET", `${path}/pull-requests/1/commits`],
+      ["GET", `${path}/pull-requests/1/checks`],
+      ["GET", `${path}/pull-requests/1/reviews`],
+      ["POST", `${path}/pull-requests/1/reviews`, { event: "APPROVE" }],
+      [
+        "POST",
+        `${path}/pull-requests/1/review-comments/7/replies`,
+        { body: "Reply" },
+      ],
+      ["POST", `${path}/issues/1/task-links`, { taskId: "task" }],
+      ["POST", `${path}/pull-requests/1/task-links`, { taskId: "task" }],
+      ["DELETE", `${path}/issues/1/task-links/task`],
+      ["DELETE", `${path}/pull-requests/1/task-links/task`],
+      [
+        "PUT",
+        `${path}/media-upload`,
+        {
+          filename: "image.png",
+          contentType: "image/png",
+          size: 1,
+          surface: "description",
+        },
+      ],
+      ["POST", `${path}/synced-issues`, { taskId: "task" }],
+      ["POST", `${path}/issues/1/synced-tasks`, { boardId: "board" }],
+      ["POST", `${path}/issues/1/synced-tasks/task/retry`],
+      ["DELETE", `${path}/issues/1/synced-tasks/task`],
+      ["GET", `${path}/releases`],
+      ["GET", `${path}/packages`],
+      ["GET", `${path}/github-metadata`],
+      ["GET", `${path}/milestones`],
+      ["POST", `${path}/milestones`, { title: "v1" }],
+      ["PATCH", `${path}/milestones/1`, {}],
+      ["POST", `${path}/issues/1/close`, { reason: "completed" }],
+      ["POST", `${path}/issues/1/reopen`],
+      ["POST", `${path}/issues/1/sub-issues`, { subIssueNumber: 2 }],
+      ["DELETE", `${path}/issues/1/sub-issues/2`],
+      ["POST", `${path}/issues/1/duplicate`, { canonicalNumber: 2 }],
+      ["DELETE", `${path}/issues/1/duplicate`],
+      ["PATCH", `${path}/issues/1`, {}],
+      ["POST", `${path}/issues/1/comments`, { body: "Comment" }],
+      ["PATCH", `${path}/pull-requests/1`, {}],
+      ["POST", `${path}/pull-requests/1/comments`, { body: "Comment" }],
+      ["POST", `${path}/pull-requests/1/merge`, {}],
+      ["POST", `${path}/media-upload/finalize`, finalizeBody],
+      ["POST", `${path}/sync`],
+    ];
+    // All 43 declared endpoints; both concrete spellings of the two generic
+    // :itemType task-link routes are included (+2) -> 45 cases.
+    expect(cases).toHaveLength(45);
+    for (const [method, suffix, body] of cases) {
+      mockAnonymousSession();
+      await compare(`/api/repo${suffix}`, json(method, body), 401);
+      mockAuthenticatedSession(outsider.user);
+      await compare(`/api/repo${suffix}`, json(method, body), 403);
+    }
+  });
+  it("sync answers 202 with started:true for ?background=true on both faces", async () => {
+    const seeded = await seed();
+    const repo = await seedRepo(seeded.org);
+    mockAuthenticatedSession(seeded.user);
+    const path = `/api/repo/${repo.id}/sync?background=true`;
+    const hono = await honoFace(path, { method: "POST" });
+    const effect = await effectFace(path, { method: "POST" });
+    const honoText = await hono.text();
+    const effectText = await effect.text();
+    expect(hono.status).toBe(202);
+    expect(effect.status).toBe(202);
+    expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectText)).toEqual({ started: true });
+    expect(effectText).toBe(honoText);
+    // The plain (non-background) 200 branch is provider-bound and runs the
+    // SAME syncRepoEffect on both faces, so its body parity is covered by
+    // construction; the 202-vs-200 status choice is the face divergence
+    // this case pins.
+  });
+
+  it("media-upload finalize 400s identically on a key outside the repo context", async () => {
+    const seeded = await seed();
+    const repo = await seedRepo(seeded.org);
+    mockAuthenticatedSession(seeded.user);
+    const path = `/api/repo/${repo.id}/media-upload/finalize`;
+    const body = JSON.stringify({
+      key: "other-org/asset/sneaky.png",
+      filename: "sneaky.png",
+      contentType: "image/png",
+      size: 100,
+      surface: "description",
+    });
+    // The 400 branch needs storage configured (the config check runs before
+    // the key check); env() reads process.env live, so both faces see it.
+    const prev = {
+      endpoint: process.env.S3_ENDPOINT,
+      bucket: process.env.S3_BUCKET,
+    };
+    process.env.S3_ENDPOINT = "http://127.0.0.1:9";
+    process.env.S3_BUCKET = "wire-parity";
+    try {
+      const hono = await honoFace(path, {
+        method: "POST",
+        body,
+        headers: { "content-type": "application/json" },
+      });
+      const effect = await effectFace(path, {
+        method: "POST",
+        body,
+        headers: { "content-type": "application/json" },
+      });
+      const honoText = await hono.text();
+      const effectText = await effect.text();
+      expect(hono.status).toBe(400);
+      expect(effect.status).toBe(400);
+      expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+      expect(JSON.parse(effectText)).toEqual({
+        message: "Upload key does not match repo context",
+      });
+      expect(effectText).toBe(honoText);
+    } finally {
+      if (prev.endpoint === undefined) delete process.env.S3_ENDPOINT;
+      else process.env.S3_ENDPOINT = prev.endpoint;
+      if (prev.bucket === undefined) delete process.env.S3_BUCKET;
+      else process.env.S3_BUCKET = prev.bucket;
+    }
+  });
+});
