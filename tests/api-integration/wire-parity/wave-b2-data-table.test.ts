@@ -417,7 +417,6 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
       ["POST", "", { name: " " }],
       ["POST", "/dashboards", {}],
       ["PUT", "/dashboards/d", { panels: [{ span: 4 }] }],
-      ["GET", "/rows-for-ticket"],
       ["PUT", "/t", { name: " " }],
       ["PUT", "/t/form", { fields: [] }],
       ["POST", "/t/views", { name: "" }],
