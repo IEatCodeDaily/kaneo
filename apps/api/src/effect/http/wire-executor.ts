@@ -81,6 +81,12 @@ export type WireEndpointConfig = {
    * user-scoped avatar routes); the executor then skips it too. */
   orgAccess?: boolean | undefined;
   permission?: Record<string, string[]>;
+  /** Feature guards replaying the hono face's group-level `.use()`
+   * middleware (e.g. assertTablesEnabled keyed off the organizationId
+   * param): run after authn, BEFORE validation, in array order — the
+   * hono chain's exact position. Thrown HTTPExceptions render through
+   * handleAppError (404 feature-disabled faces survive). */
+  preGuards?: Array<(params: Record<string, string>) => Promise<void>>;
   core: (inputs: {
     params: Record<string, string>;
     body: Record<string, unknown>;
@@ -148,6 +154,13 @@ export async function serveWireRequest(
         : userId;
 
   return eventContext.run({ initiatorId }, async () => {
+    for (const guard of config.preGuards ?? []) {
+      try {
+        await guard(config.params);
+      } catch (error) {
+        return handleAppError(error, context);
+      }
+    }
     if (config.querySchema) {
       // validator("query", ...) face: the search params as a plain record,
       // validated after authn (the hono chain authenticates first, then the
