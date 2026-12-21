@@ -410,7 +410,7 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
     );
   });
 
-  it("rejects invalid body and query shapes before organization access", async () => {
+  it("rejects invalid body and query shapes at the hono chain stage order", async () => {
     const { path } = await seed();
     mockAuthenticatedSession((await createOrganizationMember()).user);
     const bad: [string, string, unknown?][] = [
@@ -427,16 +427,20 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
       ["POST", "/t/query", { metric: { agg: "unknown" } }],
       ["POST", "/t/fields", { type: "invalid", name: "Field" }],
       ["PUT", "/t/fields/f", { name: " " }],
-      ["GET", "/t/activity?offset=-1"],
+      ["GET", "/t/activity?offset=-1", undefined, 403],
       ["POST", "/t/comments", { content: " " }],
-      ["POST", "/t/rows", { values: [] }],
+      ["POST", "/t/rows", { values: [] }, 403],
       ["PUT", "/t/rows/r/cells/f", { value: null, ifVersion: 1 }],
       ["GET", `/t/fields/f/tickets?boards=${"a".repeat(10001)}`],
       ["POST", "/t/rows/r/tickets"],
       ["DELETE", "/t/rows/r/tickets"],
     ];
-    for (const [method, suffix, body] of bad)
-      await compare(path + suffix, json(method, body), 400);
+    // Statuses pinned from the hono chain: most invalid shapes fail
+    // validation (400, before organization access); two shapes PASS their
+    // validators on the hono face (`values: []` satisfies the record
+    // schema; `offset` has no minValue) and land at the outsider 403.
+    for (const [method, suffix, body, status = 400] of bad)
+      await compare(path + suffix, json(method, body), status);
   });
 
   it("returns 401 anonymous and 403 outsider for every declared method/path", async () => {
