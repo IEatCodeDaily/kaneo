@@ -426,7 +426,7 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
       ["POST", "/t/query", { metric: { agg: "unknown" } }],
       ["POST", "/t/fields", { type: "invalid", name: "Field" }],
       ["PUT", "/t/fields/f", { name: " " }],
-      ["GET", "/t/activity?offset=-1", undefined, 403],
+      ["GET", "/t/activity?offset=-1"],
       ["POST", "/t/comments", { content: " " }],
       ["POST", "/t/rows", { values: [] }, 403],
       ["PUT", "/t/rows/r/cells/f", { value: null, ifVersion: 1 }],
@@ -435,9 +435,9 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
       ["DELETE", "/t/rows/r/tickets"],
     ];
     // Statuses pinned from the hono chain: most invalid shapes fail
-    // validation (400, before organization access); two shapes PASS their
-    // validators on the hono face (`values: []` satisfies the record
-    // schema; `offset` has no minValue) and land at the outsider 403.
+    // validation (400, before organization access). One shape passes its
+    // validator on the hono face (`values: []` satisfies the record
+    // schema) and lands at the outsider 403.
     for (const [method, suffix, body, status = 400] of bad)
       await compare(path + suffix, json(method, body), status);
   });
