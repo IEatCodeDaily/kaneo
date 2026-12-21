@@ -196,20 +196,16 @@ export const giteaIntegrationSpec: GroupSpec = {
       method: "GET",
       path: "/board/:boardId",
       orgSources: fromBoard(),
-      core: ({ params, context }) =>
-        Effect.gen(function* () {
-          // The hono face's inline capability probe decides whether the
-          // webhook secret is included; it is not a route-level permission.
-          const includeWebhookSecret = yield* Effect.promise(() =>
-            hasOrganizationPermission(context, {
-              organization: ["manage_settings"],
-            }),
-          );
-          return yield* getGiteaIntegrationEffect(
-            params.boardId ?? "",
-            includeWebhookSecret,
-          );
+      // The hono face awaits this capability probe in the HANDLER BODY
+      // (outside runRoute) - a rejected lookup reaches app.onError as a
+      // JSON 500 there, so the replay runs it through the probe hook
+      // (handleAppError position) instead of inside the Effect bridge.
+      probe: ({ context }) =>
+        hasOrganizationPermission(context, {
+          organization: ["manage_settings"],
         }),
+      core: ({ params, probeResult }) =>
+        getGiteaIntegrationEffect(params.boardId ?? "", probeResult as boolean),
     },
     {
       id: "createIntegration",

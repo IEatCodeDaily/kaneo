@@ -170,6 +170,14 @@ const installGitHubAppMock = () => {
   const installationOctokit = {
     paginate: vi.fn().mockResolvedValue([repository]),
     rest: {
+      apps: {
+        // The repositories list comes from the installation-scoped endpoint;
+        // without this mock the controller's TypeError catch swallows the
+        // call and both faces answer an empty list (SF1).
+        listReposAccessibleToInstallation: vi
+          .fn()
+          .mockResolvedValue({ data: [repository] }),
+      },
       repos: {
         get: vi.fn().mockResolvedValue({
           data: { id: 1001, private: false },
@@ -278,11 +286,18 @@ describe("API integration: F2-final wave B1 wire parity (integrations)", () => {
       memberB,
       () => "/api/github-integration/app-info",
     );
-    await pair(
+    const honoRepos = await pair(
       "github repositories",
       memberA,
       memberB,
       () => "/api/github-integration/repositories",
+    );
+    // SF1: the seeded repository must actually surface (a missing
+    // listReposAccessibleToInstallation mock silently empties the list).
+    expect(JSON.parse(honoRepos.honoText)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "kaneo", full_name: "octo/kaneo" }),
+      ]),
     );
     await pair(
       "github verify",
@@ -451,13 +466,27 @@ describe("API integration: F2-final wave B1 wire parity (integrations)", () => {
           repositoryName: face === "hono" ? "kaneo-a" : "kaneo-b",
         }),
     );
-    await pair(
+    const giteaGet = await pair(
       "gitea get",
       memberA,
       memberB,
       (face) =>
         `/api/gitea-integration/board/${face === "hono" ? boardA.board.id : boardB.board.id}`,
     );
+    // SF2: the byte compare masks webhookSecret, which could hide an
+    // always-redacted admin GET. Each face's admin response must carry
+    // its OWN nonempty stored secret (members get redaction instead).
+    for (const [face, text] of [
+      ["hono", giteaGet.honoText],
+      ["effect", giteaGet.effectText],
+    ] as const) {
+      const secret = (JSON.parse(text) as { webhookSecret?: string })
+        .webhookSecret;
+      expect(
+        secret,
+        `${face} admin gitea GET must return a nonempty webhookSecret`,
+      ).toMatch(/^[0-9a-f]{48}$/);
+    }
     await pair(
       "gitea delete",
       memberA,

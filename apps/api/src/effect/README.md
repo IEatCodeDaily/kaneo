@@ -356,7 +356,8 @@ catch-warn).
 | `notification-preferences/delivery.ts` | 3 | delivery dispatch errors feed the notification fan-out; `deliverNotification` is a plain Promise face consumed by migrated `notification/controllers/create-notification.ts` (sanctioned seam) | E4 consumer map + seam rule |
 | `user/avatar.ts` | 5 | pure validator (`decodeAvatarUpload`) — pattern-4 sync throw | conventions rule 4 |
 | `user/controllers/delete-account-data.ts` | 2 | declared boundary faces: `RefusedDeletion` guard + `APIError CONFLICT` contract preserved | E3 PR #148 |
-| `organization/index.ts` | 3 | Effect.try-captured control-flow throw (adjacent catch maps to `IdentityNotFoundError`), instance-admin route guard, declared null→404 face over `saveOrganizationAvatarEffect` | E3 PR #148 + seam rule |
+| `organization/index.ts` | 2 | instance-admin route guard + declared null→404 face over `saveOrganizationAvatarEffect` (the ticket-identity control-flow throw moved out with the A5 promotion) | E3 PR #148 + seam rule |
+| `organization/controllers/resolve-accessible-ticket-identity.ts` | 1 | Effect.try-captured control-flow throw (adjacent catch maps to `IdentityNotFoundError`), promoted out of the hono face by the A5 ticket-identity promotion | F2-final wave A5 + seam rule |
 | `organization-github/index.ts`, `organization-github/install-callback.ts` | 8 | install-callback state/HMAC/session/redirect glue + not-configured 503 guard | E3 PR #148 carve-out |
 | `oidc-team-sync/index.ts` | 2 | guard middleware stays plain Hono | E3 PR #148 module table |
 | `admin/index.ts` | 1 | `isInstanceAdmin` middleware stays plain Hono | E3 PR #148 module table |

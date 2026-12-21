@@ -48,6 +48,10 @@ export type EndpointSpec = {
    * middleware: run after authn, BEFORE validation (the hono chain's
    * exact position). See WireEndpointConfig.preGuards. */
   readonly preGuards?: Array<(params: Record<string, string>) => Promise<void>>;
+  /** Async probe in the handler-body position (after org access +
+   * permission, before runRoute) — see WireEndpointConfig.probe. The
+   * resolved value reaches the core as `probeResult`. */
+  readonly probe?: WireEndpointConfig["probe"];
   /** false = the Hono face mounts no organization middleware here. */
   readonly orgAccess?: boolean | undefined;
   /** The SAME Effect core the Hono face consumes. */
@@ -141,6 +145,7 @@ const serveEndpointRaw =
         orgAccess: spec.orgAccess,
         permission: spec.permission,
         preGuards: spec.preGuards,
+        probe: spec.probe,
         core: () => Effect.succeed(null),
       });
       if (upstream.status === 200) {
@@ -158,6 +163,7 @@ const serveEndpointRaw =
         orgAccess: spec.orgAccess,
         permission: spec.permission,
         preGuards: spec.preGuards,
+        probe: spec.probe,
         core: spec.core,
       });
     }
