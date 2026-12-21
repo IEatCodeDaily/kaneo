@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **241 sites in 71 files**, and every one of them is sanctioned in
+measures **242 sites in 72 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -356,7 +356,8 @@ catch-warn).
 | `notification-preferences/delivery.ts` | 3 | delivery dispatch errors feed the notification fan-out; `deliverNotification` is a plain Promise face consumed by migrated `notification/controllers/create-notification.ts` (sanctioned seam) | E4 consumer map + seam rule |
 | `user/avatar.ts` | 5 | pure validator (`decodeAvatarUpload`) — pattern-4 sync throw | conventions rule 4 |
 | `user/controllers/delete-account-data.ts` | 2 | declared boundary faces: `RefusedDeletion` guard + `APIError CONFLICT` contract preserved | E3 PR #148 |
-| `organization/index.ts` | 3 | Effect.try-captured control-flow throw (adjacent catch maps to `IdentityNotFoundError`), instance-admin route guard, declared null→404 face over `saveOrganizationAvatarEffect` | E3 PR #148 + seam rule |
+| `organization/index.ts` | 2 | instance-admin route guard + declared null→404 face over `saveOrganizationAvatarEffect` (the ticket-identity control-flow throw moved out with the A5 promotion) | E3 PR #148 + seam rule |
+| `organization/controllers/resolve-accessible-ticket-identity.ts` | 1 | Effect.try-captured control-flow throw (adjacent catch maps to `IdentityNotFoundError`), promoted out of the hono face by the A5 ticket-identity promotion | F2-final wave A5 + seam rule |
 | `organization-github/index.ts`, `organization-github/install-callback.ts` | 8 | install-callback state/HMAC/session/redirect glue + not-configured 503 guard | E3 PR #148 carve-out |
 | `oidc-team-sync/index.ts` | 2 | guard middleware stays plain Hono | E3 PR #148 module table |
 | `admin/index.ts` | 1 | `isInstanceAdmin` middleware stays plain Hono | E3 PR #148 module table |
@@ -369,9 +370,10 @@ catch-warn).
 | `effect/http/group-specs-a5-org.ts` | 2 | the slug route's inline instance-admin gate (403 "Instance administrator required") replayed at the spec site, as A6's bulk guards | F2-final wave A5 (sanctioned spec-site class) |
 | `effect/http/group-specs-a6-task.ts` | 2 | the bulk guards replayed at the spec site (the hono face keeps its inline originals; each face runs its own copy of one shared logic, pinned by the parity suite) | F2-final wave A6 (sanctioned spec-site class, as A5's instance-admin gate) |
 | `effect/http/group-specs-b2-data-table.ts` | 1 | the table-privilege 404 masking face ("Data table not found") replayed at the spec site inside the shared requireTablePrivilege helper — the hono face keeps its `tablePrivilege()` middleware original | F2-final wave B2 (sanctioned spec-site class) |
+| `effect/http/group-specs-b1-integrations.ts` | 1 | telegram create's inline `validateTelegramConfig` -> 400 replay at the spec site (the hono face keeps its inline original; pinned by the parity suite's validation case) | F2-final wave B1 (sanctioned spec-site class) |
 | `project/index.ts`, `repo/repo-organization-access.ts`, `task-relation/index.ts` | 10 | inline `(c, next)` guard middleware resolving org context for the downstream permission middleware — the Hono contract layer permission middleware consumes | final sweep (this section) |
 | `project/controllers/create-project.ts`, `project/controllers/milestone-fields.ts`, `task/validate-task-fields.ts` | 8 | pure sync validators, each with its Effect twin (pattern 4 — twins consumed by the migrated cores) | conventions rule 4 |
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **241 sites / 71 files — census equals the sanctioned set exactly.**
+Total: **242 sites / 72 files — census equals the sanctioned set exactly.**

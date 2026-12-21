@@ -87,6 +87,18 @@ export type WireEndpointConfig = {
    * hono chain's exact position. Thrown HTTPExceptions render through
    * handleAppError (404 feature-disabled faces survive). */
   preGuards?: Array<(params: Record<string, string>) => Promise<void>>;
+  /** Async probe run in the HANDLER-BODY position: after authn, org
+   * access, permission, and validation, but BEFORE runRoute. Rejections
+   * reach handleAppError directly (JSON 500 like the hono face's
+   * app.onError), never as runRoute defects (plain-text 500). The result
+   * reaches the core as `probeResult`. */
+  probe?: (inputs: {
+    params: Record<string, string>;
+    userId: string;
+    organizationId: string;
+    context: Context;
+    request: Request;
+  }) => Promise<unknown>;
   core: (inputs: {
     params: Record<string, string>;
     body: Record<string, unknown>;
@@ -98,6 +110,8 @@ export type WireEndpointConfig = {
     request: Request;
     /** The raw hono-context shim (user/userEmail set by authn). */
     context: WireContext;
+    /** The probe hook's resolved value (undefined without a probe). */
+    probeResult: unknown;
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
@@ -303,6 +317,20 @@ export async function serveWireRequest(
       }
     }
 
+    let probeResult: unknown;
+    if (config.probe) {
+      try {
+        probeResult = await config.probe({
+          params: config.params,
+          userId,
+          organizationId: (vars.get("organizationId") as string) ?? "",
+          context,
+          request,
+        });
+      } catch (error) {
+        return handleAppError(error, context);
+      }
+    }
     try {
       const result = await runRoute(
         config.core({
@@ -313,6 +341,7 @@ export async function serveWireRequest(
           organizationId: (vars.get("organizationId") as string) ?? "",
           request,
           context,
+          probeResult,
         }),
       );
       return wireJson(result);
