@@ -1,8 +1,8 @@
 /*
-  C1a: the Hono composition, moved out of index.ts. createApp() in index.ts
-  returns it; the plain fetch path (app-fetch.ts) is its successor and is not
-  used in production yet. C1b switches createServer to createFetch and
-  deletes this file.
+  C1a: the Hono composition, moved verbatim from index.ts. createApp() in
+  index.ts returns this; the plain fetch path (app-fetch.ts) is its
+  successor and is not used in production yet. C1b switches createServer to
+  createFetch and deletes this file.
 */
 
 import type { Session, User } from "better-auth/types";
@@ -16,7 +16,7 @@ import activity from "./activity";
 import admin from "./admin";
 import agent from "./agent";
 import ai from "./ai";
-import { auth, crossSiteCookies, trustedOrigins } from "./auth";
+import { crossSiteCookies, trustedOrigins } from "./auth";
 import board from "./board";
 import { getPublicBoardHandler } from "./board/controllers/get-public-board";
 import column from "./column";
@@ -36,6 +36,7 @@ import {
   getSessionHandler,
 } from "./edge/auth";
 import { healthHandler } from "./edge/health";
+import { openApiDocument } from "./edge/openapi";
 import {
   commentSpec,
   milestoneSpec,
@@ -115,7 +116,6 @@ import notificationPreferences from "./notification-preferences";
 import oauth from "./oauth";
 import oidcTeamSync from "./oidc-team-sync";
 import { handleAppError } from "./on-error";
-import kaneoSpec from "./openapi/kaneo-paths.json";
 import organization from "./organization";
 import {
   getOrganizationAvatarHandler,
@@ -146,18 +146,6 @@ import {
 } from "./user/controllers/get-avatar";
 import { authenticateApiRequest } from "./utils/authenticate-api-request";
 import { crossSiteCookieGuard } from "./utils/cross-site-cookie-guard";
-import {
-  dedupeOperationIds,
-  ensureOperationSummaries,
-  markOptionalSchemaFieldsNullable,
-  mergeOpenApiSpecs,
-  normalizeApiServerUrl,
-  normalizeEmptyAndEnumSchemas,
-  normalizeEmptyRequiredArrays,
-  normalizeMalformedPropertySchemas,
-  normalizeNullableSchemasForOpenApi30,
-  normalizeOrganizationAuthOperations,
-} from "./utils/openapi-spec";
 import {
   teamsLinkPreviewHandler,
   teamsMessagesHandler,
@@ -462,46 +450,7 @@ export function createLegacyHonoApp(
 
   const configApi = api.route("/config", config);
 
-  const serverUrl = normalizeApiServerUrl(
-    process.env.KANEO_API_URL || "https://cloud.kaneo.app",
-  );
-
-  api.get("/openapi", async (c) => {
-    // The merge is shallow and the normalizers mutate nested schemas.
-    const spec = {
-      ...structuredClone(kaneoSpec),
-      servers: [{ url: serverUrl, description: "Kaneo API Server" }],
-    };
-
-    let authSpec: Record<string, unknown> = {};
-    try {
-      authSpec = (await auth.api.generateOpenAPISchema()) as Record<
-        string,
-        unknown
-      >;
-    } catch (error) {
-      console.error("Failed to generate Better Auth OpenAPI schema:", error);
-    }
-
-    const normalizedAuthSpec = normalizeOrganizationAuthOperations(authSpec);
-    return c.json(
-      ensureOperationSummaries(
-        dedupeOperationIds(
-          markOptionalSchemaFieldsNullable(
-            normalizeNullableSchemasForOpenApi30(
-              normalizeEmptyAndEnumSchemas(
-                normalizeEmptyRequiredArrays(
-                  normalizeMalformedPropertySchemas(
-                    mergeOpenApiSpecs(spec, normalizedAuthSpec),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  });
+  api.get("/openapi", async (c) => c.json(await openApiDocument()));
 
   // Better Auth serves GET /auth/device as JSON. Browsers that open the API URL
   // directly expect a page — redirect full document navigations to the web app.
