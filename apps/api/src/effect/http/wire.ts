@@ -239,3 +239,35 @@ export async function validateParams<S extends v.GenericSchema>(
   }
   return result.value as v.InferOutput<S>;
 }
+
+/**
+ * hono validator("json", ...) replay, shared by the edge routes and the
+ * executor: a missing or non-json content-type leaves the value `{}`
+ * (hono/validator's default — the body is never read), a malformed body is
+ * hono/validator's exact 400 face (the bare text body of
+ * `HTTPException(400, { message: "Malformed JSON in request body" })`
+ * rendered by app.onError, no content-type), and a schema failure renders
+ * the standard-validator 400 body. The body read is injectable so the
+ * executor can share it with its organization-access body source instead of
+ * consuming the stream twice.
+ */
+export async function validateJsonBody<S extends v.GenericSchema>(
+  schema: S,
+  request: Request,
+  readJson: () => Promise<unknown> = () => request.json(),
+): Promise<v.InferOutput<S> | Response> {
+  let raw: unknown = {};
+  const contentType = request.headers.get("content-type");
+  if (contentType && JSON_BODY_CONTENT_TYPE.test(contentType)) {
+    try {
+      raw = await readJson();
+    } catch {
+      return new Response("Malformed JSON in request body", { status: 400 });
+    }
+  }
+  const result = await schema["~standard"].validate(raw);
+  if (result.issues) {
+    return wireValidationFailure(raw, [...result.issues]);
+  }
+  return result.value as v.InferOutput<S>;
+}

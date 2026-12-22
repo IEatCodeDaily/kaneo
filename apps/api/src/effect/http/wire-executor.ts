@@ -8,12 +8,7 @@ import { authenticateApiRequest } from "../../utils/authenticate-api-request";
 import { organizationAccessMiddleware } from "../../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
 import { runRoute } from "../route";
-import {
-  JSON_BODY_CONTENT_TYPE,
-  validateQuery,
-  wireJson,
-  wireValidationFailure,
-} from "./wire";
+import { validateJsonBody, validateQuery, wireJson } from "./wire";
 
 /**
  * Dual-serve wire executor for one contract-group endpoint (F2a/KFL-436, F2b/KFL-437).
@@ -119,12 +114,6 @@ export type WireEndpointConfig = {
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
-/** hono/validator's malformed-json face, verbatim. */
-const malformedJsonException = () =>
-  new HTTPException(400, {
-    message: "Malformed JSON in request body",
-  });
-
 export async function serveWireRequest(
   request: Request,
   config: WireEndpointConfig,
@@ -189,25 +178,17 @@ export async function serveWireRequest(
       queryValue = queryResult as Record<string, unknown>;
     }
     if (config.bodySchema) {
-      // validator("json", ...) face: parse failures are the malformed-json
-      // 400 before schema validation even runs.
-      const contentType = request.headers.get("content-type");
-      let raw: unknown = {};
-      if (contentType && JSON_BODY_CONTENT_TYPE.test(contentType)) {
-        try {
-          raw = await readBody();
-        } catch {
-          // hono/validator converts parse failures to this exact
-          // HTTPException before onError sees them; handleAppError is the
-          // onError face (passthrough + Sentry for >= 500).
-          return handleAppError(malformedJsonException(), context);
-        }
-      }
-      const result = await config.bodySchema["~standard"].validate(raw);
-      if (result.issues) {
-        return wireValidationFailure(raw, [...result.issues]);
-      }
-      bodyValue = result.value;
+      // validator("json", ...) face: validateJsonBody is the shared parser and
+      // failure face (parse failures are the malformed-json 400 before schema
+      // validation runs); the memoized read keeps the body shareable with the
+      // organization-access body source below.
+      const bodyResult = await validateJsonBody(
+        config.bodySchema,
+        request,
+        readBody,
+      );
+      if (bodyResult instanceof Response) return bodyResult;
+      bodyValue = bodyResult;
     }
 
     if (config.orgAccess !== false) {

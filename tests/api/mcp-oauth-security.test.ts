@@ -134,6 +134,25 @@ describe("MCP OAuth security", () => {
     expect(remoteHttp.status).toBe(400);
   });
 
+  it("answers an anonymous MCP request with the RFC 9728 challenge header", async () => {
+    const response = await mcpRoutes.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: "invalid_token",
+      error_description: "Missing or invalid token",
+    });
+    const apiRoot = (
+      process.env.KANEO_API_URL || "http://localhost:1337"
+    ).replace(/\/api\/?$/, "");
+    expect(response.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${apiRoot}/api/.well-known/oauth-protected-resource/api/mcp"`,
+    );
+  });
+
   it("requires an exact registered redirect URI", async () => {
     const registeredRedirect = "https://client.example/callback";
     const client = await registerClient(registeredRedirect);
