@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **249 sites in 77 files**, and every one of them is sanctioned in
+measures **253 sites in 78 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -371,6 +371,7 @@ catch-warn).
 | `effect/http/group-specs-a6-task.ts` | 2 | the bulk guards replayed at the spec site (the hono face keeps its inline originals; each face runs its own copy of one shared logic, pinned by the parity suite) | F2-final wave A6 (sanctioned spec-site class, as A5's instance-admin gate) |
 | `effect/http/group-specs-b2-data-table.ts` | 1 | the table-privilege 404 masking face ("Data table not found") replayed at the spec site inside the shared requireTablePrivilege helper — the hono face keeps its `tablePrivilege()` middleware original | F2-final wave B2 (sanctioned spec-site class) |
 | `effect/http/group-specs-c4-notification.ts` | 2 | param-validation 400 replay (:46); GitHub-configuration 503 replay (:316) | F2-final wave C4 (sanctioned spec-site class) |
+| `effect/http/group-specs-c5-small.ts` | 4 | validator/gate replay helpers in the C5 spec (HTTPException, pattern 4) | F2-final wave C5 (sanctioned spec-site class) |
 | `effect/http/group-specs-c2-repo.ts` | 1 | the param-validation replay throw carrying the byte-exact standard-validator failure body at the spec site | F2-final wave C2 (sanctioned spec-site class) |
 | `effect/http/group-specs-c1-project.ts` | 1 | the milestone-membership 404 masking face ("Project not found") replayed at the spec site inside the shared milestone privilege probe | F2-final wave C1 (sanctioned spec-site class) |
 | `effect/http/group-specs-c3-initiative.ts` | 2 | the probe-position late-validator replays: the malformed-JSON 400 and the standard-validator failure body (byte-exact) thrown at the probe position — the hono faces keep their inline validator originals | F2-final wave C3 (sanctioned spec-site class) |
@@ -381,4 +382,4 @@ catch-warn).
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **249 sites / 77 files — census equals the sanctioned set exactly.**
+Total: **253 sites / 78 files — census equals the sanctioned set exactly.**
