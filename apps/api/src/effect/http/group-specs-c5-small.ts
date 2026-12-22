@@ -249,7 +249,9 @@ export const agentSpec: GroupSpec = {
           createAgentEffect({
             userId,
             organizationId:
-              typeof body.organizationId === "string" ? body.organizationId : "",
+              typeof body.organizationId === "string"
+                ? body.organizationId
+                : "",
             name: typeof body.name === "string" ? body.name.trim() : "",
             permissions: body.permissions,
           }),
@@ -290,7 +292,8 @@ export const agentSpec: GroupSpec = {
         return saveAgentAvatarEffect({
           agentId: params.id ?? "",
           userId,
-          contentType: typeof body.contentType === "string" ? body.contentType : "",
+          contentType:
+            typeof body.contentType === "string" ? body.contentType : "",
           data: typeof body.data === "string" ? body.data : "",
         });
       },
