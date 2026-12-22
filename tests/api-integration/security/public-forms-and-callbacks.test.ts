@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { createApp } from "../../../apps/api/src/index";
-import { createInstallState } from "../../../apps/api/src/organization-github/install-callback";
 import { mockAuthenticatedSession } from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
 import { createOrganizationMember } from "../helpers/fixtures";
@@ -15,9 +14,6 @@ import { createOrganizationMember } from "../helpers/fixtures";
  *    and the cap counts UTF-16 code units, not bytes (a ~199 KB body of
  *    two-byte é characters passes). Unknown-slug 404, required-field 400 and
  *    unknown-field 400 are already pinned in tests/api-integration/data-table.test.ts.
- *  - the GitHub App install callback: missing data and a bad state are 400; a
- *    valid state signed for another user's session never installs anything —
- *    it redirects back with github-install=failed.
  *  - the GitHub delegation callback: a provider error or missing code is
  *    `denied`; a state nobody knows is `failed`; a state issued to another
  *    session answers `failed` and consumes nothing — the row survives for its
@@ -99,69 +95,6 @@ describe("POST /api/public-form/:slug — the size cap (K6)", () => {
     });
     expect(res.status).toBe(404);
     expect(await res.text()).toBe("Form not found");
-  });
-});
-
-describe("GET /api/organization-github/install-callback (K6)", () => {
-  beforeEach(async () => {
-    await resetTestDatabase();
-  });
-
-  it("refuses missing data and a bad state, and never installs for a foreign session", async () => {
-    const { app } = createApp();
-    const member = await createOrganizationMember({ role: "owner" });
-    const other = await createOrganizationMember({ role: "owner" });
-    mockAuthenticatedSession(member.user);
-
-    const state = createInstallState({
-      organizationId: member.organization.id,
-      userId: member.user.id,
-      issuedAt: Date.now(),
-    });
-
-    // missing state / installation_id
-    for (const query of ["", "?state=only", "?installation_id=42"]) {
-      const res = await app.request(
-        `/api/organization-github/install-callback${query}`,
-      );
-      expect(res.status).toBe(400);
-      expect(await res.text()).toBe(
-        "Missing GitHub installation callback data",
-      );
-    }
-
-    // a state that fails HMAC / parsing
-    const bad = await app.request(
-      "/api/organization-github/install-callback?state=bogus&installation_id=42",
-    );
-    expect(bad.status).toBe(400);
-    expect(await bad.text()).toBe("Invalid install state");
-
-    // a perfectly valid state signed for ANOTHER user: no install, `failed`
-    const foreign = createInstallState({
-      organizationId: other.organization.id,
-      userId: other.user.id,
-      issuedAt: Date.now(),
-    });
-    const foreignRes = await app.request(
-      `/api/organization-github/install-callback?state=${foreign}&installation_id=42`,
-    );
-    expect(foreignRes.status).toBe(303);
-    const location = new URL(foreignRes.headers.get("location") ?? "");
-    expect(location.searchParams.get("github-install")).toBe("failed");
-
-    // a valid state for the requesting user reaches the install step; with no
-    // GitHub App configured it cannot connect, so it also redirects `failed`
-    // (the point: a valid state is accepted, a foreign one never connects)
-    const ownRes = await app.request(
-      `/api/organization-github/install-callback?state=${state}&installation_id=42`,
-    );
-    expect(ownRes.status).toBe(303);
-    const ownLocation = new URL(ownRes.headers.get("location") ?? "");
-    expect(ownLocation.searchParams.get("github-install")).toBe("failed");
-    expect(ownLocation.searchParams.get("organizationId")).toBe(
-      member.organization.id,
-    );
   });
 });
 

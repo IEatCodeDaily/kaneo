@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { createApp } from "../../../apps/api/src/index";
@@ -94,6 +95,30 @@ describe("API integration: credential precedence and bearer handling", () => {
       ).status,
     ).toBe(200);
 
+    const [disabled] = await db
+      .update(schema.apikeyTable)
+      .set({ enabled: false })
+      .where(eq(schema.apikeyTable.referenceId, agentId))
+      .returning();
+    const second = `kaneo_agent_${randomUUID()}`;
+    await db.insert(schema.apikeyTable).values({
+      ...disabled,
+      id: randomUUID(),
+      enabled: true,
+      start: second.slice(0, 16),
+      key: createHash("sha256").update(second).digest("base64url"),
+    });
+    expect(
+      (await app.request(path, { headers: { "x-api-key": second } })).status,
+    ).toBe(200);
+    expect(
+      (await app.request(path, { headers: { "x-api-key": key } })).status,
+    ).toBe(401);
+    expect(
+      (await app.request(path, { headers: { authorization: `Bearer ${key}` } }))
+        .status,
+    ).toBe(401);
+
     mockAuthenticatedSession(owner.user);
     const removed = await app.request(`/api/agent/${agentId}`, {
       method: "DELETE",
@@ -102,12 +127,12 @@ describe("API integration: credential precedence and bearer handling", () => {
     mockAnonymousSession();
 
     expect(
-      (await app.request(path, { headers: { "x-api-key": key } })).status,
+      (await app.request(path, { headers: { "x-api-key": second } })).status,
     ).toBe(401);
     expect(
       (
         await app.request(path, {
-          headers: { authorization: `Bearer ${key}` },
+          headers: { authorization: `Bearer ${second}` },
         })
       ).status,
     ).toBe(401);
@@ -209,13 +234,19 @@ describe("API integration: credential precedence and bearer handling", () => {
     ).toBe(403);
 
     // A's cookie + B's bearer API key -> the request is B (the key's agent).
-    mockAuthenticatedSession(ownerB.user);
+    const session = mockAuthenticatedSession(ownerB.user);
     const { key } = await createAgentKey(
       app,
       ownerB.organization.id,
       "B read bot",
     );
-    mockAnonymousSession();
+    session.mockRestore();
+    expect(
+      (await app.request(pathA, { headers: { cookie: userA.cookie } })).status,
+    ).toBe(200);
+    expect(
+      (await app.request(pathB, { headers: { cookie: userA.cookie } })).status,
+    ).toBe(403);
 
     expect(
       (

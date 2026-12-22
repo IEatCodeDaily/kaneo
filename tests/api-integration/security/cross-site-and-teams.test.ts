@@ -2,16 +2,21 @@
 // this file must set them before anything (helpers included) imports the app
 // chain. Import order is significant: this module is first.
 import "./cross-site-env";
-import { beforeEach, describe, expect, it } from "vitest";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import db, { schema } from "../../../apps/api/src/database";
+import { resolveTicketIdentity } from "../../../apps/api/src/identity/resolve-ticket-identity";
 import { createApp } from "../../../apps/api/src/index";
-import { mockAuthenticatedSession } from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
-import { createOrganizationMember } from "../helpers/fixtures";
+import {
+  createBoardFixture,
+  createOrganizationMember,
+} from "../helpers/fixtures";
 
 /**
  * K7 (+ teams, same env-sensitive app) — two behaviours that only exist when
  * the app is configured for cross-site deployment, so the environment is set
- * BEFORE the app module is imported (dynamic import inside beforeAll):
+ * BEFORE the app module is imported:
  *
  *  - with ALLOW_EMBEDDING on an https API the cross-site cookie guard restores
  *    the SameSite=Lax guarantees: unsafe methods from another site are refused
@@ -19,7 +24,7 @@ import { createOrganizationMember } from "../helpers/fixtures";
  *    unless they are top-level navigations, and OAuth callback paths are exempt;
  *  - the Teams endpoints answer as today: messages need a Bot Framework bearer
  *    token, and the anonymous link preview only reveals the org name and the
- *    key already in the URL (no task lookup).
+ *    key already in the URL.
  */
 
 const clientOrigin = "http://localhost:5173"; // KANEO_CLIENT_URL default
@@ -47,6 +52,11 @@ describe("cross-site cookie guard (K7)", () => {
       expect(await res.text()).toBe("Forbidden");
       // the guard's own 403 still carries the CORS wrapper's headers
       expect(res.headers.get("vary")).toBe("Origin");
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      expect(res.headers.get("access-control-allow-credentials")).toBe("true");
+      expect(res.headers.get("access-control-expose-headers")).toBe(
+        "electric-handle,electric-offset,electric-cursor,electric-schema",
+      );
     }
 
     // the app's own origin passes the guard (and hits auth/validation instead)
@@ -122,16 +132,19 @@ describe("cross-site cookie guard (K7)", () => {
 
   it("refuses a cross-site WebSocket upgrade that carries a cookie", async () => {
     const { app } = createApp();
-    const res = await app.request("/api/ws/user", {
-      headers: {
-        Origin: evil,
-        cookie: "better-auth.session_token=x",
-        connection: "Upgrade",
-        upgrade: "websocket",
-        "sec-websocket-version": "13",
-        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
-      },
-    });
+    const upgrade = (Origin: string) =>
+      app.request("/api/ws/user", {
+        headers: {
+          Origin,
+          cookie: "better-auth.session_token=x",
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-version": "13",
+          "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        },
+      });
+    expect((await upgrade(clientOrigin)).status).toBe(401);
+    const res = await upgrade(evil);
     expect(res.status).toBe(403);
     expect(await res.text()).toBe("Forbidden");
   });
@@ -142,17 +155,20 @@ describe("cross-site cookie guard (K7)", () => {
       "/api/auth/callback/github",
       "/api/auth/oauth2/callback/github",
     ]) {
-      const res = await app.request(path, {
-        method: "POST",
-        headers: {
-          ...json,
-          Origin: evil,
-          cookie: "better-auth.session_token=x",
-        },
-        body: "{}",
-      });
-      // exempted from the guard, then answered by Better Auth
-      expect(res.status).not.toBe(403);
+      const post = (Origin: string) =>
+        app.request(path, {
+          method: "POST",
+          headers: { ...json, Origin, cookie: "better-auth.session_token=x" },
+          body: "{}",
+        });
+      const trusted = await post(clientOrigin);
+      const foreign = await post(evil);
+      expect(trusted.status).not.toBe(403);
+      expect(foreign.status).toBe(trusted.status);
+      expect(await foreign.text()).toBe(await trusted.text());
+      expect(foreign.headers.get("location")).toBe(
+        trusted.headers.get("location"),
+      );
     }
   });
 });
@@ -161,24 +177,44 @@ describe("teams endpoints (configured)", () => {
   it("refuses messages without a valid Bot Framework bearer token", async () => {
     const { app } = createApp();
 
-    const anonymous = await app.request("/api/teams/messages", {
-      method: "POST",
-      headers: json,
-      body: JSON.stringify({ type: "message" }),
-    });
-    expect(anonymous.status).toBe(401);
-    expect(await anonymous.text()).toBe('{"error":"unauthorized"}');
-
-    const forged = await app.request("/api/teams/messages", {
-      method: "POST",
-      headers: { ...json, authorization: "Bearer not-a-bot-token" },
-      body: JSON.stringify({ type: "message" }),
-    });
-    expect(forged.status).toBe(401);
-    expect(await forged.text()).toBe('{"error":"unauthorized"}');
+    const serviceUrl = "https://smba.trafficmanager.net/apac/";
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
+    const jwk = await exportJWK(publicKey);
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({
+        keys: [{ ...jwk, kid: "bot", endorsements: ["msteams"] }],
+      }),
+    );
+    const token = await new SignJWT({ serviceurl: serviceUrl })
+      .setProtectedHeader({ alg: "RS256", kid: "bot" })
+      .setIssuer("https://api.botframework.com")
+      .setAudience("teams-app-id")
+      .setExpirationTime("5m")
+      .sign(privateKey);
+    const post = (bearer?: string) =>
+      app.request("/api/teams/messages", {
+        method: "POST",
+        headers: bearer ? { ...json, authorization: `Bearer ${bearer}` } : json,
+        body: JSON.stringify({
+          type: "message",
+          channelId: "msteams",
+          serviceUrl,
+        }),
+      });
+    const accepted = await post(token);
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toEqual({});
+    const [header, claims, signature] = token.split(".");
+    const changed =
+      (signature.startsWith("A") ? "B" : "A") + signature.slice(1);
+    for (const bearer of [undefined, `${header}.${claims}.${changed}`]) {
+      const refused = await post(bearer);
+      expect(refused.status).toBe(401);
+      expect(await refused.json()).toEqual({ error: "unauthorized" });
+    }
   });
 
-  it("previews a link without any task lookup", async () => {
+  it("omits private ticket details from anonymous previews", async () => {
     const { app } = createApp();
 
     const res = await app.request("/api/teams/link-preview?org=acme&key=abc-1");
@@ -189,12 +225,30 @@ describe("teams endpoints (configured)", () => {
     expect(html).toContain(
       '<meta property="og:title" content="ABC-1 | Kaneo">',
     );
-    // no task data in the anonymous preview
-    expect(html).not.toContain("task");
 
-    // a known organization name is shown, still without any task lookup
+    // Ask for an existing private ticket without a session.
     const member = await createOrganizationMember({ role: "owner" });
-    mockAuthenticatedSession(member.user);
+    const { board, columns } = await createBoardFixture({
+      organizationId: member.organization.id,
+      slug: "ABC",
+    });
+    expect(board.isPublic).toBe(false);
+    const title = "Private acquisition agenda 427";
+    await db
+      .insert(schema.taskTable)
+      .values({
+        boardId: board.id,
+        columnId: columns.todo.id,
+        userId: member.user.id,
+        title,
+        status: "to-do",
+        priority: "medium",
+        number: 1,
+        position: 1,
+      });
+    expect(
+      await resolveTicketIdentity(member.organization.slug, "ABC-1"),
+    ).toMatchObject({ title });
     const named = await app.request(
       `/api/teams/link-preview?org=${member.organization.slug}&key=abc-1`,
     );
@@ -203,9 +257,9 @@ describe("teams endpoints (configured)", () => {
     expect(namedHtml).toContain(
       `<meta property="og:title" content="${member.organization.name} · ABC-1 | Kaneo">`,
     );
-    expect(namedHtml).not.toContain("task");
+    expect(namedHtml).not.toContain(title);
 
-    // malformed org / key never reach the database
+    // malformed org / key are rejected
     for (const query of [
       "org=&key=abc-1",
       "org=bad/slug&key=abc-1",

@@ -108,12 +108,19 @@ async function issueCode() {
       body: JSON.stringify({ approved: true }),
     },
   );
+  expect(decision.status).toBe(200);
   const { redirect } = (await readJson(decision)) as { redirect: string };
+  const target = new URL(redirect);
+  const code = target.searchParams.get("code") ?? "";
+  expect(code).toBeTruthy();
+  expect(target.searchParams.getAll("state")).toEqual(["st-1"]);
+  target.search = "";
+  expect(target.href).toBe(redirectUri);
   return {
     app,
     clientId: String(client.client_id),
     verifier,
-    code: new URL(redirect).searchParams.get("code") as string,
+    code,
   };
 }
 
@@ -311,7 +318,7 @@ describe("MCP OAuth edge (K4f, plan review #1)", () => {
     expect(replay.status).toBe(404);
   });
 
-  it("issues a code on approval, bound to the registered redirect and state", async () => {
+  it("consumes a duplicate approval ending in denial without issuing a code", async () => {
     const { app } = createApp();
     const { body: client } = await registerClient({
       redirect_uris: [redirectUri],
@@ -355,7 +362,33 @@ describe("MCP OAuth edge (K4f, plan review #1)", () => {
     expect(afterDup.status).toBe(404);
   });
 
-  it("exchanges a code only with the matching PKCE verifier", async () => {
+  it("binds each code to the issuing client and redirect", async () => {
+    const { body: other } = await registerClient({
+      redirect_uris: [redirectUri],
+    });
+    for (const mismatch of [
+      { client_id: other.client_id },
+      { redirect_uri: `${redirectUri}/other` },
+    ]) {
+      const { app, clientId, code, verifier } = await issueCode();
+      const refused = await app.request("/api/mcp/token", {
+        method: "POST",
+        headers: json,
+        body: JSON.stringify({
+          grant_type: "authorization_code",
+          code,
+          client_id: clientId,
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+          ...mismatch,
+        }),
+      });
+      expect(refused.status).toBe(400);
+      expect(await readJson(refused)).toEqual({ error: "invalid_grant" });
+    }
+  });
+
+  it("approves to the registered redirect with state and exchanges the code once", async () => {
     const issued = await issueCode();
     const { app, clientId, verifier, code } = issued;
 

@@ -129,8 +129,7 @@ describe("API on the Bun runtime", () => {
     });
     expect(boardResponse.status).toBe(404);
 
-    // A member who cannot view the board is refused before the upgrade, with
-    // the same answer as an unknown board.
+    // No view right returns 404 before upgrade; an unknown board returns 401.
     await db
       .update(schema.boardTable)
       .set({ orgPrivilege: "none" })
@@ -253,6 +252,7 @@ describe("Sentry on the Bun runtime", () => {
     expect(Sentry.isInitialized()).toBe(true);
 
     const { app } = createApp();
+    // Adapt this Hono-only route injection at the switch.
     app.get("/boom", () => {
       throw new Error("sentry-bun-check");
     });
@@ -269,33 +269,32 @@ describe("Sentry on the Bun runtime", () => {
   });
 
   it("captures an unexpected failure exactly once", async () => {
-    // Count what reaches the transport pipeline; the DSN is dead (setup.ts),
-    // so events cannot be delivered — the processor still sees each one.
-    let captured = 0;
-    Sentry.addEventProcessor((event) => {
-      if (event.exception) captured += 1;
-      return event;
+    await Sentry.withScope(async (scope) => {
+      let injected: Error;
+      const captured: unknown[] = [];
+      scope.addEventProcessor((event, hint) => {
+        captured.push(hint.originalException);
+        return event;
+      });
+      const { app } = createApp();
+      // Adapt this Hono-only route injection at the switch.
+      app.get("/boom-once", () => {
+        injected = new Error("sentry-captured-once");
+        throw injected;
+      });
+      for (let request = 0; request < 2; request++) {
+        const failure = await app.request("/boom-once");
+        expect(failure.status).toBe(500);
+        await Sentry.flush(500);
+        expect(captured.filter((error) => error === injected)).toHaveLength(1);
+      }
+      const before = captured.length;
+      const notFound = await app.request("/api/asset/no-such-asset");
+      expect(notFound.status).toBe(404);
+      expect(await notFound.text()).toBe("Asset not found");
+      await Sentry.flush(500);
+      expect(captured).toHaveLength(before);
     });
-
-    const { app } = createApp();
-    app.get("/boom-once", () => {
-      throw new Error("sentry-captured-once");
-    });
-
-    const failure = await app.request("/boom-once");
-    expect(failure.status).toBe(500);
-    // a plain 404 is not sent
-    const notFound = await app.request("/api/definitely-not-a-route");
-    expect(notFound.status).not.toBe(200);
-
-    await Sentry.flush(500);
-    expect(captured).toBe(1);
-
-    // same failure again: still exactly one per request, none duplicated
-    const again = await app.request("/boom-once");
-    expect(again.status).toBe(500);
-    await Sentry.flush(500);
-    expect(captured).toBe(2);
   });
 });
 

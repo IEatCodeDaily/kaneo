@@ -47,7 +47,10 @@ async function signUpWithCookie(app: ReturnType<typeof createApp>["app"]) {
     .getSetCookie()
     .map((line) => line.split(";")[0])
     .join("; ");
-  return cookie;
+  const { user } = (await res.json()) as {
+    user: { id: string; email: string };
+  };
+  return { cookie, user };
 }
 
 describe("GET /api/auth/device (plan review #1, #4)", () => {
@@ -133,7 +136,7 @@ describe("device code flow (plan review #1)", () => {
 
   it("issues a code for a known client and refuses unknown or duplicated input", async () => {
     const { app } = createApp();
-    const cookie = await signUpWithCookie(app);
+    const { cookie } = await signUpWithCookie(app);
 
     const ok = await app.request("/api/auth/device/code", {
       method: "POST",
@@ -244,12 +247,13 @@ describe("GET /api/auth/get-session (plan review #4)", () => {
     expect(anonymous.status).toBe(200);
     expect(await readJson(anonymous)).toBeNull();
 
-    const cookie = await signUpWithCookie(app);
+    const { cookie, user } = await signUpWithCookie(app);
     const signedIn = await app.request("/api/auth/get-session", {
       headers: { cookie, Origin: origin },
     });
     expect(signedIn.status).toBe(200);
     const body = await readJson(signedIn);
-    expect((body.user as { email: string }).email).toMatch(/@example\.com$/);
+    expect(body.user).toMatchObject({ id: user.id, email: user.email });
+    expect(body.session).toMatchObject({ userId: user.id });
   });
 });

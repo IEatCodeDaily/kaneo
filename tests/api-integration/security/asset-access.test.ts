@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { createApp } from "../../../apps/api/src/index";
+import { getPrivateObject } from "../../../apps/api/src/storage/s3";
 import {
   mockAnonymousSession,
   mockAuthenticatedSession,
@@ -85,31 +86,38 @@ describe("API integration: asset access at the edge", () => {
 
   beforeEach(async () => {
     await resetTestDatabase();
+    vi.mocked(getPrivateObject).mockClear();
     owner = await createOrganizationMember({ role: "owner" });
   });
 
-  it("refuses a board asset anonymously (401) and serves it to a member (200)", async () => {
-    const board = await db
-      .insert(schema.boardTable)
-      .values({
-        name: "Asset board",
-        slug: "asset-board",
-        organizationId: owner.organization.id,
-      })
-      .returning();
-    const asset = await createBoardAsset(owner.organization.id, board[0].id);
-    const member = await createOrganizationMember();
-    await addMember(owner.organization.id, member);
+  // Even public boards require credentials here: auth throws before the isPublic branch.
+  it.each([false, true])(
+    "requires credentials for board media (isPublic=%s) and serves members",
+    async (isPublic) => {
+      const board = await db
+        .insert(schema.boardTable)
+        .values({
+          name: "Asset board",
+          isPublic,
+          slug: "asset-board",
+          organizationId: owner.organization.id,
+        })
+        .returning();
+      const asset = await createBoardAsset(owner.organization.id, board[0].id);
+      const member = await createOrganizationMember();
+      await addMember(owner.organization.id, member);
 
-    const anonymous = await app.request(`/api/asset/${asset.id}`);
-    expect(anonymous.status).toBe(401);
+      const anonymous = await app.request(`/api/asset/${asset.id}`);
+      expect(anonymous.status).toBe(401);
+      expect(getPrivateObject).not.toHaveBeenCalled();
 
-    mockAuthenticatedSession(member.user);
-    const response = await app.request(`/api/asset/${asset.id}`);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(await response.text()).toBe("asset-bytes");
-  });
+      mockAuthenticatedSession(member.user);
+      const response = await app.request(`/api/asset/${asset.id}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(await response.text()).toBe("asset-bytes");
+    },
+  );
 
   it("hides a board asset (404, not 403) from a member without view, while the owner still gets it", async () => {
     const board = await db
@@ -131,10 +139,13 @@ describe("API integration: asset access at the edge", () => {
     mockAuthenticatedSession(member.user);
     const forbidden = await app.request(`/api/asset/${asset.id}`);
     expect(forbidden.status).toBe(404);
+    expect(await forbidden.text()).toBe("Asset not found");
+    expect(getPrivateObject).not.toHaveBeenCalled();
 
     mockAuthenticatedSession(owner.user);
     const allowed = await app.request(`/api/asset/${asset.id}`);
     expect(allowed.status).toBe(200);
+    expect(getPrivateObject).toHaveBeenCalledTimes(1);
   });
 
   it("serves repository media anonymously so GitHub's image proxy can render it", async () => {

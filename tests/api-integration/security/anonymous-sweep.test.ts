@@ -1,4 +1,8 @@
+/// <reference types="vite/client" />
 import { beforeAll, describe, expect, it } from "vitest";
+import { columnHttpApi } from "../../../apps/api/src/effect/http/column-group";
+import type { GroupSpec } from "../../../apps/api/src/effect/http/group-factory";
+import { labelHttpApi } from "../../../apps/api/src/effect/http/label-group";
 import { createApp } from "../../../apps/api/src/index";
 import {
   mockAnonymousSession,
@@ -7,245 +11,188 @@ import {
 import { ensureTestDatabaseMigrated } from "../helpers/database";
 import { createOrganizationMember } from "../helpers/fixtures";
 
-/**
- * K4a — the anonymous sweep.
- *
- * Every route the app registers must answer 401 without credentials, unless it
- * is on the allowlist below with a written reason. The route list is read from
- * the app itself, so a new route that forgets authentication fails here without
- * anyone updating a hand-kept list.
- */
+// K4a: default configuration. Better Auth owns its catch-all; list only the
+// explicit Kaneo auth routes. Configured Teams is exercised in its own suite.
+const modules = import.meta.glob<Record<string, GroupSpec>>(
+  "../../../apps/api/src/effect/http/group-specs-*.ts",
+  { eager: true },
+);
+const factoryRoutes = Object.values(modules).flatMap((module) =>
+  Object.values(module).flatMap(({ prefix, endpoints }) =>
+    endpoints.map(
+      ({ method, path }) => `${method} ${prefix}${path === "/" ? "" : path}`,
+    ),
+  ),
+);
+const handwrittenRoutes = [labelHttpApi, columnHttpApi].flatMap((api) =>
+  Object.values(api.groups).flatMap((group) =>
+    Object.values(group.endpoints).map(
+      ({ method, path }) => `${method} ${path.replace(/\/$/, "")}`,
+    ),
+  ),
+);
 
-type RouteEntry = { method: string; path: string };
-type AllowEntry = { method: string; path: string; reason: string };
-
-const ALLOWLIST: AllowEntry[] = [
-  { method: "*", path: "/api/health", reason: "liveness probe" },
-  {
-    method: "GET",
-    path: "/api/instance/status",
-    reason: "public setup status (hasUsers/hasAdmin) read before sign-in",
-  },
-  {
-    method: "GET",
-    path: "/api/config",
-    reason: "client bootstrap settings read before sign-in",
-  },
-  { method: "GET", path: "/api/openapi", reason: "public OpenAPI document" },
-  {
-    method: "GET",
-    path: "/api/public-board/:id",
-    reason: "shareable public board link; handler 404s unknown ids",
-  },
-  {
-    method: "GET",
-    path: "/api/public-ticket-embed/:id",
-    reason: "embeddable public ticket; handler 404s unknown ids",
-  },
-  {
-    method: "*",
-    path: "/api/public-form/:slug",
-    reason:
-      "anonymous data-table form; controller 404s unknown slugs and caps the payload (K6)",
-  },
-  {
-    method: "GET",
-    path: "/api/user/avatar/:id",
-    reason:
-      "avatar <img> fetch carries no credentials; handler 404s unknown ids",
-  },
-  {
-    method: "GET",
-    path: "/api/team/avatar/:id",
-    reason:
-      "avatar <img> fetch carries no credentials; handler 404s unknown ids",
-  },
-  {
-    method: "GET",
-    path: "/api/organization/avatar/:organizationId",
-    reason:
-      "avatar <img> fetch carries no credentials; handler 404s unknown ids",
-  },
-  {
-    method: "POST",
-    path: "/api/repo/webhook/github",
-    reason: "GitHub webhook: the HMAC signature is the credential (K5)",
-  },
-  {
-    method: "POST",
-    path: "/api/repo/webhook/gitea",
-    reason: "Gitea webhook: the per-repo HMAC signature is the credential (K5)",
-  },
-  {
-    method: "GET",
-    path: "/api/github-delegation/callback",
-    reason:
-      "OAuth redirect target; the handler revalidates the initiating session and state (K6)",
-  },
-  {
-    method: "GET",
-    path: "/api/organization-github/install-callback",
-    reason:
-      "GitHub App install redirect target; the handler validates the signed state (K6)",
-  },
-  {
-    method: "GET",
-    path: "/api/invitation/public/:id",
-    reason: "invitation acceptance page keyed by an unguessable id",
-  },
-  {
-    method: "*",
-    path: "/api/auth/*",
-    reason:
-      "Better Auth endpoints (sign-in/up, session, OAuth/device callbacks) validate their own input",
-  },
-  {
-    method: "GET",
-    path: "/api/mcp/authorize",
-    reason: "MCP OAuth authorization endpoint; validates the query in-handler",
-  },
-  {
-    method: "GET",
-    path: "/api/mcp/authorize/request/:requestId",
-    reason: "MCP consent display; keyed by an unguessable request id",
-  },
-  {
-    method: "POST",
-    path: "/api/mcp/authorize/request/:requestId",
-    reason:
-      "MCP consent decision; validates the session and request id in-handler",
-  },
-  {
-    method: "POST",
-    path: "/api/mcp/register",
-    reason: "MCP dynamic client registration (RFC 7591)",
-  },
-  {
-    method: "POST",
-    path: "/api/mcp/token",
-    reason: "MCP OAuth token endpoint; validates grant type and code",
-  },
-  {
-    method: "GET",
-    path: "/api/.well-known/oauth-protected-resource/api/mcp",
-    reason: "RFC 9728 discovery metadata",
-  },
-  {
-    method: "GET",
-    path: "/api/.well-known/oauth-authorization-server/api",
-    reason: "RFC 8414 discovery metadata",
-  },
-  {
-    method: "GET",
-    path: "/.well-known/oauth-protected-resource/api/mcp",
-    reason: "RFC 9728 discovery metadata (root mount)",
-  },
-  {
-    method: "GET",
-    path: "/.well-known/oauth-authorization-server/api",
-    reason: "RFC 8414 discovery metadata (root mount)",
-  },
-  {
-    method: "GET",
-    path: "/api/asset/:id",
-    reason:
-      "asset handler authenticates itself (bearer/cookie, repo media anonymous); unknown id is 404 before auth (K4d)",
-  },
+const edgeRoutes = [
+  "GET /api/health",
+  "GET /api/instance/status",
+  "GET /api/config",
+  "GET /api/openapi",
+  "GET /api/public-board/:id",
+  "GET /api/public-ticket-embed/:id",
+  "GET /api/public-form/:slug",
+  "POST /api/public-form/:slug",
+  "GET /api/user/avatar/:id",
+  "GET /api/team/avatar/:id",
+  "GET /api/organization/avatar/:organizationId",
+  "POST /api/repo/webhook/github",
+  "POST /api/repo/webhook/gitea",
+  "GET /api/github-delegation/callback",
+  "GET /api/organization-github/install-callback",
+  "GET /api/invitation/public/:id",
+  "GET /api/auth/device",
+  "GET /api/auth/get-session",
+  "GET /api/mcp/authorize",
+  "GET /api/mcp/authorize/request/:requestId",
+  "POST /api/mcp/authorize/request/:requestId",
+  "POST /api/mcp/register",
+  "POST /api/mcp/token",
+  "GET /api/.well-known/oauth-protected-resource/api/mcp",
+  "GET /api/.well-known/oauth-authorization-server/api",
+  "GET /.well-known/oauth-protected-resource/api/mcp",
+  "GET /.well-known/oauth-authorization-server/api",
+  "GET /api/asset/:id",
+  "GET /api/ws/user",
+  "GET /api/ws/:boardId",
+  "GET /api/mcp",
+  "POST /api/mcp",
+  "DELETE /api/mcp",
+  "PATCH /api/github-integration/board/:boardId",
+  "PATCH /api/gitea-integration/board/:boardId",
+  "POST /api/github-integration/import-issues",
+  "POST /api/gitea-integration/import-issues",
+  "POST /api/data-table/organization/:organizationId/:tableId/row-export",
+  "GET /api/data-table/organization/:organizationId/:tableId/fields/:fieldId/link-options",
+  "GET /api/data-table/organization/:organizationId/:tableId/rows/:rowId/links/:fieldId",
+  "POST /api/data-table/organization/:organizationId/:tableId/rows/:rowId/links/:fieldId",
+  "POST /api/data-table/organization/:organizationId/:tableId/rows/:rowId/links/:fieldId/new-row",
 ];
+const allowlist = new Map([
+  ["GET /api/health", "liveness probe"],
+  [
+    "GET /api/instance/status",
+    "public setup status (hasUsers/hasAdmin) read before sign-in",
+  ],
+  ["GET /api/config", "client bootstrap settings read before sign-in"],
+  ["GET /api/openapi", "public OpenAPI document"],
+  [
+    "GET /api/public-board/:id",
+    "shareable public board link; handler 404s unknown ids",
+  ],
+  [
+    "GET /api/public-ticket-embed/:id",
+    "embeddable public ticket; handler 404s unknown ids",
+  ],
+  ["GET /api/public-form/:slug", "anonymous form display"],
+  [
+    "POST /api/public-form/:slug",
+    "anonymous data-table form; controller 404s unknown slugs and caps the payload (K6)",
+  ],
+  [
+    "GET /api/user/avatar/:id",
+    "avatar <img> fetch carries no credentials; handler 404s unknown ids",
+  ],
+  [
+    "GET /api/team/avatar/:id",
+    "avatar <img> fetch carries no credentials; handler 404s unknown ids",
+  ],
+  [
+    "GET /api/organization/avatar/:organizationId",
+    "avatar <img> fetch carries no credentials; handler 404s unknown ids",
+  ],
+  [
+    "POST /api/repo/webhook/github",
+    "GitHub webhook: the HMAC signature is the credential (K5)",
+  ],
+  [
+    "POST /api/repo/webhook/gitea",
+    "Gitea webhook: the per-repo HMAC signature is the credential (K5)",
+  ],
+  [
+    "GET /api/github-delegation/callback",
+    "OAuth redirect target; the handler revalidates the initiating session and state (K6)",
+  ],
+  [
+    "GET /api/organization-github/install-callback",
+    "GitHub App install redirect target; the handler validates the signed state (K6)",
+  ],
+  [
+    "GET /api/invitation/public/:id",
+    "invitation acceptance page keyed by an unguessable id",
+  ],
+  ["GET /api/auth/device", "device verification page"],
+  ["GET /api/auth/get-session", "returns null when anonymous"],
+  [
+    "GET /api/mcp/authorize",
+    "MCP OAuth authorization endpoint; validates the query in-handler",
+  ],
+  [
+    "GET /api/mcp/authorize/request/:requestId",
+    "MCP consent display; keyed by an unguessable request id",
+  ],
+  [
+    "POST /api/mcp/authorize/request/:requestId",
+    "MCP consent decision; validates the session and request id in-handler",
+  ],
+  ["POST /api/mcp/register", "MCP dynamic client registration (RFC 7591)"],
+  [
+    "POST /api/mcp/token",
+    "MCP OAuth token endpoint; validates grant type and code",
+  ],
+  [
+    "GET /api/.well-known/oauth-protected-resource/api/mcp",
+    "RFC 9728 discovery metadata",
+  ],
+  [
+    "GET /api/.well-known/oauth-authorization-server/api",
+    "RFC 8414 discovery metadata",
+  ],
+  [
+    "GET /.well-known/oauth-protected-resource/api/mcp",
+    "RFC 9728 discovery metadata (root mount)",
+  ],
+  [
+    "GET /.well-known/oauth-authorization-server/api",
+    "RFC 8414 discovery metadata (root mount)",
+  ],
+  [
+    "GET /api/asset/:id",
+    "asset handler authenticates itself (bearer/cookie, repo media anonymous); unknown id is 404 before auth (K4d)",
+  ],
+]);
 
-function pathMatches(entryPath: string, routePath: string): boolean {
-  if (entryPath.endsWith("/*")) {
-    return routePath.startsWith(entryPath.slice(0, -1));
-  }
-  return entryPath === routePath;
-}
-
-function allowReason(method: string, path: string): string | undefined {
-  return ALLOWLIST.find(
-    (entry) =>
-      (entry.method === "*" || entry.method === method) &&
-      pathMatches(entry.path, path),
-  )?.reason;
-}
-
-// Route parameters and wildcards get a concrete, non-existent value so the
-// request reaches the handler instead of 404ing on path shape.
-function concretePath(path: string): string {
-  return path
-    .split("/")
-    .map((segment) => {
-      if (segment.startsWith(":")) {
-        return "00000000-0000-4000-8000-000000000000";
-      }
-      return segment === "*" ? "x" : segment;
-    })
-    .join("/");
-}
-
-type App = ReturnType<typeof createApp>["app"];
-
-function registeredRoutes(app: App): RouteEntry[] {
-  // The app's own route table. The C1 cutover owns keeping this reader in step
-  // with whatever createApp() exposes; nothing else here knows about Hono.
-  const routes =
-    (app as unknown as { routes?: RouteEntry[] }).routes?.filter(
-      (route) =>
-        // "*" and "/*" are middleware catch-alls, not routes: an unmatched
-        // request falls through to the 404, which is not a security answer.
-        route.path !== "*" && route.path !== "/*" && route.method !== "HEAD",
-    ) ?? [];
-  const seen = new Set<string>();
-  return routes.filter((route) => {
-    const key = `${route.method} ${route.path}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-describe("anonymous sweep: every registered route refuses without credentials", () => {
+describe("anonymous sweep: Effect groups and explicit edge routes", () => {
   const { app } = createApp();
-  const routes = registeredRoutes(app);
+  beforeAll(ensureTestDatabaseMigrated);
 
-  beforeAll(async () => {
-    await ensureTestDatabaseMigrated();
-  });
-
-  it("derives a real route table from the app", () => {
-    expect(routes.length).toBeGreaterThan(100);
-    expect(routes.some((r) => r.path === "/api/board")).toBe(true);
-    expect(routes.some((r) => r.path === "/api/mcp")).toBe(true);
-  });
-
-  it("has no stale allowlist entry", () => {
-    const stale = ALLOWLIST.filter(
-      (entry) =>
-        !routes.some(
-          (route) =>
-            (entry.method === "*" ||
-              entry.method ===
-                (route.method === "ALL" ? "POST" : route.method)) &&
-            pathMatches(entry.path, route.path),
-        ),
-    );
-    expect(stale).toEqual([]);
-  });
-
-  it("answers 401 on every route that is not allowlisted", async () => {
+  it("accounts for every method and path and requires 401 outside the exact allowlist", async () => {
+    const expected = [...factoryRoutes, ...handwrittenRoutes, ...edgeRoutes];
+    // A deleted group or shortened edge list must not silently reduce coverage.
+    expect(new Set(expected).size).toBe(347);
+    const swept: string[] = [];
     const leaked: string[] = [];
-    let checked = 0;
-
-    for (const route of routes) {
-      const method = route.method === "ALL" ? "POST" : route.method;
-      if (allowReason(method, route.path)) continue;
-      checked++;
-      const response = await app.request(concretePath(route.path), { method });
-      if (response.status !== 401) {
-        leaked.push(`${method} ${route.path} -> ${response.status}`);
-      }
+    for (const route of expected) {
+      if (allowlist.has(route)) continue;
+      const [method, path] = route.split(" ");
+      const url = path.replace(
+        /:[^/]+/g,
+        "00000000-0000-4000-8000-000000000000",
+      );
+      const response = await app.request(url, { method });
+      swept.push(route);
+      if (response.status !== 401)
+        leaked.push(`${route} -> ${response.status}`);
     }
-
-    expect(checked).toBeGreaterThan(100);
+    expect([...swept, ...allowlist.keys()].sort()).toEqual(expected.sort());
     expect(leaked).toEqual([]);
   });
 

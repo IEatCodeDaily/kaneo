@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../../apps/api/src/index";
+import { mockAuthenticatedSession } from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
+import { createOrganizationMember } from "../helpers/fixtures";
 
 /**
  * K8 — the CORS wrapper, through the real app. No hono imports: real requests,
@@ -103,6 +105,7 @@ describe("CORS (K8)", () => {
     const { app } = createApp();
     // A route that already sets Vary and two cookies: the wrapper must append
     // to Vary and must not collapse the two Set-Cookie values into one.
+    // Adapt this Hono-only route injection at the switch.
     app.get("/__cors-pins", (c) => {
       c.header("Vary", "Accept-Encoding");
       c.header("Set-Cookie", "one=1", { append: true });
@@ -139,7 +142,7 @@ describe("CORS with nothing configured", () => {
       expect(prodRes.headers.get("access-control-allow-origin")).toBeNull();
 
       // development: the request origin is reflected
-      process.env.NODE_ENV = "test";
+      process.env.NODE_ENV = "development";
       const dev = createApp();
       const devRes = await dev.app.request("/api/health", {
         headers: { Origin: evil },
@@ -172,5 +175,19 @@ describe("teams endpoints when Teams is not configured", () => {
       method: "POST",
     });
     expect(messages.status).toBe(401);
+
+    // Clear global auth: a registered messages handler would still return 401.
+    const member = await createOrganizationMember();
+    mockAuthenticatedSession(member.user);
+    expect(
+      (await app.request(`/api/board?organizationId=${member.organization.id}`))
+        .status,
+    ).toBe(200);
+    expect(
+      (await app.request("/api/teams/link-preview?org=acme&key=abc-1")).status,
+    ).toBe(404);
+    expect(
+      (await app.request("/api/teams/messages", { method: "POST" })).status,
+    ).toBe(404);
   });
 });

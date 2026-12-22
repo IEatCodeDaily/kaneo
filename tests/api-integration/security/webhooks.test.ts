@@ -1,7 +1,9 @@
 import { createHmac } from "node:crypto";
+import { App } from "octokit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { createApp } from "../../../apps/api/src/index";
+import * as github from "../../../apps/api/src/plugins/github/utils/github-app";
 import { resetTestDatabase } from "../helpers/database";
 import { createOrganizationMember } from "../helpers/fixtures";
 
@@ -27,10 +29,16 @@ vi.mock(
 );
 
 const secret = "per-repo-gitea-secret";
-const giteaPayload = JSON.stringify({
-  action: "opened",
-  repository: { name: "widgets", owner: { login: "acme" } },
-});
+const payload = JSON.stringify(
+  {
+    action: "opened",
+    repository: { name: "widgets", owner: { login: "acme" } },
+  },
+  null,
+  2,
+);
+// One ASCII whitespace byte differs, with exactly the same parsed payload.
+const changed = payload.replace("\n", " ");
 const sign = (body: string, key = secret) =>
   createHmac("sha256", key).update(body).digest("hex");
 
@@ -88,32 +96,33 @@ describe("API integration: webhook signature ingress (K5)", () => {
 
   it("Gitea: accepts a correct HMAC over the raw bytes and hands the payload to sync", async () => {
     await createGiteaRepo({});
-    const response = await postGitea(app, giteaPayload, sign(giteaPayload));
+    const response = await postGitea(app, payload, sign(payload));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "success" });
-    expect(syncMocks.syncGiteaWebhookPayload).toHaveBeenCalledTimes(1);
+    expect(syncMocks.syncGiteaWebhookPayload).toHaveBeenCalledExactlyOnceWith(
+      JSON.parse(payload),
+    );
   });
 
-  it("Gitea: refuses a wrong, missing or re-serialised signature before any sync work", async () => {
+  it("Gitea: refuses a wrong or missing signature or a one-byte change before any sync work", async () => {
     await createGiteaRepo({});
 
     const wrong = await postGitea(
       app,
-      giteaPayload,
-      sign(giteaPayload, "not-the-secret"),
+      payload,
+      sign(payload, "not-the-secret"),
     );
     expect(wrong.status).toBe(400);
     expect(await wrong.json()).toEqual({ error: "Invalid webhook signature" });
 
-    const missing = await postGitea(app, giteaPayload);
+    const missing = await postGitea(app, payload);
     expect(missing.status).toBe(400);
     expect(await missing.json()).toEqual({
       error: "Invalid webhook signature",
     });
 
-    const pretty = JSON.stringify(JSON.parse(giteaPayload), null, 2);
-    const reserialised = await postGitea(app, pretty, sign(giteaPayload));
+    const reserialised = await postGitea(app, changed, sign(payload));
     expect(reserialised.status).toBe(400);
     expect(await reserialised.json()).toEqual({
       error: "Invalid webhook signature",
@@ -124,7 +133,7 @@ describe("API integration: webhook signature ingress (K5)", () => {
 
   it("Gitea: refuses an active repo that has no stored webhook secret", async () => {
     await createGiteaRepo({ webhookSecret: null });
-    const response = await postGitea(app, giteaPayload, sign(giteaPayload));
+    const response = await postGitea(app, payload, sign(payload));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
       error: "Invalid webhook signature",
@@ -133,12 +142,12 @@ describe("API integration: webhook signature ingress (K5)", () => {
   });
 
   it("Gitea: answers 200 for a repo not managed here or an inactive one, without syncing", async () => {
-    const unknown = await postGitea(app, giteaPayload, sign(giteaPayload));
+    const unknown = await postGitea(app, payload, sign(payload));
     expect(unknown.status).toBe(200);
     expect(await unknown.json()).toEqual({ status: "success" });
 
     await createGiteaRepo({ isActive: false });
-    const inactive = await postGitea(app, giteaPayload, sign(giteaPayload));
+    const inactive = await postGitea(app, payload, sign(payload));
     expect(inactive.status).toBe(200);
     expect(await inactive.json()).toEqual({ status: "success" });
 
@@ -156,6 +165,35 @@ describe("API integration: webhook signature ingress (K5)", () => {
     expect(await noRepo.json()).toEqual({
       error: "Webhook repository is missing",
     });
+  });
+
+  it("GitHub: authenticates raw bytes before sync and rejects a one-byte change", async () => {
+    const key = "github-webhook-secret";
+    vi.spyOn(github, "getGithubApp").mockReturnValue(
+      new App({
+        appId: 1,
+        privateKey: "unused-for-webhook-verification",
+        webhooks: { secret: key },
+      }),
+    );
+    const post = (body: string) =>
+      app.request("/api/repo/webhook/github", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": "issues",
+          "x-github-delivery": "security-pin",
+          "x-hub-signature-256": `sha256=${sign(payload, key)}`,
+        },
+        body,
+      });
+    expect((await post(payload)).status).toBe(200);
+    expect(syncMocks.syncGitHubWebhookPayload).toHaveBeenCalledExactlyOnceWith(
+      JSON.parse(payload),
+    );
+    syncMocks.syncGitHubWebhookPayload.mockClear();
+    expect((await post(changed)).status).toBe(400);
+    expect(syncMocks.syncGitHubWebhookPayload).not.toHaveBeenCalled();
   });
 
   it("GitHub: refuses a delivery without signature or event name, and refuses when the app is not configured", async () => {
