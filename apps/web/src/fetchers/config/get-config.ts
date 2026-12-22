@@ -1,5 +1,5 @@
+import type { InferResponseType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
-import type { InferResponseType } from "hono/client";
 
 export type GetConfigResponse = InferResponseType<
   (typeof client)["config"]["$get"]

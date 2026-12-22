@@ -1,5 +1,5 @@
+import type { InferRequestType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
-import type { InferRequestType } from "hono";
 
 export type UpdateGiteaIntegrationRequest = InferRequestType<
   (typeof client)["gitea-integration"]["board"][":boardId"]["$patch"]

@@ -138,7 +138,6 @@
         "dompurify": "^3.4.17",
         "file-saver": "^2.0.5",
         "framer-motion": "^12.42.2",
-        "hono": "^4.12.31",
         "i18next": "^26.3.4",
         "immer": "^11.1.15",
         "input-otp": "^1.4.2",

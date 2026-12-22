@@ -1,5 +1,5 @@
+import type { InferResponseType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
-import type { InferResponseType } from "hono/client";
 
 export type GetIdTokenResponse = InferResponseType<
   (typeof client)["oauth"]["id-token"]["$get"]

@@ -1,5 +1,4 @@
-import type { client } from "@kaneo/libs";
-import type { InferResponseType } from "hono/client";
+import type { client, InferResponseType } from "@kaneo/libs";
 
 export type Notification = Extract<
   InferResponseType<(typeof client)["notification"]["$get"]>[number],

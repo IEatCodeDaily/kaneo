@@ -1,5 +1,5 @@
+import type { InferRequestType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
-import type { InferRequestType } from "hono/client";
 export type DeleteProjectUpdateRequest = InferRequestType<
   (typeof client)["project"][":id"]["updates"][":updateId"]["$delete"]
 >["param"];
