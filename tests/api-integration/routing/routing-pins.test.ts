@@ -82,64 +82,71 @@ describe("routing pins: misses, methods, ids, HEAD (K10)", () => {
     expect(await text(unknown)).toBe("Organization ID could not be determined");
   });
 
-  it("a percent-encoded id reaches the same resource; an encoded slash does not split the segment", async () => {
-    mockAuthenticatedSession(owner.user);
-    const encoded = await app.request(
-      `/api/board/${encodeURIComponent(board.board.id)}`,
-    );
+  it("a percent-encoded id is decoded, and an encoded slash stays inside the id", async () => {
+    const { id } = board.board;
+    const encodedId = `%${id.charCodeAt(0).toString(16)}${id.slice(1)}`;
+    const encoded = await app.request(`/api/board/${encodedId}`);
     expect(encoded.status).toBe(200);
-    expect(((await encoded.json()) as Json).id).toBe(board.board.id);
+    expect(((await encoded.json()) as Json).id).toBe(id);
 
-    const slash = await app.request(`/api/board/${board.board.id}%2Fjunk`);
-    expect(slash.status).toBe(400);
-    expect(await text(slash)).toBe("Organization ID could not be determined");
+    await db.insert(schema.boardTable).values({
+      id: "with/slash",
+      name: "Slash",
+      organizationId: owner.organization.id,
+      slug: "slash",
+    });
+    const read = await app.request("/api/board/with%2Fslash");
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as Json).id).toBe("with/slash");
+    const deleted = await app.request("/api/board/with%2Fslash", {
+      method: "DELETE",
+    });
+    expect(deleted.status).toBe(200);
+    const left = await db
+      .select({ id: schema.boardTable.id })
+      .from(schema.boardTable);
+    expect(left).toEqual([{ id }]);
   });
 
-  it("`;` on a factory route, and 101-character ids on a factory, a label and a column route, answer 400", async () => {
-    mockAuthenticatedSession(owner.user);
-    const orgId = owner.organization.id;
+  // The `;` cases would reach the real board if the id were cut there. The
+  // overlong ones are unsafe methods only: a GET answers 400 for any unknown id.
+  it("a board id is never cut at `;`, and an overlong one is refused", async () => {
+    const { id } = board.board;
     const long = "a".repeat(101);
-    const [label] = await db
-      .insert(schema.labelTable)
-      .values({ name: "L", color: "#000000", organizationId: orgId })
-      .returning();
-    const validBoard = {
+    const update = {
       name: "x",
       icon: "Folder",
       slug: "x",
       description: "d",
       isPublic: false,
     };
-    const cases: Array<[string, string, RequestInit | undefined]> = [
-      ["factory ; GET", `/api/board/${board.board.id};junk`, undefined],
-      [
-        "factory ; PUT",
-        `/api/board/${board.board.id};junk`,
-        jsonInit("PUT", validBoard),
-      ],
-      [
-        "factory ; DELETE",
-        `/api/board/${board.board.id};junk`,
-        { method: "DELETE" },
-      ],
-      ["factory long GET", `/api/board/${long}`, undefined],
-      ["factory long PUT", `/api/board/${long}`, jsonInit("PUT", validBoard)],
-      ["factory long DELETE", `/api/board/${long}`, { method: "DELETE" }],
-      ["label long GET", `/api/label/${long}`, undefined],
-      ["column long GET", `/api/column/${long}`, undefined],
+    const cases: Array<[string, RequestInit]> = [
+      [`/api/board/${id};junk`, { method: "GET" }],
+      [`/api/board/${id};junk`, jsonInit("PUT", update)],
+      [`/api/board/${id};junk`, { method: "DELETE" }],
+      [`/api/board/${long}`, jsonInit("PUT", update)],
+      [`/api/board/${long}`, { method: "DELETE" }],
     ];
-    for (const [name, path, init] of cases) {
+    for (const [path, init] of cases) {
       const response = await app.request(path, init);
-      expect(response.status, name).toBe(400);
-      expect(await text(response), name).toBe(
-        "Organization ID could not be determined",
-      );
+      const name = `${init.method} ${path}`;
+      expect.soft(response.status, name).toBe(400);
+      expect
+        .soft(await text(response), name)
+        .toBe("Organization ID could not be determined");
     }
-    // Controls: the unadorned ids answer.
-    const boardOk = await app.request(`/api/board/${board.board.id}`);
-    expect(boardOk.status).toBe(200);
-    const labelOk = await app.request(`/api/label/${label!.id}`);
-    expect(labelOk.status).toBe(200);
+
+    // The same calls work with the plain id.
+    const read = await app.request(`/api/board/${id}`);
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as Json).name).toBe(board.board.name);
+    const updated = await app.request(
+      `/api/board/${id}`,
+      jsonInit("PUT", update),
+    );
+    expect(updated.status).toBe(200);
+    const deleted = await app.request(`/api/board/${id}`, { method: "DELETE" });
+    expect(deleted.status).toBe(200);
   });
 
   it("HEAD answers with GET's status and an empty body for a caller with edit rights", async () => {
