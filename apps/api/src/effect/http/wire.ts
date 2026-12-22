@@ -48,12 +48,13 @@ export const wireNotFound = (): Response => wireText("404 Not Found", 404);
 
 export const wireRedirect = (location: string, status = 302): Response => {
   const locationString = String(location);
+  const hasNonLatin1 = locationString
+    .split("")
+    .some((char) => char.charCodeAt(0) > 0xff);
   return new Response(null, {
     status,
     headers: {
-      Location: /[^\x00-\xFF]/.test(locationString)
-        ? encodeURI(locationString)
-        : locationString,
+      Location: hasNonLatin1 ? encodeURI(locationString) : locationString,
     },
   });
 };

@@ -191,8 +191,8 @@ import {
   removeUserConnection,
   shutdownWebSocketAdapter,
 } from "./ws";
-import { upgradeWebSocket, websocket } from "./ws/bun-adapter";
 import { authorizeBoardSocket, authorizeUserSocket } from "./ws/authorize";
+import { upgradeWebSocket, websocket } from "./ws/bun-adapter";
 import { registerProjectSyncBroadcast } from "./ws/project-sync-broadcast";
 import { registerRepoSyncBroadcast } from "./ws/repo-sync-broadcast";
 
@@ -328,9 +328,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
     controller 404s (never 403s) on a private board so the endpoint cannot be
     used to probe which ticket ids exist.
   */
-  const publicTicketEmbedApi = api.get(
-    "/public-ticket-embed/:id",
-    async (c) => getPublicTicketEmbedHandler(c.req.param()),
+  const publicTicketEmbedApi = api.get("/public-ticket-embed/:id", async (c) =>
+    getPublicTicketEmbedHandler(c.req.param()),
   );
 
   /*
@@ -359,9 +358,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
     );
   }
 
-  api.post("/repo/webhook/github", (c) =>
-    handleGithubWebhookRoute(c.req.raw),
-  );
+  api.post("/repo/webhook/github", (c) => handleGithubWebhookRoute(c.req.raw));
   // GitHub returns here as a browser navigation, before API auth middleware.
   // The handler revalidates the initiating Better Auth session and OAuth state.
   api.get("/github-delegation/callback", (c) =>
@@ -794,7 +791,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       const boardId = c.req.param("boardId");
       const { userId, initiatorId } = await authorizeBoardSocket(
         c.req.raw,
-        boardId,
+        boardId ?? "",
       );
       let conn: ReturnType<typeof addConnection> | null = null;
 

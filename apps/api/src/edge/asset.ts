@@ -86,11 +86,7 @@ export async function getAssetHandler(
   }
 
   if (userId) {
-    await validateOrganizationAccess(
-      userId,
-      asset.organizationId,
-      apiKeyId,
-    );
+    await validateOrganizationAccess(userId, asset.organizationId, apiKeyId);
     if (asset.boardId) {
       const privilege = await getResourcePrivilege({
         organizationId: asset.organizationId,
@@ -124,14 +120,9 @@ export async function getAssetHandler(
         "Cache-Control": asset.isPublic
           ? "public, max-age=300"
           : "private, max-age=120",
-        "Content-Disposition": buildContentDisposition(
-          asset.filename,
-          inline,
-        ),
+        "Content-Disposition": buildContentDisposition(asset.filename, inline),
         "Content-Length": object.contentLength?.toString() || "",
-        "Content-Type": inline
-          ? storedContentType
-          : "application/octet-stream",
+        "Content-Type": inline ? storedContentType : "application/octet-stream",
         "X-Content-Type-Options": "nosniff",
         ETag: object.etag || "",
         "Last-Modified": object.lastModified?.toUTCString() || "",

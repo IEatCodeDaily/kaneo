@@ -14,7 +14,6 @@ import {
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import db from "../database";
-import { wireJson } from "../effect/http/wire";
 import {
   boardTable,
   type DashboardPanelSpec,
@@ -29,6 +28,7 @@ import {
   taskTable,
   userTable,
 } from "../database/schema";
+import { wireJson } from "../effect/http/wire";
 import {
   getResourcePrivilege,
   listAccessibleResourceIds,
@@ -2379,13 +2379,13 @@ export async function submitPublicForm(
   return { ok: true };
 }
 
-export async function getPublicFormHandler(slug: string) {
-  return wireJson(await getPublicForm(slug));
+export async function getPublicFormHandler(params: Record<string, string>) {
+  return wireJson(await getPublicForm(params.slug ?? ""));
 }
 
 export async function submitPublicFormHandler(
   request: Request,
-  slug: string,
+  params: Record<string, string>,
 ) {
   const raw = await request.text();
   // Trust boundary: anonymous endpoint, so the payload gets a hard cap
@@ -2398,7 +2398,7 @@ export async function submitPublicFormHandler(
     }),
     JSON.parse(raw),
   );
-  return wireJson(await submitPublicForm(slug, values));
+  return wireJson(await submitPublicForm(params.slug ?? "", values));
 }
 
 export async function publishForm(
