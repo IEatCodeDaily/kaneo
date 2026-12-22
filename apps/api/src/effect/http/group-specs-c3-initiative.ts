@@ -22,9 +22,9 @@ import {
   unlinkProjectEffect,
   updateInitiativeEffect,
 } from "../../initiative/controllers/mutations";
-import { workDigestEffect } from "../../initiative/digest";
+import { workDigest } from "../../initiative/digest";
 import {
-  initiativeSummariesEffect,
+  initiativeSummaries,
   resourceTypes,
 } from "../../initiative/projection";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
@@ -42,6 +42,12 @@ import type { WireEndpointConfig } from "./wire-executor";
  * auth middleware and performs its own browser-session check inside the
  * redirect core. The executor always runs authenticateApiRequest first and
  * has no unauthenticated-route hook, so that surface stays Hono-only.
+ *
+ * Known ceiling (declared, not a parity gap): GET /api/github-delegation/
+ * initiate mutates OAuth state (delete + insert). serve.ts's GET fall-through
+ * re-serves the hono face after an ambiguous Effect-face failure, so a
+ * post-persistence failure can run the exchange twice. State is single-use
+ * and regenerated per attempt, so the CSRF posture holds.
  *
  * Initiative's nested mutation validators (PATCH /:id, PUT projects, POST
  * updates, POST resources) sit AFTER organizationAccess + permission on the
@@ -160,12 +166,17 @@ export const initiativeSpec: GroupSpec = {
       }),
       orgSources: fromQuery,
       permission: read,
-      core: ({ organizationId, userId, query }) =>
-        initiativeSummariesEffect(
+      // The hono face awaits the raw promise in the handler body, so an
+      // untagged rejection renders as on-error's JSON 500. The probe runs the
+      // same plain function at the same boundary (rejections reach
+      // handleAppError), never through runRoute's plain-text 500.
+      probe: ({ organizationId, userId, request }) =>
+        initiativeSummaries(
           organizationId,
           userId,
-          query.includeArchived === "true",
+          new URL(request.url).searchParams.get("includeArchived") === "true",
         ),
+      core: ({ probeResult }) => Effect.succeed(probeResult),
     },
     {
       id: "getInitiativeDigest",
@@ -174,8 +185,9 @@ export const initiativeSpec: GroupSpec = {
       querySchema: org,
       orgSources: fromQuery,
       permission: read,
-      core: ({ organizationId, userId }) =>
-        workDigestEffect(organizationId, userId),
+      // Same raw-await boundary as the list route — see the probe note there.
+      probe: ({ organizationId, userId }) => workDigest(organizationId, userId),
+      core: ({ probeResult }) => Effect.succeed(probeResult),
     },
     {
       id: "resolveInitiativeSlug",

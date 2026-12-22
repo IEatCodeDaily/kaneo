@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
@@ -104,7 +105,6 @@ async function lifecycle(
     mockAuthenticatedSession(member.user);
     const responses: (Awaited<ReturnType<typeof request>> & {
       method: string;
-      suffix: string;
     })[] = [];
     const send: Send = async <T>(
       method: string,
@@ -249,6 +249,45 @@ async function seedGrant(
 }
 
 const fetchMock = vi.hoisted(() => vi.fn());
+
+/** Flips the raw-rejection parity injections (B1 boundary face). */
+const failBoundary = vi.hoisted(() => ({ summaries: false, digest: false }));
+
+vi.mock(
+  "../../../apps/api/src/initiative/projection",
+  async (importOriginal) => {
+    const actual = await importOriginal<{
+      initiativeSummaries: (
+        organizationId: string,
+        userId: string,
+        includeArchived: boolean,
+      ) => Promise<unknown>;
+    }>();
+    return {
+      ...actual,
+      initiativeSummaries: (organizationId: string, userId: string, includeArchived: boolean) =>
+        failBoundary.summaries
+          ? Promise.reject(new Error("wire boundary boom"))
+          : actual.initiativeSummaries(organizationId, userId, includeArchived),
+    };
+  },
+);
+
+vi.mock(
+  "../../../apps/api/src/initiative/digest",
+  async (importOriginal) => {
+    const actual = await importOriginal<{
+      workDigest: (organizationId: string, userId: string) => Promise<unknown>;
+    }>();
+    return {
+      ...actual,
+      workDigest: (organizationId: string, userId: string) =>
+        failBoundary.digest
+          ? Promise.reject(new Error("wire boundary boom"))
+          : actual.workDigest(organizationId, userId),
+    };
+  },
+);
 
 describe("API integration: F2-final wave C3 wire parity (initiative + github-delegation)", () => {
   beforeEach(async () => {
@@ -546,6 +585,8 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
         connected: true,
         githubLogin: "octocat",
         scope: "repo read:user",
+        accessTokenExpiresAt: "2030-01-01T00:00:00.000Z",
+        refreshTokenExpiresAt: "2030-01-01T00:00:00.000Z",
       });
 
       fetchMock.mockImplementation(() =>
@@ -660,5 +701,58 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       );
       expect(text).toBe("");
     }
+  });
+
+  it("pins the raw-rejection JSON 500 face on the list and digest boundaries", async () => {
+    const member = await seed();
+    mockAuthenticatedSession(member.user);
+    const expected = JSON.stringify({
+      message: "Internal Server Error",
+      error: "wire boundary boom",
+    });
+    failBoundary.summaries = true;
+    failBoundary.digest = true;
+    try {
+      expect(await compare("/api/initiative", json("GET"), 500)).toBe(expected);
+      expect(await compare("/api/initiative/digest", json("GET"), 500)).toBe(
+        expected,
+      );
+    } finally {
+      failBoundary.summaries = false;
+      failBoundary.digest = false;
+    }
+  });
+
+  it("binds the initiate redirect state to the stored state hash", async () => {
+    const member = await seed();
+    mockAuthenticatedSession(member.user);
+    const hono = await request(
+      honoFace,
+      "/api/github-delegation/initiate",
+      json("GET"),
+      302,
+    );
+    const effect = await request(
+      effectFace,
+      "/api/github-delegation/initiate",
+      json("GET"),
+      302,
+    );
+    expect(effect).toEqual(hono);
+    const location = hono.headers
+      .split("\n")
+      .find((line) => line.startsWith("location: "));
+    const state =
+      new URL((location ?? "").slice("location: ".length)).searchParams.get(
+        "state",
+      ) ?? "";
+    expect(state).not.toBe("");
+    const [row] = await db
+      .select()
+      .from(schema.githubDelegationStateTable)
+      .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
+    expect(row?.stateHash).toBe(
+      createHash("sha256").update(state).digest("hex"),
+    );
   });
 });
