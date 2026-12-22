@@ -85,72 +85,72 @@ class GrantNotFoundError extends Data.TaggedError("GrantNotFoundError")<{
   static status = 404;
 }
 
-export const validateResourceEffect = Effect.fn("resourceGrant.validateResource")(
-  function* (params: ResourceParams) {
-    const table = resourceTable(params.resourceType);
-    const database = yield* Database;
-    const [resource] = yield* database.query((db) =>
-      db
-        .select({ id: table.id })
-        .from(table)
-        .where(
-          and(
-            eq(table.id, params.resourceId),
-            eq(table.organizationId, params.organizationId),
-          ),
-        )
-        .limit(1),
-    );
-    if (!resource) {
-      return yield* new ResourceNotFoundError({
-        message: "Resource not found",
-      });
-    }
-  },
-);
+export const validateResourceEffect = Effect.fn(
+  "resourceGrant.validateResource",
+)(function* (params: ResourceParams) {
+  const table = resourceTable(params.resourceType);
+  const database = yield* Database;
+  const [resource] = yield* database.query((db) =>
+    db
+      .select({ id: table.id })
+      .from(table)
+      .where(
+        and(
+          eq(table.id, params.resourceId),
+          eq(table.organizationId, params.organizationId),
+        ),
+      )
+      .limit(1),
+  );
+  if (!resource) {
+    return yield* new ResourceNotFoundError({
+      message: "Resource not found",
+    });
+  }
+});
 
-export const validatePrincipalEffect = Effect.fn("resourceGrant.validatePrincipal")(
-  function* (organizationId: string, body: GrantBody) {
-    const database = yield* Database;
-    if (body.principalType === "user") {
-      const [member] = yield* database.query((db) =>
-        db
-          .select({ id: schema.organizationMemberTable.id })
-          .from(schema.organizationMemberTable)
-          .where(
-            and(
-              eq(schema.organizationMemberTable.organizationId, organizationId),
-              eq(schema.organizationMemberTable.userId, body.principalId),
-            ),
-          )
-          .limit(1),
-      );
-      if (!member) {
-        return yield* new PrincipalNotMemberError({
-          message: "User is not an organization member",
-        });
-      }
-      return;
-    }
-    const [team] = yield* database.query((db) =>
+export const validatePrincipalEffect = Effect.fn(
+  "resourceGrant.validatePrincipal",
+)(function* (organizationId: string, body: GrantBody) {
+  const database = yield* Database;
+  if (body.principalType === "user") {
+    const [member] = yield* database.query((db) =>
       db
-        .select({ id: schema.teamTable.id })
-        .from(schema.teamTable)
+        .select({ id: schema.organizationMemberTable.id })
+        .from(schema.organizationMemberTable)
         .where(
           and(
-            eq(schema.teamTable.organizationId, organizationId),
-            eq(schema.teamTable.id, body.principalId),
+            eq(schema.organizationMemberTable.organizationId, organizationId),
+            eq(schema.organizationMemberTable.userId, body.principalId),
           ),
         )
         .limit(1),
     );
-    if (!team) {
-      return yield* new PrincipalTeamMismatchError({
-        message: "Team does not belong to the organization",
+    if (!member) {
+      return yield* new PrincipalNotMemberError({
+        message: "User is not an organization member",
       });
     }
-  },
-);
+    return;
+  }
+  const [team] = yield* database.query((db) =>
+    db
+      .select({ id: schema.teamTable.id })
+      .from(schema.teamTable)
+      .where(
+        and(
+          eq(schema.teamTable.organizationId, organizationId),
+          eq(schema.teamTable.id, body.principalId),
+        ),
+      )
+      .limit(1),
+  );
+  if (!team) {
+    return yield* new PrincipalTeamMismatchError({
+      message: "Team does not belong to the organization",
+    });
+  }
+});
 
 export const listGrantsEffect = Effect.fn("resourceGrant.list")(function* (
   params: ResourceParams,
@@ -291,36 +291,36 @@ export const putGrantEffect = Effect.fn("resourceGrant.putGrant")(function* (
   return grant;
 });
 
-export const deleteGrantEffect = Effect.fn("resourceGrant.deleteGrant")(function* (
-  params: v.InferOutput<typeof grantParamsSchema>,
-) {
-  yield* validateResourceEffect(params);
-  const database = yield* Database;
-  const [deleted] = yield* database.query((db) =>
-    db
-      .delete(schema.resourceGrantTable)
-      .where(
-        and(
-          eq(schema.resourceGrantTable.id, params.grantId),
-          eq(schema.resourceGrantTable.organizationId, params.organizationId),
-          eq(schema.resourceGrantTable.resourceType, params.resourceType),
-          eq(schema.resourceGrantTable.resourceId, params.resourceId),
-        ),
-      )
-      .returning({ id: schema.resourceGrantTable.id }),
-  );
-  if (!deleted) {
-    return yield* new GrantNotFoundError({ message: "Grant not found" });
-  }
-  yield* Effect.promise(() =>
-    Promise.resolve(
-      publishEvent("resource-access.changed", {
-        organizationId: params.organizationId,
-      }),
-    ),
-  );
-  return deleted;
-});
+export const deleteGrantEffect = Effect.fn("resourceGrant.deleteGrant")(
+  function* (params: v.InferOutput<typeof grantParamsSchema>) {
+    yield* validateResourceEffect(params);
+    const database = yield* Database;
+    const [deleted] = yield* database.query((db) =>
+      db
+        .delete(schema.resourceGrantTable)
+        .where(
+          and(
+            eq(schema.resourceGrantTable.id, params.grantId),
+            eq(schema.resourceGrantTable.organizationId, params.organizationId),
+            eq(schema.resourceGrantTable.resourceType, params.resourceType),
+            eq(schema.resourceGrantTable.resourceId, params.resourceId),
+          ),
+        )
+        .returning({ id: schema.resourceGrantTable.id }),
+    );
+    if (!deleted) {
+      return yield* new GrantNotFoundError({ message: "Grant not found" });
+    }
+    yield* Effect.promise(() =>
+      Promise.resolve(
+        publishEvent("resource-access.changed", {
+          organizationId: params.organizationId,
+        }),
+      ),
+    );
+    return deleted;
+  },
+);
 
 export const orgPrivilegeBodySchema = v.object({
   orgPrivilege: orgPrivilegeSchema,
