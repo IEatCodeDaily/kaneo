@@ -472,9 +472,19 @@ describe("wave C4 wire parity", () => {
       githubLogin: "wire",
       accessToken: "fixture",
     });
-    const delegated = vi.fn(async () =>
-      Response.json({ total_count: 1, installations: [installation] }),
-    );
+    // The fetch stub must carry a populated `url`: constructor-built
+    // Responses have url=""), and octokit's paginate parses response.url
+    // (TypeError "Invalid URL" → tagged plain-text 500) after normalization.
+    const delegated = vi.fn(async () => {
+      const response = Response.json({
+        total_count: 1,
+        installations: [installation],
+      });
+      Object.defineProperty(response, "url", {
+        value: "https://api.github.com/user/installations?per_page=100",
+      });
+      return response;
+    });
     vi.stubGlobal("fetch", delegated);
     const getInstallation = vi.fn().mockResolvedValue({ data: installation });
     const paginate = vi.fn().mockResolvedValue([
