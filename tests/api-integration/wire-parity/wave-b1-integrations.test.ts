@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { resetTestDatabase } from "../helpers/database";
@@ -14,12 +15,12 @@ import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
  *
  * External provider boundaries are mocked; the request still drives the real
  * app chain on both faces. The GitHub/Gitea PATCH failure-as-data routes and
- * the two import-issues routes are outside this wave's executor capabilities
- * and deliberately are not asserted here (see the spec file's scope notes).
+ * the two import-issues routes are asserted in the last block (KFL-438 B3).
  */
 
 const githubMocks = vi.hoisted(() => ({
   getGithubApp: vi.fn(),
+  getInstallationOctokit: vi.fn(),
 }));
 
 vi.mock(
@@ -32,6 +33,7 @@ vi.mock(
     return {
       ...actual,
       getGithubApp: githubMocks.getGithubApp,
+      getInstallationOctokit: githubMocks.getInstallationOctokit,
     };
   },
 );
@@ -151,6 +153,27 @@ const anonymousPair = async (
   compare(label, honoResponse, effectResponse, honoText, effectText, 401);
 };
 
+const GITHUB_ISSUE = {
+  number: 1,
+  title: "Imported from GitHub",
+  body: "Body",
+  html_url: "https://github.com/octo/kaneo/issues/1",
+  state: "open",
+  labels: [{ name: "bug", color: "ff0000" }],
+  user: { login: "octocat", avatar_url: "https://example.com/a.png" },
+};
+
+const GITEA_ISSUE = {
+  id: 11,
+  number: 2,
+  title: "Imported from Gitea",
+  body: "Body",
+  html_url: "https://gitea.example.com/octo/kaneo/issues/2",
+  state: "open",
+  labels: [{ name: "bug" }],
+  user: { login: "gitea-user" },
+};
+
 const installGitHubAppMock = () => {
   const repository = {
     id: 1001,
@@ -183,6 +206,11 @@ const installGitHubAppMock = () => {
           data: { id: 1001, private: false },
         }),
       },
+      issues: {
+        listForRepo: vi.fn().mockResolvedValue({ data: [GITHUB_ISSUE] }),
+        listComments: vi.fn().mockResolvedValue({ data: [] }),
+      },
+      pulls: { list: vi.fn().mockResolvedValue({ data: [] }) },
     },
   };
   const app = {
@@ -204,6 +232,8 @@ const installGitHubAppMock = () => {
   };
   githubMocks.getGithubApp.mockReset();
   githubMocks.getGithubApp.mockReturnValue(app);
+  githubMocks.getInstallationOctokit.mockReset();
+  githubMocks.getInstallationOctokit.mockResolvedValue(installationOctokit);
 };
 
 const installGiteaClientMock = () => {
@@ -215,6 +245,9 @@ const installGiteaClientMock = () => {
       private: false,
       permissions: { admin: true, push: true, pull: true },
     }),
+    listIssues: vi.fn().mockResolvedValue([GITEA_ISSUE]),
+    listPulls: vi.fn().mockResolvedValue([]),
+    listIssueComments: vi.fn().mockResolvedValue([]),
     listUserRepos: vi.fn().mockResolvedValue([
       {
         id: 1001,
@@ -737,6 +770,229 @@ describe("API integration: F2-final wave B1 wire parity (integrations)", () => {
       400,
     );
   });
+
+  const moduleFamilies = [
+    {
+      label: "github",
+      prefix: "/api/github-integration",
+      type: "github",
+      config: {
+        repositoryOwner: "octo",
+        repositoryName: "kaneo",
+        installationId: 42,
+      },
+      patchBody: { isActive: false, commentTaskLinkOnGitHubIssue: true },
+      patchKey: "commentTaskLinkOnGitHubIssue",
+    },
+    {
+      label: "gitea",
+      prefix: "/api/gitea-integration",
+      type: "gitea",
+      config: {
+        baseUrl: "https://gitea.example.com",
+        accessToken: "gitea-access-token",
+        repositoryOwner: "octo",
+        repositoryName: "kaneo",
+      },
+      patchBody: { isActive: false, commentTaskLinkOnGiteaIssue: true },
+      patchKey: "commentTaskLinkOnGiteaIssue",
+    },
+  ] as const;
+
+  for (const family of moduleFamilies) {
+    it(`${family.label}: PATCH failure-as-data and import-issues order - both faces`, async () => {
+      const adminA = await createOrganizationMember({ role: "admin" });
+      const adminB = await createOrganizationMember({ role: "admin" });
+      const boardA = await createBoardFixture({
+        organizationId: adminA.organization.id,
+      });
+      const boardB = await createBoardFixture({
+        organizationId: adminB.organization.id,
+      });
+      const memberA = await createOrganizationMember({ role: "member" });
+      const memberB = await createOrganizationMember({ role: "member" });
+      const memberBoardA = await createBoardFixture({
+        organizationId: memberA.organization.id,
+      });
+      const memberBoardB = await createBoardFixture({
+        organizationId: memberB.organization.id,
+      });
+      const outsider = await createOrganizationMember({ role: "admin" });
+      const viewerA = await createOrganizationMember({ role: "viewer" });
+      const viewerB = await createOrganizationMember({ role: "viewer" });
+      const viewerBoardA = await createBoardFixture({
+        organizationId: viewerA.organization.id,
+      });
+      const viewerBoardB = await createBoardFixture({
+        organizationId: viewerB.organization.id,
+      });
+
+      const boardPath = (boardId: string) =>
+        `${family.prefix}/board/${boardId}`;
+      const importPath = `${family.prefix}/import-issues`;
+      const patchPath = (face: FaceName) =>
+        boardPath(face === "hono" ? boardA.board.id : boardB.board.id);
+
+      // PATCH with no integration row: the core's { ok: false } maps to 404.
+      const missing = await pair(
+        `${family.label} patch missing`,
+        adminA,
+        adminB,
+        patchPath,
+        () => jsonInit("PATCH", { isActive: false }),
+        404,
+      );
+      expect(missing.effectText).toBe('{"error":"Integration not found"}');
+
+      // A plain member lacks manage_settings: 403 before the core runs.
+      await pair(
+        `${family.label} patch member`,
+        memberA,
+        memberB,
+        (face) =>
+          boardPath(
+            face === "hono" ? memberBoardA.board.id : memberBoardB.board.id,
+          ),
+        () => jsonInit("PATCH", { isActive: false }),
+        403,
+      );
+
+      // An outsider cannot reach the board's organization.
+      await pair(
+        `${family.label} patch outsider`,
+        outsider,
+        outsider,
+        () => boardPath(boardA.board.id),
+        () => jsonInit("PATCH", { isActive: false }),
+        403,
+      );
+
+      // Body validation runs before the organization lookup.
+      await pair(
+        `${family.label} patch validation`,
+        adminA,
+        adminB,
+        patchPath,
+        () => jsonInit("PATCH", { isActive: "yes" }),
+        400,
+      );
+
+      await seedIntegration(boardA.board.id, family.type, family.config);
+      await seedIntegration(boardB.board.id, family.type, family.config);
+      await seedIntegration(viewerBoardA.board.id, family.type, family.config);
+      await seedIntegration(viewerBoardB.board.id, family.type, family.config);
+
+      // import-issues: anonymous 401 before body validation.
+      await anonymousPair(
+        `${family.label} import anonymous`,
+        importPath,
+        jsonInit("POST", {}),
+      );
+
+      // Body validation before the board lookup.
+      await pair(
+        `${family.label} import validation`,
+        adminA,
+        adminB,
+        () => importPath,
+        () => jsonInit("POST", {}),
+        400,
+      );
+
+      // The board comes from the BODY only; a query boardId is ignored.
+      const unknown = await pair(
+        `${family.label} import unknown board`,
+        adminA,
+        adminB,
+        () => `${importPath}?boardId=${boardA.board.id}`,
+        () => jsonInit("POST", { boardId: "board-that-does-not-exist" }),
+        404,
+      );
+      expect(unknown.effectText).toBe("Board not found");
+
+      // A viewer in the board's organization lacks task:create.
+      await pair(
+        `${family.label} import viewer`,
+        viewerA,
+        viewerB,
+        () => importPath,
+        (face) =>
+          jsonInit("POST", {
+            boardId:
+              face === "hono" ? viewerBoardA.board.id : viewerBoardB.board.id,
+          }),
+        403,
+      );
+
+      // Organization access is checked with the API key id: an outsider's
+      // board lookup passes, the organization access refuses.
+      await pair(
+        `${family.label} import outsider`,
+        outsider,
+        outsider,
+        () => importPath,
+        () => jsonInit("POST", { boardId: boardA.board.id }),
+        403,
+      );
+
+      const imported = await pair(
+        `${family.label} import-issues`,
+        adminA,
+        adminB,
+        () => importPath,
+        (face) =>
+          jsonInit("POST", {
+            boardId: face === "hono" ? boardA.board.id : boardB.board.id,
+          }),
+      );
+      for (const text of [imported.honoText, imported.effectText]) {
+        expect(JSON.parse(text)).toEqual({
+          imported: 1,
+          skipped: 0,
+          updated: 0,
+        });
+      }
+
+      // Each import ran exactly once: one task per board, one external link.
+      const taskTitles = async (boardId: string) =>
+        (
+          await db
+            .select({ title: schema.taskTable.title })
+            .from(schema.taskTable)
+            .where(eq(schema.taskTable.boardId, boardId))
+        ).map((task) => task.title);
+      expect(await taskTitles(boardA.board.id), "hono task").toEqual([
+        family.type === "github"
+          ? "Imported from GitHub"
+          : "Imported from Gitea",
+      ]);
+      expect(await taskTitles(boardB.board.id), "effect task").toEqual([
+        family.type === "github"
+          ? "Imported from GitHub"
+          : "Imported from Gitea",
+      ]);
+      const links = await db.select().from(schema.externalLinkTable);
+      expect(links).toHaveLength(2);
+
+      await pair(`${family.label} patch`, adminA, adminB, patchPath, () =>
+        jsonInit("PATCH", family.patchBody),
+      );
+      for (const [face, boardId] of [
+        ["hono", boardA.board.id],
+        ["effect", boardB.board.id],
+      ] as const) {
+        const rows = await db
+          .select()
+          .from(schema.integrationTable)
+          .where(eq(schema.integrationTable.boardId, boardId));
+        expect(rows, `${face} integration rows`).toHaveLength(1);
+        expect(rows[0]?.isActive, face).toBe(false);
+        expect(JSON.parse(rows[0]?.config ?? "{}")[family.patchKey], face).toBe(
+          true,
+        );
+      }
+    });
+  }
 
   it("authentication failure face: one protected route per group - both faces", async () => {
     await anonymousPair(

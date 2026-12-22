@@ -29,7 +29,11 @@ import {
 } from "../../initiative/projection";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
-import { JSON_BODY_CONTENT_TYPE, wireValidationFailure } from "./wire";
+import {
+  JSON_BODY_CONTENT_TYPE,
+  validateQuery,
+  wireValidationFailure,
+} from "./wire";
 import type { WireEndpointConfig } from "./wire-executor";
 
 /**
@@ -130,7 +134,7 @@ const initiativeResourceBodySchema = v.object({
  * standard-schema validation, failure response, and validated-value handoff
  * as the executor's bodySchema channel - only the chain position differs.
  */
-const lateJson = (
+export const lateJson = (
   schema: v.GenericSchema,
 ): NonNullable<EndpointSpec["probe"]> =>
   async function validateLateJson({ context }) {
@@ -152,6 +156,23 @@ const lateJson = (
       });
     }
     return result.value;
+  };
+
+/**
+ * hono-openapi's validator("query", ...) replay at the post-permission probe
+ * position: the same hono query parser, standard-schema validation, failure
+ * response, and validated-value handoff as the executor's querySchema
+ * channel - only the chain position differs.
+ */
+export const lateQuery = (
+  schema: v.GenericSchema,
+): NonNullable<EndpointSpec["probe"]> =>
+  async function validateLateQuery({ request }) {
+    const result = await validateQuery(schema, request);
+    if (result instanceof Response) {
+      throw new HTTPException(400, { res: result });
+    }
+    return result;
   };
 
 export const initiativeSpec: GroupSpec = {

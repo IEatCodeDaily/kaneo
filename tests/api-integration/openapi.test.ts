@@ -121,20 +121,6 @@ describe("API integration: openapi", () => {
       ],
       ["POST /api/mcp/authorize/request/{}", [400]],
     ]);
-    // Still served by Hono only, which the comparison above proves. Moving one
-    // to Effect fails here until it leaves this list, which must be empty
-    // before Hono goes.
-    const honoOnly = new Set([
-      "PATCH /api/github-integration/board/{}",
-      "POST /api/github-integration/import-issues",
-      "PATCH /api/gitea-integration/board/{}",
-      "POST /api/gitea-integration/import-issues",
-      "POST /api/data-table/organization/{}/{}/row-export",
-      "GET /api/data-table/organization/{}/{}/fields/{}/link-options",
-      "GET /api/data-table/organization/{}/{}/rows/{}/links/{}",
-      "POST /api/data-table/organization/{}/{}/rows/{}/links/{}",
-      "POST /api/data-table/organization/{}/{}/rows/{}/links/{}/new-row",
-    ]);
     for (const [path, operations] of Object.entries(frozen.paths)) {
       for (const verb of Object.keys(operations)) {
         const method = verb.toUpperCase();
@@ -153,12 +139,13 @@ describe("API integration: openapi", () => {
         expect.soft(res.status, route).toBe(status);
         if (body) expect.soft(await res.text(), route).toBe(body);
         if (edge.delete(route)) continue;
-        const face = honoOnly.delete(route) ? null : "effect";
-        expect.soft(res.headers.get("x-kaneo-face"), route).toBe(face);
-        expect.soft(effect.has(route), route).toBe(face === "effect");
+        // Every documented route is served by the Effect face; a route that
+        // is still Hono-only fails here.
+        expect.soft(res.headers.get("x-kaneo-face"), route).toBe("effect");
+        expect.soft(effect.has(route), route).toBe(true);
       }
     }
-    expect([...edge.keys(), ...honoOnly]).toEqual([]);
+    expect([...edge.keys()]).toEqual([]);
   });
 
   it("serves a merged OpenAPI document", async () => {
