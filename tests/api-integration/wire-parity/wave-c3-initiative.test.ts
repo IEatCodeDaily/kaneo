@@ -265,7 +265,11 @@ vi.mock(
     }>();
     return {
       ...actual,
-      initiativeSummaries: (organizationId: string, userId: string, includeArchived: boolean) =>
+      initiativeSummaries: (
+        organizationId: string,
+        userId: string,
+        includeArchived: boolean,
+      ) =>
         failBoundary.summaries
           ? Promise.reject(new Error("wire boundary boom"))
           : actual.initiativeSummaries(organizationId, userId, includeArchived),
@@ -273,21 +277,18 @@ vi.mock(
   },
 );
 
-vi.mock(
-  "../../../apps/api/src/initiative/digest",
-  async (importOriginal) => {
-    const actual = await importOriginal<{
-      workDigest: (organizationId: string, userId: string) => Promise<unknown>;
-    }>();
-    return {
-      ...actual,
-      workDigest: (organizationId: string, userId: string) =>
-        failBoundary.digest
-          ? Promise.reject(new Error("wire boundary boom"))
-          : actual.workDigest(organizationId, userId),
-    };
-  },
-);
+vi.mock("../../../apps/api/src/initiative/digest", async (importOriginal) => {
+  const actual = await importOriginal<{
+    workDigest: (organizationId: string, userId: string) => Promise<unknown>;
+  }>();
+  return {
+    ...actual,
+    workDigest: (organizationId: string, userId: string) =>
+      failBoundary.digest
+        ? Promise.reject(new Error("wire boundary boom"))
+        : actual.workDigest(organizationId, userId),
+  };
+});
 
 describe("API integration: F2-final wave C3 wire parity (initiative + github-delegation)", () => {
   beforeEach(async () => {
