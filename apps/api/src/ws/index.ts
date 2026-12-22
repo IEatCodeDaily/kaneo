@@ -1,4 +1,3 @@
-import type { WSContext } from "hono/ws";
 import { subscribeToEvent } from "../events";
 import { isRedisConfigured } from "../redis";
 import { withShutdownDeadline } from "../shutdown-deadline";
@@ -10,14 +9,20 @@ import type {
 import { InMemoryBroadcastAdapter } from "./in-memory-broadcast-adapter";
 import { RedisBroadcastAdapter } from "./redis-broadcast-adapter";
 
+/*
+  C1a: the hub only ever calls send(), so Hono's WSContext and Bun's
+  ServerWebSocket both fit. Full socket features land with the C1b switch.
+*/
+type Socket = { send(data: string): unknown };
+
 type BoardConnection = {
-  ws: WSContext;
+  ws: Socket;
   userId: string;
   initiatorId: string;
 };
 
 type UserConnection = {
-  ws: WSContext;
+  ws: Socket;
 };
 
 /**
@@ -26,7 +31,7 @@ type UserConnection = {
  */
 const userConnections = new Map<string, Set<UserConnection>>();
 
-export function addUserConnection(userId: string, ws: WSContext) {
+export function addUserConnection(userId: string, ws: Socket) {
   if (!userConnections.has(userId)) {
     userConnections.set(userId, new Set());
   }
@@ -196,7 +201,7 @@ function deliverToLocalConnections(
 
 export function addConnection(
   boardId: string,
-  ws: WSContext,
+  ws: Socket,
   userId: string,
   initiatorId: string,
 ) {
