@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Effect } from "effect";
-import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
 import { organizationGithubInstallationTable } from "../database/schema";
 import { Database } from "../database/service";
+import { getQueryParam } from "../effect/http/wire";
 import { getGithubApp } from "../plugins/github/utils/github-app";
 import { listAdministeredInstallationsEffect } from "./controllers/list-administered-installations";
 import {
@@ -168,16 +168,18 @@ function connectionsRedirect(
 
 // The install callback is Better Auth/OAuth flow glue (state token + session
 // check + redirects): it stays untouched per the E3 carve-out.
-export async function handleOrganizationGithubInstallCallback(c: Context) {
-  const installationId = Number(c.req.query("installation_id"));
-  const stateValue = c.req.query("state");
+export async function handleOrganizationGithubInstallCallback(
+  request: Request,
+) {
+  const installationId = Number(getQueryParam(request.url, "installation_id"));
+  const stateValue = getQueryParam(request.url, "state");
   if (!Number.isSafeInteger(installationId) || !stateValue) {
     throw new HTTPException(400, {
       message: "Missing GitHub installation callback data",
     });
   }
   const state = parseInstallState(stateValue);
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const session = await auth.api.getSession({ headers: request.headers });
   if (!session?.user || session.user.id !== state.userId)
     return connectionsRedirect(state.organizationId, "failed");
   try {

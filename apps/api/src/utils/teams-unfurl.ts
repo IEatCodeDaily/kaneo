@@ -1,5 +1,4 @@
 import { and, eq } from "drizzle-orm";
-import type { Context } from "hono";
 import {
   importJWK,
   type JWK,
@@ -14,6 +13,12 @@ import {
   taskTable,
   userTable,
 } from "../database/schema";
+import {
+  getQueryParam,
+  wireHtml,
+  wireJson,
+  wireNotFound,
+} from "../effect/http/wire";
 import { resolveTicketIdentity } from "../identity/resolve-ticket-identity";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import globalSearch from "../search/controllers/global-search";
@@ -120,14 +125,14 @@ const escapeHtml = (s: string) =>
  * so only the organization name (from its slug) and the key already in the
  * URL are shown: no task lookup, so ticket existence and titles stay private.
  */
-export async function teamsLinkPreviewHandler(c: Context) {
-  const org = c.req.query("org") ?? "";
-  const key = c.req.query("key") ?? "";
+export async function teamsLinkPreviewHandler(request: Request) {
+  const org = getQueryParam(request.url, "org") ?? "";
+  const key = getQueryParam(request.url, "key") ?? "";
   if (
     !/^[A-Za-z0-9_-]{1,64}$/.test(org) ||
     !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}-\d{1,9}$/.test(key)
   ) {
-    return c.notFound();
+    return wireNotFound();
   }
   const [organization] = await db
     .select({ name: organizationTable.name })
@@ -137,7 +142,7 @@ export async function teamsLinkPreviewHandler(c: Context) {
   const title = escapeHtml(
     `${[organization?.name, key.toUpperCase()].filter(Boolean).join(" · ")} | Kaneo`,
   );
-  return c.html(
+  return wireHtml(
     `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><meta property="og:title" content="${title}"><meta name="twitter:title" content="${title}"><meta property="og:site_name" content="Kaneo"></head><body></body></html>`,
   );
 }
@@ -354,8 +359,8 @@ export function teamsMessagesHandler(
   load: typeof loadCardTask = loadCardTask,
   search: typeof searchCardTasks = searchCardTasks,
 ) {
-  return async (c: Context) => {
-    const auth = c.req.header("authorization") ?? "";
+  return async (request: Request) => {
+    const auth = request.headers.get("authorization") ?? "";
     const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
     let claims: JWTPayload & { serviceurl?: string };
     try {
@@ -390,9 +395,9 @@ export function teamsMessagesHandler(
         (err as Error)?.message,
         peek,
       );
-      return c.json({ error: "unauthorized" }, 401);
+      return wireJson({ error: "unauthorized" }, 401);
     }
-    const activity = (await c.req.json().catch(() => ({}))) as Activity;
+    const activity = (await request.json().catch(() => ({}))) as Activity;
     // The token is bound to the channel endpoint that sent this activity,
     // and only the Teams channel may ask for cards.
     if (
@@ -403,7 +408,7 @@ export function teamsMessagesHandler(
         channelId: activity.channelId,
         serviceUrlMatches: claims.serviceurl === activity.serviceUrl,
       });
-      return c.json({ error: "unauthorized" }, 401);
+      return wireJson({ error: "unauthorized" }, 401);
     }
     if (
       activity.type === "invoke" &&
@@ -413,10 +418,10 @@ export function teamsMessagesHandler(
       const tenant =
         activity.channelData?.tenant?.id ?? activity.conversation?.tenantId;
       const q = activity.value?.parameters?.[0]?.value ?? "";
-      if (tenant !== config.tenantId || !oid) return c.json(NO_CARD, 200);
+      if (tenant !== config.tenantId || !oid) return wireJson(NO_CARD, 200);
       const tasks = await search(q, oid, config.clientUrl);
       console.info("teams-unfurl: search", { results: tasks.length });
-      return c.json(unfurlResponse(tasks, config.teamsAppId), 200);
+      return wireJson(unfurlResponse(tasks, config.teamsAppId), 200);
     }
     if (
       activity.type !== "invoke" ||
@@ -426,7 +431,7 @@ export function teamsMessagesHandler(
         type: activity.type,
         name: activity.name,
       });
-      return c.json({}, 200);
+      return wireJson({}, 200);
     }
     const tenant =
       activity.channelData?.tenant?.id ?? activity.conversation?.tenantId;
@@ -438,11 +443,11 @@ export function teamsMessagesHandler(
         hasOid: Boolean(aadObjectId),
         urlOk: Boolean(ref),
       });
-      return c.json(NO_CARD, 200);
+      return wireJson(NO_CARD, 200);
     }
     const task = await load(ref, aadObjectId, config.clientUrl);
     console.info("teams-unfurl: queryLink", { card: Boolean(task) });
-    return c.json(
+    return wireJson(
       task ? unfurlResponse(task, config.teamsAppId) : NO_CARD,
       200,
     );
