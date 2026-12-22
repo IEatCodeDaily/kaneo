@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **244 sites in 74 files**, and every one of them is sanctioned in
+measures **246 sites in 75 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -370,6 +370,7 @@ catch-warn).
 | `effect/http/group-specs-a5-org.ts` | 2 | the slug route's inline instance-admin gate (403 "Instance administrator required") replayed at the spec site, as A6's bulk guards | F2-final wave A5 (sanctioned spec-site class) |
 | `effect/http/group-specs-a6-task.ts` | 2 | the bulk guards replayed at the spec site (the hono face keeps its inline originals; each face runs its own copy of one shared logic, pinned by the parity suite) | F2-final wave A6 (sanctioned spec-site class, as A5's instance-admin gate) |
 | `effect/http/group-specs-b2-data-table.ts` | 1 | the table-privilege 404 masking face ("Data table not found") replayed at the spec site inside the shared requireTablePrivilege helper — the hono face keeps its `tablePrivilege()` middleware original | F2-final wave B2 (sanctioned spec-site class) |
+| `effect/http/group-specs-c4-notification.ts` | 2 | param-validation 400 replay (:46); GitHub-configuration 503 replay (:316) | F2-final wave C4 (sanctioned spec-site class) |
 | `effect/http/group-specs-c2-repo.ts` | 1 | the param-validation replay throw carrying the byte-exact standard-validator failure body at the spec site | F2-final wave C2 (sanctioned spec-site class) |
 | `effect/http/group-specs-c1-project.ts` | 1 | the milestone-membership 404 masking face ("Project not found") replayed at the spec site inside the shared milestone privilege probe | F2-final wave C1 (sanctioned spec-site class) |
 | `effect/http/group-specs-b1-integrations.ts` | 1 | telegram create's inline `validateTelegramConfig` -> 400 replay at the spec site (the hono face keeps its inline original; pinned by the parity suite's validation case) | F2-final wave B1 (sanctioned spec-site class) |
@@ -378,4 +379,4 @@ catch-warn).
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **244 sites / 74 files — census equals the sanctioned set exactly.**
+Total: **246 sites / 75 files — census equals the sanctioned set exactly.**
