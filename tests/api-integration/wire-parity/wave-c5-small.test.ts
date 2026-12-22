@@ -1071,9 +1071,14 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         roleMappings: [{ role: "admin", teamId: oidcTeam.id }],
       });
       expect(saved.claimPath).toBe("roles");
-      expect(await send("GET", "")).toMatchObject({
-        configs: [{ organizationId: org, claimPath: "roles" }],
-      });
+      // The list core is a verbatim global unfiltered select — earlier
+      // replays' rows share the table, so filter to this replay's org.
+      const list = await send<{
+        configs: { organizationId: string; claimPath: string }[];
+      }>("GET", "");
+      expect(
+        list.configs.filter((config) => config.organizationId === org),
+      ).toMatchObject([{ organizationId: org, claimPath: "roles" }]);
     });
   });
 

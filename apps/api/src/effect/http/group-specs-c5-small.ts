@@ -242,21 +242,25 @@ export const agentSpec: GroupSpec = {
       probe: async ({ request }) => ({ body: await request.json() }),
       core: ({ userId, probeResult }) => {
         // The hono face dereferences the parsed body INSIDE runRoute, so a
-        // null-body TypeError renders as the plain-text defect 500 — the
-        // core must deref at the same position, never the probe.
-        const { body } = probeResult as { body: Record<string, unknown> };
-        return Effect.map(
-          createAgentEffect({
-            userId,
-            organizationId:
-              typeof body.organizationId === "string"
-                ? body.organizationId
-                : "",
-            name: typeof body.name === "string" ? body.name.trim() : "",
-            permissions: body.permissions,
-          }),
-          (created) => wireJson(created, 201),
-        );
+        // null-body TypeError renders as runRoute's plain-text defect 500 —
+        // the deref must execute inside the Effect pipeline (the executor's
+        // core-construction catch would render it as handleAppError's JSON
+        // 500 instead).
+        return Effect.suspend(() => {
+          const { body } = probeResult as { body: Record<string, unknown> };
+          return Effect.map(
+            createAgentEffect({
+              userId,
+              organizationId:
+                typeof body.organizationId === "string"
+                  ? body.organizationId
+                  : "",
+              name: typeof body.name === "string" ? body.name.trim() : "",
+              permissions: body.permissions,
+            }),
+            (created) => wireJson(created, 201),
+          );
+        });
       },
     },
     {
@@ -288,13 +292,15 @@ export const agentSpec: GroupSpec = {
       core: ({ params, userId, probeResult }) => {
         // Same inside-runRoute deref as the hono avatar handler (see the
         // createAgent probe note).
-        const { body } = probeResult as { body: Record<string, unknown> };
-        return saveAgentAvatarEffect({
-          agentId: params.id ?? "",
-          userId,
-          contentType:
-            typeof body.contentType === "string" ? body.contentType : "",
-          data: typeof body.data === "string" ? body.data : "",
+        return Effect.suspend(() => {
+          const { body } = probeResult as { body: Record<string, unknown> };
+          return saveAgentAvatarEffect({
+            agentId: params.id ?? "",
+            userId,
+            contentType:
+              typeof body.contentType === "string" ? body.contentType : "",
+            data: typeof body.data === "string" ? body.data : "",
+          });
         });
       },
     },
