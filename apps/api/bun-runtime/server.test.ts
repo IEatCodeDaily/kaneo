@@ -83,6 +83,71 @@ describe("API on the Bun runtime", () => {
     expect(await upgradeStatus(`http://${base}/api/ws/some-board`)).toBe(401);
   });
 
+  it("answers a plain GET without an upgrade as it does today", async () => {
+    // Anonymous plain GETs are 401 on both WebSocket routes.
+    for (const path of ["/api/ws/user", "/api/ws/some-board"]) {
+      const response = await fetch(`http://${base}${path}`);
+      expect(response.status).toBe(401);
+      expect(await response.text()).toBe("Unauthorized");
+    }
+
+    // Signed in, the plain GETs do not upgrade either. Today the user route
+    // answers 401 and the board route 404 (no websocket handshake on a plain
+    // GET); recorded so the Hono exit cannot silently turn these into 101s
+    // or 500s.
+    const member = await signUp();
+    const organizationId = `organization-${randomUUID()}`;
+    await db.insert(schema.organizationTable).values({
+      id: organizationId,
+      createdAt: new Date(),
+      name: "Plain GET org",
+      slug: organizationId,
+    });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId,
+      userId: member.userId,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const [board] = await db
+      .insert(schema.boardTable)
+      .values({
+        organizationId,
+        name: "Plain GET board",
+        icon: "Folder",
+        slug: `board-${randomUUID()}`,
+      })
+      .returning();
+
+    const userResponse = await fetch(`http://${base}/api/ws/user`, {
+      headers: { cookie: member.cookie },
+    });
+    expect(userResponse.status).toBe(401);
+
+    const boardResponse = await fetch(`http://${base}/api/ws/${board.id}`, {
+      headers: { cookie: member.cookie },
+    });
+    expect(boardResponse.status).toBe(404);
+
+    // A member who cannot view the board is refused before the upgrade, with
+    // the same answer as an unknown board.
+    await db
+      .update(schema.boardTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.boardTable.id, board.id));
+    const denied = await fetch(`http://${base}/api/ws/${board.id}`, {
+      headers: {
+        cookie: member.cookie,
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      },
+    });
+    expect(denied.status).toBe(404);
+    expect(await denied.text()).toBe("Board not found");
+  });
+
   it("serves the board WebSocket to a member and refuses everyone else", async () => {
     const member = await signUp();
     const outsider = await signUp();
@@ -201,6 +266,36 @@ describe("Sentry on the Bun runtime", () => {
     expect(Date.now() - started).toBeLessThan(2000);
     // flushing to the dead DSN must neither throw nor hang
     await Sentry.flush(500);
+  });
+
+  it("captures an unexpected failure exactly once", async () => {
+    // Count what reaches the transport pipeline; the DSN is dead (setup.ts),
+    // so events cannot be delivered — the processor still sees each one.
+    let captured = 0;
+    Sentry.addEventProcessor((event) => {
+      if (event.exception) captured += 1;
+      return event;
+    });
+
+    const { app } = createApp();
+    app.get("/boom-once", () => {
+      throw new Error("sentry-captured-once");
+    });
+
+    const failure = await app.request("/boom-once");
+    expect(failure.status).toBe(500);
+    // a plain 404 is not sent
+    const notFound = await app.request("/api/definitely-not-a-route");
+    expect(notFound.status).not.toBe(200);
+
+    await Sentry.flush(500);
+    expect(captured).toBe(1);
+
+    // same failure again: still exactly one per request, none duplicated
+    const again = await app.request("/boom-once");
+    expect(again.status).toBe(500);
+    await Sentry.flush(500);
+    expect(captured).toBe(2);
   });
 });
 
