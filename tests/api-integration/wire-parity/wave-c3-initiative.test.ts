@@ -705,8 +705,9 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
   });
 
   it("pins the raw-rejection JSON 500 face on the list and digest boundaries", async () => {
-    const member = await seed();
+    const member = await seedOwner();
     mockAuthenticatedSession(member.user);
+    const q = `?organizationId=${member.organization.id}`;
     const expected = JSON.stringify({
       message: "Internal Server Error",
       error: "wire boundary boom",
@@ -714,8 +715,10 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     failBoundary.summaries = true;
     failBoundary.digest = true;
     try {
-      expect(await compare("/api/initiative", json("GET"), 500)).toBe(expected);
-      expect(await compare("/api/initiative/digest", json("GET"), 500)).toBe(
+      expect(await compare(`/api/initiative${q}`, json("GET"), 500)).toBe(
+        expected,
+      );
+      expect(await compare(`/api/initiative/digest${q}`, json("GET"), 500)).toBe(
         expected,
       );
     } finally {
@@ -725,35 +728,29 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
   });
 
   it("binds the initiate redirect state to the stored state hash", async () => {
-    const member = await seed();
+    const member = await seedOwner();
+    await seedSession(member.user.id);
     mockAuthenticatedSession(member.user);
-    const hono = await request(
-      honoFace,
-      "/api/github-delegation/initiate",
-      json("GET"),
-      302,
-    );
-    const effect = await request(
-      effectFace,
-      "/api/github-delegation/initiate",
-      json("GET"),
-      302,
-    );
-    expect(effect).toEqual(hono);
-    const location = hono.headers
-      .split("\n")
-      .find((line) => line.startsWith("location: "));
-    const state =
-      new URL((location ?? "").slice("location: ".length)).searchParams.get(
-        "state",
-      ) ?? "";
-    expect(state).not.toBe("");
-    const [row] = await db
-      .select()
-      .from(schema.githubDelegationStateTable)
-      .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
-    expect(row?.stateHash).toBe(
-      createHash("sha256").update(state).digest("hex"),
-    );
+    // Verify each face immediately: the second initiation consumes the
+    // first face's stored row (delete + insert per user).
+    for (const face of [honoFace, effectFace]) {
+      const response = await face("/api/github-delegation/initiate");
+      expect(response.status).toBe(302);
+      expect(response.headers.get("x-kaneo-face")).toBe(
+        face === effectFace ? "effect" : null,
+      );
+      const state =
+        new URL(response.headers.get("location") ?? "").searchParams.get(
+          "state",
+        ) ?? "";
+      expect(state).not.toBe("");
+      const [row] = await db
+        .select()
+        .from(schema.githubDelegationStateTable)
+        .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
+      expect(row?.stateHash).toBe(
+        createHash("sha256").update(state).digest("hex"),
+      );
+    }
   });
 });

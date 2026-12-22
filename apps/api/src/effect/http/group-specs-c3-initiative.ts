@@ -46,8 +46,10 @@ import type { WireEndpointConfig } from "./wire-executor";
  * Known ceiling (declared, not a parity gap): GET /api/github-delegation/
  * initiate mutates OAuth state (delete + insert). serve.ts's GET fall-through
  * re-serves the hono face after an ambiguous Effect-face failure, so a
- * post-persistence failure can run the exchange twice. State is single-use
- * and regenerated per attempt, so the CSRF posture holds.
+ * post-persistence failure can re-issue the state (the authorization-code
+ * exchange itself happens only in the callback, after single-use state
+ * consumption). State is single-use and regenerated per attempt, so the CSRF
+ * posture holds.
  *
  * Initiative's nested mutation validators (PATCH /:id, PUT projects, POST
  * updates, POST resources) sit AFTER organizationAccess + permission on the
