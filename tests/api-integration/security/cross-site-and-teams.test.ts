@@ -234,18 +234,16 @@ describe("teams endpoints (configured)", () => {
     });
     expect(board.isPublic).toBe(false);
     const title = "Private acquisition agenda 427";
-    await db
-      .insert(schema.taskTable)
-      .values({
-        boardId: board.id,
-        columnId: columns.todo.id,
-        userId: member.user.id,
-        title,
-        status: "to-do",
-        priority: "medium",
-        number: 1,
-        position: 1,
-      });
+    await db.insert(schema.taskTable).values({
+      boardId: board.id,
+      columnId: columns.todo.id,
+      userId: member.user.id,
+      title,
+      status: "to-do",
+      priority: "medium",
+      number: 1,
+      position: 1,
+    });
     expect(
       await resolveTicketIdentity(member.organization.slug, "ABC-1"),
     ).toMatchObject({ title });
