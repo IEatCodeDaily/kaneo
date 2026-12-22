@@ -73,6 +73,16 @@ import {
   organizationGithubSpec,
 } from "./effect/http/group-specs-c4-notification";
 import {
+  accountAuthenticationSpec,
+  adminSpec,
+  agentSpec,
+  aiSpec,
+  oauthSpec,
+  oidcTeamSyncSpec,
+  resourceGrantSpec,
+  teamSpec,
+} from "./effect/http/group-specs-c5-small";
+import {
   columnWireHandler,
   createWireDispatchMiddleware,
   labelWireHandler,
@@ -886,6 +896,14 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       notificationSpec,
       notificationPreferencesSpec,
       organizationGithubSpec,
+      agentSpec,
+      aiSpec,
+      teamSpec,
+      resourceGrantSpec,
+      adminSpec,
+      oidcTeamSyncSpec,
+      oauthSpec,
+      accountAuthenticationSpec,
       githubIntegrationSpec,
       giteaIntegrationSpec,
       telegramIntegrationSpec,
