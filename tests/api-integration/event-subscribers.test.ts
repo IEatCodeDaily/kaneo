@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { drainEventHandlers } from "../../apps/api/src/events";
-// The production entry only. Importing a router or a subscriber module here
-// would register the handlers itself and hide a missing import in the entry.
+// The production entry only. Importing a subscriber module here would register
+// the handlers itself and hide a missing import in the entry.
 import { createApp } from "../../apps/api/src/index";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
