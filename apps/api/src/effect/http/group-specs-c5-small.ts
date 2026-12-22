@@ -75,7 +75,12 @@ import {
  * - config (1 route): mounted at index.ts:672, BEFORE the wire-dispatch block
  *   at index.ts:847, so hono matches the config router first and the dispatch
  *   middleware never runs. Needs the mount moved after the wire block.
+ * - GET /api/team/avatar/:id (binary, public): mounted inline at index.ts:578,
+ *   also before the wire-dispatch block. Same fix as config.
  * - scheduler: no HTTP routes (4 crons only) — nothing to serve.
+ *
+ * Covered: 27 routes — agent 6, ai 5, team 5, resource-grant 5, admin 2,
+ * oidc-team-sync 2, oauth 1, account-authentication 1.
  *
  * Chat / generate-dashboard success paths need a live AI provider (scoped out
  * like C2's provider-gated repo routes); the disabled/unconfigured and

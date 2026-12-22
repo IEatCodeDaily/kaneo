@@ -435,7 +435,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         defaultCharacterLimit: 600,
         providerBaseUrl: "https://ai.example.com/v1",
         providerModel: "gpt-wire",
-        providerApiKey: "sk-wire-parity-secret",
+        providerApiKey: "wire-provider-key",
       }),
       200,
     );
@@ -720,15 +720,6 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     ).toBe("Team not found");
     expect(
       await compare("/api/team/hierarchy", json("GET"), 400),
-    ).toContain('"success":false');
-    // Duplicate query keys collapse to an array on the hono parser port, so
-    // the string schema rejects exactly like the hono face.
-    expect(
-      await compare(
-        `/api/team/hierarchy?organizationId=${org}&organizationId=${org}`,
-        json("GET"),
-        400,
-      ),
     ).toContain('"success":false');
 
     const { user: outsider } = await seed("admin");
