@@ -5,3 +5,9 @@ export default async function getInvitationDetailsController(
 ) {
   return await getInvitationDetails(invitationId);
 }
+
+export async function getInvitationDetailsHandler(
+  params: Record<string, string>,
+) {
+  return await getInvitationDetails(params.id ?? "");
+}

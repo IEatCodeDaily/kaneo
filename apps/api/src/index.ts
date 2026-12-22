@@ -7,7 +7,7 @@ import "./notification/subscribers";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Session, User } from "better-auth/types";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Cause, Effect, Exit } from "effect";
 import { Hono } from "hono";
@@ -22,17 +22,28 @@ import agent from "./agent";
 import ai from "./ai";
 import { auth, crossSiteCookies, trustedOrigins } from "./auth";
 import board from "./board";
-import { getPublicBoard } from "./board/controllers/get-public-board";
+import { getPublicBoardHandler } from "./board/controllers/get-public-board";
 import column from "./column";
 import comment from "./comment";
 import config from "./config";
 import dataTable from "./data-table";
-import { getPublicForm, submitPublicForm } from "./data-table/controllers";
+import {
+  getPublicFormHandler,
+  submitPublicFormHandler,
+} from "./data-table/controllers";
 import { reconcile as reconcileDataTables } from "./data-table/store";
-import db, { getDatabase, schema } from "./database";
+import { getDatabase } from "./database";
 import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import discordIntegration from "./discord-integration";
+import { assetParamsSchema, getAssetHandler } from "./edge/asset";
+import {
+  authDeviceHandler,
+  authDeviceQuerySchema,
+  authWildcardHandler,
+  getSessionHandler,
+} from "./edge/auth";
+import { healthHandler } from "./edge/health";
 import {
   commentSpec,
   milestoneSpec,
@@ -101,8 +112,9 @@ import githubIntegration, {
   handleGithubWebhookRoute,
 } from "./github-integration";
 import initiative from "./initiative";
-import getInstanceStatus from "./instance/controllers/get-instance-status";
+import { getInstanceStatusHandler } from "./instance/controllers/get-instance-status";
 import invitation from "./invitation";
+import { getInvitationDetailsHandler } from "./invitation/controllers/get-invitation-details";
 import label from "./label";
 import { startMapleMetrics } from "./maple-metrics";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
@@ -115,34 +127,37 @@ import oidcTeamSync from "./oidc-team-sync";
 import { handleAppError } from "./on-error";
 import kaneoSpec from "./openapi/kaneo-paths.json";
 import organization from "./organization";
-import { getOrganizationAvatar } from "./organization/avatar";
+import {
+  getOrganizationAvatarHandler,
+  organizationAvatarParamsSchema,
+} from "./organization/avatar";
 import organizationGithub from "./organization-github";
 import { handleOrganizationGithubInstallCallback } from "./organization-github/install-callback";
 import { initializePlugins } from "./plugins";
 import project from "./project";
 import repo from "./repo";
-import { getResourcePrivilege, privilegeAllows } from "./resource-access";
 import resourceGrant from "./resource-grant";
 import { initializeScheduler, shutdownScheduler } from "./scheduler";
 import search from "./search";
 import { withShutdownDeadline } from "./shutdown-deadline";
 import slackIntegration from "./slack-integration";
-import { getPrivateObject } from "./storage/s3";
 import task from "./task";
-import getPublicTicketEmbed from "./task/controllers/get-public-ticket-embed";
+import { getPublicTicketEmbedHandler } from "./task/controllers/get-public-ticket-embed";
 import taskRelation from "./task-relation";
 import taskTemplate from "./task-template";
 import team from "./team";
-import getTeamAvatar from "./team/controllers/get-team-avatar";
+import {
+  getTeamAvatarHandler,
+  teamAvatarParamsSchema,
+} from "./team/controllers/get-team-avatar";
 import telegramIntegration from "./telegram-integration";
 import timeEntry from "./time-entry";
 import user from "./user";
-import getAvatar from "./user/controllers/get-avatar";
 import {
-  authenticateApiRequest,
-  resolveAssetBearerOrCookie,
-} from "./utils/authenticate-api-request";
-import { getInvitationDetails } from "./utils/check-registration-allowed";
+  avatarParamsSchema,
+  getUserAvatarHandler,
+} from "./user/controllers/get-avatar";
+import { authenticateApiRequest } from "./utils/authenticate-api-request";
 import { crossSiteCookieGuard } from "./utils/cross-site-cookie-guard";
 import { deferred } from "./utils/deferred";
 import { migrateApiKeyReferenceId } from "./utils/migrate-apikey-reference-id";
@@ -167,7 +182,6 @@ import {
   teamsMessagesHandler,
   teamsUnfurlConfigFromEnv,
 } from "./utils/teams-unfurl";
-import { validateOrganizationAccess } from "./utils/validate-organization-access";
 import workflowRule from "./workflow-rule";
 import {
   addConnection,
@@ -177,6 +191,7 @@ import {
   removeUserConnection,
   shutdownWebSocketAdapter,
 } from "./ws";
+import { authorizeBoardSocket, authorizeUserSocket } from "./ws/authorize";
 import { upgradeWebSocket, websocket } from "./ws/bun-adapter";
 import { registerProjectSyncBroadcast } from "./ws/project-sync-broadcast";
 import { registerRepoSyncBroadcast } from "./ws/repo-sync-broadcast";
@@ -208,41 +223,6 @@ type ApiVariables = {
     apiKey?: ApiKey;
   };
 };
-
-const SAFE_INLINE_ASSET_TYPES = new Set([
-  "image/apng",
-  "image/avif",
-  "image/gif",
-  "image/heic",
-  "image/heif",
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
-
-function buildContentDisposition(filename: string, inline: boolean) {
-  const normalized = filename
-    .normalize("NFC")
-    .replace(/[\r\n"]/g, "")
-    .trim();
-  const safeFilename = normalized || "file";
-  const asciiFallback =
-    safeFilename
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[\\/]/g, "-")
-      .replace(/[^\x20-\x7E]+/g, "_")
-      .replace(/\s+/g, " ")
-      .trim() || "file";
-  const encodedFilename = encodeURIComponent(safeFilename).replace(
-    /['()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-
-  const disposition = inline ? "inline" : "attachment";
-  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFilename}`;
-}
 
 export function createApp(options: { effectWireFaces?: boolean } = {}) {
   // Dual-serve shadow switch: when false, ALL migrated groups (label,
@@ -305,9 +285,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
 
   const api = new Hono<ApiVariables>();
 
-  api.get("/health", (c) => {
-    return c.json({ status: "ok" });
-  });
+  api.get("/health", () => healthHandler());
 
   api.get(
     "/instance/status",
@@ -333,15 +311,11 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
         },
       },
     }),
-    async (c) => {
-      const status = await getInstanceStatus();
-      return c.json(status);
-    },
+    async () => getInstanceStatusHandler(),
   );
 
   const publicBoardApi = api.get("/public-board/:id", async (c) => {
-    const { id } = c.req.param();
-    const board = await getPublicBoard(id);
+    const board = await getPublicBoardHandler(c.req.param());
 
     return c.json(board);
   });
@@ -354,14 +328,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
     controller 404s (never 403s) on a private board so the endpoint cannot be
     used to probe which ticket ids exist.
   */
-  const publicTicketEmbedApi = api.get(
-    "/public-ticket-embed/:id",
-    async (c) => {
-      const { id } = c.req.param();
-      const ticket = await getPublicTicketEmbed(id);
-
-      return c.json(ticket);
-    },
+  const publicTicketEmbedApi = api.get("/public-ticket-embed/:id", async (c) =>
+    getPublicTicketEmbedHandler(c.req.param()),
   );
 
   /*
@@ -371,48 +339,36 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
     403s) for missing/revoked/flag-disabled so the slug space cannot be
     probed, and never returns stored rows.
   */
-  api.get("/public-form/:slug", async (c) => {
-    const { slug } = c.req.param();
-    return c.json(await getPublicForm(slug));
-  });
-  api.post("/public-form/:slug", async (c) => {
-    const { slug } = c.req.param();
-    const raw = await c.req.text();
-    // Trust boundary: anonymous endpoint, so the payload gets a hard cap
-    // before any parsing.
-    if (raw.length > 100_000)
-      throw new HTTPException(413, { message: "Payload too large" });
-    const { values } = v.parse(
-      v.object({
-        values: v.record(v.pipe(v.string(), v.maxLength(128)), v.unknown()),
-      }),
-      JSON.parse(raw),
-    );
-    return c.json(await submitPublicForm(slug, values));
-  });
+  api.get("/public-form/:slug", async (c) =>
+    getPublicFormHandler(c.req.param()),
+  );
+  api.post("/public-form/:slug", async (c) =>
+    submitPublicFormHandler(c.req.raw, c.req.param()),
+  );
 
   // Teams link unfurling: Bot Framework calls this server-to-server (signed
   // JWT, no cookies), so it sits with the other pre-auth webhooks.
   const teamsUnfurlConfig = teamsUnfurlConfigFromEnv();
   if (teamsUnfurlConfig) {
-    api.post("/teams/messages", teamsMessagesHandler(teamsUnfurlConfig));
-    api.get("/teams/link-preview", teamsLinkPreviewHandler);
+    const teamsMessages = teamsMessagesHandler(teamsUnfurlConfig);
+    api.post("/teams/messages", (c) => teamsMessages(c.req.raw));
+    api.get("/teams/link-preview", (c) => teamsLinkPreviewHandler(c.req.raw));
   }
 
-  api.post("/repo/webhook/github", handleGithubWebhookRoute);
+  api.post("/repo/webhook/github", (c) => handleGithubWebhookRoute(c.req.raw));
   // GitHub returns here as a browser navigation, before API auth middleware.
   // The handler revalidates the initiating Better Auth session and OAuth state.
-  api.get("/github-delegation/callback", handleGitHubDelegationCallback);
-  api.get(
-    "/organization-github/install-callback",
-    handleOrganizationGithubInstallCallback,
+  api.get("/github-delegation/callback", (c) =>
+    handleGitHubDelegationCallback(c.req.raw),
+  );
+  api.get("/organization-github/install-callback", (c) =>
+    handleOrganizationGithubInstallCallback(c.req.raw),
   );
 
-  api.post("/repo/webhook/gitea", handleGiteaWebhookRoute);
+  api.post("/repo/webhook/gitea", (c) => handleGiteaWebhookRoute(c.req.raw));
 
   const invitationPublicApi = api.get("/invitation/public/:id", async (c) => {
-    const { id } = c.req.param();
-    const result = await getInvitationDetails(id);
+    const result = await getInvitationDetailsHandler(c.req.param());
     return c.json(result);
   });
 
@@ -432,9 +388,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
         },
       },
     }),
-    async (c) => {
-      return auth.handler(c.req.raw);
-    },
+    async (c) => getSessionHandler(c.req.raw),
   );
 
   api.get(
@@ -453,99 +407,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
-    async (c) => {
-      const { id } = c.req.param();
-      const [asset] = await db
-        .select({
-          id: schema.assetTable.id,
-          objectKey: schema.assetTable.objectKey,
-          mimeType: schema.assetTable.mimeType,
-          filename: schema.assetTable.filename,
-          organizationId: schema.assetTable.organizationId,
-          boardId: schema.assetTable.boardId,
-          repoId: schema.assetTable.repoId,
-          isPublic: schema.boardTable.isPublic,
-        })
-        .from(schema.assetTable)
-        .leftJoin(
-          schema.boardTable,
-          eq(schema.assetTable.boardId, schema.boardTable.id),
-        )
-        .where(eq(schema.assetTable.id, id))
-        .limit(1);
-
-      if (!asset) {
-        throw new HTTPException(404, { message: "Asset not found" });
-      }
-
-      let userId = "";
-      let apiKeyId: string | undefined;
-      try {
-        ({ userId, apiKeyId } = await resolveAssetBearerOrCookie(c));
-      } catch (error) {
-        if (!asset.repoId) throw error;
-        // Repo media must be fetchable by GitHub's image proxy. The asset ID is
-        // unguessable and the owning repo/organization still controls deletion.
-      }
-
-      if (userId) {
-        await validateOrganizationAccess(
-          userId,
-          asset.organizationId,
-          apiKeyId,
-        );
-        if (asset.boardId) {
-          const privilege = await getResourcePrivilege({
-            organizationId: asset.organizationId,
-            resourceType: "board",
-            resourceId: asset.boardId,
-            userId,
-          });
-          if (!privilegeAllows(privilege, "view")) {
-            throw new HTTPException(404, { message: "Asset not found" });
-          }
-        } else if (!asset.repoId) {
-          throw new HTTPException(404, { message: "Asset not found" });
-        }
-      } else if (!asset.repoId && !asset.isPublic) {
-        // Repository media is deliberately public-by-unguessable-URL so GitHub
-        // can render it in issue/PR Markdown. Task assets retain board privacy.
-        throw new HTTPException(401, { message: "Unauthorized" });
-      }
-
-      try {
-        const object = await getPrivateObject(asset.objectKey);
-        const storedContentType =
-          (object.contentType || asset.mimeType)
-            .toLowerCase()
-            .split(";")[0]
-            ?.trim() ?? "";
-        const inline = SAFE_INLINE_ASSET_TYPES.has(storedContentType);
-
-        return new Response(object.body as BodyInit, {
-          headers: {
-            "Cache-Control": asset.isPublic
-              ? "public, max-age=300"
-              : "private, max-age=120",
-            "Content-Disposition": buildContentDisposition(
-              asset.filename,
-              inline,
-            ),
-            "Content-Length": object.contentLength?.toString() || "",
-            "Content-Type": inline
-              ? storedContentType
-              : "application/octet-stream",
-            "X-Content-Type-Options": "nosniff",
-            ETag: object.etag || "",
-            "Last-Modified": object.lastModified?.toUTCString() || "",
-          },
-        });
-      } catch (error) {
-        console.error("Failed to stream asset:", error);
-        throw new HTTPException(404, { message: "Asset object not found" });
-      }
-    },
+    validator("param", assetParamsSchema),
+    async (c) => getAssetHandler(c.req.raw, c.req.param()),
   );
 
   api.get(
@@ -567,31 +430,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const avatar = await getAvatar(id);
-
-      if (!avatar) {
-        throw new HTTPException(404, { message: "Avatar not found" });
-      }
-
-      const etag = `"${avatar.id}"`;
-      if (c.req.header("If-None-Match") === etag) {
-        return new Response(null, { status: 304, headers: { ETag: etag } });
-      }
-
-      return new Response(new Uint8Array(avatar.data) as BodyInit, {
-        headers: {
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "Content-Length": avatar.size.toString(),
-          "Content-Type": avatar.mimeType,
-          "X-Content-Type-Options": "nosniff",
-          ETag: etag,
-          "Last-Modified": avatar.updatedAt.toUTCString(),
-        },
-      });
-    },
+    validator("param", avatarParamsSchema),
+    async (c) => getUserAvatarHandler(c.req.raw, c.req.param()),
   );
 
   api.get(
@@ -613,31 +453,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
         },
       },
     }),
-    validator("param", v.object({ id: v.string() })),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const avatar = await getTeamAvatar(id);
-
-      if (!avatar) {
-        throw new HTTPException(404, { message: "Avatar not found" });
-      }
-
-      const etag = `"${avatar.id}"`;
-      if (c.req.header("If-None-Match") === etag) {
-        return new Response(null, { status: 304, headers: { ETag: etag } });
-      }
-
-      return new Response(new Uint8Array(avatar.data) as BodyInit, {
-        headers: {
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "Content-Length": avatar.size.toString(),
-          "Content-Type": avatar.mimeType,
-          "X-Content-Type-Options": "nosniff",
-          ETag: etag,
-          "Last-Modified": avatar.updatedAt.toUTCString(),
-        },
-      });
-    },
+    validator("param", teamAvatarParamsSchema),
+    async (c) => getTeamAvatarHandler(c.req.raw, c.req.param()),
   );
 
   api.get(
@@ -660,32 +477,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
         },
       },
     }),
-    validator("param", v.object({ organizationId: v.string() })),
-    async (c) => {
-      const { organizationId } = c.req.valid("param");
-      const avatar = await getOrganizationAvatar(organizationId);
-
-      if (!avatar) {
-        throw new HTTPException(404, { message: "Avatar not found" });
-      }
-
-      if (c.req.header("If-None-Match") === avatar.etag) {
-        return new Response(null, {
-          status: 304,
-          headers: { ETag: avatar.etag },
-        });
-      }
-
-      return new Response(new Uint8Array(avatar.bytes) as BodyInit, {
-        headers: {
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "Content-Length": avatar.bytes.length.toString(),
-          "Content-Type": avatar.mimeType,
-          "X-Content-Type-Options": "nosniff",
-          ETag: avatar.etag,
-        },
-      });
-    },
+    validator("param", organizationAvatarParamsSchema),
+    async (c) => getOrganizationAvatarHandler(c.req.raw, c.req.param()),
   );
 
   const configApi = api.route("/config", config);
@@ -733,10 +526,6 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
 
   // Better Auth serves GET /auth/device as JSON. Browsers that open the API URL
   // directly expect a page — redirect full document navigations to the web app.
-  const authDeviceQuerySchema = v.object({
-    user_code: v.optional(v.string()),
-    ui: v.optional(v.picklist(["1"])),
-  });
 
   api.get(
     "/auth/device",
@@ -780,55 +569,12 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       },
     }),
     validator("query", authDeviceQuerySchema),
-    async (c) => {
-      const { user_code: userCode, ui } = c.req.valid("query");
-      const secFetchDest = c.req.header("Sec-Fetch-Dest");
-      const forceUiRedirect = ui === "1";
-      // Top-level browser tab / address bar (not `fetch()` / XHR from the SPA).
-      // Optional `ui=1` forces redirect when Sec-Fetch-* headers are missing (e.g. some clients).
-      if (forceUiRedirect || secFetchDest === "document") {
-        const clientUrl = (
-          process.env.KANEO_CLIENT_URL || "http://localhost:5173"
-        ).replace(/\/$/, "");
-        const deviceUrl = new URL(`${clientUrl}/device`);
-        if (userCode) {
-          deviceUrl.searchParams.set("user_code", userCode);
-        }
-        return c.redirect(deviceUrl.toString(), 302);
-      }
-      return auth.handler(c.req.raw);
-    },
+    async (c) => authDeviceHandler(c.req.raw),
   );
 
-  api.on(["POST", "GET", "PUT", "DELETE"], "/auth/*", async (c) => {
-    const authHeader = c.req.header("Authorization");
-    const apiKeyHeader = c.req.header("x-api-key");
-    const bearerMatch = authHeader?.match(/^Bearer\s+(\S+)$/i);
-
-    if (bearerMatch && !apiKeyHeader) {
-      const session = await auth.api.getSession({
-        headers: c.req.raw.headers,
-      });
-
-      // Preserve Better Auth bearer session tokens on auth routes.
-      if (session?.session && session.user) {
-        return auth.handler(c.req.raw);
-      }
-
-      const headers = new Headers(c.req.raw.headers);
-
-      // Better Auth API key plugin validates from x-api-key by default.
-      headers.set("x-api-key", bearerMatch[1]);
-
-      return auth.handler(
-        new Request(c.req.raw, {
-          headers,
-        }),
-      );
-    }
-
-    return auth.handler(c.req.raw);
-  });
+  api.on(["POST", "GET", "PUT", "DELETE"], "/auth/*", async (c) =>
+    authWildcardHandler(c.req.raw),
+  );
 
   api.route("/", mcpRoutes);
 
@@ -1000,29 +746,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
   api.get(
     "/ws/user",
     upgradeWebSocket(async (c) => {
-      try {
-        await authenticateApiRequest(c);
-      } catch (error) {
-        if (error instanceof HTTPException) {
-          // Never log cookie values. Presence and names establish whether the
-          // browser's authenticated upgrade reached the API with cookies at all.
-          const cookieNames = (c.req.header("cookie") ?? "")
-            .split(";")
-            .map((part) => part.trim().split("=", 1)[0])
-            .filter(Boolean);
-          console.warn("WebSocket user auth rejected", {
-            hasCookie: cookieNames.length > 0,
-            cookieNames,
-            origin: c.req.header("origin") ?? null,
-            host: c.req.header("host") ?? null,
-          });
-          throw error;
-        }
-        console.error("API authentication failed:", error);
-        throw new HTTPException(500, { message: "Internal Server Error" });
-      }
-
-      const userId = c.get("userId");
+      const userId = await authorizeUserSocket(c.req.raw);
       let conn: ReturnType<typeof addUserConnection> | null = null;
 
       return {
@@ -1062,44 +786,10 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
     "/ws/:boardId",
     upgradeWebSocket(async (c) => {
       const boardId = c.req.param("boardId");
-
-      try {
-        await authenticateApiRequest(c);
-      } catch (error) {
-        if (error instanceof HTTPException) {
-          throw error;
-        }
-        console.error("API authentication failed:", error);
-        throw new HTTPException(500, { message: "Internal Server Error" });
-      }
-
-      const userId = c.get("userId");
-
-      if (boardId) {
-        const [board] = await db
-          .select({ organizationId: schema.boardTable.organizationId })
-          .from(schema.boardTable)
-          .where(eq(schema.boardTable.id, boardId))
-          .limit(1);
-
-        if (!board) {
-          throw new HTTPException(401, { message: "Unauthorized" });
-        }
-
-        await validateOrganizationAccess(userId, board.organizationId);
-        const privilege = await getResourcePrivilege({
-          organizationId: board.organizationId,
-          resourceType: "board",
-          resourceId: boardId,
-          userId,
-        });
-        if (!privilegeAllows(privilege, "view")) {
-          throw new HTTPException(404, { message: "Board not found" });
-        }
-      }
-
-      const windowId = c.req.query("windowId");
-      const initiatorId = windowId ? `${userId}:${windowId}` : userId;
+      const { userId, initiatorId } = await authorizeBoardSocket(
+        c.req.raw,
+        boardId ?? "",
+      );
       let conn: ReturnType<typeof addConnection> | null = null;
 
       return {

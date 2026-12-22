@@ -28,6 +28,7 @@ import {
   taskTable,
   userTable,
 } from "../database/schema";
+import { wireJson } from "../effect/http/wire";
 import {
   getResourcePrivilege,
   listAccessibleResourceIds,
@@ -2376,6 +2377,28 @@ export async function submitPublicForm(
     });
   });
   return { ok: true };
+}
+
+export async function getPublicFormHandler(params: Record<string, string>) {
+  return wireJson(await getPublicForm(params.slug ?? ""));
+}
+
+export async function submitPublicFormHandler(
+  request: Request,
+  params: Record<string, string>,
+) {
+  const raw = await request.text();
+  // Trust boundary: anonymous endpoint, so the payload gets a hard cap
+  // before any parsing.
+  if (raw.length > 100_000)
+    throw new HTTPException(413, { message: "Payload too large" });
+  const { values } = v.parse(
+    v.object({
+      values: v.record(v.pipe(v.string(), v.maxLength(128)), v.unknown()),
+    }),
+    JSON.parse(raw),
+  );
+  return wireJson(await submitPublicForm(params.slug ?? "", values));
 }
 
 export async function publishForm(

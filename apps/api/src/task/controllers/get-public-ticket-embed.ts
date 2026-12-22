@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { taskTable } from "../../database/schema";
 import { Database } from "../../database/service";
+import { wireJson } from "../../effect/http/wire";
 import { TaskNotFoundError } from "../errors";
 
 export const getPublicTicketEmbedEffect = Effect.fn(
@@ -37,5 +38,11 @@ export const getPublicTicketEmbedEffect = Effect.fn(
 /** Promise boundary (same signature as before the migration). */
 const getPublicTicketEmbed = (taskId: string) =>
   Effect.runPromise(getPublicTicketEmbedEffect(taskId));
+
+export async function getPublicTicketEmbedHandler(
+  params: Record<string, string>,
+) {
+  return wireJson(await getPublicTicketEmbed(params.id ?? ""));
+}
 
 export default getPublicTicketEmbed;

@@ -32,10 +32,38 @@ export const wireJson = (value: unknown, status = 200): Response =>
     headers: { "content-type": "application/json" },
   });
 
+export const wireText = (text: string, status = 200): Response =>
+  new Response(text, {
+    status,
+    headers: { "content-type": "text/plain; charset=UTF-8" },
+  });
+
+export const wireHtml = (html: string, status = 200): Response =>
+  new Response(html, {
+    status,
+    headers: { "content-type": "text/html; charset=UTF-8" },
+  });
+
+export const wireNotFound = (): Response => wireText("404 Not Found", 404);
+
+export const wireRedirect = (location: string, status = 302): Response => {
+  const locationString = String(location);
+  const hasNonLatin1 = locationString
+    .split("")
+    .some((char) => char.charCodeAt(0) > 0xff);
+  return new Response(null, {
+    status,
+    headers: {
+      Location: hasNonLatin1 ? encodeURI(locationString) : locationString,
+    },
+  });
+};
+
 export const wireValidationFailure = (
   data: unknown,
   issues: readonly unknown[],
 ): Response => wireJson({ data, error: issues, success: false }, 400);
+
 /**
  * hono's query parser (utils/url.js tryDecode/_decodeURI/_getQueryParam),
  * verbatim - replay must parse EXACTLY like the hono Context so
