@@ -13,12 +13,7 @@ import { Cause, Effect, Exit } from "effect";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
-import {
-  describeRoute,
-  openAPIRouteHandler,
-  resolver,
-  validator,
-} from "hono-openapi";
+import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import accountAuthentication from "./account-authentication";
 import activity from "./activity";
@@ -118,6 +113,7 @@ import notificationPreferences from "./notification-preferences";
 import oauth from "./oauth";
 import oidcTeamSync from "./oidc-team-sync";
 import { handleAppError } from "./on-error";
+import kaneoSpec from "./openapi/kaneo-paths.json";
 import organization from "./organization";
 import { getOrganizationAvatar } from "./organization/avatar";
 import organizationGithub from "./organization-github";
@@ -694,40 +690,16 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
 
   const configApi = api.route("/config", config);
 
-  const honoOpenApiHandler = openAPIRouteHandler(api, {
-    documentation: {
-      openapi: "3.0.3",
-      info: {
-        title: "Kaneo API",
-        version: "1.0.0",
-        description:
-          "Kaneo Board Management API - Manage boards, tasks, labels, and more",
-      },
-      servers: [
-        {
-          url: normalizeApiServerUrl(
-            process.env.KANEO_API_URL || "https://cloud.kaneo.app",
-          ),
-          description: "Kaneo API Server",
-        },
-      ],
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: "http",
-            scheme: "bearer",
-            description: "API key or session token (Bearer)",
-          },
-        },
-      },
-      security: [{ bearerAuth: [] }],
-    },
-  });
+  const serverUrl = normalizeApiServerUrl(
+    process.env.KANEO_API_URL || "https://cloud.kaneo.app",
+  );
 
   api.get("/openapi", async (c) => {
-    const maybeResponse = await honoOpenApiHandler(c, async () => {});
-    const honoSpecResponse = maybeResponse ?? c.res;
-    const honoSpec = (await honoSpecResponse.json()) as Record<string, unknown>;
+    // The merge is shallow and the normalizers mutate nested schemas.
+    const spec = {
+      ...structuredClone(kaneoSpec),
+      servers: [{ url: serverUrl, description: "Kaneo API Server" }],
+    };
 
     let authSpec: Record<string, unknown> = {};
     try {
@@ -748,7 +720,7 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
               normalizeEmptyAndEnumSchemas(
                 normalizeEmptyRequiredArrays(
                   normalizeMalformedPropertySchemas(
-                    mergeOpenApiSpecs(honoSpec, normalizedAuthSpec),
+                    mergeOpenApiSpecs(spec, normalizedAuthSpec),
                   ),
                 ),
               ),
