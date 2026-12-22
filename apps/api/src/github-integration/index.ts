@@ -98,7 +98,7 @@ const githubIntegration = new Hono<{
       },
     }),
     async (c) => {
-      const repositories = await listUserRepositories();
+      const repositories = await listUserRepositories(c.get("userId"));
       return c.json(repositories);
     },
   )
@@ -128,6 +128,7 @@ const githubIntegration = new Hono<{
       const { repositoryOwner, repositoryName } = c.req.valid("json");
 
       const verification = await verifyGithubInstallation({
+        userId: c.get("userId"),
         repositoryOwner,
         repositoryName,
       });

@@ -1,7 +1,8 @@
 import { HTTPException } from "hono/http-exception";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
+import { connectedInstallations } from "./connected-installations";
 
-async function listUserRepositories() {
+async function listUserRepositories(userId: string) {
   const githubApp = getGithubApp();
 
   if (!githubApp) {
@@ -11,8 +12,7 @@ async function listUserRepositories() {
   }
 
   try {
-    const { data: installations } =
-      await githubApp.octokit.rest.apps.listInstallations();
+    const installations = await connectedInstallations(userId);
 
     const allRepositories = [];
     const installationsWithRepos = [];
@@ -34,12 +34,7 @@ async function listUserRepositories() {
         // Store installation info with repository names for UI
         installationsWithRepos.push({
           id: installation.id,
-          account: installation.account
-            ? {
-                login: installation.account.login,
-                type: installation.account.type,
-              }
-            : null,
+          account: { login: installation.login, type: installation.type },
           repositories: repos.map((repo) => repo.full_name),
         });
 
@@ -75,12 +70,7 @@ async function listUserRepositories() {
         // Still add installation info even if repo fetch fails
         installationsWithRepos.push({
           id: installation.id,
-          account: installation.account
-            ? {
-                login: installation.account.login,
-                type: installation.account.type,
-              }
-            : null,
+          account: { login: installation.login, type: installation.type },
           repositories: [],
         });
       }

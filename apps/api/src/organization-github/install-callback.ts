@@ -5,6 +5,7 @@ import { auth } from "../auth";
 import db from "../database";
 import { organizationGithubInstallationTable } from "../database/schema";
 import { getGithubApp } from "../plugins/github/utils/github-app";
+import { listAdministeredInstallations } from "./controllers/list-administered-installations";
 
 const MAX_STATE_AGE_MS = 5 * 60 * 1000;
 
@@ -60,13 +61,24 @@ export function parseInstallState(
   return state;
 }
 
+/** Every way to link an installation ends here, so the check lives here too. */
 export async function saveOrganizationInstallation(
   organizationId: string,
   installationId: number,
+  userId: string,
 ) {
   const app = getGithubApp();
   if (!app)
     throw new HTTPException(503, { message: "GitHub App is not configured" });
+  const administered = await listAdministeredInstallations({
+    organizationId,
+    userId,
+  });
+  if (!administered.some((i) => i.id === installationId)) {
+    throw new HTTPException(403, {
+      message: "You do not administer this GitHub App installation",
+    });
+  }
   const { data: installation } = await app.octokit.rest.apps.getInstallation({
     installation_id: installationId,
   });
@@ -136,7 +148,11 @@ export async function handleOrganizationGithubInstallCallback(c: Context) {
   if (!session?.user || session.user.id !== state.userId)
     return connectionsRedirect(state.organizationId, "failed");
   try {
-    await saveOrganizationInstallation(state.organizationId, installationId);
+    await saveOrganizationInstallation(
+      state.organizationId,
+      installationId,
+      state.userId,
+    );
     return connectionsRedirect(state.organizationId, "connected");
   } catch {
     return connectionsRedirect(state.organizationId, "failed");

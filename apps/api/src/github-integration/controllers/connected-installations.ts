@@ -1,0 +1,35 @@
+import { and, desc, eq } from "drizzle-orm";
+import db from "../../database";
+import {
+  organizationGithubInstallationTable,
+  organizationMemberTable,
+} from "../../database/schema";
+
+/**
+ * GitHub accounts connected to an organization this user belongs to. The app
+ * itself can read every account that installed it, so anything that answers a
+ * user about a repository has to stay within this list.
+ */
+export function connectedInstallations(userId: string) {
+  return db
+    .selectDistinctOn([organizationGithubInstallationTable.installationId], {
+      id: organizationGithubInstallationTable.installationId,
+      login: organizationGithubInstallationTable.accountLogin,
+      type: organizationGithubInstallationTable.accountType,
+    })
+    .from(organizationGithubInstallationTable)
+    .innerJoin(
+      organizationMemberTable,
+      and(
+        eq(
+          organizationMemberTable.organizationId,
+          organizationGithubInstallationTable.organizationId,
+        ),
+        eq(organizationMemberTable.userId, userId),
+      ),
+    )
+    .orderBy(
+      organizationGithubInstallationTable.installationId,
+      desc(organizationGithubInstallationTable.updatedAt),
+    );
+}

@@ -1,10 +1,13 @@
 import { HTTPException } from "hono/http-exception";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
+import { connectedInstallations } from "./connected-installations";
 
 async function verifyGithubInstallation({
+  userId,
   repositoryOwner,
   repositoryName,
 }: {
+  userId: string;
   repositoryOwner: string;
   repositoryName: string;
 }) {
@@ -22,6 +25,13 @@ async function verifyGithubInstallation({
         owner: repositoryOwner,
         repo: repositoryName,
       });
+
+    // Answer as if the app were not installed, so a private repository looks
+    // the same as one that does not exist.
+    const connected = await connectedInstallations(userId);
+    if (!connected.some(({ id }) => id === installation.id)) {
+      throw Object.assign(new Error("Not connected"), { status: 404 });
+    }
 
     const octokit = await githubApp.getInstallationOctokit(installation.id);
     const { data: repo } = await octokit.rest.repos.get({
@@ -95,7 +105,8 @@ async function verifyGithubInstallation({
           permissions: null,
           hasRequiredPermissions: false,
           missingPermissions: [],
-          message: "Repository exists but GitHub App is not installed",
+          message:
+            "Repository exists, but the GitHub App is not installed or its account is not connected to your organization",
           installationUrl: process.env.GITHUB_APP_NAME
             ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repoId}`
             : undefined,
@@ -120,7 +131,8 @@ async function verifyGithubInstallation({
             missingPermissions: [],
             settingsUrl: undefined,
             installationUrl: undefined,
-            message: "Repository does not exist or is not accessible",
+            message:
+              "Repository does not exist, or its GitHub account is not connected to your organization",
           };
         }
         throw new HTTPException(500, {

@@ -75,28 +75,12 @@ const organizationGithub = new Hono<{
     requireOrganizationPermission({ organization: ["manage_connections"] }),
     async (c) => {
       const { organizationId, installationId } = c.req.valid("json");
-      const userId = c.get("userId");
-      const app = getGithubApp();
-      if (!app)
-        throw new HTTPException(503, {
-          message: "GitHub App is not configured",
-        });
-
-      // Defence in depth: the UI only offers installations the user
-      // administers, but the endpoint must enforce it too, or any org could
-      // claim any installation by calling this directly.
-      const administered = await listAdministeredInstallations({
-        organizationId,
-        userId,
-      });
-      if (!administered.some((i) => i.id === installationId)) {
-        throw new HTTPException(403, {
-          message: "You do not administer this GitHub App installation",
-        });
-      }
-
       return c.json(
-        await saveOrganizationInstallation(organizationId, installationId),
+        await saveOrganizationInstallation(
+          organizationId,
+          installationId,
+          c.get("userId"),
+        ),
       );
     },
   )

@@ -1,7 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { boardTable, integrationTable } from "../../database/schema";
+import {
+  boardTable,
+  integrationTable,
+  organizationGithubInstallationTable,
+} from "../../database/schema";
 import { defaultGitHubConfig } from "../../plugins/github/config";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
 
@@ -30,6 +34,42 @@ async function createGithubIntegration({
     throw new HTTPException(404, { message: "Board not found" });
   }
 
+  let installationId: number | null = null;
+  try {
+    const { data: installation } =
+      await githubApp.octokit.rest.apps.getRepoInstallation({
+        owner: repositoryOwner,
+        repo: repositoryName,
+      });
+    installationId = installation.id;
+  } catch (error) {
+    console.warn("Could not get installation ID for repository:", error);
+  }
+
+  // The app finds any repository whose account installed it, so the account
+  // must also be connected to this board's organization.
+  const connection =
+    installationId === null
+      ? undefined
+      : await db.query.organizationGithubInstallationTable.findFirst({
+          where: and(
+            eq(
+              organizationGithubInstallationTable.organizationId,
+              board.organizationId,
+            ),
+            eq(
+              organizationGithubInstallationTable.installationId,
+              installationId,
+            ),
+          ),
+        });
+  if (!connection) {
+    throw new HTTPException(400, {
+      message:
+        "This repository's GitHub account is not connected to this organization. Connect it in the organization's settings first.",
+    });
+  }
+
   const allGitHubIntegrations = await db.query.integrationTable.findMany({
     where: eq(integrationTable.type, "github"),
   });
@@ -54,18 +94,6 @@ async function createGithubIntegration({
         throw error;
       }
     }
-  }
-
-  let installationId: number | null = null;
-  try {
-    const { data: installation } =
-      await githubApp.octokit.rest.apps.getRepoInstallation({
-        owner: repositoryOwner,
-        repo: repositoryName,
-      });
-    installationId = installation.id;
-  } catch (error) {
-    console.warn("Could not get installation ID for repository:", error);
   }
 
   const existingIntegration = await db.query.integrationTable.findFirst({
