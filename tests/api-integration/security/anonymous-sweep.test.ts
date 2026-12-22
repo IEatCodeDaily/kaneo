@@ -1,37 +1,15 @@
-/// <reference types="vite/client" />
 import { beforeAll, describe, expect, it } from "vitest";
-import { columnHttpApi } from "../../../apps/api/src/effect/http/column-group";
-import type { GroupSpec } from "../../../apps/api/src/effect/http/group-factory";
-import { labelHttpApi } from "../../../apps/api/src/effect/http/label-group";
 import { createApp } from "../../../apps/api/src/index";
 import {
   mockAnonymousSession,
   mockAuthenticatedSession,
 } from "../helpers/auth";
 import { ensureTestDatabaseMigrated } from "../helpers/database";
+import { effectRoutes } from "../helpers/effect-routes";
 import { createOrganizationMember } from "../helpers/fixtures";
 
 // K4a: default configuration. Better Auth owns its catch-all; list only the
 // explicit Kaneo auth routes. Configured Teams is exercised in its own suite.
-const modules = import.meta.glob<Record<string, GroupSpec>>(
-  "../../../apps/api/src/effect/http/group-specs-*.ts",
-  { eager: true },
-);
-const factoryRoutes = Object.values(modules).flatMap((module) =>
-  Object.values(module).flatMap(({ prefix, endpoints }) =>
-    endpoints.map(
-      ({ method, path }) => `${method} ${prefix}${path === "/" ? "" : path}`,
-    ),
-  ),
-);
-const handwrittenRoutes = [labelHttpApi, columnHttpApi].flatMap((api) =>
-  Object.values(api.groups).flatMap((group) =>
-    Object.values(group.endpoints).map(
-      ({ method, path }) => `${method} ${path.replace(/\/$/, "")}`,
-    ),
-  ),
-);
-
 const edgeRoutes = [
   "GET /api/health",
   "GET /api/instance/status",
@@ -177,7 +155,7 @@ describe("anonymous sweep: Effect groups and explicit edge routes", () => {
   // This finds a listed route that lost its sign-in check. It cannot tell that
   // a route is gone: an unknown /api path answers 401 as well.
   it("requires 401 on every listed method and path outside the exact allowlist", async () => {
-    const expected = [...factoryRoutes, ...handwrittenRoutes, ...edgeRoutes];
+    const expected = [...effectRoutes, ...edgeRoutes];
     // A deleted group or shortened edge list must not silently reduce coverage.
     expect(
       new Set(expected).size,
