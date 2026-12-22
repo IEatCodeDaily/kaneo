@@ -59,6 +59,7 @@ import {
   requireOrganizationPermission,
 } from "../../utils/require-organization-permission";
 import { validateOrganizationAccess } from "../../utils/validate-organization-access";
+import { checked } from "./contract-guard";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
 import { wireJson } from "./wire";
 import type { WireEndpointConfig } from "./wire-executor";
@@ -121,7 +122,7 @@ export const githubIntegrationSpec: GroupSpec = {
   id: "github-integration",
   prefix: "/api/github-integration",
   endpoints: [
-    {
+    checked<"GET", "/github-integration/app-info">()({
       id: "getAppInfo",
       method: "GET",
       path: "/app-info",
@@ -131,16 +132,16 @@ export const githubIntegrationSpec: GroupSpec = {
         Effect.sync(() => ({
           appName: process.env.GITHUB_APP_NAME || null,
         })),
-    },
-    {
+    }),
+    checked<"GET", "/github-integration/repositories">()({
       id: "listRepositories",
       method: "GET",
       path: "/repositories",
       orgAccess: false,
       orgSources: noOrg,
       core: ({ userId }) => listUserRepositoriesEffect(userId),
-    },
-    {
+    }),
+    checked<"POST", "/github-integration/verify">()({
       id: "verifyInstallation",
       method: "POST",
       path: "/verify",
@@ -156,15 +157,15 @@ export const githubIntegrationSpec: GroupSpec = {
           repositoryOwner: body.repositoryOwner as string,
           repositoryName: body.repositoryName as string,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/github-integration/board/:boardId">()({
       id: "getIntegration",
       method: "GET",
       path: "/board/:boardId",
       orgSources: fromBoard(),
       core: ({ params }) => getGithubIntegrationEffect(params.boardId ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/github-integration/board/:boardId">()({
       id: "createIntegration",
       method: "POST",
       path: "/board/:boardId",
@@ -180,7 +181,7 @@ export const githubIntegrationSpec: GroupSpec = {
           repositoryOwner: body.repositoryOwner as string,
           repositoryName: body.repositoryName as string,
         }),
-    },
+    }),
     {
       id: "updateIntegration",
       method: "PATCH",
@@ -211,15 +212,15 @@ export const githubIntegrationSpec: GroupSpec = {
         );
       },
     },
-    {
+    checked<"DELETE", "/github-integration/board/:boardId">()({
       id: "deleteIntegration",
       method: "DELETE",
       path: "/board/:boardId",
       orgSources: fromBoard(),
       permission: manageSettings,
       core: ({ params }) => deleteGithubIntegrationEffect(params.boardId ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/github-integration/import-issues">()({
       id: "importIssues",
       method: "POST",
       path: "/import-issues",
@@ -228,7 +229,7 @@ export const githubIntegrationSpec: GroupSpec = {
       orgSources: noOrg,
       probe: importIssuesProbe,
       core: ({ probeResult }) => importIssuesEffect(probeResult as string),
-    },
+    }),
   ],
 };
 
@@ -236,7 +237,7 @@ export const giteaIntegrationSpec: GroupSpec = {
   id: "gitea-integration",
   prefix: "/api/gitea-integration",
   endpoints: [
-    {
+    checked<"POST", "/gitea-integration/repositories">()({
       id: "listRepositories",
       method: "POST",
       path: "/repositories",
@@ -251,8 +252,8 @@ export const giteaIntegrationSpec: GroupSpec = {
           baseUrl: body.baseUrl as string,
           accessToken: body.accessToken as string,
         }),
-    },
-    {
+    }),
+    checked<"POST", "/gitea-integration/verify">()({
       id: "verifyAccess",
       method: "POST",
       path: "/verify",
@@ -271,8 +272,8 @@ export const giteaIntegrationSpec: GroupSpec = {
           repositoryOwner: body.repositoryOwner as string,
           repositoryName: body.repositoryName as string,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/gitea-integration/board/:boardId">()({
       id: "getIntegration",
       method: "GET",
       path: "/board/:boardId",
@@ -287,8 +288,8 @@ export const giteaIntegrationSpec: GroupSpec = {
         }),
       core: ({ params, probeResult }) =>
         getGiteaIntegrationEffect(params.boardId ?? "", probeResult as boolean),
-    },
-    {
+    }),
+    checked<"POST", "/gitea-integration/board/:boardId">()({
       id: "createIntegration",
       method: "POST",
       path: "/board/:boardId",
@@ -318,7 +319,7 @@ export const giteaIntegrationSpec: GroupSpec = {
           }
           return loaded;
         }),
-    },
+    }),
     {
       id: "updateIntegration",
       method: "PATCH",
@@ -349,15 +350,15 @@ export const giteaIntegrationSpec: GroupSpec = {
         );
       },
     },
-    {
+    checked<"DELETE", "/gitea-integration/board/:boardId">()({
       id: "deleteIntegration",
       method: "DELETE",
       path: "/board/:boardId",
       orgSources: fromBoard(),
       permission: manageSettings,
       core: ({ params }) => deleteGiteaIntegrationEffect(params.boardId ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/gitea-integration/import-issues">()({
       id: "importIssues",
       method: "POST",
       path: "/import-issues",
@@ -366,7 +367,7 @@ export const giteaIntegrationSpec: GroupSpec = {
       orgSources: noOrg,
       probe: importIssuesProbe,
       core: ({ probeResult }) => importGiteaIssuesEffect(probeResult as string),
-    },
+    }),
   ],
 };
 

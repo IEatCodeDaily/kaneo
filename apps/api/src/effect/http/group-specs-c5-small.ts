@@ -48,6 +48,7 @@ import {
 } from "../../team/controllers/team-cores";
 import getSettings from "../../utils/get-settings";
 import { isInstanceAdmin } from "../../utils/is-instance-admin";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import {
   JSON_BODY_CONTENT_TYPE,
@@ -426,7 +427,7 @@ export const teamSpec: GroupSpec = {
       core: ({ params, organizationId }) =>
         getTeamEffectiveMembersEffect(params.teamId ?? "", organizationId),
     },
-    {
+    checked<"PUT", "/team/:teamId/avatar">()({
       id: "saveTeamAvatar",
       method: "PUT",
       path: "/:teamId/avatar",
@@ -438,15 +439,15 @@ export const teamSpec: GroupSpec = {
           teamId: params.teamId ?? "",
           ...(body as v.InferOutput<typeof avatarSchema>),
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/team/:teamId/avatar">()({
       id: "deleteTeamAvatar",
       method: "DELETE",
       path: "/:teamId/avatar",
       orgSources: noSources,
       orgAccess: false,
       core: ({ params }) => deleteTeamAvatarRouteEffect(params.teamId ?? ""),
-    },
+    }),
   ],
 };
 
@@ -617,14 +618,14 @@ export const oauthSpec: GroupSpec = {
   id: "c5Oauth",
   prefix: "/api/oauth",
   endpoints: [
-    {
+    checked<"GET", "/oauth/id-token">()({
       id: "oauthIdToken",
       method: "GET",
       path: "/id-token",
       orgSources: noSources,
       orgAccess: false,
       core: ({ userId }) => getIdTokenEffect(userId),
-    },
+    }),
   ],
 };
 

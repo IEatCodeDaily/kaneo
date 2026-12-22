@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { deleteAvatarEffect } from "../../user/controllers/delete-avatar";
 import { saveAvatarEffect } from "../../user/controllers/save-avatar";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 
 /**
@@ -11,7 +12,7 @@ export const avatarSpec: GroupSpec = {
   id: "user-avatar",
   prefix: "/api/user",
   endpoints: [
-    {
+    checked<"PUT", "/user/avatar">()({
       id: "saveAvatar",
       method: "PUT",
       path: "/avatar",
@@ -27,14 +28,14 @@ export const avatarSpec: GroupSpec = {
           contentType: body.contentType as string,
           data: body.data as string,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/user/avatar">()({
       id: "deleteAvatar",
       method: "DELETE",
       path: "/avatar",
       orgSources: [],
       orgAccess: false,
       core: ({ userId }) => deleteAvatarEffect(userId),
-    },
+    }),
   ],
 };

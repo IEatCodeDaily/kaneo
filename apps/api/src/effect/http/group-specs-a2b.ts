@@ -12,6 +12,7 @@ import { getTaskFlagsEffect } from "../../flag/controllers/get-task-flags";
 import { raiseTaskFlagEffect } from "../../flag/controllers/raise-task-flag";
 import { resolveTaskFlagEffect } from "../../flag/controllers/resolve-task-flag";
 import { updateFlagTypeEffect } from "../../flag/controllers/update-flag-type";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -41,13 +42,13 @@ export const flagSpec: GroupSpec = {
   id: "flag",
   prefix: "/api/flag",
   endpoints: [
-    {
+    checked<"GET", "/flag/type/board/:boardId">()({
       id: "getBoardFlagTypes",
       method: "GET",
       path: "/type/board/:boardId",
       orgSources: fromBoard,
       core: ({ params }) => getFlagTypesByBoardIdEffect(params.boardId ?? ""),
-    },
+    }),
     {
       id: "createFlagType",
       method: "POST",
@@ -92,7 +93,7 @@ export const flagSpec: GroupSpec = {
       orgSources: [],
       core: ({ params }) => deleteFlagTypeEffect(params.id ?? ""),
     },
-    {
+    checked<"GET", "/flag/task/:taskId">()({
       id: "getTaskFlags",
       method: "GET",
       path: "/task/:taskId",
@@ -105,8 +106,8 @@ export const flagSpec: GroupSpec = {
           params.taskId ?? "",
           query.includeResolved === "true",
         ),
-    },
-    {
+    }),
+    checked<"POST", "/flag/task/:taskId">()({
       id: "raiseTaskFlag",
       method: "POST",
       path: "/task/:taskId",
@@ -128,8 +129,8 @@ export const flagSpec: GroupSpec = {
             (body.targetTeamId as string | null | undefined) ?? null,
           note: (body.note as string | null | undefined) ?? null,
         }),
-    },
-    {
+    }),
+    checked<"POST", "/flag/:id/resolve">()({
       id: "resolveTaskFlag",
       method: "POST",
       path: "/:id/resolve",
@@ -148,8 +149,8 @@ export const flagSpec: GroupSpec = {
           userId,
           body.resolveNote as string,
         ),
-    },
-    {
+    }),
+    checked<"GET", "/flag/mine">()({
       id: "getMyFlags",
       method: "GET",
       path: "/mine",
@@ -161,7 +162,7 @@ export const flagSpec: GroupSpec = {
           userId,
           query.organizationId as string | undefined,
         ),
-    },
+    }),
   ],
 };
 
@@ -169,13 +170,13 @@ export const activitySpec: GroupSpec = {
   id: "activity",
   prefix: "/api/activity",
   endpoints: [
-    {
+    checked<"GET", "/activity/:taskId">()({
       id: "getActivities",
       method: "GET",
       path: "/:taskId",
       orgSources: fromTaskId,
       core: ({ params }) => getActivitiesFromTaskIdEffect(params.taskId ?? ""),
-    },
+    }),
     {
       id: "createActivity",
       method: "POST",
@@ -198,7 +199,7 @@ export const activitySpec: GroupSpec = {
           body.eventData as Record<string, unknown> | null | undefined,
         ),
     },
-    {
+    checked<"POST", "/activity/comment">()({
       id: "createComment",
       method: "POST",
       path: "/comment",
@@ -211,8 +212,8 @@ export const activitySpec: GroupSpec = {
           userId,
           body.comment as string,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/activity/comment">()({
       id: "updateComment",
       method: "PUT",
       path: "/comment",
@@ -224,8 +225,8 @@ export const activitySpec: GroupSpec = {
           body.activityId as string,
           body.comment as string,
         ),
-    },
-    {
+    }),
+    checked<"DELETE", "/activity/comment">()({
       id: "deleteComment",
       method: "DELETE",
       path: "/comment",
@@ -233,6 +234,6 @@ export const activitySpec: GroupSpec = {
       orgSources: fromActivity,
       core: ({ body, userId }) =>
         deleteCommentEffect(userId, body.activityId as string),
-    },
+    }),
   ],
 };

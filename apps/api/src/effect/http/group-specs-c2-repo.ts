@@ -76,6 +76,7 @@ import {
 } from "../../storage/s3";
 import { organizationAccess } from "../../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
+import { checked } from "./contract-guard";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
 import { wireValidationFailure } from "./wire";
 
@@ -376,7 +377,7 @@ export const repoSpec: GroupSpec = {
           return toRepoResponse(repoData);
         }),
     },
-    {
+    checked<"PATCH", "/repo/:id">()({
       id: "updateRepo",
       method: "PATCH",
       path: "/:id",
@@ -394,7 +395,7 @@ export const repoSpec: GroupSpec = {
           );
           return toRepoResponse(updatedRepo);
         }),
-    },
+    }),
     {
       id: "deleteRepo",
       method: "DELETE",

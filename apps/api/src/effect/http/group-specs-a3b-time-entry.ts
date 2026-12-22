@@ -3,6 +3,7 @@ import { createTimeEntryEffect } from "../../time-entry/controllers/create-time-
 import { getTimeEntriesByTaskIdEffect } from "../../time-entry/controllers/get-time-entries";
 import { getTimeEntryEffect } from "../../time-entry/controllers/get-time-entry";
 import { updateTimeEntryEffect } from "../../time-entry/controllers/update-time-entry";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -33,13 +34,13 @@ export const timeEntrySpec: GroupSpec = {
   id: "time-entry",
   prefix: "/api/time-entry",
   endpoints: [
-    {
+    checked<"GET", "/time-entry/task/:taskId">()({
       id: "getTimeEntriesByTaskId",
       method: "GET",
       path: "/task/:taskId",
       orgSources: fromTaskId,
       core: ({ params }) => getTimeEntriesByTaskIdEffect(params.taskId ?? ""),
-    },
+    }),
     {
       id: "getTimeEntry",
       method: "GET",
@@ -47,7 +48,7 @@ export const timeEntrySpec: GroupSpec = {
       orgSources: fromTimeEntry,
       core: ({ params }) => getTimeEntryEffect(params.id ?? ""),
     },
-    {
+    checked<"POST", "/time-entry">()({
       id: "createTimeEntry",
       method: "POST",
       path: "/",
@@ -67,8 +68,8 @@ export const timeEntrySpec: GroupSpec = {
           endTime: body.endTime ? new Date(body.endTime as string) : undefined,
           description: body.description as string | undefined,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/time-entry/:id">()({
       id: "updateTimeEntry",
       method: "PUT",
       path: "/:id",
@@ -82,6 +83,6 @@ export const timeEntrySpec: GroupSpec = {
           endTime: body.endTime ? new Date(body.endTime as string) : undefined,
           description: body.description as string | undefined,
         }),
-    },
+    }),
   ],
 };
