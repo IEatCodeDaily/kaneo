@@ -135,10 +135,10 @@ const validateParams = async (
   params: Record<string, string>,
 ) => {
   const result = await schema["~standard"].validate(params);
-  if ("value" in result) {
-    return result.value as Record<string, string>;
+  if (result.issues) {
+    validationFailure(params, [...result.issues]);
   }
-  validationFailure(params, [...result.issues]);
+  return (result as { value: Record<string, string> }).value;
 };
 
 /** validator("json", ...) replay, verbatim: content-type gate, malformed-json
@@ -154,10 +154,10 @@ const validateJson = async (schema: v.GenericSchema, request: Request) => {
     }
   }
   const result = await schema["~standard"].validate(raw);
-  if ("value" in result) {
-    return result.value;
+  if (result.issues) {
+    validationFailure(raw, [...result.issues]);
   }
-  validationFailure(raw, [...result.issues]);
+  return (result as { value: unknown }).value;
 };
 
 const settingsUpdateSchema = v.object({
@@ -244,7 +244,7 @@ export const agentSpec: GroupSpec = {
         // The hono face dereferences the parsed body INSIDE runRoute, so a
         // null-body TypeError renders as the plain-text defect 500 — the
         // core must deref at the same position, never the probe.
-        const body = probeResult as Record<string, unknown>;
+        const { body } = probeResult as { body: Record<string, unknown> };
         return Effect.map(
           createAgentEffect({
             userId,
@@ -288,7 +288,7 @@ export const agentSpec: GroupSpec = {
       core: ({ params, userId, probeResult }) => {
         // Same inside-runRoute deref as the hono avatar handler (see the
         // createAgent probe note).
-        const body = probeResult as Record<string, unknown>;
+        const { body } = probeResult as { body: Record<string, unknown> };
         return saveAgentAvatarEffect({
           agentId: params.id ?? "",
           userId,
