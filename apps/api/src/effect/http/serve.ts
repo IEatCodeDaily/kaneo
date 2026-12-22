@@ -23,24 +23,26 @@ import { LabelApiLive } from "./label-group";
  * suites, which drive both faces through the real app chain.
  */
 
-// Route tables in match precedence order (prefix routes before /:id).
+// Route tables in match precedence order (prefix routes before /:id). A
+// parameter is what the Effect router accepts, as in group-factory's regexFor:
+// no `;` (it would cut the id there) and at most 100 characters.
 const LABEL_ROUTES: readonly (readonly [string, RegExp])[] = [
-  ["GET", /^\/api\/label\/task\/([^/]+)$/],
-  ["GET", /^\/api\/label\/organization\/([^/]+)$/],
+  ["GET", /^\/api\/label\/task\/([^/;]{1,100})$/],
+  ["GET", /^\/api\/label\/organization\/([^/;]{1,100})$/],
   ["POST", /^\/api\/label$/],
-  ["GET", /^\/api\/label\/([^/]+)$/],
-  ["PUT", /^\/api\/label\/([^/]+)\/task$/],
-  ["DELETE", /^\/api\/label\/([^/]+)\/task$/],
-  ["PUT", /^\/api\/label\/([^/]+)$/],
-  ["DELETE", /^\/api\/label\/([^/]+)$/],
+  ["GET", /^\/api\/label\/([^/;]{1,100})$/],
+  ["PUT", /^\/api\/label\/([^/;]{1,100})\/task$/],
+  ["DELETE", /^\/api\/label\/([^/;]{1,100})\/task$/],
+  ["PUT", /^\/api\/label\/([^/;]{1,100})$/],
+  ["DELETE", /^\/api\/label\/([^/;]{1,100})$/],
 ];
 
 const COLUMN_ROUTES: readonly (readonly [string, RegExp])[] = [
-  ["GET", /^\/api\/column\/([^/]+)$/],
-  ["POST", /^\/api\/column\/([^/]+)$/],
-  ["PUT", /^\/api\/column\/reorder\/([^/]+)$/],
-  ["PUT", /^\/api\/column\/([^/]+)$/],
-  ["DELETE", /^\/api\/column\/([^/]+)$/],
+  ["GET", /^\/api\/column\/([^/;]{1,100})$/],
+  ["POST", /^\/api\/column\/([^/;]{1,100})$/],
+  ["PUT", /^\/api\/column\/reorder\/([^/;]{1,100})$/],
+  ["PUT", /^\/api\/column\/([^/;]{1,100})$/],
+  ["DELETE", /^\/api\/column\/([^/;]{1,100})$/],
 ];
 
 const matchesAny = (routes: readonly (readonly [string, RegExp])[]) => {
@@ -69,6 +71,13 @@ const WebPlatformLive = Layer.mergeAll(
   HttpPlatform.layer,
 ).pipe(Layer.provide(FileSystem.layerNoop({})));
 
+// Effect's router ignores letter case by default, so an id spelled CLEAR-ALL
+// would run /clear-all instead of /:id.
+const WEB_HANDLER_OPTIONS = {
+  disableLogger: true,
+  routerConfig: { caseSensitive: true },
+} as const;
+
 type WireHandler = (request: Request) => Promise<Response>;
 
 let labelWireHandlerCache: WireHandler | undefined;
@@ -77,7 +86,7 @@ let columnWireHandlerCache: WireHandler | undefined;
 const buildLabelWireHandler = async (): Promise<WireHandler> => {
   const web = HttpRouter.toWebHandler(
     Layer.provide(LabelApiLive, WebPlatformLive),
-    { disableLogger: true },
+    WEB_HANDLER_OPTIONS,
   );
   await web.ready();
   return web.handler as WireHandler;
@@ -86,7 +95,7 @@ const buildLabelWireHandler = async (): Promise<WireHandler> => {
 const buildColumnWireHandler = async (): Promise<WireHandler> => {
   const web = HttpRouter.toWebHandler(
     Layer.provide(ColumnApiLive, WebPlatformLive),
-    { disableLogger: true },
+    WEB_HANDLER_OPTIONS,
   );
   await web.ready();
   return web.handler as WireHandler;
@@ -146,7 +155,7 @@ export const registerFactoryGroup = (
             built.live as Layer.Layer<never, never, never>,
             WebPlatformLive,
           ),
-          { disableLogger: true },
+          WEB_HANDLER_OPTIONS,
         );
         await web.ready();
         return web.handler as WireHandler;
