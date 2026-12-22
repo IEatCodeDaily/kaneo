@@ -115,7 +115,7 @@ describe("ranked global search on Postgres", () => {
 
     expect(hit?.content).toBe("control pressure measured");
   });
-  it("uses trigram typo matching when installed, otherwise the FTS-only predicate is safe", async () => {
+  it("uses trigram typo matching when installed, otherwise the substring-only predicate is safe", async () => {
     const { search, tasks } = await fixture();
     const extension = await db.execute(
       sql`select 1 from pg_extension where extname = 'pg_trgm'`,

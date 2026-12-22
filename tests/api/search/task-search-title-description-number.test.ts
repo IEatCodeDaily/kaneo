@@ -142,7 +142,6 @@ describe("task search matches title, description and task number", () => {
 
     const { sql, params } = compiledTaskWhere();
     expect(sql).toContain('"task"."title"');
-    expect(sql).toContain("to_tsvector");
     expect(params).toContain("%handshake%");
   });
 
@@ -153,8 +152,22 @@ describe("task search matches title, description and task number", () => {
 
     const { sql, params } = compiledTaskWhere();
     expect(sql).toContain('"task"."description"');
-    expect(sql).toContain("websearch_to_tsquery");
     expect(params).toContain("%handshake%");
+  });
+
+  // Fuzzy or full-text parsing of whole bodies made every search take ~1.7s:
+  // neither can use an index here, so both ran on every row.
+  it("never runs typo or full-text matching over descriptions or comments", async () => {
+    await runSearch("handshake");
+
+    const { sql } = compiledTaskWhere();
+    expect(sql).not.toContain("to_tsvector");
+    const typoCalls = sql.match(/kaneo_search_typo\(.*?, \$\d+\)/g) ?? [];
+    expect(typoCalls.length).toBeGreaterThan(0);
+    for (const call of typoCalls) {
+      expect(call).toContain('"task"."title"');
+      expect(call).not.toMatch(/description|content/);
+    }
   });
 
   // The number cases are the new behaviour: "78" and "#78" must reach the task
