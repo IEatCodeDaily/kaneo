@@ -96,7 +96,7 @@ Load `.agents/skills/kaneo-ui/SKILL.md` before touching anything under
 `apps/web/src/components` or `routes`. The primitives in `components/ui/` own
 inset, bar heights and radii; dialogs, sheets and confirmations take `size` and
 `inset`, never `className`. CI enforces it three ways: the web typecheck,
-`node scripts/design-lint.mjs` (its baseline only shrinks), and the geometry
+`bun scripts/design-lint.mjs` (its baseline only shrinks), and the geometry
 asserts in `tests/ui-render/render.mjs`. A review finding a machine could have
 caught becomes a rule in the same PR. Rationale: `docs/ui-design-language.md`.
 
