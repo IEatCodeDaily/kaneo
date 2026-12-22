@@ -98,7 +98,7 @@ export const githubIntegrationSpec: GroupSpec = {
       path: "/repositories",
       orgAccess: false,
       orgSources: noOrg,
-      core: () => listUserRepositoriesEffect(),
+      core: ({ userId }) => listUserRepositoriesEffect(userId),
     },
     {
       id: "verifyInstallation",

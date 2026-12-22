@@ -98,7 +98,9 @@ const githubIntegration = new Hono<{
       },
     }),
     async (c) => {
-      const repositories = await runRoute(listUserRepositoriesEffect());
+      const repositories = await runRoute(
+        listUserRepositoriesEffect(c.get("userId")),
+      );
       return c.json(repositories);
     },
   )

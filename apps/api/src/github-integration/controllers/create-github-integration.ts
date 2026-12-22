@@ -1,6 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { boardTable, integrationTable } from "../../database/schema";
+import {
+  boardTable,
+  integrationTable,
+  organizationGithubInstallationTable,
+} from "../../database/schema";
 import { Database } from "../../database/service";
 import { defaultGitHubConfig } from "../../plugins/github/config";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
@@ -8,6 +12,7 @@ import {
   BoardNotFoundError,
   GitHubIntegrationConflictError,
   GitHubIntegrationOperationError,
+  GitHubIntegrationValidationError,
 } from "../errors";
 
 export const createGithubIntegrationEffect = Effect.fn(
@@ -90,6 +95,32 @@ export const createGithubIntegrationEffect = Effect.fn(
       "Could not get installation ID for repository:",
       installationResult.failure.cause,
     );
+  }
+
+  // The app finds any repository whose account installed it, so the account
+  // must also be connected to this board's organization.
+  const connection =
+    installationId === null
+      ? undefined
+      : yield* database.query((db) =>
+          db.query.organizationGithubInstallationTable.findFirst({
+            where: and(
+              eq(
+                organizationGithubInstallationTable.organizationId,
+                board.organizationId,
+              ),
+              eq(
+                organizationGithubInstallationTable.installationId,
+                installationId,
+              ),
+            ),
+          }),
+        );
+  if (!connection) {
+    return yield* new GitHubIntegrationValidationError({
+      message:
+        "This repository's GitHub account is not connected to this organization. Connect it in the organization's settings first.",
+    });
   }
 
   const existingIntegration = yield* database.query((db) =>
