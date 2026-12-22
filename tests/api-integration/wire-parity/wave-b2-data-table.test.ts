@@ -64,6 +64,8 @@ const normalize = normalizeBody([
   "updatedAt",
   "deletedAt",
   "formSlug",
+  // Link version is a sha256 over relation ids/timestamps: per-fixture.
+  "version",
 ]);
 
 async function lifecycle(
@@ -85,6 +87,23 @@ async function lifecycle(
     // Field ids occur as object keys in row.values and inside formFields.
     // Substitute actual fixture ids (not arbitrary strings or whole objects).
     const ids = [org, organization.slug, user.id];
+    // Ids the server mints inside payloads (relation ids, inverse field ids)
+    // are not response ids, so collect every *Id string the same way.
+    function collectIds(value: unknown): void {
+      if (Array.isArray(value)) {
+        for (const item of value) collectIds(item);
+        return;
+      }
+      if (!value || typeof value !== "object") return;
+      for (const [key, inner] of Object.entries(value)) {
+        const isId = key.endsWith("Id");
+        if (isId && typeof inner === "string") {
+          ids.push(inner);
+        } else {
+          collectIds(inner);
+        }
+      }
+    }
     async function send<T>(
       method: string,
       suffix: string,
@@ -98,6 +117,7 @@ async function lifecycle(
       );
       const value = JSON.parse(result.text);
       if (method === "POST" && value.id) ids.push(value.id);
+      collectIds(value);
       const text = ids.reduce(
         (out, id, i) => out.replaceAll(id, `@${i}`),
         result.text,
@@ -410,6 +430,129 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
     );
   });
 
+  it("exports rows as raw CSV with the hono headers - both faces", async () => {
+    const { path, user } = await seed();
+    mockAuthenticatedSession(user);
+    const create = async (suffix: string, body: unknown) => {
+      const response = await honoFace(path + suffix, json("POST", body));
+      expect(response.status, suffix).toBe(200);
+      return (await response.json()) as Created;
+    };
+    const table = await create("", { name: "Stock" });
+    const name = await create(`/${table.id}/fields`, {
+      name: "Name",
+      type: "text",
+    });
+    await create(`/${table.id}/rows`, { values: { [name.id]: "Widget" } });
+    await create(`/${table.id}/rows`, { values: { [name.id]: "Gadget" } });
+
+    const csv = await compare(
+      `${path}/${table.id}/row-export`,
+      json("POST", {}),
+      200,
+    );
+    expect(csv).toContain("Widget");
+    expect(csv).toContain("Gadget");
+    const response = await honoFace(
+      `${path}/${table.id}/row-export`,
+      json("POST", {}),
+    );
+    expect(response.headers.get("content-type")).toBe(
+      "text/csv; charset=utf-8",
+    );
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="table.csv"',
+    );
+  });
+
+  it("serves link options, row links, link mutations and linked rows - both faces", async () => {
+    await lifecycle(async (send) => {
+      const source = await send<Created>("POST", "", { name: "Source" });
+      const target = await send<Created>("POST", "", { name: "Target" });
+      const sourceName = await send<Created>("POST", `/${source.id}/fields`, {
+        name: "Name",
+        type: "text",
+      });
+      const targetName = await send<Created>("POST", `/${target.id}/fields`, {
+        name: "Name",
+        type: "text",
+      });
+      const link = await send<Created>("POST", `/${source.id}/fields`, {
+        name: "Target link",
+        type: "link",
+        options: { targetTableId: target.id, cardinality: "many-to-many" },
+      });
+      const rowA = await send<Created>("POST", `/${source.id}/rows`, {
+        values: { [sourceName.id]: "A" },
+      });
+      const rowB = await send<Created>("POST", `/${target.id}/rows`, {
+        values: { [targetName.id]: "B" },
+      });
+      const options = `/${source.id}/fields/${link.id}/link-options`;
+      const links = `/${source.id}/rows/${rowA.id}/links/${link.id}`;
+
+      expect(await send("GET", options)).toMatchObject({
+        canLink: true,
+        canCreate: true,
+      });
+      expect(await send("GET", `${options}?q=B`)).toMatchObject({
+        records: [{ id: rowB.id }],
+      });
+      expect(await send("GET", links)).toMatchObject({ total: 0, records: [] });
+      await send("POST", links, { add: [rowB.id] });
+      expect(await send("GET", links)).toMatchObject({
+        total: 1,
+        records: [{ id: rowB.id }],
+      });
+      await send("POST", `${links}/new-row`, {
+        values: { [targetName.id]: "C" },
+      });
+      expect(await send("GET", links)).toMatchObject({ total: 2 });
+      await send("POST", links, { remove: [rowB.id] });
+      expect(await send("GET", links)).toMatchObject({ total: 1 });
+    });
+  });
+
+  it("answers link and export validation failures with the same 400 - both faces", async () => {
+    const { path, user } = await seed();
+    mockAuthenticatedSession(user);
+    const create = async (suffix: string, body: unknown) => {
+      const response = await honoFace(path + suffix, json("POST", body));
+      expect(response.status, suffix).toBe(200);
+      return (await response.json()) as Created;
+    };
+    const source = await create("", { name: "Source" });
+    const target = await create("", { name: "Target" });
+    const sourceName = await create(`/${source.id}/fields`, {
+      name: "Name",
+      type: "text",
+    });
+    await create(`/${target.id}/fields`, {
+      name: "Name",
+      type: "text",
+    });
+    const link = await create(`/${source.id}/fields`, {
+      name: "Target link",
+      type: "link",
+      options: { targetTableId: target.id, cardinality: "many-to-many" },
+    });
+    const rowA = await create(`/${source.id}/rows`, {
+      values: { [sourceName.id]: "A" },
+    });
+    const options = `${path}/${source.id}/fields/${link.id}/link-options`;
+    const links = `${path}/${source.id}/rows/${rowA.id}/links/${link.id}`;
+
+    await compare(`${options}?q=${"x".repeat(201)}`, json("GET"), 400);
+    await compare(`${links}?cursor=abc`, json("GET"), 400);
+    await compare(links, json("POST", { add: "not-an-array" }), 400);
+    await compare(`${links}/new-row`, json("POST", {}), 400);
+    await compare(
+      `${path}/${source.id}/row-export`,
+      json("POST", { limit: 0 }),
+      400,
+    );
+  });
+
   it("rejects invalid body and query shapes at the hono chain stage order", async () => {
     const { path } = await seed();
     mockAuthenticatedSession((await createOrganizationMember()).user);
@@ -508,6 +651,11 @@ describe("API integration: F2-final wave B2 data-table wire parity", () => {
       ["GET", "/t/rows/r/tickets"],
       ["POST", `/t/rows/r/tickets${taskQuery}`],
       ["DELETE", `/t/rows/r/tickets${taskQuery}`],
+      ["POST", "/t/row-export", {}],
+      ["GET", "/t/fields/f/link-options"],
+      ["GET", "/t/rows/r/links/f"],
+      ["POST", "/t/rows/r/links/f", { add: ["x"] }],
+      ["POST", "/t/rows/r/links/f/new-row", { values: {} }],
     ];
     for (const [method, suffix, body] of cases) {
       mockAnonymousSession();
