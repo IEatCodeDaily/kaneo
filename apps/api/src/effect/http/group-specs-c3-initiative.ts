@@ -180,7 +180,7 @@ export const initiativeSpec: GroupSpec = {
   id: "initiative",
   prefix: "/api/initiative",
   endpoints: [
-    {
+    checked<"GET", "/initiative">()({
       id: "listInitiatives",
       method: "GET",
       path: "/",
@@ -200,9 +200,12 @@ export const initiativeSpec: GroupSpec = {
           userId,
           new URL(request.url).searchParams.get("includeArchived") === "true",
         ),
-      core: ({ probeResult }) => Effect.succeed(probeResult),
-    },
-    {
+      core: ({ probeResult }) =>
+        Effect.succeed(
+          probeResult as Awaited<ReturnType<typeof initiativeSummaries>>,
+        ),
+    }),
+    checked<"GET", "/initiative/digest">()({
       id: "getInitiativeDigest",
       method: "GET",
       path: "/digest",
@@ -211,8 +214,9 @@ export const initiativeSpec: GroupSpec = {
       permission: read,
       // Same raw-await boundary as the list route — see the probe note there.
       probe: ({ organizationId, userId }) => workDigest(organizationId, userId),
-      core: ({ probeResult }) => Effect.succeed(probeResult),
-    },
+      core: ({ probeResult }) =>
+        Effect.succeed(probeResult as Awaited<ReturnType<typeof workDigest>>),
+    }),
     checked<"GET", "/initiative/resolve/:slug">()({
       id: "resolveInitiativeSlug",
       method: "GET",

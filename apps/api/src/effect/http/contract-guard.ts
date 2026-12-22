@@ -24,7 +24,8 @@ import type { WireEndpointConfig } from "./wire-executor";
  * - the core's success value (as JSON) does not fit the contract's 2xx body,
  *   or lacks a key the contract body has (optional keys included);
  * - the contract's `json`, `query` or path parameters do not fit the spec's
- *   schemas / path;
+ *   schemas / path, or the schema no longer knows a key the contract may send
+ *   (valibot would drop it silently);
  * - the core's success type is `never`, `any` or `unknown`.
  *
  * `"late-body"` skips only the json body check: the body is validated in the
@@ -278,7 +279,9 @@ type RouteDrift<
 type JsonDrift<F, B> = "json" extends keyof RequestOf<F>
   ? B extends v.GenericSchema
     ? [JsonOf<F>] extends [v.InferInput<B>]
-      ? null
+      ? KeysFit<JsonOf<F>, v.InferInput<B>> extends true
+        ? null
+        : { json: KeysFit<JsonOf<F>, v.InferInput<B>> }
       : { json: { contract: JsonOf<F>; schemaInput: v.InferInput<B> } }
     : { json: { contract: JsonOf<F>; schemaInput: "missing bodySchema" } }
   : B extends v.GenericSchema
@@ -291,12 +294,14 @@ type JsonDrift<F, B> = "json" extends keyof RequestOf<F>
 type QueryDrift<F, Q> = "query" extends keyof RequestOf<F>
   ? Q extends v.GenericSchema
     ? [NonNullable<QueryOf<F>>] extends [v.InferInput<Q>]
-      ? undefined extends QueryOf<F>
-        ? // biome-ignore lint/complexity/noBannedTypes: empty input probe: `{}` is the widest JSON body, not a general object
-          [{}] extends [v.InferInput<Q>]
-          ? null
-          : { query: { contract: QueryOf<F>; schemaInput: v.InferInput<Q> } }
-        : null
+      ? KeysFit<NonNullable<QueryOf<F>>, v.InferInput<Q>> extends true
+        ? undefined extends QueryOf<F>
+          ? // biome-ignore lint/complexity/noBannedTypes: empty input probe: `{}` is the widest JSON body, not a general object
+            [{}] extends [v.InferInput<Q>]
+            ? null
+            : { query: { contract: QueryOf<F>; schemaInput: v.InferInput<Q> } }
+          : null
+        : { query: KeysFit<NonNullable<QueryOf<F>>, v.InferInput<Q>> }
       : { query: { contract: QueryOf<F>; schemaInput: v.InferInput<Q> } }
     : { query: { contract: QueryOf<F>; schemaInput: "missing querySchema" } }
   : Q extends v.GenericSchema
@@ -345,11 +350,7 @@ type Problems<
       ? null
       : JsonDrift<Leaf<M, P>, SchemaAt<S, "bodySchema">>)
   | QueryDrift<Leaf<M, P>, SchemaAt<S, "querySchema">>
-  | (Mode extends "late-body"
-      ? null
-      : Raw extends true
-        ? null
-        : ParamDrift<Leaf<M, P>, RelativePath<P>>);
+  | (Raw extends true ? null : ParamDrift<Leaf<M, P>, RelativePath<P>>);
 
 type Drift<S, M extends Method, P extends string, Mode, Raw extends boolean> = [
   Leaf<M, P>,
@@ -362,8 +363,7 @@ type Drift<S, M extends Method, P extends string, Mode, Raw extends boolean> = [
     : never;
 
 /**
- * A clean spec keeps its own type (so the enclosing `endpoints` array still
- * checks against `EndpointSpec`); a drifted spec returns the drift payload
+ * A clean spec comes back as the plain spec type; a drifted spec returns the drift payload
  * instead, which fails that array's element type at the wrapper call.
  */
 type Result<
@@ -384,10 +384,8 @@ export const checked =
   <
     M extends Method,
     P extends string,
-    const Mode extends "late-body" | undefined = undefined,
-  >(
-    _mode?: Mode,
-  ) =>
+    Mode extends "late-body" | undefined = undefined,
+  >() =>
   <const S extends EndpointSpec>(
     spec: S,
   ): Result<S, M, P, Mode, false, EndpointSpec> =>
@@ -397,10 +395,8 @@ export const checkedRaw =
   <
     M extends Method,
     P extends string,
-    const Mode extends "late-body" | undefined = undefined,
-  >(
-    _mode?: Mode,
-  ) =>
+    Mode extends "late-body" | undefined = undefined,
+  >() =>
   <const S extends Omit<WireEndpointConfig, "params">>(
     spec: S,
   ): Result<S, M, P, Mode, true, Omit<WireEndpointConfig, "params">> =>

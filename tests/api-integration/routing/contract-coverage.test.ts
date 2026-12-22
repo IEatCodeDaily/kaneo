@@ -34,7 +34,7 @@ const edgeRoutes = [
 
 /** The checked-in exception list for the contract drift guard.
  * kind "unwrapped": no guard line at all (reason says why).
- * kind "late-body": wrapped with checked(...)("late-body"); the request body
+ * kind "late-body": wrapped with a third "late-body" type argument; the request body
  *   is validated in the endpoint's probe, so only the response is checked. */
 const exceptions: ReadonlyArray<{
   method: string;
@@ -59,18 +59,6 @@ const exceptions: ReadonlyArray<{
     path: "/invitation/public/:id",
     kind: "unwrapped",
     reason: "edge route in src/index.ts; no Effect spec to guard (C1)",
-  },
-  {
-    method: "GET",
-    path: "/initiative",
-    kind: "unwrapped",
-    reason: "core passes the probe result through untyped",
-  },
-  {
-    method: "GET",
-    path: "/initiative/digest",
-    kind: "unwrapped",
-    reason: "core passes the probe result through untyped",
   },
   {
     method: "PATCH",
@@ -188,7 +176,7 @@ describe("contract coverage (B4)", () => {
       } else {
         expect(
           lateBodyWrapped.has(key),
-          `stale exception: ${key} is not wrapped with ("late-body")`,
+          `stale exception: ${key} is not wrapped with "late-body"`,
         ).toBe(true);
       }
     }
