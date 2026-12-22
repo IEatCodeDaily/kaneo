@@ -1,10 +1,11 @@
 import { Effect } from "effect";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
 import { GitHubIntegrationOperationError } from "../errors";
+import { connectedInstallationsEffect } from "./connected-installations";
 
 export const listUserRepositoriesEffect = Effect.fn(
   "githubIntegration.listUserRepositories",
-)(function* () {
+)(function* (userId: string) {
   const githubApp = getGithubApp();
 
   if (!githubApp) {
@@ -13,8 +14,10 @@ export const listUserRepositoriesEffect = Effect.fn(
     });
   }
 
+  const installations = yield* connectedInstallationsEffect(userId);
+
   return yield* Effect.tryPromise({
-    try: () => listRepositoriesForApp(githubApp),
+    try: () => listRepositoriesForInstallations(githubApp, installations),
     catch: (cause) =>
       new GitHubIntegrationOperationError({
         message: "Failed to fetch repositories from GitHub",
@@ -27,12 +30,10 @@ export const listUserRepositoriesEffect = Effect.fn(
  * Verbatim pre-migration loop body: paginate each installation's repos,
  * tolerating per-installation failures (warn + keep the installation).
  */
-async function listRepositoriesForApp(
+async function listRepositoriesForInstallations(
   githubApp: NonNullable<ReturnType<typeof getGithubApp>>,
+  installations: { id: number; login: string; type: string }[],
 ) {
-  const { data: installations } =
-    await githubApp.octokit.rest.apps.listInstallations();
-
   const allRepositories = [];
   const installationsWithRepos = [];
 
@@ -53,12 +54,7 @@ async function listRepositoriesForApp(
       // Store installation info with repository names for UI
       installationsWithRepos.push({
         id: installation.id,
-        account: installation.account
-          ? {
-              login: installation.account.login,
-              type: installation.account.type,
-            }
-          : null,
+        account: { login: installation.login, type: installation.type },
         repositories: repos.map((repo) => repo.full_name),
       });
 
@@ -94,12 +90,7 @@ async function listRepositoriesForApp(
       // Still add installation info even if repo fetch fails
       installationsWithRepos.push({
         id: installation.id,
-        account: installation.account
-          ? {
-              login: installation.account.login,
-              type: installation.account.type,
-            }
-          : null,
+        account: { login: installation.login, type: installation.type },
         repositories: [],
       });
     }
@@ -123,7 +114,7 @@ async function listRepositoriesForApp(
 }
 
 /** Promise boundary (same signature as before the migration). */
-const listUserRepositories = () =>
-  Effect.runPromise(listUserRepositoriesEffect());
+const listUserRepositories = (userId: string) =>
+  Effect.runPromise(listUserRepositoriesEffect(userId));
 
 export default listUserRepositories;
