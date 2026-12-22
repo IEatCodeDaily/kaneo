@@ -1,5 +1,4 @@
-import type { client } from "@kaneo/libs";
-import type { InferResponseType } from "hono/client";
+import type { client, InferResponseType } from "@kaneo/libs";
 import type Task from "@/types/task";
 
 export type Board = Extract<

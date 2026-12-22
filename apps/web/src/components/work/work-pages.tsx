@@ -1,7 +1,7 @@
+import type { InferRequestType, InferResponseType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { InferRequestType, InferResponseType } from "hono/client";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { HeaderPathItem } from "@/components/common/header-path";

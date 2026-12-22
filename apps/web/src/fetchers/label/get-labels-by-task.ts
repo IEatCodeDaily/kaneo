@@ -1,5 +1,5 @@
+import type { InferRequestType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
-import type { InferRequestType } from "hono/client";
 import type { OrganizationLabel } from "./get-label-by-organization";
 
 export type GetLabelsByTaskRequest = InferRequestType<

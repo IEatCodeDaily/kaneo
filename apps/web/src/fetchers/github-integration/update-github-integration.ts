@@ -1,5 +1,5 @@
+import type { InferRequestType } from "@kaneo/libs";
 import { client } from "@kaneo/libs";
-import type { InferRequestType } from "hono";
 
 export type UpdateGithubIntegrationRequest = InferRequestType<
   (typeof client)["github-integration"]["board"][":boardId"]["$patch"]
