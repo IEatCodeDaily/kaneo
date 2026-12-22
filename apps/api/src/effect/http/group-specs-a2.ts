@@ -7,6 +7,7 @@ import { createTaskTemplateEffect } from "../../task-template/controllers/create
 import { deleteTaskTemplateEffect } from "../../task-template/controllers/delete-task-template";
 import { listTaskTemplatesEffect } from "../../task-template/controllers/list-task-templates";
 import { updateTaskTemplateEffect } from "../../task-template/controllers/update-task-template";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -133,14 +134,14 @@ export const externalLinkSpec: GroupSpec = {
   id: "external-link",
   prefix: "/api/external-link",
   endpoints: [
-    {
+    checked<"GET", "/external-link/task/:taskId">()({
       id: "listTaskLinks",
       method: "GET",
       path: "/task/:taskId",
       orgSources: fromTaskIdWithQuery,
       core: ({ params }) => listTaskLinksEffect(params.taskId ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/external-link">()({
       id: "createManualLink",
       method: "POST",
       path: "/",
@@ -152,8 +153,8 @@ export const externalLinkSpec: GroupSpec = {
           url: body.url as string,
           title: body.title as string | null | undefined,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/external-link/:id">()({
       id: "deleteManualLink",
       method: "DELETE",
       path: "/:id",
@@ -168,7 +169,7 @@ export const externalLinkSpec: GroupSpec = {
           id: params.id ?? "",
           taskId: (query.taskId as string) ?? "",
         }),
-    },
+    }),
   ],
 };
 
@@ -208,7 +209,7 @@ export const searchSpec: GroupSpec = {
   id: "search",
   prefix: "/api/search",
   endpoints: [
-    {
+    checked<"GET", "/search">()({
       id: "globalSearch",
       method: "GET",
       path: "/",
@@ -227,6 +228,6 @@ export const searchSpec: GroupSpec = {
           // passes it raw (the core coerces internally). Mirror that.
           limit: query.limit as unknown as number | undefined,
         }),
-    },
+    }),
   ],
 };

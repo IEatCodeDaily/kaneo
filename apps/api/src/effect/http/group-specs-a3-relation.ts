@@ -4,6 +4,7 @@ import { deleteTaskRelationEffect } from "../../task-relation/controllers/delete
 import { getBoardTaskRelationsEffect } from "../../task-relation/controllers/get-board-task-relations";
 import { getTaskRelationsEffect } from "../../task-relation/controllers/get-task-relations";
 import { taskRelationSources } from "../../utils/organization-access-middleware";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -35,7 +36,7 @@ export const taskRelationSpec: GroupSpec = {
   id: "task-relation",
   prefix: "/api/task-relation",
   endpoints: [
-    {
+    checked<"GET", "/task-relation/board/:boardId">()({
       id: "getBoardTaskRelations",
       method: "GET",
       path: "/board/:boardId",
@@ -46,16 +47,16 @@ export const taskRelationSpec: GroupSpec = {
           organizationId,
           userId,
         ),
-    },
-    {
+    }),
+    checked<"GET", "/task-relation/:taskId">()({
       id: "getTaskRelations",
       method: "GET",
       path: "/:taskId",
       orgSources: fromTaskId,
       core: ({ params, organizationId }) =>
         getTaskRelationsEffect(params.taskId ?? "", organizationId),
-    },
-    {
+    }),
+    checked<"POST", "/task-relation">()({
       id: "createTaskRelation",
       method: "POST",
       path: "/",
@@ -75,8 +76,8 @@ export const taskRelationSpec: GroupSpec = {
           userId,
           organizationId,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/task-relation/:id">()({
       id: "deleteTaskRelation",
       method: "DELETE",
       path: "/:id",
@@ -85,6 +86,6 @@ export const taskRelationSpec: GroupSpec = {
       permission: { task: ["update"] },
       core: ({ params, userId }) =>
         deleteTaskRelationEffect(params.id ?? "", userId),
-    },
+    }),
   ],
 };

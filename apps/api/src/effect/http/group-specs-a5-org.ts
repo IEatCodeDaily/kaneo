@@ -19,6 +19,7 @@ import {
 } from "../../organization/controllers/visibility-defaults";
 import { OrganizationNotFoundError } from "../../organization/errors";
 import { isInstanceAdmin } from "../../utils/is-instance-admin";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -152,7 +153,7 @@ export const organizationSpec: GroupSpec = {
           return updated;
         }),
     },
-    {
+    checked<"PUT", "/organization/:organizationId/avatar">()({
       id: "saveOrganizationAvatar",
       method: "PUT",
       path: "/:organizationId/avatar",
@@ -176,8 +177,8 @@ export const organizationSpec: GroupSpec = {
           }
           return saved;
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/organization/:organizationId/avatar">()({
       id: "deleteOrganizationAvatar",
       method: "DELETE",
       path: "/:organizationId/avatar",
@@ -185,6 +186,6 @@ export const organizationSpec: GroupSpec = {
       permission: { organization: ["manage_settings"] },
       core: ({ organizationId }) =>
         deleteOrganizationAvatarEffect(organizationId),
-    },
+    }),
   ],
 };

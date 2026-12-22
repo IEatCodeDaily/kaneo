@@ -28,6 +28,7 @@ import {
   resourceTypes,
 } from "../../initiative/projection";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
+import { checked } from "./contract-guard";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
 import {
   JSON_BODY_CONTENT_TYPE,
@@ -212,7 +213,7 @@ export const initiativeSpec: GroupSpec = {
       probe: ({ organizationId, userId }) => workDigest(organizationId, userId),
       core: ({ probeResult }) => Effect.succeed(probeResult),
     },
-    {
+    checked<"GET", "/initiative/resolve/:slug">()({
       id: "resolveInitiativeSlug",
       method: "GET",
       path: "/resolve/:slug",
@@ -221,8 +222,8 @@ export const initiativeSpec: GroupSpec = {
       permission: read,
       core: ({ organizationId, userId, params }) =>
         resolveSlugEffect(organizationId, userId, params.slug ?? ""),
-    },
-    {
+    }),
+    checked<"GET", "/initiative/:id">()({
       id: "getInitiative",
       method: "GET",
       path: "/:id",
@@ -231,8 +232,8 @@ export const initiativeSpec: GroupSpec = {
       permission: read,
       core: ({ organizationId, userId, params }) =>
         detailEffect(organizationId, userId, params.id ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/initiative">()({
       id: "createInitiative",
       method: "POST",
       path: "/",
@@ -255,8 +256,8 @@ export const initiativeSpec: GroupSpec = {
           requested,
         });
       },
-    },
-    {
+    }),
+    checked<"PATCH", "/initiative/:id", "late-body">()({
       id: "updateInitiative",
       method: "PATCH",
       path: "/:id",
@@ -276,8 +277,8 @@ export const initiativeSpec: GroupSpec = {
           body: patchBody as Record<string, unknown>,
         });
       },
-    },
-    {
+    }),
+    checked<"GET", "/initiative/:id/eligible-projects">()({
       id: "listEligibleInitiativeProjects",
       method: "GET",
       path: "/:id/eligible-projects",
@@ -286,8 +287,8 @@ export const initiativeSpec: GroupSpec = {
       permission: readAndUpdate,
       core: ({ organizationId, userId, params }) =>
         eligibleProjectsEffect(organizationId, userId, params.id ?? ""),
-    },
-    {
+    }),
+    checked<"PUT", "/initiative/:id/projects", "late-body">()({
       id: "linkInitiativeProject",
       method: "PUT",
       path: "/:id/projects",
@@ -304,8 +305,8 @@ export const initiativeSpec: GroupSpec = {
             probeResult as v.InferOutput<typeof linkProjectBodySchema>
           ).projectId,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/initiative/:id/projects/:projectId">()({
       id: "unlinkInitiativeProject",
       method: "DELETE",
       path: "/:id/projects/:projectId",
@@ -319,8 +320,8 @@ export const initiativeSpec: GroupSpec = {
           initiativeId: params.id ?? "",
           projectId: params.projectId ?? "",
         }),
-    },
-    {
+    }),
+    checked<"POST", "/initiative/:id/updates", "late-body">()({
       id: "addInitiativeUpdate",
       method: "POST",
       path: "/:id/updates",
@@ -340,8 +341,8 @@ export const initiativeSpec: GroupSpec = {
           health,
         });
       },
-    },
-    {
+    }),
+    checked<"POST", "/initiative/:id/resources", "late-body">()({
       id: "addInitiativeResource",
       method: "POST",
       path: "/:id/resources",
@@ -362,7 +363,7 @@ export const initiativeSpec: GroupSpec = {
           note: note ?? null,
         });
       },
-    },
+    }),
     {
       id: "deleteInitiativeResource",
       method: "DELETE",

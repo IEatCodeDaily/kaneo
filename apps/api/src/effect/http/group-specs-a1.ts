@@ -16,6 +16,7 @@ import {
 import { deleteWorkflowRuleEffect } from "../../workflow-rule/controllers/delete-workflow-rule";
 import { getWorkflowRulesEffect } from "../../workflow-rule/controllers/get-workflow-rules";
 import { upsertWorkflowRuleEffect } from "../../workflow-rule/controllers/upsert-workflow-rule";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -50,14 +51,14 @@ export const workflowRuleSpec: GroupSpec = {
   id: "workflow-rule",
   prefix: "/api/workflow-rule",
   endpoints: [
-    {
+    checked<"GET", "/workflow-rule/:boardId">()({
       id: "getWorkflowRules",
       method: "GET",
       path: "/:boardId",
       orgSources: fromBoard,
       core: ({ params }) => getWorkflowRulesEffect(params.boardId ?? ""),
-    },
-    {
+    }),
+    checked<"PUT", "/workflow-rule/:boardId">()({
       id: "upsertWorkflowRule",
       method: "PUT",
       path: "/:boardId",
@@ -75,15 +76,15 @@ export const workflowRuleSpec: GroupSpec = {
           eventType: body.eventType as string,
           columnId: body.columnId as string,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/workflow-rule/:id">()({
       id: "deleteWorkflowRule",
       method: "DELETE",
       path: "/:id",
       orgSources: fromWorkflowRule,
       permission: { board: ["update"] },
       core: ({ params }) => deleteWorkflowRuleEffect(params.id ?? ""),
-    },
+    }),
   ],
 };
 
@@ -91,13 +92,13 @@ export const milestoneSpec: GroupSpec = {
   id: "milestone",
   prefix: "/api/milestone",
   endpoints: [
-    {
+    checked<"GET", "/milestone/board/:boardId">()({
       id: "getMilestones",
       method: "GET",
       path: "/board/:boardId",
       orgSources: fromBoard,
       core: ({ params }) => getMilestonesByBoardIdEffect(params.boardId ?? ""),
-    },
+    }),
     {
       id: "createMilestone",
       method: "POST",
@@ -113,15 +114,15 @@ export const milestoneSpec: GroupSpec = {
       // establish the 200 envelope before substituting (see the file doc).
       core: () => Effect.succeed(null),
     },
-    {
+    checked<"GET", "/milestone/board/:boardId/:id">()({
       id: "getMilestone",
       method: "GET",
       path: "/board/:boardId/:id",
       orgSources: fromBoard,
       core: ({ params }) =>
         getMilestoneEffect(params.boardId ?? "", params.id ?? ""),
-    },
-    {
+    }),
+    checked<"PUT", "/milestone/board/:boardId/task/:taskId">()({
       id: "assignTaskMilestone",
       method: "PUT",
       path: "/board/:boardId/task/:taskId",
@@ -134,8 +135,8 @@ export const milestoneSpec: GroupSpec = {
           params.taskId ?? "",
           (body.milestoneId as string | null) ?? null,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/milestone/board/:boardId/:id">()({
       id: "updateMilestone",
       method: "PUT",
       path: "/board/:boardId/:id",
@@ -154,8 +155,8 @@ export const milestoneSpec: GroupSpec = {
           params.id ?? "",
           body as Parameters<typeof updateMilestoneEffect>[2],
         ),
-    },
-    {
+    }),
+    checked<"DELETE", "/milestone/board/:boardId/:id">()({
       id: "deleteMilestone",
       method: "DELETE",
       path: "/board/:boardId/:id",
@@ -163,7 +164,7 @@ export const milestoneSpec: GroupSpec = {
       permission: { board: ["update"] },
       core: ({ params }) =>
         deleteMilestoneEffect(params.boardId ?? "", params.id ?? ""),
-    },
+    }),
   ],
 };
 

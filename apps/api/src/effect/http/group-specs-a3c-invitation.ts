@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import getInvitationDetailsController from "../../invitation/controllers/get-invitation-details";
 import getUserPendingInvitations from "../../invitation/controllers/get-user-pending-invitations";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 
 /**
@@ -14,7 +15,7 @@ export const invitationSpec: GroupSpec = {
   id: "invitation",
   prefix: "/api/invitation",
   endpoints: [
-    {
+    checked<"GET", "/invitation/pending">()({
       id: "getUserPendingInvitations",
       method: "GET",
       path: "/pending",
@@ -33,7 +34,7 @@ export const invitationSpec: GroupSpec = {
             (context.get("userEmail") as string) ?? "",
           );
         }),
-    },
+    }),
     {
       id: "getInvitationDetails",
       method: "GET",
