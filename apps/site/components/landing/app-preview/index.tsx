@@ -440,8 +440,7 @@ function MockSidebar({
         <Collapsible defaultOpen>
           <SidebarGroup className="gap-1 p-2">
             <CollapsibleTrigger
-              nativeButton={false}
-              className="data-panel-open:[&_svg]:rotate-90"
+              className="data-open:[&_svg]:rotate-90"
               render={
                 <SidebarGroupLabel className="h-7 cursor-pointer justify-between px-0 text-sidebar-accent-foreground" />
               }
@@ -472,8 +471,7 @@ function MockSidebar({
         <Collapsible defaultOpen>
           <SidebarGroup className="gap-1 p-2 pt-1">
             <CollapsibleTrigger
-              nativeButton={false}
-              className="data-panel-open:[&_svg]:rotate-90"
+              className="data-open:[&_svg]:rotate-90"
               render={
                 <SidebarGroupLabel className="h-7 cursor-pointer justify-between px-0 text-sidebar-accent-foreground" />
               }

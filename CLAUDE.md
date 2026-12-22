@@ -96,7 +96,7 @@ kaneo/
 - Build Tool: Vite
 - Styling: Tailwind CSS v4
 - State Management: Zustand
-- UI Components: Base UI (@base-ui/react) primitives and @ui-sdk/react components
+- UI Components: @ui-sdk/react parts styled in components/ui
 
 ### Key Architectural Patterns
 
