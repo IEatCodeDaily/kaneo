@@ -28,6 +28,14 @@ const getGithubApp = vi.hoisted(() => vi.fn(() => null as unknown));
 
 vi.mock("../plugins/github/utils/github-app", () => ({ getGithubApp }));
 
+// The acting user can reach installation 42 only.
+vi.mock("./controllers/list-administered-installations", async () => {
+  const { Effect } = await import("effect");
+  return {
+    listAdministeredInstallationsEffect: () => Effect.succeed([{ id: 42 }]),
+  };
+});
+
 import {
   saveOrganizationInstallation,
   saveOrganizationInstallationEffect,
@@ -61,7 +69,7 @@ describe("saveOrganizationInstallation parity", () => {
 
   it("503s with the exact message when the app is not configured", async () => {
     const error = await failureOf(() =>
-      saveOrganizationInstallation("o-1", 42),
+      saveOrganizationInstallation("o-1", 42, "u-1"),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(503);
     expect(error?.message).toBe("GitHub App is not configured");
@@ -70,7 +78,7 @@ describe("saveOrganizationInstallation parity", () => {
   it("400s with the exact message when the installation has no account", async () => {
     getGithubApp.mockReturnValue(fakeApp({ account: null }));
     const error = await failureOf(() =>
-      saveOrganizationInstallation("o-1", 42),
+      saveOrganizationInstallation("o-1", 42, "u-1"),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(400);
     expect(error?.message).toBe("GitHub installation has no account");
@@ -91,7 +99,7 @@ describe("saveOrganizationInstallation parity", () => {
     );
     const saved = { id: "row-1" };
     state.set(fakeDb({ returningRows: [saved] }));
-    expect(await saveOrganizationInstallation("o-1", 42)).toEqual(saved);
+    expect(await saveOrganizationInstallation("o-1", 42, "u-1")).toEqual(saved);
   });
 
   it("surfaces an octokit rejection as a 500 plain-text face (declared delta, review F2)", async () => {
@@ -108,7 +116,7 @@ describe("saveOrganizationInstallation parity", () => {
     };
     getGithubApp.mockReturnValue(app);
     const error = await runRoute(
-      saveOrganizationInstallationEffect("o-1", 42),
+      saveOrganizationInstallationEffect("o-1", 42, "u-1"),
     ).then(
       () => null,
       (e: unknown) => e,

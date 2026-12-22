@@ -83,6 +83,70 @@ describe("API on the Bun runtime", () => {
     expect(await upgradeStatus(`http://${base}/api/ws/some-board`)).toBe(401);
   });
 
+  it("answers a plain GET without an upgrade as it does today", async () => {
+    // Anonymous plain GETs are 401 on both WebSocket routes.
+    for (const path of ["/api/ws/user", "/api/ws/some-board"]) {
+      const response = await fetch(`http://${base}${path}`);
+      expect(response.status).toBe(401);
+      expect(await response.text()).toBe("Unauthorized");
+    }
+
+    // Signed in, the plain GETs do not upgrade either. Today the user route
+    // answers 401 and the board route 404 (no websocket handshake on a plain
+    // GET); recorded so the Hono exit cannot silently turn these into 101s
+    // or 500s.
+    const member = await signUp();
+    const organizationId = `organization-${randomUUID()}`;
+    await db.insert(schema.organizationTable).values({
+      id: organizationId,
+      createdAt: new Date(),
+      name: "Plain GET org",
+      slug: organizationId,
+    });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId,
+      userId: member.userId,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const [board] = await db
+      .insert(schema.boardTable)
+      .values({
+        organizationId,
+        name: "Plain GET board",
+        icon: "Folder",
+        slug: `board-${randomUUID()}`,
+      })
+      .returning();
+
+    const userResponse = await fetch(`http://${base}/api/ws/user`, {
+      headers: { cookie: member.cookie },
+    });
+    expect(userResponse.status).toBe(401);
+
+    const boardResponse = await fetch(`http://${base}/api/ws/${board.id}`, {
+      headers: { cookie: member.cookie },
+    });
+    expect(boardResponse.status).toBe(404);
+
+    // No view right returns 404 before upgrade; an unknown board returns 401.
+    await db
+      .update(schema.boardTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.boardTable.id, board.id));
+    const denied = await fetch(`http://${base}/api/ws/${board.id}`, {
+      headers: {
+        cookie: member.cookie,
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      },
+    });
+    expect(denied.status).toBe(404);
+    expect(await denied.text()).toBe("Board not found");
+  });
+
   it("serves the board WebSocket to a member and refuses everyone else", async () => {
     const member = await signUp();
     const outsider = await signUp();
@@ -188,6 +252,7 @@ describe("Sentry on the Bun runtime", () => {
     expect(Sentry.isInitialized()).toBe(true);
 
     const { app } = createApp();
+    // Adapt this Hono-only route injection at the switch.
     app.get("/boom", () => {
       throw new Error("sentry-bun-check");
     });
@@ -201,6 +266,35 @@ describe("Sentry on the Bun runtime", () => {
     expect(Date.now() - started).toBeLessThan(2000);
     // flushing to the dead DSN must neither throw nor hang
     await Sentry.flush(500);
+  });
+
+  it("captures an unexpected failure exactly once", async () => {
+    await Sentry.withScope(async (scope) => {
+      let injected: Error;
+      const captured: unknown[] = [];
+      scope.addEventProcessor((event, hint) => {
+        captured.push(hint.originalException);
+        return event;
+      });
+      const { app } = createApp();
+      // Adapt this Hono-only route injection at the switch.
+      app.get("/boom-once", () => {
+        injected = new Error("sentry-captured-once");
+        throw injected;
+      });
+      for (let request = 0; request < 2; request++) {
+        const failure = await app.request("/boom-once");
+        expect(failure.status).toBe(500);
+        await Sentry.flush(500);
+        expect(captured.filter((error) => error === injected)).toHaveLength(1);
+      }
+      const before = captured.length;
+      const notFound = await app.request("/api/asset/no-such-asset");
+      expect(notFound.status).toBe(404);
+      expect(await notFound.text()).toBe("Asset not found");
+      await Sentry.flush(500);
+      expect(captured).toHaveLength(before);
+    });
   });
 });
 

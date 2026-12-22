@@ -102,6 +102,7 @@ describe("createGithubIntegration parity", () => {
         query: {
           boardTable: { first: board },
           integrationTable: { many: [otherBoardIntegration] },
+          organizationGithubInstallationTable: { first: { id: "link" } },
         },
       }),
     );
@@ -127,6 +128,7 @@ describe("createGithubIntegration parity", () => {
           integrationTable: {
             many: [{ id: "gi8", boardId: "b-x", config: "{oops" }],
           },
+          organizationGithubInstallationTable: { first: { id: "link" } },
         },
       }),
     );
@@ -151,6 +153,7 @@ describe("createGithubIntegration parity", () => {
         query: {
           boardTable: { first: board },
           integrationTable: { first: existing, many: [] },
+          organizationGithubInstallationTable: { first: { id: "link" } },
         },
         returningRows: [
           {
@@ -180,13 +183,14 @@ describe("createGithubIntegration parity", () => {
     });
   });
 
-  it("inserts a new integration and keeps installationId null when lookup fails", async () => {
-    state.set(app());
+  it("inserts a new integration", async () => {
+    state.set(app(5));
     state.setDb(
       fakeDb({
         query: {
           boardTable: { first: board },
           integrationTable: { first: null, many: [] },
+          organizationGithubInstallationTable: { first: { id: "link" } },
         },
         returningRows: [
           {
@@ -209,10 +213,32 @@ describe("createGithubIntegration parity", () => {
       boardId: "b1",
       repositoryOwner: "acme",
       repositoryName: "app",
-      installationId: null,
+      installationId: 5,
       isActive: true,
       createdAt: new Date(0),
       updatedAt: new Date(1),
     });
+  });
+
+  it("400s when the GitHub app is not installed on the repo", async () => {
+    state.set(app());
+    state.setDb(
+      fakeDb({
+        query: {
+          boardTable: { first: board },
+          integrationTable: { first: null, many: [] },
+          organizationGithubInstallationTable: { first: { id: "link" } },
+        },
+      }),
+    );
+    const error = await failureOf(() =>
+      createGithubIntegration({
+        boardId: "b1",
+        repositoryOwner: "acme",
+        repositoryName: "app",
+      }),
+    );
+    expect(error?.status ?? error?.constructor?.status).toBe(400);
+    expect(error?.message).toContain("not connected to this organization");
   });
 });
