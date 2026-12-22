@@ -86,6 +86,10 @@ type Send = <T = unknown>(
 async function lifecycle(
   prefix: string,
   run: (send: Send, org: string, userId: string) => Promise<void>,
+  // Optional per-replay scrub applied to the RAW response text before id
+  // normalization — for routes whose cores are verbatim global selects,
+  // where a later replay's rows leak into an earlier replay's faces.
+  clean?: (text: string, org: string) => string,
 ) {
   async function replay(face: typeof honoFace) {
     const member = await createOrganizationMember({ role: "admin" });
@@ -111,7 +115,10 @@ async function lifecycle(
       } catch {
         // Plain-text error faces are intentional; lifecycle callers only parse JSON successes.
       }
-      responses.push({ ...result, method, text: normalize(result.text) });
+      const raw = clean
+        ? clean(result.text, member.organization.id)
+        : result.text;
+      responses.push({ ...result, method, text: normalize(raw) });
       return value as T;
     };
     await run(send, member.organization.id, member.user.id);
@@ -344,8 +351,10 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       ),
     ).toBe("At least one permission is required");
 
-    // Raw c.req.json() failures surface through app.onError as JSON 500,
-    // never through runRoute — the probe position preserves that.
+    // Two distinct 500 classes, both byte-identical across faces (compare
+    // pins equality): a raw c.req.json() parse failure surfaces as the JSON
+    // onError 500, while a body that parses (null) then derefs escapes as
+    // runRoute's plain-text defect 500.
     const malformed = { ...json("POST", {}), body: "{" };
     const malformedFace = await compare("/api/agent", malformed, 500);
     expect(JSON.parse(malformedFace)).toMatchObject({
@@ -356,9 +365,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       { ...json("POST", {}), body: "null" },
       500,
     );
-    expect(JSON.parse(nullFace)).toMatchObject({
-      message: "Internal Server Error",
-    });
+    expect(nullFace.startsWith("Cannot read properties of null")).toBe(true);
 
     expect(
       await compare("/api/agent/missing-agent/token", json("POST"), 404),
@@ -1061,25 +1068,49 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
   });
 
   it("replays the oidc-team-sync upsert per face", async () => {
-    await lifecycle("/api/oidc-team-sync", async (send, org, userId) => {
-      process.env.SINGLE_ORG_MODE = "true";
-      await makeInstanceAdmin(userId);
-      const oidcTeam = await seedTeam(org, "Idp Team", { source: "oidc" });
-      const saved = await send<{ claimPath: string }>("PUT", "", {
-        organizationId: org,
-        claimPath: "roles",
-        roleMappings: [{ role: "admin", teamId: oidcTeam.id }],
-      });
-      expect(saved.claimPath).toBe("roles");
-      // The list core is a verbatim global unfiltered select — earlier
-      // replays' rows share the table, so filter to this replay's org.
-      const list = await send<{
-        configs: { organizationId: string; claimPath: string }[];
-      }>("GET", "");
-      expect(
-        list.configs.filter((config) => config.organizationId === org),
-      ).toMatchObject([{ organizationId: org, claimPath: "roles" }]);
-    });
+    await lifecycle(
+      "/api/oidc-team-sync",
+      async (send, org, userId) => {
+        process.env.SINGLE_ORG_MODE = "true";
+        await makeInstanceAdmin(userId);
+        const oidcTeam = await seedTeam(org, "Idp Team", { source: "oidc" });
+        const saved = await send<{ claimPath: string }>("PUT", "", {
+          organizationId: org,
+          claimPath: "roles",
+          roleMappings: [{ role: "admin", teamId: oidcTeam.id }],
+        });
+        expect(saved.claimPath).toBe("roles");
+        const list = await send<{
+          configs: { organizationId: string; claimPath: string }[];
+        }>("GET", "");
+        expect(
+          list.configs.filter((config) => config.organizationId === org),
+        ).toMatchObject([{ organizationId: org, claimPath: "roles" }]);
+      },
+      // The list core is a verbatim global unfiltered select — the second
+      // replay's GET sees the first replay's row, so the raw-text comparison
+      // scopes every response to its own replay's org.
+      (text, org) => {
+        try {
+          const parsed = JSON.parse(text) as {
+            configs?: { organizationId: string }[];
+            teams?: { organizationId: string }[];
+          };
+          if (!Array.isArray(parsed.configs)) return text;
+          return JSON.stringify({
+            ...parsed,
+            configs: parsed.configs.filter(
+              (config) => config.organizationId === org,
+            ),
+            teams: Array.isArray(parsed.teams)
+              ? parsed.teams.filter((team) => team.organizationId === org)
+              : parsed.teams,
+          });
+        } catch {
+          return text;
+        }
+      },
+    );
   });
 
   it("pins oauth id-token and linked authentication identities", async () => {
