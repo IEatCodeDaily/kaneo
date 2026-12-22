@@ -112,6 +112,20 @@ describe("API integration: openapi", () => {
         '{"error":"invalid_or_expired_request"}',
       ],
     ]);
+    // Still served by Hono only, so there is no marker to look for; the
+    // comparison above proves they exist. Moving one to Effect fails here
+    // until it leaves this list, which must be empty before Hono goes.
+    const honoOnly = new Set([
+      "patch /github-integration/board/{boardId}",
+      "post /github-integration/import-issues",
+      "patch /gitea-integration/board/{boardId}",
+      "post /gitea-integration/import-issues",
+      "post /data-table/organization/{organizationId}/{tableId}/row-export",
+      "get /data-table/organization/{organizationId}/{tableId}/fields/{fieldId}/link-options",
+      "get /data-table/organization/{organizationId}/{tableId}/rows/{rowId}/links/{fieldId}",
+      "post /data-table/organization/{organizationId}/{tableId}/rows/{rowId}/links/{fieldId}",
+      "post /data-table/organization/{organizationId}/{tableId}/rows/{rowId}/links/{fieldId}/new-row",
+    ]);
     for (const [path, operations] of Object.entries(paths)) {
       for (const method of Object.keys(operations)) {
         const url = `/api${path.replace(/\{[^}]+\}/g, "openapi-probe")}`;
@@ -122,19 +136,27 @@ describe("API integration: openapi", () => {
         });
         const operation = `${method} ${path}`;
         if (method === "get" && missingResources.has(path)) {
-          expect(res.status, operation).toBe(404);
-          expect(await res.text(), operation).toBe(missingResources.get(path));
+          expect.soft(res.status, operation).toBe(404);
+          expect
+            .soft(await res.text(), operation)
+            .toBe(missingResources.get(path));
         } else if (path.startsWith("/auth/")) {
-          expect([200, 400, 401, 403], operation).toContain(res.status);
+          expect.soft([200, 400, 401, 403], operation).toContain(res.status);
         } else if (path.startsWith("/mcp/")) {
-          expect(res.status, operation).toBe(400);
+          expect.soft(res.status, operation).toBe(400);
         } else if (path === "/config" || path === "/instance/status") {
-          expect(res.status, operation).toBe(200);
+          expect.soft(res.status, operation).toBe(200);
+        } else if (honoOnly.delete(operation)) {
+          expect.soft(res.status, operation).toBe(401);
+          expect.soft(res.headers.get("x-kaneo-face"), operation).toBeNull();
         } else {
-          expect(res.headers.get("x-kaneo-face"), operation).toBe("effect");
+          expect
+            .soft(res.headers.get("x-kaneo-face"), operation)
+            .toBe("effect");
         }
       }
     }
+    expect([...honoOnly]).toEqual([]);
   });
 
   it("serves a merged OpenAPI document", async () => {
