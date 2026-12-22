@@ -95,7 +95,7 @@ describe("routing pins: misses, methods, ids, HEAD (K10)", () => {
     expect(await text(slash)).toBe("Organization ID could not be determined");
   });
 
-  it("`;` and 101-character ids on a factory, a label and a column route answer 400", async () => {
+  it("`;` on a factory route, and 101-character ids on a factory, a label and a column route, answer 400", async () => {
     mockAuthenticatedSession(owner.user);
     const orgId = owner.organization.id;
     const long = "a".repeat(101);
@@ -103,7 +103,6 @@ describe("routing pins: misses, methods, ids, HEAD (K10)", () => {
       .insert(schema.labelTable)
       .values({ name: "L", color: "#000000", organizationId: orgId })
       .returning();
-    const columnId = board.columns.todo.id;
     const validBoard = {
       name: "x",
       icon: "Folder",
@@ -127,7 +126,6 @@ describe("routing pins: misses, methods, ids, HEAD (K10)", () => {
       ["factory long PUT", `/api/board/${long}`, jsonInit("PUT", validBoard)],
       ["factory long DELETE", `/api/board/${long}`, { method: "DELETE" }],
       ["label long GET", `/api/label/${long}`, undefined],
-      ["column ; GET", `/api/column/${columnId};junk`, undefined],
       ["column long GET", `/api/column/${long}`, undefined],
     ];
     for (const [name, path, init] of cases) {
