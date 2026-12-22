@@ -17,6 +17,7 @@ import {
   normalizeOrganizationAuthOperations,
 } from "../../apps/api/src/utils/openapi-spec";
 import { ensureTestDatabaseMigrated } from "./helpers/database";
+import { effectRoutes } from "./helpers/effect-routes";
 
 describe("API integration: openapi", () => {
   beforeAll(ensureTestDatabaseMigrated);
@@ -62,6 +63,7 @@ describe("API integration: openapi", () => {
         "src/openapi/kaneo-paths.json",
         JSON.stringify(snapshot, null, "\t"),
       );
+      return; // `frozen` still holds the old file; run again to compare
     }
     expect(
       frozen,
@@ -94,69 +96,69 @@ describe("API integration: openapi", () => {
     expect(frozen).toEqual(before);
   });
 
-  it("serves every documented method and path", async () => {
+  it("serves every documented Kaneo route", async () => {
     const { app } = createApp();
-    const response = await app.request("/api/openapi");
-    const { paths } = (await response.json()) as {
-      paths: Record<string, object>;
-    };
-    // Probe anonymously: private handlers reject before doing any work. An
-    // unknown path also gets 401, but only a matched group sets the marker.
-    const missingResources = new Map([
-      ["/asset/{id}", "Asset not found"],
-      ["/user/avatar/{id}", "Avatar not found"],
-      ["/team/avatar/{id}", "Avatar not found"],
-      ["/organization/avatar/{organizationId}", "Avatar not found"],
+    // Compared by name: `/task/my-tasks` would also be answered by `/task/:id`.
+    const effect = new Set(
+      effectRoutes.map((route) => route.replace(/:[^/]+/g, "{}")),
+    );
+    // Routes outside the Effect groups, each with an answer an unknown path
+    // (401) does not give.
+    const edge = new Map<string, [number, string?]>([
+      ["GET /api/config", [200]],
+      ["GET /api/instance/status", [200]],
+      ["GET /api/auth/get-session", [200]],
+      ["GET /api/auth/device", [302]],
+      ["GET /api/asset/{}", [404, "Asset not found"]],
+      ["GET /api/user/avatar/{}", [404, "Avatar not found"]],
+      ["GET /api/team/avatar/{}", [404, "Avatar not found"]],
+      ["GET /api/organization/avatar/{}", [404, "Avatar not found"]],
+      ["POST /api/mcp/register", [400]],
+      ["GET /api/mcp/authorize", [400]],
       [
-        "/mcp/authorize/request/{requestId}",
-        '{"error":"invalid_or_expired_request"}',
+        "GET /api/mcp/authorize/request/{}",
+        [404, '{"error":"invalid_or_expired_request"}'],
       ],
+      ["POST /api/mcp/authorize/request/{}", [400]],
     ]);
-    // Still served by Hono only, so there is no marker to look for; the
-    // comparison above proves they exist. Moving one to Effect fails here
-    // until it leaves this list, which must be empty before Hono goes.
+    // Still served by Hono only, which the comparison above proves. Moving one
+    // to Effect fails here until it leaves this list, which must be empty
+    // before Hono goes.
     const honoOnly = new Set([
-      "patch /github-integration/board/{boardId}",
-      "post /github-integration/import-issues",
-      "patch /gitea-integration/board/{boardId}",
-      "post /gitea-integration/import-issues",
-      "post /data-table/organization/{organizationId}/{tableId}/row-export",
-      "get /data-table/organization/{organizationId}/{tableId}/fields/{fieldId}/link-options",
-      "get /data-table/organization/{organizationId}/{tableId}/rows/{rowId}/links/{fieldId}",
-      "post /data-table/organization/{organizationId}/{tableId}/rows/{rowId}/links/{fieldId}",
-      "post /data-table/organization/{organizationId}/{tableId}/rows/{rowId}/links/{fieldId}/new-row",
+      "PATCH /api/github-integration/board/{}",
+      "POST /api/github-integration/import-issues",
+      "PATCH /api/gitea-integration/board/{}",
+      "POST /api/gitea-integration/import-issues",
+      "POST /api/data-table/organization/{}/{}/row-export",
+      "GET /api/data-table/organization/{}/{}/fields/{}/link-options",
+      "GET /api/data-table/organization/{}/{}/rows/{}/links/{}",
+      "POST /api/data-table/organization/{}/{}/rows/{}/links/{}",
+      "POST /api/data-table/organization/{}/{}/rows/{}/links/{}/new-row",
     ]);
-    for (const [path, operations] of Object.entries(paths)) {
-      for (const method of Object.keys(operations)) {
+    for (const [path, operations] of Object.entries(frozen.paths)) {
+      for (const verb of Object.keys(operations)) {
+        const method = verb.toUpperCase();
+        const route = `${method} /api${path.replace(/\{[^}]+\}/g, "{}")}`;
         const url = `/api${path.replace(/\{[^}]+\}/g, "openapi-probe")}`;
-        const res = await app.request(url, {
-          method: method.toUpperCase(),
-          headers: { "Content-Type": "application/json" },
-          body: method === "get" || method === "head" ? undefined : "{}",
-        });
-        const operation = `${method} ${path}`;
-        if (method === "get" && missingResources.has(path)) {
-          expect.soft(res.status, operation).toBe(404);
-          expect
-            .soft(await res.text(), operation)
-            .toBe(missingResources.get(path));
-        } else if (path.startsWith("/auth/")) {
-          expect.soft([200, 400, 401, 403], operation).toContain(res.status);
-        } else if (path.startsWith("/mcp/")) {
-          expect.soft(res.status, operation).toBe(400);
-        } else if (path === "/config" || path === "/instance/status") {
-          expect.soft(res.status, operation).toBe(200);
-        } else if (honoOnly.delete(operation)) {
-          expect.soft(res.status, operation).toBe(401);
-          expect.soft(res.headers.get("x-kaneo-face"), operation).toBeNull();
-        } else {
-          expect
-            .soft(res.headers.get("x-kaneo-face"), operation)
-            .toBe("effect");
-        }
+        // Anonymous, so private handlers refuse before doing any work.
+        const res = await app.request(
+          path === "/auth/device" ? `${url}?ui=1` : url,
+          {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: method === "GET" ? undefined : "{}",
+          },
+        );
+        const [status, body] = edge.get(route) ?? [401];
+        expect.soft(res.status, route).toBe(status);
+        if (body) expect.soft(await res.text(), route).toBe(body);
+        if (edge.delete(route)) continue;
+        const face = honoOnly.delete(route) ? null : "effect";
+        expect.soft(res.headers.get("x-kaneo-face"), route).toBe(face);
+        expect.soft(effect.has(route), route).toBe(face === "effect");
       }
     }
-    expect([...honoOnly]).toEqual([]);
+    expect([...edge.keys(), ...honoOnly]).toEqual([]);
   });
 
   it("serves a merged OpenAPI document", async () => {
