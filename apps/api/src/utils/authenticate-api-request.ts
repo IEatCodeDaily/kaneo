@@ -23,11 +23,11 @@ async function getSession(headers: Headers) {
   }
 }
 
-async function getSessionFromBearerOnlyHeaders(c: Context) {
-  const headers = new Headers(c.req.raw.headers);
-  headers.delete("cookie");
+async function getSessionFromBearerOnlyHeaders(headers: Headers) {
+  const next = new Headers(headers);
+  next.delete("cookie");
 
-  return getSession(headers);
+  return getSession(next);
 }
 
 function parseBearerToken(authHeader: string | undefined): {
@@ -53,84 +53,109 @@ function parseBearerToken(authHeader: string | undefined): {
   };
 }
 
-export async function authenticateApiRequest(c: Context): Promise<void> {
-  const { token, malformed } = parseBearerToken(c.req.header("Authorization"));
+function apiKeyFromKey(key: {
+  id: string;
+  userId: string;
+  enabled: boolean;
+  permissions: Record<string, string[]> | null;
+  name: string | null;
+  metadata: Record<string, unknown> | null;
+}) {
+  return {
+    id: key.id,
+    userId: key.userId,
+    enabled: key.enabled,
+    permissions: key.permissions,
+    name: key.name,
+    metadata: key.metadata,
+  };
+}
+
+export async function authenticateRequest(request: Request) {
+  const { token, malformed } = parseBearerToken(
+    request.headers.get("Authorization") ?? undefined,
+  );
   if (malformed) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
 
-  const apiKeyHeader = c.req.header("x-api-key")?.trim();
+  const apiKeyHeader = request.headers.get("x-api-key")?.trim();
   if (!token && apiKeyHeader) {
     const apiKeyResult = await verifyApiKey(apiKeyHeader);
     if (!apiKeyResult?.valid || !apiKeyResult.key) {
       throw new HTTPException(401, { message: "Unauthorized" });
     }
     const key = apiKeyResult.key;
-    c.set("userId", key.userId);
-    c.set("userEmail", "");
-    c.set("user", null);
-    c.set("session", null);
-    c.set("apiKey", {
-      id: key.id,
+    return {
       userId: key.userId,
-      enabled: key.enabled,
-      permissions: key.permissions,
-      name: key.name,
-      metadata: key.metadata,
-    });
-    return;
+      userEmail: "",
+      user: null,
+      session: null,
+      apiKey: apiKeyFromKey(key),
+    };
   }
 
   if (token) {
     const apiKeyResult = await verifyApiKey(token);
     if (apiKeyResult?.valid && apiKeyResult.key) {
       const key = apiKeyResult.key;
-      c.set("userId", key.userId);
-      c.set("userEmail", "");
-      c.set("user", null);
-      c.set("session", null);
-      c.set("apiKey", {
-        id: key.id,
+      return {
         userId: key.userId,
-        enabled: key.enabled,
-        permissions: key.permissions,
-        name: key.name,
-        metadata: key.metadata,
-      });
-      return;
+        userEmail: "",
+        user: null,
+        session: null,
+        apiKey: apiKeyFromKey(key),
+      };
     }
-    const sessionResult = await getSessionFromBearerOnlyHeaders(c);
+    const sessionResult = await getSessionFromBearerOnlyHeaders(
+      request.headers,
+    );
     if (sessionResult?.user && sessionResult.session) {
-      c.set("user", sessionResult.user);
-      c.set("session", sessionResult.session);
-      c.set("userId", sessionResult.user.id);
-      c.set("userEmail", sessionResult.user.email ?? "");
-      return;
+      return {
+        user: sessionResult.user,
+        session: sessionResult.session,
+        userId: sessionResult.user.id,
+        userEmail: sessionResult.user.email ?? "",
+      };
     }
     throw new HTTPException(401, { message: "Unauthorized" });
   }
 
-  const sessionResult = await getSession(c.req.raw.headers);
-  c.set("user", sessionResult?.user ?? null);
-  c.set("session", sessionResult?.session ?? null);
-  c.set("userId", sessionResult?.user?.id ?? "");
-  c.set("userEmail", sessionResult?.user?.email ?? "");
-
+  const sessionResult = await getSession(request.headers);
   if (!sessionResult?.user) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
+  return {
+    user: sessionResult.user,
+    session: sessionResult.session,
+    userId: sessionResult.user.id,
+    userEmail: sessionResult.user.email ?? "",
+  };
 }
 
-export async function resolveAssetBearerOrCookie(c: Context): Promise<{
+export async function authenticateApiRequest(c: Context): Promise<void> {
+  const result = await authenticateRequest(c.req.raw);
+  c.set("user", result.user);
+  c.set("session", result.session);
+  c.set("userId", result.userId);
+  c.set("userEmail", result.userEmail);
+  if ("apiKey" in result) {
+    c.set("apiKey", result.apiKey);
+  }
+}
+
+export async function resolveAssetBearerOrCookie(request: Request): Promise<{
   userId: string;
   apiKeyId?: string;
 }> {
-  const { token, malformed } = parseBearerToken(c.req.header("Authorization"));
+  const { token, malformed } = parseBearerToken(
+    request.headers.get("Authorization") ?? undefined,
+  );
   if (malformed) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
 
-  const apiKeyHeader = c.req.header("x-api-key")?.trim();
+  const apiKeyHeader = request.headers.get("x-api-key")?.trim();
   if (!token && apiKeyHeader) {
     const apiKeyResult = await verifyApiKey(apiKeyHeader);
     if (apiKeyResult?.valid && apiKeyResult.key) {
@@ -150,14 +175,16 @@ export async function resolveAssetBearerOrCookie(c: Context): Promise<{
         apiKeyId: apiKeyResult.key.id,
       };
     }
-    const sessionResult = await getSessionFromBearerOnlyHeaders(c);
+    const sessionResult = await getSessionFromBearerOnlyHeaders(
+      request.headers,
+    );
     if (sessionResult?.user?.id) {
       return { userId: sessionResult.user.id };
     }
     throw new HTTPException(401, { message: "Unauthorized" });
   }
 
-  const sessionResult = await getSession(c.req.raw.headers);
+  const sessionResult = await getSession(request.headers);
   if (!sessionResult?.user) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }

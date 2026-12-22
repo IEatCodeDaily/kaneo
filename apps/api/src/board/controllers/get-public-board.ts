@@ -24,3 +24,8 @@ export const getPublicBoardEffect = Effect.fn("board.getPublicBoard")(
 export async function getPublicBoard(id: string) {
   return Effect.runPromise(getPublicBoardEffect(id));
 }
+
+export async function getPublicBoardHandler(params: Record<string, string>) {
+  const { id } = params;
+  return getPublicBoard(id ?? "");
+}

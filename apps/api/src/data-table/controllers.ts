@@ -14,6 +14,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import db from "../database";
+import { wireJson } from "../effect/http/wire";
 import {
   boardTable,
   type DashboardPanelSpec,
@@ -2376,6 +2377,28 @@ export async function submitPublicForm(
     });
   });
   return { ok: true };
+}
+
+export async function getPublicFormHandler(slug: string) {
+  return wireJson(await getPublicForm(slug));
+}
+
+export async function submitPublicFormHandler(
+  request: Request,
+  slug: string,
+) {
+  const raw = await request.text();
+  // Trust boundary: anonymous endpoint, so the payload gets a hard cap
+  // before any parsing.
+  if (raw.length > 100_000)
+    throw new HTTPException(413, { message: "Payload too large" });
+  const { values } = v.parse(
+    v.object({
+      values: v.record(v.pipe(v.string(), v.maxLength(128)), v.unknown()),
+    }),
+    JSON.parse(raw),
+  );
+  return wireJson(await submitPublicForm(slug, values));
 }
 
 export async function publishForm(
