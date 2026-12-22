@@ -1,12 +1,7 @@
-import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import {
-  organizationGithubInstallationTable,
-  organizationMemberTable,
-} from "../../database/schema";
-import { Database } from "../../database/service";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
 import { GitHubIntegrationOperationError } from "../errors";
+import { connectedInstallationsEffect } from "./connected-installations";
 
 export const listUserRepositoriesEffect = Effect.fn(
   "githubIntegration.listUserRepositories",
@@ -19,28 +14,7 @@ export const listUserRepositoriesEffect = Effect.fn(
     });
   }
 
-  // The app itself can read every account that installed it, so list only the
-  // accounts connected to an organization this user belongs to.
-  const database = yield* Database;
-  const installations = yield* database.query((db) =>
-    db
-      .selectDistinctOn([organizationGithubInstallationTable.installationId], {
-        id: organizationGithubInstallationTable.installationId,
-        login: organizationGithubInstallationTable.accountLogin,
-        type: organizationGithubInstallationTable.accountType,
-      })
-      .from(organizationGithubInstallationTable)
-      .innerJoin(
-        organizationMemberTable,
-        and(
-          eq(
-            organizationMemberTable.organizationId,
-            organizationGithubInstallationTable.organizationId,
-          ),
-          eq(organizationMemberTable.userId, userId),
-        ),
-      ),
-  );
+  const installations = yield* connectedInstallationsEffect(userId);
 
   return yield* Effect.tryPromise({
     try: () => listRepositoriesForInstallations(githubApp, installations),

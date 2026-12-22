@@ -131,6 +131,7 @@ const githubIntegration = new Hono<{
 
       const verification = await runRoute(
         verifyGithubInstallationEffect({
+          userId: c.get("userId"),
           repositoryOwner,
           repositoryName,
         }),

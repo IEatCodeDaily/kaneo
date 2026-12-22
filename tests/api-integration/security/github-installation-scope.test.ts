@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { createApp } from "../../../apps/api/src/index";
@@ -23,6 +24,8 @@ const accounts = [
   { id: 42, login: "own" },
   { id: 43, login: "foreign" },
 ];
+
+const notFound = Object.assign(new Error("Not Found"), { status: 404 });
 
 describe("GitHub accounts stay within the organizations they are connected to", () => {
   const { app } = createApp();
@@ -58,8 +61,16 @@ describe("GitHub accounts stay within the organizations they are connected to", 
             }),
             getRepoInstallation: async (repo: { owner: string }) => {
               const found = accounts.find(({ login }) => login === repo.owner);
-              if (!found) throw new Error("Not Found");
-              return { data: { id: found.id } };
+              if (!found) throw notFound;
+              return {
+                data: { id: found.id, permissions: { issues: "write" } },
+              };
+            },
+          },
+          // Every repository here is private, so the app alone cannot see it.
+          repos: {
+            get: async () => {
+              throw notFound;
             },
           },
         },
@@ -67,7 +78,10 @@ describe("GitHub accounts stay within the organizations they are connected to", 
       getInstallationOctokit: async (id: number) => {
         const login = accounts.find((account) => account.id === id)?.login;
         return {
-          rest: { apps: {} },
+          rest: {
+            apps: {},
+            repos: { get: async () => ({ data: { id, private: true } }) },
+          },
           paginate: async () => [
             {
               id,
@@ -96,6 +110,31 @@ describe("GitHub accounts stay within the organizations they are connected to", 
     expect(body.installations.map(({ id }) => id)).toEqual([42]);
   });
 
+  it("does not reveal a private repository of an unconnected account", async () => {
+    const verify = async (repositoryOwner: string) => {
+      const response = await app.request("/api/github-integration/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ repositoryOwner, repositoryName: "secret" }),
+      });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    expect(await verify("own")).toMatchObject({
+      isInstalled: true,
+      installationId: 42,
+      repositoryPrivate: true,
+    });
+    const foreign = await verify("foreign");
+    expect(foreign).toMatchObject({
+      isInstalled: false,
+      installationId: null,
+      repositoryExists: false,
+    });
+    expect(foreign).toEqual(await verify("nobody"));
+  });
+
   it("connects a board only to a repository of an account its organization connected", async () => {
     const { board } = await createBoardFixture({
       organizationId: owner.organization.id,
@@ -107,14 +146,32 @@ describe("GitHub accounts stay within the organizations they are connected to", 
         body: JSON.stringify({ repositoryOwner, repositoryName: "secret" }),
       });
 
+    // Already on the stranger's board: that must not show in the answer.
+    const { board: other } = await createBoardFixture({
+      organizationId: stranger.organization.id,
+    });
+    await db.insert(schema.integrationTable).values({
+      boardId: other.id,
+      type: "github",
+      config: JSON.stringify({
+        repositoryOwner: "foreign",
+        repositoryName: "secret",
+      }),
+    });
+    const ownRows = () =>
+      db
+        .select()
+        .from(schema.integrationTable)
+        .where(eq(schema.integrationTable.boardId, board.id));
+
     // "nobody" has not installed the app at all.
     for (const account of ["foreign", "nobody"]) {
       expect((await connectBoard(account)).status, account).toBe(400);
     }
-    expect(await db.select().from(schema.integrationTable)).toEqual([]);
+    expect(await ownRows()).toEqual([]);
 
     expect((await connectBoard("own")).status).toBe(200);
-    const [saved] = await db.select().from(schema.integrationTable);
+    const [saved] = await ownRows();
     expect(JSON.parse(saved.config)).toMatchObject({
       repositoryOwner: "own",
       installationId: 42,

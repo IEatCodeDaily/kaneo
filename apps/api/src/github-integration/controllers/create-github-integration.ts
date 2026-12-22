@@ -45,38 +45,6 @@ export const createGithubIntegrationEffect = Effect.fn(
     return yield* new BoardNotFoundError({ message: "Board not found" });
   }
 
-  const allGitHubIntegrations = yield* database.query((db) =>
-    db.query.integrationTable.findMany({
-      where: eq(integrationTable.type, "github"),
-    }),
-  );
-
-  for (const integration of allGitHubIntegrations) {
-    if (integration.boardId === boardId) {
-      continue;
-    }
-
-    // Parse outside the raise path: a bad stored config skips the candidate
-    // (pre-migration the throw-and-recatch dance did exactly this).
-    let config: {
-      repositoryOwner?: string;
-      repositoryName?: string;
-    };
-    try {
-      config = JSON.parse(integration.config);
-    } catch {
-      continue;
-    }
-    if (
-      config.repositoryOwner === repositoryOwner &&
-      config.repositoryName === repositoryName
-    ) {
-      return yield* new GitHubIntegrationConflictError({
-        message: `Repository ${repositoryOwner}/${repositoryName} is already linked to another board`,
-      });
-    }
-  }
-
   let installationId: number | null = null;
   const installationResult = yield* Effect.result(
     Effect.tryPromise({
@@ -121,6 +89,38 @@ export const createGithubIntegrationEffect = Effect.fn(
       message:
         "This repository's GitHub account is not connected to this organization. Connect it in the organization's settings first.",
     });
+  }
+
+  const allGitHubIntegrations = yield* database.query((db) =>
+    db.query.integrationTable.findMany({
+      where: eq(integrationTable.type, "github"),
+    }),
+  );
+
+  for (const integration of allGitHubIntegrations) {
+    if (integration.boardId === boardId) {
+      continue;
+    }
+
+    // Parse outside the raise path: a bad stored config skips the candidate
+    // (pre-migration the throw-and-recatch dance did exactly this).
+    let config: {
+      repositoryOwner?: string;
+      repositoryName?: string;
+    };
+    try {
+      config = JSON.parse(integration.config);
+    } catch {
+      continue;
+    }
+    if (
+      config.repositoryOwner === repositoryOwner &&
+      config.repositoryName === repositoryName
+    ) {
+      return yield* new GitHubIntegrationConflictError({
+        message: `Repository ${repositoryOwner}/${repositoryName} is already linked to another board`,
+      });
+    }
   }
 
   const existingIntegration = yield* database.query((db) =>

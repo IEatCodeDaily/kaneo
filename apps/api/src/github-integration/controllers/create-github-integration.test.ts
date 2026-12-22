@@ -102,6 +102,7 @@ describe("createGithubIntegration parity", () => {
         query: {
           boardTable: { first: board },
           integrationTable: { many: [otherBoardIntegration] },
+          organizationGithubInstallationTable: { first: { id: "link" } },
         },
       }),
     );
@@ -238,5 +239,6 @@ describe("createGithubIntegration parity", () => {
       }),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(400);
+    expect(error?.message).toContain("not connected to this organization");
   });
 });
