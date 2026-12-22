@@ -9,6 +9,7 @@ import * as Sentry from "@sentry/bun";
 import { and, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
+import { createFetch } from "../src/app-fetch";
 import db, { schema } from "../src/database";
 import { createApp, createServer } from "../src/index";
 import { broadcastToUser } from "../src/ws";
@@ -251,13 +252,11 @@ describe("Sentry on the Bun runtime", () => {
   it("initialises with a DSN and a 500 still answers", async () => {
     expect(Sentry.isInitialized()).toBe(true);
 
-    const { app } = createApp();
-    // Adapt this Hono-only route injection at the switch.
-    app.get("/boom", () => {
+    const fetch = createFetch(async () => {
       throw new Error("sentry-bun-check");
     });
     const started = Date.now();
-    const response = await app.request("/boom");
+    const response = await fetch(new Request("http://localhost/boom"));
 
     expect(response.status).toBe(500);
     expect(((await response.json()) as { message: string }).message).toBe(
@@ -277,13 +276,12 @@ describe("Sentry on the Bun runtime", () => {
         return event;
       });
       const { app } = createApp();
-      // Adapt this Hono-only route injection at the switch.
-      app.get("/boom-once", () => {
+      const fetch = createFetch(async () => {
         injected = new Error("sentry-captured-once");
         throw injected;
       });
       for (let request = 0; request < 2; request++) {
-        const failure = await app.request("/boom-once");
+        const failure = await fetch(new Request("http://localhost/boom-once"));
         expect(failure.status).toBe(500);
         await Sentry.flush(500);
         expect(captured.filter((error) => error === injected)).toHaveLength(1);

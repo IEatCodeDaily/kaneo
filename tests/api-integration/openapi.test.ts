@@ -3,6 +3,7 @@ import { generateSpecs } from "hono-openapi";
 import { beforeAll, describe, expect, it } from "vitest";
 import { auth } from "../../apps/api/src/auth";
 import { createApp } from "../../apps/api/src/index";
+import { createLegacyHonoApp } from "../../apps/api/src/legacy-hono-app";
 import frozen from "../../apps/api/src/openapi/kaneo-paths.json";
 import {
   dedupeOperationIds,
@@ -24,7 +25,8 @@ describe("API integration: openapi", () => {
 
   // Temporary migration oracle: remove this comparison with Hono (D1).
   it("matches the raw and merged Hono documents", async () => {
-    const { app, api } = createApp();
+    const { api } = createLegacyHonoApp();
+    const { app } = createApp();
     const generated = await generateSpecs(api, {
       documentation: {
         openapi: "3.0.3",

@@ -70,7 +70,10 @@ export const wireValidationFailure = (
  * validation-failure data bytes, duplicate-key arrays, empty-name skipping,
  * and prototype-key behavior match byte-for-byte.
  */
-const tryDecode = (str: string, decoder: (input: string) => string): string => {
+export const tryDecode = (
+  str: string,
+  decoder: (input: string) => string,
+): string => {
   try {
     return decoder(str);
   } catch {
