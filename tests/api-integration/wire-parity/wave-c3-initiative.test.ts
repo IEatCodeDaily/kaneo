@@ -718,9 +718,9 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       expect(await compare(`/api/initiative${q}`, json("GET"), 500)).toBe(
         expected,
       );
-      expect(await compare(`/api/initiative/digest${q}`, json("GET"), 500)).toBe(
-        expected,
-      );
+      expect(
+        await compare(`/api/initiative/digest${q}`, json("GET"), 500),
+      ).toBe(expected);
     } finally {
       failBoundary.summaries = false;
       failBoundary.digest = false;
