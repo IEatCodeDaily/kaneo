@@ -174,10 +174,15 @@ describe("anonymous sweep: Effect groups and explicit edge routes", () => {
   const { app } = createApp();
   beforeAll(ensureTestDatabaseMigrated);
 
-  it("accounts for every method and path and requires 401 outside the exact allowlist", async () => {
+  // This finds a listed route that lost its sign-in check. It cannot tell that
+  // a route is gone: an unknown /api path answers 401 as well.
+  it("requires 401 on every listed method and path outside the exact allowlist", async () => {
     const expected = [...factoryRoutes, ...handwrittenRoutes, ...edgeRoutes];
     // A deleted group or shortened edge list must not silently reduce coverage.
-    expect(new Set(expected).size).toBe(347);
+    expect(
+      new Set(expected).size,
+      "Endpoints were added or removed. Check that each new one needs a sign-in, then update this number.",
+    ).toBe(347);
     const swept: string[] = [];
     const leaked: string[] = [];
     for (const route of expected) {
