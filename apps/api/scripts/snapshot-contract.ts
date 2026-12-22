@@ -1,36 +1,29 @@
 // Snapshots the web client's types out of Hono so apps/web no longer imports
-// hono for types. Reads the hono-exit census endpoint list on stdin and
-// type-checks packages/libs/src/hono.ts with apps/web's own compiler options,
-// the configuration the web app is compiled with.
+// hono for types. Type-checks packages/libs/src/hono.ts with apps/web's own
+// compiler options, the configuration the web app is compiled with.
 //
-// From the workspace root, while packages/libs/src/hono.ts still exists:
-//   python3 hono-exit-census.py . --endpoints | bun apps/api/scripts/snapshot-contract.ts
+// Run from the workspace root after changing the request or response type of an
+// endpoint the web app calls:
+//   bun apps/api/scripts/snapshot-contract.ts
+// To let the web app call another endpoint, first add it to
+// apps/api/src/contract.endpoints.txt.
 //
 // Writes apps/api/src/contract.ts (the Api type) and
 // apps/api/src/contract.equality.ts (one equality assertion per endpoint
 // against Hono's hc<AppType>). Both files are generated: never edit them by
-// hand, and both are excluded from Biome in biome.json. Re-run this script on
-// every API route or schema change; contract.equality.ts then fails
-// `bun run --filter @kaneo/api typecheck` if the snapshot drifts from Hono.
+// hand, and both are excluded from Biome in biome.json. While the snapshot
+// differs from Hono, `bun run --filter @kaneo/api typecheck` fails.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const EXPECTED_ENDPOINTS = 140;
+const ENDPOINTS_PATH = "apps/api/src/contract.endpoints.txt";
 const CONTRACT_PATH = "apps/api/src/contract.ts";
 const EQUALITY_PATH = "apps/api/src/contract.equality.ts";
 const HONO_VERSION = "4.12.31";
 
-const endpoints = readFileSync(0, "utf8").trim().split(/\r?\n/);
-if (
-  endpoints.length !== EXPECTED_ENDPOINTS ||
-  new Set(endpoints).size !== EXPECTED_ENDPOINTS
-) {
-  throw Error(
-    `Expected ${EXPECTED_ENDPOINTS} distinct census entries, got ${endpoints.length}`,
-  );
-}
+const endpoints = readFileSync(ENDPOINTS_PATH, "utf8").trim().split("\n");
 
 const config = ts.readConfigFile("apps/web/tsconfig.app.json", ts.sys.readFile);
 const { options } = ts.parseJsonConfigFileContent(
@@ -131,7 +124,9 @@ function renderTree(tree: Tree): string {
 
 // The equality file is a type-level test: it fails to compile when any
 // request, response, status or optional-argument shape differs from Hono's.
-let parity = `import type { Api, ClientResponse as NewResponse, InferRequestType, InferResponseType, JSONValue } from "./contract";
+let parity = `// Generated. An error here means contract.ts is out of date. From the workspace root run:
+//   bun apps/api/scripts/snapshot-contract.ts
+import type { Api, ClientResponse as NewResponse, InferRequestType, InferResponseType, JSONValue } from "./contract";
 import type { AppType } from "./index";
 import type { hc, ClientResponse, InferRequestType as OldReq, InferResponseType as OldRes } from "hono/client";
 

@@ -1,3 +1,5 @@
+// Generated. An error here means contract.ts is out of date. From the workspace root run:
+//   bun apps/api/scripts/snapshot-contract.ts
 import type { Api, ClientResponse as NewResponse, InferRequestType, InferResponseType, JSONValue } from "./contract";
 import type { AppType } from "./index";
 import type { hc, ClientResponse, InferRequestType as OldReq, InferResponseType as OldRes } from "hono/client";
