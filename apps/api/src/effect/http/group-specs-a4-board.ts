@@ -8,6 +8,7 @@ import { getBoardsEffect } from "../../board/controllers/get-boards";
 import { unarchiveBoardEffect } from "../../board/controllers/unarchive-board";
 import { updateBoardEffect } from "../../board/controllers/update-board";
 import { renameBoardKey } from "../../identity/rename-identity";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -45,7 +46,7 @@ export const boardSpec: GroupSpec = {
   id: "board",
   prefix: "/api/board",
   endpoints: [
-    {
+    checked<"GET", "/board">()({
       id: "getBoards",
       method: "GET",
       path: "/",
@@ -62,8 +63,8 @@ export const boardSpec: GroupSpec = {
           query?.includeArchived === "true",
           query?.teamId as string | undefined,
         ),
-    },
-    {
+    }),
+    checked<"POST", "/board">()({
       id: "createBoard",
       method: "POST",
       path: "/",
@@ -82,7 +83,7 @@ export const boardSpec: GroupSpec = {
           body.icon as string,
           body.slug as string,
         ),
-    },
+    }),
     {
       id: "renameBoardKey",
       method: "PUT",
@@ -95,15 +96,15 @@ export const boardSpec: GroupSpec = {
           renameBoardKey(params.id ?? "", organizationId, body.key as string),
         ),
     },
-    {
+    checked<"GET", "/board/:id">()({
       id: "getBoard",
       method: "GET",
       path: "/:id",
       orgSources: fromBoard,
       core: ({ params, organizationId }) =>
         getBoardEffect(params.id ?? "", organizationId),
-    },
-    {
+    }),
+    checked<"PUT", "/board/:id">()({
       id: "updateBoard",
       method: "PUT",
       path: "/:id",
@@ -123,8 +124,8 @@ export const boardSpec: GroupSpec = {
           body.defaultAssigneeId as string | null | undefined,
           body.defaultAssigneeTeamId as string | null | undefined,
         ),
-    },
-    {
+    }),
+    checked<"DELETE", "/board/:id">()({
       id: "deleteBoard",
       method: "DELETE",
       path: "/:id",
@@ -132,8 +133,8 @@ export const boardSpec: GroupSpec = {
       permission: { board: ["delete"] },
       core: ({ params, organizationId }) =>
         deleteBoardEffect(params.id ?? "", organizationId),
-    },
-    {
+    }),
+    checked<"PUT", "/board/:id/archive">()({
       id: "archiveBoard",
       method: "PUT",
       path: "/:id/archive",
@@ -141,7 +142,7 @@ export const boardSpec: GroupSpec = {
       permission: { board: ["update"] },
       core: ({ params, organizationId }) =>
         archiveBoardEffect(params.id ?? "", organizationId),
-    },
+    }),
     {
       id: "unarchiveBoard",
       method: "PUT",

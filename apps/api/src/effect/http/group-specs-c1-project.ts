@@ -37,6 +37,7 @@ import {
 } from "../../project/project-resource-projection";
 import { requireResourcePrivilege } from "../../resource-access";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";
 
@@ -177,7 +178,7 @@ export const projectSpec: GroupSpec = {
   id: "project",
   prefix: "/api/project",
   endpoints: [
-    {
+    checked<"GET", "/project/sidebar">()({
       id: "listProjectSidebar",
       method: "GET",
       path: "/sidebar",
@@ -186,8 +187,8 @@ export const projectSpec: GroupSpec = {
       permission: read,
       core: ({ organizationId, userId }) =>
         listProjectSidebarEffect(organizationId, userId),
-    },
-    {
+    }),
+    checked<"GET", "/project">()({
       id: "listProjectLedger",
       method: "GET",
       path: "/",
@@ -203,8 +204,8 @@ export const projectSpec: GroupSpec = {
           userId,
           query.includeArchived === "true",
         ),
-    },
-    {
+    }),
+    checked<"POST", "/project">()({
       id: "createProject",
       method: "POST",
       path: "/",
@@ -217,8 +218,8 @@ export const projectSpec: GroupSpec = {
           organizationId,
           createdBy: userId,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/project/resolve">()({
       id: "resolveProject",
       method: "GET",
       path: "/resolve",
@@ -227,8 +228,8 @@ export const projectSpec: GroupSpec = {
       permission: read,
       core: ({ organizationId, userId, query }) =>
         resolveProjectEffect(organizationId, query.slug as string, userId),
-    },
-    {
+    }),
+    checked<"GET", "/project/:id">()({
       id: "getProject",
       method: "GET",
       path: "/:id",
@@ -236,8 +237,8 @@ export const projectSpec: GroupSpec = {
       permission: read,
       core: ({ params, organizationId, userId }) =>
         getProjectEffect(organizationId, params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id">()({
       id: "updateProject",
       method: "PUT",
       path: "/:id",
@@ -250,8 +251,8 @@ export const projectSpec: GroupSpec = {
           updatedBy: userId,
           ...(body as v.InferOutput<typeof editSchema>),
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/slug">()({
       id: "renameProjectSlug",
       method: "PUT",
       path: "/:id/slug",
@@ -265,8 +266,8 @@ export const projectSpec: GroupSpec = {
           body.slug as string,
           userId,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/archive">()({
       id: "archiveProject",
       method: "PUT",
       path: "/:id/archive",
@@ -274,8 +275,8 @@ export const projectSpec: GroupSpec = {
       permission: update,
       core: ({ params, organizationId, userId }) =>
         archiveProjectEffect(params.id ?? "", organizationId, userId),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/unarchive">()({
       id: "unarchiveProject",
       method: "PUT",
       path: "/:id/unarchive",
@@ -283,8 +284,8 @@ export const projectSpec: GroupSpec = {
       permission: update,
       core: ({ params, organizationId, userId }) =>
         unarchiveProjectEffect(params.id ?? "", organizationId, userId),
-    },
-    {
+    }),
+    checked<"GET", "/project/:id/tickets">()({
       id: "listProjectTickets",
       method: "GET",
       path: "/:id/tickets",
@@ -292,8 +293,8 @@ export const projectSpec: GroupSpec = {
       permission: read,
       core: ({ params, organizationId, userId }) =>
         listProjectTicketsCtrlEffect(organizationId, params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"POST", "/project/:id/tickets">()({
       id: "addProjectTicket",
       method: "POST",
       path: "/:id/tickets",
@@ -313,8 +314,8 @@ export const projectSpec: GroupSpec = {
           userId,
         });
       },
-    },
-    {
+    }),
+    checked<"DELETE", "/project/:id/tickets/:taskId">()({
       id: "removeProjectTicket",
       method: "DELETE",
       path: "/:id/tickets/:taskId",
@@ -328,10 +329,10 @@ export const projectSpec: GroupSpec = {
             taskId: params.taskId ?? "",
             userId,
           }),
-          { ok: true },
+          { ok: true } as const,
         ),
-    },
-    {
+    }),
+    checked<"GET", "/project/:id/resources">()({
       id: "listProjectResources",
       method: "GET",
       path: "/:id/resources",
@@ -339,8 +340,8 @@ export const projectSpec: GroupSpec = {
       permission: read,
       core: ({ params, organizationId, userId }) =>
         listProjectResourcesEffect(organizationId, params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"POST", "/project/:id/resources">()({
       id: "createProjectResourceLink",
       method: "POST",
       path: "/:id/resources",
@@ -354,8 +355,8 @@ export const projectSpec: GroupSpec = {
           userId,
           ...(body as v.InferOutput<typeof linkSchema>),
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/resources/:linkId">()({
       id: "updateProjectResourceLink",
       method: "PUT",
       path: "/:id/resources/:linkId",
@@ -370,7 +371,7 @@ export const projectSpec: GroupSpec = {
           userId,
           ...(body as v.InferOutput<typeof linkEditSchema>),
         }),
-    },
+    }),
     {
       id: "deleteProjectResourceLink",
       method: "DELETE",
@@ -389,7 +390,7 @@ export const projectSpec: GroupSpec = {
           userId,
         }),
     },
-    {
+    checked<"GET", "/project/:id/milestones">()({
       id: "listProjectMilestones",
       method: "GET",
       path: "/:id/milestones",
@@ -402,8 +403,8 @@ export const projectSpec: GroupSpec = {
           params.id ?? "",
           userId,
         ),
-    },
-    {
+    }),
+    checked<"POST", "/project/:id/milestones">()({
       id: "createProjectMilestone",
       method: "POST",
       path: "/:id/milestones",
@@ -418,8 +419,8 @@ export const projectSpec: GroupSpec = {
           userId,
           body as v.InferOutput<typeof milestoneSchema>,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/milestones/:milestoneId">()({
       id: "updateProjectMilestone",
       method: "PUT",
       path: "/:id/milestones/:milestoneId",
@@ -435,8 +436,8 @@ export const projectSpec: GroupSpec = {
           userId,
           body as v.InferOutput<typeof milestoneEditSchema>,
         ),
-    },
-    {
+    }),
+    checked<"DELETE", "/project/:id/milestones/:milestoneId">()({
       id: "deleteProjectMilestone",
       method: "DELETE",
       path: "/:id/milestones/:milestoneId",
@@ -450,10 +451,10 @@ export const projectSpec: GroupSpec = {
             params.id ?? "",
             params.milestoneId ?? "",
           ),
-          { ok: true },
+          { ok: true } as const,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/milestones/:milestoneId/complete">()({
       id: "completeProjectMilestone",
       method: "PUT",
       path: "/:id/milestones/:milestoneId/complete",
@@ -467,8 +468,8 @@ export const projectSpec: GroupSpec = {
           params.milestoneId ?? "",
           userId,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/milestones/:milestoneId/reopen">()({
       id: "reopenProjectMilestone",
       method: "PUT",
       path: "/:id/milestones/:milestoneId/reopen",
@@ -482,8 +483,8 @@ export const projectSpec: GroupSpec = {
           params.milestoneId ?? "",
           userId,
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/tickets/:taskId">()({
       id: "assignProjectTicketMilestone",
       method: "PUT",
       path: "/:id/tickets/:taskId",
@@ -499,8 +500,8 @@ export const projectSpec: GroupSpec = {
           body.projectMilestoneId as string | null,
           userId,
         ),
-    },
-    {
+    }),
+    checked<"GET", "/project/:id/updates">()({
       id: "listProjectUpdates",
       method: "GET",
       path: "/:id/updates",
@@ -512,8 +513,8 @@ export const projectSpec: GroupSpec = {
           projectId: params.id ?? "",
           userId,
         }),
-    },
-    {
+    }),
+    checked<"POST", "/project/:id/updates">()({
       id: "createProjectUpdate",
       method: "POST",
       path: "/:id/updates",
@@ -526,8 +527,8 @@ export const projectSpec: GroupSpec = {
           userId,
           body: body as v.InferOutput<typeof updateSchema>,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/project/:id/updates/:updateId">()({
       id: "updateProjectUpdate",
       method: "PUT",
       path: "/:id/updates/:updateId",
@@ -541,8 +542,8 @@ export const projectSpec: GroupSpec = {
           userId,
           body: body as v.InferOutput<typeof updateSchema>,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/project/:id/updates/:updateId">()({
       id: "deleteProjectUpdate",
       method: "DELETE",
       path: "/:id/updates/:updateId",
@@ -554,6 +555,6 @@ export const projectSpec: GroupSpec = {
           updateId: params.updateId ?? "",
           userId,
         }),
-    },
+    }),
   ],
 };

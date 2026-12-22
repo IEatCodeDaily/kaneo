@@ -32,6 +32,7 @@ import {
 } from "../../organization-github/install-callback";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
 import { runRoute } from "../route";
+import { checked } from "./contract-guard";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
 import { wireValidationFailure } from "./wire";
 
@@ -70,14 +71,14 @@ export const notificationSpec: GroupSpec = {
   id: "notification",
   prefix: "/api/notification",
   endpoints: [
-    {
+    checked<"GET", "/notification">()({
       id: "listNotifications",
       method: "GET",
       path: "/",
       ...personal,
       core: ({ userId }) => getNotificationsEffect(userId),
-    },
-    {
+    }),
+    checked<"GET", "/notification/unread-count">()({
       id: "getUnreadNotificationCount",
       method: "GET",
       path: "/unread-count",
@@ -86,7 +87,7 @@ export const notificationSpec: GroupSpec = {
         Effect.map(getUnreadNotificationCountEffect(userId), (count) => ({
           count,
         })),
-    },
+    }),
     {
       id: "streamNotificationShape",
       method: "GET",
@@ -121,7 +122,7 @@ export const notificationSpec: GroupSpec = {
         });
       },
     },
-    {
+    checked<"PATCH", "/notification/:id/read">()({
       id: "markNotificationAsRead",
       method: "PATCH",
       path: "/:id/read",
@@ -129,8 +130,8 @@ export const notificationSpec: GroupSpec = {
       preGuards: [notificationId],
       core: ({ params, userId }) =>
         markNotificationAsReadEffect(params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"PATCH", "/notification/:id/unread">()({
       id: "markNotificationAsUnread",
       method: "PATCH",
       path: "/:id/unread",
@@ -138,21 +139,21 @@ export const notificationSpec: GroupSpec = {
       preGuards: [notificationId],
       core: ({ params, userId }) =>
         markNotificationAsReadEffect(params.id ?? "", userId, false),
-    },
-    {
+    }),
+    checked<"PATCH", "/notification/read-all">()({
       id: "markAllNotificationsAsRead",
       method: "PATCH",
       path: "/read-all",
       ...personal,
       core: ({ userId }) => markAllNotificationsAsReadEffect(userId),
-    },
-    {
+    }),
+    checked<"DELETE", "/notification/clear-all">()({
       id: "clearAllNotifications",
       method: "DELETE",
       path: "/clear-all",
       ...personal,
       core: ({ userId }) => clearNotificationsEffect(userId),
-    },
+    }),
     {
       id: "deleteNotification",
       method: "DELETE",
