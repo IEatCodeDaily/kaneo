@@ -712,15 +712,14 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     );
     expect(
       await compare(
-        "/api/team/missing-team/effective-members?organizationId=" +
-          org,
+        "/api/team/missing-team/effective-members?organizationId=" + org,
         json("GET"),
         404,
       ),
     ).toBe("Team not found");
-    expect(
-      await compare("/api/team/hierarchy", json("GET"), 400),
-    ).toContain('"success":false');
+    expect(await compare("/api/team/hierarchy", json("GET"), 400)).toContain(
+      '"success":false',
+    );
 
     const { user: outsider } = await seed("admin");
     mockAuthenticatedSession(outsider);
@@ -756,11 +755,10 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
   it("replays the team avatar lifecycle per face", async () => {
     await lifecycle("/api/team", async (send, org) => {
       const team = await seedTeam(org, "Platform");
-      const saved = await send<{ url: string }>(
-        "PUT",
-        `/${team.id}/avatar`,
-        { contentType: "image/png", data: PNG_1X1 },
-      );
+      const saved = await send<{ url: string }>("PUT", `/${team.id}/avatar`, {
+        contentType: "image/png",
+        data: PNG_1X1,
+      });
       expect(saved.url).toContain("/api/team/avatar/");
       expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
         deleted: true,
@@ -847,7 +845,11 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     expect(
       await compare(
         base,
-        json("PUT", { principalType: "group", principalId: member.id, privilege: "view" }),
+        json("PUT", {
+          principalType: "group",
+          principalId: member.id,
+          privilege: "view",
+        }),
         400,
       ),
     ).toContain('"success":false');
@@ -877,9 +879,9 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       ),
     ).toContain('"success":false');
 
-    expect(
-      await compare(`${base}/org-privilege`, json("GET"), 200),
-    ).toBe('{"orgPrivilege":null}');
+    expect(await compare(`${base}/org-privilege`, json("GET"), 200)).toBe(
+      '{"orgPrivilege":null}',
+    );
     expect(
       await compare(
         `${base}/org-privilege`,
@@ -887,9 +889,9 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         200,
       ),
     ).toBe('{"orgPrivilege":"view"}');
-    expect(
-      await compare(`${base}/org-privilege`, json("GET"), 200),
-    ).toBe('{"orgPrivilege":"view"}');
+    expect(await compare(`${base}/org-privilege`, json("GET"), 200)).toBe(
+      '{"orgPrivilege":"view"}',
+    );
     expect(
       await compare(
         `${base}/org-privilege`,
@@ -912,9 +914,9 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       ),
     ).toBe("Resource not found");
 
-    expect(
-      await compare(`${base}/${randomUUID()}`, json("DELETE"), 404),
-    ).toBe("Grant not found");
+    expect(await compare(`${base}/${randomUUID()}`, json("DELETE"), 404)).toBe(
+      "Grant not found",
+    );
     expect(
       await compare(
         base,
@@ -1052,11 +1054,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     ) as { configs: unknown[]; teams: { id: string }[] };
     expect(listed.configs).toEqual([]);
     expect(listed.teams.map((team) => team.id)).toContain(oidcTeam.id);
-    const saved = await compare(
-      "/api/oidc-team-sync",
-      json("PUT", body),
-      200,
-    );
+    const saved = await compare("/api/oidc-team-sync", json("PUT", body), 200);
     expect(saved).toContain(`"claimPath":"roles"`);
     expect(saved).toContain(`"teamId":"${oidcTeam.id}"`);
     expect(
@@ -1133,11 +1131,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       '{"idToken":"wire-id-token"}',
     );
     const identities = JSON.parse(
-      await compare(
-        "/api/account-authentication/identities",
-        json("GET"),
-        200,
-      ),
+      await compare("/api/account-authentication/identities", json("GET"), 200),
     ) as {
       identities: { providerId: string; providerName: string }[];
       providers: unknown[];

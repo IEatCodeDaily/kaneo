@@ -49,12 +49,12 @@ import {
 import getSettings from "../../utils/get-settings";
 import { isInstanceAdmin } from "../../utils/is-instance-admin";
 import type { GroupSpec } from "./group-factory";
-import type { WireEndpointConfig } from "./wire-executor";
 import {
   JSON_BODY_CONTENT_TYPE,
   wireJson,
   wireValidationFailure,
 } from "./wire";
+import type { WireEndpointConfig } from "./wire-executor";
 
 /**
  * F2-final wave C5 (KFL-438): the small contract groups — agent, ai, team,
@@ -112,7 +112,9 @@ const assertSingleOrgMode = () => {
   }
 };
 
-const assertInstanceAdmin = async (context: Parameters<Probe>[0]["context"]) => {
+const assertInstanceAdmin = async (
+  context: Parameters<Probe>[0]["context"],
+) => {
   if (!(await isInstanceAdmin(context))) {
     throw new HTTPException(403, {
       message: "Instance administrator required",
@@ -266,9 +268,8 @@ export const agentSpec: GroupSpec = {
       orgSources: noSources,
       orgAccess: false,
       core: ({ params, userId }) =>
-        Effect.map(
-          rotateAgentTokenEffect(params.id ?? "", userId),
-          (result) => wireJson(result, 201),
+        Effect.map(rotateAgentTokenEffect(params.id ?? "", userId), (result) =>
+          wireJson(result, 201),
         ),
     },
     {
@@ -277,8 +278,7 @@ export const agentSpec: GroupSpec = {
       path: "/:id",
       orgSources: noSources,
       orgAccess: false,
-      core: ({ params, userId }) =>
-        deleteAgentEffect(params.id ?? "", userId),
+      core: ({ params, userId }) => deleteAgentEffect(params.id ?? "", userId),
     },
     {
       id: "saveAgentAvatar",

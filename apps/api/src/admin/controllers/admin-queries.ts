@@ -91,37 +91,37 @@ export const adminStatusEffect = Effect.fn("admin.status")(function* () {
   };
 });
 
-export const listAdminOrganizationsEffect = Effect.fn("admin.listOrganizations")(
-  function* () {
-    const database = yield* Database;
-    return yield* database.query((db) =>
-      db
-        .select({
-          id: schema.organizationTable.id,
-          name: schema.organizationTable.name,
-          slug: schema.organizationTable.slug,
-          reposEnabled: schema.organizationTable.reposEnabled,
-          createdAt: schema.organizationTable.createdAt,
-          memberCount: sql<number>`count(distinct ${schema.organizationMemberTable.id})::int`,
-          githubInstallationCount: sql<number>`count(distinct ${schema.organizationGithubInstallationTable.id})::int`,
-        })
-        .from(schema.organizationTable)
-        .leftJoin(
-          schema.organizationMemberTable,
-          eq(
-            schema.organizationMemberTable.organizationId,
-            schema.organizationTable.id,
-          ),
-        )
-        .leftJoin(
-          schema.organizationGithubInstallationTable,
-          eq(
-            schema.organizationGithubInstallationTable.organizationId,
-            schema.organizationTable.id,
-          ),
-        )
-        .groupBy(schema.organizationTable.id)
-        .orderBy(schema.organizationTable.name),
-    );
-  },
-);
+export const listAdminOrganizationsEffect = Effect.fn(
+  "admin.listOrganizations",
+)(function* () {
+  const database = yield* Database;
+  return yield* database.query((db) =>
+    db
+      .select({
+        id: schema.organizationTable.id,
+        name: schema.organizationTable.name,
+        slug: schema.organizationTable.slug,
+        reposEnabled: schema.organizationTable.reposEnabled,
+        createdAt: schema.organizationTable.createdAt,
+        memberCount: sql<number>`count(distinct ${schema.organizationMemberTable.id})::int`,
+        githubInstallationCount: sql<number>`count(distinct ${schema.organizationGithubInstallationTable.id})::int`,
+      })
+      .from(schema.organizationTable)
+      .leftJoin(
+        schema.organizationMemberTable,
+        eq(
+          schema.organizationMemberTable.organizationId,
+          schema.organizationTable.id,
+        ),
+      )
+      .leftJoin(
+        schema.organizationGithubInstallationTable,
+        eq(
+          schema.organizationGithubInstallationTable.organizationId,
+          schema.organizationTable.id,
+        ),
+      )
+      .groupBy(schema.organizationTable.id)
+      .orderBy(schema.organizationTable.name),
+  );
+});
