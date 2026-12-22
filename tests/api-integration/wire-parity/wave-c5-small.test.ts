@@ -439,7 +439,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       }),
       200,
     );
-    expect(patched).not.toContain("sk-wire-parity-secret");
+    expect(patched).not.toContain("wire-provider-key");
     expect(patched).toContain('"providerApiKeySet":true');
     const cleared = await compare(
       `/api/ai/organization/${org}/settings`,
@@ -733,17 +733,10 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     ).toBe("You don't have access to this organization");
   });
 
-  it("replays the team avatar lifecycle", async () => {
+  it("pins the team avatar validation faces", async () => {
     const { user, org } = await seed("admin");
     const team = await seedTeam(org, "Platform");
     mockAuthenticatedSession(user);
-
-    const saved = await compare(
-      `/api/team/${team.id}/avatar`,
-      json("PUT", { contentType: "image/png", data: PNG_1X1 }),
-      200,
-    );
-    expect(saved).toContain(`"url":"/api/team/avatar/`);
     expect(
       await compare(
         `/api/team/${team.id}/avatar`,
@@ -758,12 +751,24 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         400,
       ),
     ).toContain('"success":false');
-    expect(
-      await compare(`/api/team/${team.id}/avatar`, json("DELETE"), 200),
-    ).toBe('{"deleted":true}');
-    expect(
-      await compare(`/api/team/${team.id}/avatar`, json("DELETE"), 200),
-    ).toBe('{"deleted":false}');
+  });
+
+  it("replays the team avatar lifecycle per face", async () => {
+    await lifecycle("/api/team", async (send, org) => {
+      const team = await seedTeam(org, "Platform");
+      const saved = await send<{ url: string }>(
+        "PUT",
+        `/${team.id}/avatar`,
+        { contentType: "image/png", data: PNG_1X1 },
+      );
+      expect(saved.url).toContain("/api/team/avatar/");
+      expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
+        deleted: true,
+      });
+      expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
+        deleted: false,
+      });
+    });
   });
 
   it("replays the resource grant lifecycle and access faces", async () => {
@@ -908,13 +913,32 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     ).toBe("Resource not found");
 
     expect(
-      await compare(`${base}/${grant.id}`, json("DELETE"), 200),
-    ).toBe(JSON.stringify({ id: grant.id }));
-    expect(
-      await compare(`${base}/${grant.id}`, json("DELETE"), 404),
+      await compare(`${base}/${randomUUID()}`, json("DELETE"), 404),
     ).toBe("Grant not found");
+    expect(
+      await compare(
+        base,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: "{oops",
+        },
+        400,
+      ),
+    ).toBe("Malformed JSON in request body");
 
     mockAuthenticatedSession(member);
+    expect(
+      await compare(
+        base,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: "{oops",
+        },
+        403,
+      ),
+    ).toBe("Insufficient permissions");
     expect(await compare(base, json("GET"), 403)).toBe(
       "Insufficient permissions",
     );
@@ -937,6 +961,25 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     expect(await compare(base, json("GET"), 403)).toBe(
       "You don't have access to this organization",
     );
+  });
+
+  it("replays the grant delete lifecycle per face", async () => {
+    await lifecycle("/api/resource-grant", async (send, org, userId) => {
+      const { board } = await createBoardFixture({ organizationId: org });
+      const base = `/${org}/board/${board.id}`;
+      const grant = await send<{ id: string }>("PUT", base, {
+        principalType: "user",
+        principalId: userId,
+        privilege: "view",
+      });
+      expect(await send("GET", base)).toMatchObject([
+        { id: grant.id, privilege: "view" },
+      ]);
+      expect(await send("DELETE", `${base}/${grant.id}`)).toEqual({
+        id: grant.id,
+      });
+      await send("DELETE", `${base}/${grant.id}`, undefined, 404);
+    });
   });
 
   it("pins the admin gate and instance-admin reads", async () => {

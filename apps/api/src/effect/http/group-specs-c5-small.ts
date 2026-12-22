@@ -72,10 +72,10 @@ import {
  * - mcp (13 routes): bespoke bearer/session auth; the global auth middleware
  *   skips /api/mcp, so the executor's authenticateApiRequest would 401 every
  *   request. Needs an executor auth hook.
- * - config (1 route): mounted at index.ts:672, BEFORE the wire-dispatch block
- *   at index.ts:847, so hono matches the config router first and the dispatch
+ * - config (1 route): mounted at index.ts:682, BEFORE the wire-dispatch block
+ *   at index.ts:857, so hono matches the config router first and the dispatch
  *   middleware never runs. Needs the mount moved after the wire block.
- * - GET /api/team/avatar/:id (binary, public): mounted inline at index.ts:578,
+ * - GET /api/team/avatar/:id (binary, public): mounted inline at index.ts:588,
  *   also before the wire-dispatch block. Same fix as config.
  * - scheduler: no HTTP routes (4 crons only) — nothing to serve.
  *
@@ -118,6 +118,12 @@ const assertInstanceAdmin = async (context: Parameters<Probe>[0]["context"]) => 
       message: "Instance administrator required",
     });
   }
+};
+
+/** admin's group gate, replayed at the probe position (preGuards carry the
+ * oidc single-org 404, which hono runs before the admin check). */
+const instanceAdminGate: Probe = async ({ context }) => {
+  await assertInstanceAdmin(context);
 };
 
 /** validator("param", ...) replay. hono runs the route validators after a
