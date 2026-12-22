@@ -39,7 +39,9 @@ import type { WireEndpointConfig } from "./wire-executor";
  * whenever the parameter type mentions a conditional in the inferred type.
  */
 
-// Hono 4.12.31 utils/types.d.ts (JSONParsed), MIT notice kept as required.
+// Adapted from Hono 4.12.31 utils/types.d.ts (JSONParsed), MIT notice kept as
+// required. Hono maps bigint to never, which disappears from a union such as
+// `bigint | null`; here it becomes a type that fits no contract field.
 /*
 MIT License
 
@@ -63,6 +65,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+type NotJson = { readonly notJson: "bigint" };
 type InvalidToNull<T> = T extends InvalidJSONValue ? null : T;
 type IsInvalid<T> = T extends InvalidJSONValue ? true : false;
 type OmitSymbolKeys<T> = {
@@ -99,8 +102,8 @@ type JSONParsed<T> = T extends { toJSON(): infer J }
                   : JSONParsed<T[K]>;
               }
             : T extends unknown
-              ? T extends bigint | ReadonlyArray<bigint>
-                ? never
+              ? T extends bigint
+                ? NotJson
                 : JSONValue
               : never;
 
@@ -187,6 +190,8 @@ type PathParams<P extends string> = {
  * Every key of the expected body must exist in the actual body (optional
  * keys included). Plain assignability misses a removed optional key, so the
  * keys are walked separately; index signatures are left to assignability.
+ * `any` is assignable to everything, so it only fits where the contract has
+ * `any` or `unknown` too.
  * Depth is capped: recursive JSON types (jsonb columns) never terminate, and
  * a body nested deeper than the cap still has its top-level keys checked.
  */
@@ -194,15 +199,17 @@ type KeysFit<
   Expected,
   Actual,
   D extends readonly unknown[] = [],
-> = D["length"] extends 6
+> = unknown extends Expected
   ? true
-  : unknown extends Expected
-    ? true
-    : [Expected] extends [never]
+  : 0 extends 1 & Actual
+    ? { expected: Expected; got: "any" }
+    : D["length"] extends 6
       ? true
-      : Expected extends unknown
-        ? KeysFitMember<Expected, Actual, [...D, 0]>
-        : never;
+      : [Expected] extends [never]
+        ? true
+        : Expected extends unknown
+          ? KeysFitMember<Expected, Actual, [...D, 0]>
+          : never;
 
 /** One expected member fits when at least one actual member carries its keys. */
 type KeysFitMember<Expected, Actual, D extends readonly unknown[]> = (
@@ -242,7 +249,7 @@ type KeysFitOne<Expected, Actual, D extends readonly unknown[]> =
         : { expected: Expected; got: Actual }
       : true;
 
-type BodyDrift<A, Expected> = [A] extends [never]
+export type BodyDrift<A, Expected> = [A] extends [never]
   ? { body: "core returns never" }
   : unknown extends A
     ? { body: "core returns any or unknown" }

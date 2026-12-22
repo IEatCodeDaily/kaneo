@@ -107,10 +107,11 @@ const exceptions: ReadonlyArray<{
 // Scan the spec sources for guard lines: `checked<"GET", "/board">()` (and
 // checkedRaw for the handwritten label/column groups), with a third
 // "late-body" type argument on the endpoints whose body is checked later.
-// Reading source keeps the guard a pure type identity: it marks nothing at
-// runtime.
+// Reading source keeps the guard free of runtime marks. The match is anchored
+// to a line that starts with the call, as Biome formats it, so a comment or a
+// helper with a similar name does not count as a guard.
 const wrapperRe =
-  /(checkedRaw|checked)<"([A-Z]+)", "([^"]+)"(?:, "late-body")?>/g;
+  /^[ \t]*(checkedRaw|checked)<"([A-Z]+)", "([^"]+)"(?:, "late-body")?>\(\)\(\{$/gm;
 const fullyWrapped = new Set<string>();
 const lateBodyWrapped = new Set<string>();
 for (const file of readdirSync(httpDir).sort()) {
