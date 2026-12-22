@@ -1,12 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
-  const holder = { current: null as null | { octokit: unknown } };
+  const holder = { current: null as unknown };
+  const dbHolder = { current: {} as unknown };
   return {
     get: () => holder.current,
     set: (value: unknown) => {
-      holder.current = value as null | { octokit: unknown };
+      holder.current = value;
     },
+    getDb: () => dbHolder.current,
+    setDb: (value: unknown) => {
+      dbHolder.current = value;
+    },
+  };
+});
+
+vi.mock("../../database", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    get default() {
+      return state.getDb();
+    },
+    getDatabase: state.getDb,
   };
 });
 
@@ -28,7 +45,8 @@ const failureOf = async (run: () => Promise<unknown>) =>
 
 const installation = (id: number, login: string) => ({
   id,
-  account: { login, type: "Organization" },
+  login,
+  type: "Organization",
 });
 
 const repo = (id: number, fullName: string, updatedAt: string) => ({
@@ -47,8 +65,7 @@ const repo = (id: number, fullName: string, updatedAt: string) => ({
   updated_at: updatedAt,
 });
 
-const makeApp = (octokit: unknown) => ({
-  octokit,
+const makeApp = () => ({
   getInstallationOctokit: (installationId: number) =>
     Promise.resolve({
       rest: { apps: { listReposAccessibleToInstallation: vi.fn() } },
@@ -68,21 +85,17 @@ describe("listUserRepositories parity", () => {
   });
 
   it("500s when the GitHub app is not configured", async () => {
-    const error = await failureOf(() => listUserRepositories());
+    const error = await failureOf(() => listUserRepositories("u1"));
     expect(error?.status ?? error?.constructor?.status).toBe(500);
     expect(error?.message).toBe("GitHub app not configured");
   });
 
   it("lists, dedupes and sorts repositories across installations", async () => {
-    const listInstallations = vi.fn().mockResolvedValue({
-      data: [installation(1, "acme"), installation(2, "beta")],
-    });
-    state.set(
-      makeApp({ rest: { apps: { listInstallations } } }) as unknown as {
-        octokit: unknown;
-      },
+    state.setDb(
+      fakeDb({ select: [installation(1, "acme"), installation(2, "beta")] }),
     );
-    const result = (await listUserRepositories()) as {
+    state.set(makeApp());
+    const result = (await listUserRepositories("u1")) as {
       repositories: Array<{ id: number; installation_id: number }>;
       installations: Array<{ id: number; repositories: string[] }>;
       total: number;
@@ -98,14 +111,11 @@ describe("listUserRepositories parity", () => {
   });
 
   it("keeps the installation listed when its repo fetch fails", async () => {
-    const listInstallations = vi
-      .fn()
-      .mockResolvedValue({ data: [installation(7, "ghost")] });
-    const app = makeApp({ rest: { apps: { listInstallations } } });
-    (app as { getInstallationOctokit: unknown }).getInstallationOctokit = () =>
-      Promise.reject(new Error("revoked"));
-    state.set(app as unknown as { octokit: unknown });
-    const result = (await listUserRepositories()) as {
+    state.setDb(fakeDb({ select: [installation(7, "ghost")] }));
+    state.set({
+      getInstallationOctokit: () => Promise.reject(new Error("revoked")),
+    });
+    const result = (await listUserRepositories("u1")) as {
       repositories: unknown[];
       installations: Array<{ id: number; repositories: string[] }>;
     };
@@ -117,19 +127,5 @@ describe("listUserRepositories parity", () => {
         repositories: [],
       },
     ]);
-  });
-
-  it("500s with the stable message when listing installations fails", async () => {
-    const listInstallations = vi
-      .fn()
-      .mockRejectedValue(new Error("rate limited"));
-    state.set(
-      makeApp({ rest: { apps: { listInstallations } } }) as unknown as {
-        octokit: unknown;
-      },
-    );
-    const error = await failureOf(() => listUserRepositories());
-    expect(error?.status ?? error?.constructor?.status).toBe(500);
-    expect(error?.message).toBe("Failed to fetch repositories from GitHub");
   });
 });

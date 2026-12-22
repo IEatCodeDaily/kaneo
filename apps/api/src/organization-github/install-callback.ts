@@ -6,8 +6,10 @@ import { auth } from "../auth";
 import { organizationGithubInstallationTable } from "../database/schema";
 import { Database } from "../database/service";
 import { getGithubApp } from "../plugins/github/utils/github-app";
+import { listAdministeredInstallationsEffect } from "./controllers/list-administered-installations";
 import {
   GithubAppNotConfiguredError,
+  GithubInstallationForbiddenError,
   GithubInstallationNoAccountError,
 } from "./errors";
 
@@ -65,13 +67,27 @@ export function parseInstallState(
   return state;
 }
 
+/**
+ * Links a GitHub App installation to an organization. The ownership check lives
+ * here so that no route can skip it: installation ids are guessable, and the
+ * install callback takes one from the URL.
+ */
 export const saveOrganizationInstallationEffect = Effect.fn(
   "organizationGithub.saveInstallation",
-)(function* (organizationId: string, installationId: number) {
+)(function* (organizationId: string, installationId: number, userId: string) {
   const app = getGithubApp();
   if (!app) {
     return yield* new GithubAppNotConfiguredError({
       message: "GitHub App is not configured",
+    });
+  }
+  const administered = yield* listAdministeredInstallationsEffect({
+    organizationId,
+    userId,
+  });
+  if (!administered.some((i) => i.id === installationId)) {
+    return yield* new GithubInstallationForbiddenError({
+      message: "You do not administer this GitHub App installation",
     });
   }
   // Declared delta (review F2): an octokit rejection still fails with 500,
@@ -127,13 +143,14 @@ export const saveOrganizationInstallationEffect = Effect.fn(
   return saved;
 });
 
-/** Promise boundary (same signature as before the migration). */
+/** Promise boundary. */
 export const saveOrganizationInstallation = (
   organizationId: string,
   installationId: number,
+  userId: string,
 ) =>
   Effect.runPromise(
-    saveOrganizationInstallationEffect(organizationId, installationId),
+    saveOrganizationInstallationEffect(organizationId, installationId, userId),
   );
 
 function connectionsRedirect(
@@ -164,7 +181,11 @@ export async function handleOrganizationGithubInstallCallback(c: Context) {
   if (!session?.user || session.user.id !== state.userId)
     return connectionsRedirect(state.organizationId, "failed");
   try {
-    await saveOrganizationInstallation(state.organizationId, installationId);
+    await saveOrganizationInstallation(
+      state.organizationId,
+      installationId,
+      state.userId,
+    );
     return connectionsRedirect(state.organizationId, "connected");
   } catch {
     return connectionsRedirect(state.organizationId, "failed");

@@ -189,14 +189,6 @@ const installGitHubAppMock = () => {
     octokit: {
       rest: {
         apps: {
-          listInstallations: vi.fn().mockResolvedValue({
-            data: [
-              {
-                id: 42,
-                account: { login: "octo", type: "User" },
-              },
-            ],
-          }),
           getRepoInstallation: vi.fn().mockResolvedValue({
             data: { id: 42, permissions: { issues: "write" } },
           }),
@@ -279,6 +271,16 @@ describe("API integration: F2-final wave B1 wire parity (integrations)", () => {
     const boardB = await createBoardFixture({
       organizationId: memberB.organization.id,
     });
+
+    await db.insert(schema.organizationGithubInstallationTable).values(
+      [memberA, memberB].map(({ organization }) => ({
+        organizationId: organization.id,
+        installationId: 42,
+        accountId: 1,
+        accountLogin: "octo",
+        accountType: "User",
+      })),
+    );
 
     await pair(
       "github app-info",

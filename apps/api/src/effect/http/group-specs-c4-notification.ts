@@ -23,11 +23,13 @@ import {
   toInstallationResponse,
 } from "../../organization-github/controllers/list-administered-installations";
 import {
-  connectOrganizationInstallationEffect,
   deleteOrganizationInstallationEffect,
   listOrganizationInstallationsEffect,
 } from "../../organization-github/controllers/wire-faces";
-import { buildOrganizationGithubInstallUrl } from "../../organization-github/install-callback";
+import {
+  buildOrganizationGithubInstallUrl,
+  saveOrganizationInstallationEffect,
+} from "../../organization-github/install-callback";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
 import { runRoute } from "../route";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
@@ -318,7 +320,7 @@ export const organizationGithubSpec: GroupSpec = {
           });
       },
       core: ({ body, userId }) =>
-        connectOrganizationInstallationEffect(
+        saveOrganizationInstallationEffect(
           body.organizationId as string,
           body.installationId as number,
           userId,
