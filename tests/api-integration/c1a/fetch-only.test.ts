@@ -11,9 +11,10 @@ import {
   it,
   vi,
 } from "vitest";
-import { createFetch, serveGroup } from "../../../apps/api/src/app-fetch";
+import { serveGroup } from "../../../apps/api/src/app-fetch";
 import { BoardNotFoundError } from "../../../apps/api/src/board/errors";
 import db, { schema } from "../../../apps/api/src/database";
+import { upgradeSocket } from "../../../apps/api/src/ws/upgrade";
 import {
   mockAnonymousSession,
   mockAuthenticatedSession,
@@ -22,7 +23,7 @@ import {
   ensureTestDatabaseMigrated,
   resetTestDatabase,
 } from "../helpers/database";
-import { type Face, honoFace } from "../helpers/faces";
+import { fetchFace, honoFace } from "../helpers/faces";
 import {
   createBoardFixture,
   createOrganizationMember,
@@ -34,12 +35,6 @@ import {
  */
 
 const captured = () => vi.mocked(Sentry.captureException);
-
-const fetchFace = (): Face => {
-  const fetch = createFetch();
-  return (path, init) =>
-    fetch(new Request(new URL(path, "http://localhost"), init));
-};
 
 describe("API integration: C1a pins (new path only)", () => {
   beforeAll(ensureTestDatabaseMigrated);
@@ -71,9 +66,7 @@ describe("API integration: C1a pins (new path only)", () => {
 
     const head = await face(`/api/board/${board.id}`, { method: "HEAD" });
     expect(head.status).toBe(get.status);
-    expect(head.headers.get("content-type")).toBe(
-      get.headers.get("content-type"),
-    );
+    expect([...head.headers]).toEqual([...get.headers]);
     expect(await head.text()).toBe("");
   });
 
@@ -105,26 +98,26 @@ describe("API integration: C1a pins (new path only)", () => {
       expect(failures(), method).toHaveLength(1);
       expect(captured(), method).toHaveBeenCalledTimes(1);
       expect(captured().mock.calls[0]?.[0], method).toBe(boom);
-    }
 
-    captured().mockClear();
-    errors.mockClear();
-    const unmarked = await serveGroup(
-      { matches: () => true, serve: async () => new Response("ok") },
-      new Request("http://localhost/api/thing"),
-    );
-    expect(unmarked.status).toBe(500);
-    expect(await unmarked.json()).toEqual({
-      message: "Internal Server Error",
-      error: "Effect HttpApi face failed before a face response",
-    });
-    expect(failures()).toHaveLength(1);
-    expect(captured()).toHaveBeenCalledTimes(1);
-    const first = captured().mock.calls[0]?.[0];
-    expect(first).toBeInstanceOf(Error);
-    expect((first as Error).message).toBe(
-      "Effect HttpApi face failed before a face response",
-    );
+      captured().mockClear();
+      errors.mockClear();
+      const unmarked = await serveGroup(
+        { matches: () => true, serve: async () => new Response("ok") },
+        new Request("http://localhost/api/thing", { method }),
+      );
+      expect(unmarked.status, method).toBe(500);
+      expect(await unmarked.json(), method).toEqual({
+        message: "Internal Server Error",
+        error: "Effect HttpApi face failed before a face response",
+      });
+      expect(failures(), method).toHaveLength(1);
+      expect(captured(), method).toHaveBeenCalledTimes(1);
+      const first = captured().mock.calls[0]?.[0];
+      expect(first, method).toBeInstanceOf(Error);
+      expect((first as Error).message, method).toBe(
+        "Effect HttpApi face failed before a face response",
+      );
+    }
 
     // A tagged error keeps its status and is not reported.
     captured().mockClear();
@@ -170,9 +163,40 @@ describe("API integration: C1a pins (new path only)", () => {
     expect((await face("/api/%68ealth")).status).toBe(404);
     expect((await honoFace()("/api/%68ealth")).status).toBe(200);
 
+    // Unchanged where a parameter route matches the raw path too: the group's
+    // own router decodes it, on both faces.
+    for (const each of [face, honoFace()]) {
+      expect((await each("/api/invitation/%70ending")).status).toBe(200);
+    }
+
     // Difference 5: /api/%6dcp/unknown no longer skips authentication.
     mockAnonymousSession();
     expect((await face("/api/%6dcp/unknown")).status).toBe(401);
     expect((await honoFace()("/api/%6dcp/unknown")).status).toBe(404);
+  });
+
+  it("a refused socket never reaches server.upgrade", async () => {
+    const member = await createOrganizationMember({ role: "owner" });
+    const outsider = await createOrganizationMember({ role: "owner" });
+    const { board } = await createBoardFixture({
+      organizationId: member.organization.id,
+    });
+    const upgrade = vi.fn(() => true);
+    const open = (id: string) =>
+      upgradeSocket(new Request(`http://localhost/api/ws/${id}`), id, {
+        upgrade,
+      } as unknown as Bun.Server<unknown>);
+
+    mockAnonymousSession();
+    await expect(open("user")).rejects.toMatchObject({ status: 401 });
+    await expect(open(board.id)).rejects.toMatchObject({ status: 401 });
+    mockAuthenticatedSession(outsider.user);
+    await expect(open(board.id)).rejects.toMatchObject({ status: 403 });
+    expect(upgrade).not.toHaveBeenCalled();
+
+    mockAuthenticatedSession(member.user);
+    await open("user");
+    await open(board.id);
+    expect(upgrade).toHaveBeenCalledTimes(2);
   });
 });

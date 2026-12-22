@@ -136,6 +136,22 @@ describe("API integration: C1a pins (both faces)", () => {
     }
   });
 
+  it("a malformed escape in an id leaves the valid ones around it decoded", async () => {
+    const { organization } = await createOrganizationMember();
+    await db.insert(schema.boardTable).values({
+      id: "a%zz",
+      organizationId: organization.id,
+      name: "Odd id",
+      slug: "ODD",
+      isPublic: true,
+    });
+    for (const [name, face] of bothFaces()) {
+      const res = await face("/api/public-board/%61%zz");
+      expect(res.status, name).toBe(200);
+      expect((await readJson(res)).id, name).toBe("a%zz");
+    }
+  });
+
   it("pin 3: the three public routes answer for real and unknown ids", async () => {
     const { user, organization } = await createOrganizationMember({
       role: "owner",

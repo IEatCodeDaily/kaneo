@@ -7,11 +7,8 @@ import { vi } from "vitest";
  * file under tests/ never intercepts the app's own import: on-error.ts keeps
  * the real (uninitialized, silently no-op) package. Aliasing the specifier in
  * vitest.integration.config.ts (same pattern as @kaneo/email) gives every
- * importer this spy module instead.
+ * importer this spy module instead. Only what the app uses is here, so a new
+ * use fails loudly instead of being skipped.
  */
 export const init = vi.fn();
-export const isInitialized = vi.fn(() => true);
 export const captureException = vi.fn();
-export const captureMessage = vi.fn();
-export const flush = vi.fn(async () => true);
-export const withScope = vi.fn();

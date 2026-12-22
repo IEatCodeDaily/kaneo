@@ -17,8 +17,8 @@ describe("API integration: C1a pin 13 (route census)", () => {
     const edge = edgeRoutes().map(
       (route) => `${route.method === "*" ? "ALL" : route.method} ${route.path}`,
     );
-    // The websocket routes are upgraded before any route table: app-fetch's
-    // /api branch calls upgradeSocket for /api/ws/user and /api/ws/:boardId.
+    // The websocket routes are in no table: the /api branch of app-fetch calls
+    // upgradeSocket for them after authentication. server.test.ts covers them.
     const upgraded = ["GET /api/ws/user", "GET /api/ws/:boardId"];
     const known = new Set([...effectRoutes, ...edge, ...upgraded]);
 

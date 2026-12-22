@@ -69,7 +69,12 @@ import {
   matchesLabelRoute,
   registerFactoryGroup,
 } from "./effect/http/serve";
-import { wireJson, wireNotFound, wireText } from "./effect/http/wire";
+import {
+  tryDecode,
+  wireJson,
+  wireNotFound,
+  wireText,
+} from "./effect/http/wire";
 import { handleGiteaWebhookRoute } from "./gitea-integration";
 import { handleGitHubDelegationCallback } from "./github-delegation";
 import { handleGithubWebhookRoute } from "./github-integration";
@@ -103,14 +108,13 @@ import { upgradeSocket } from "./ws/upgrade";
 /*
   C1a: the plain fetch path for the Kaneo API, built NEXT TO the Hono app
   (legacy-hono-app.ts) and not used in production yet. C1b switches
-  createServer to it and deletes the Hono composition.
+  createServer to it; the Hono composition goes later, after a clean soak.
 
   Every answer here is meant to be byte-identical to the Hono app today:
   - CORS runs first on every request and answers preflights before the
     cross-site cookie guard sees them.
-  - HEAD is dispatched as GET: edge handlers get the original HEAD request,
-    group faces and authentication see a GET clone, and the body is dropped
-    at the end.
+  - HEAD is dispatched as GET: a group face sees a GET clone, everything else
+    gets the original request, and the body is dropped at the end.
   - Paths outside the edge table are matched against the Effect faces with
     the RAW pathname (no percent-decoding): a face answers with the same
     matcher the Hono wire middleware uses, and a miss goes through the same
@@ -159,21 +163,17 @@ const edgePattern = (path: string): RegExp => {
   return new RegExp(`^${body}${wildcard ? "(?:|/.*)" : ""}$`);
 };
 
-/* Hono's tryDecodeURIComponent: decode once, keep the raw text on failure. */
-const tryDecodeParam = (value: string): string => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
+/* Like Hono: a malformed escape stays as it is, the valid ones around it are
+   decoded. */
+const decodeParam = (value: string): string =>
+  tryDecode(value, decodeURIComponent);
 
 const decodeParams = (
   groups: Record<string, string> | undefined,
 ): Record<string, string> => {
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries(groups ?? {})) {
-    params[key] = tryDecodeParam(value);
+    params[key] = decodeParam(value);
   }
   return params;
 };
@@ -463,7 +463,7 @@ const authenticateMiss = async (request: Request): Promise<void> => {
   }
 };
 
-export function createDispatch(): Dispatch {
+function createDispatch(): Dispatch {
   const routes = edgeRoutes().map((route) => ({
     ...route,
     pattern: edgePattern(route.path),
@@ -496,14 +496,14 @@ export function createDispatch(): Dispatch {
         !pathname.startsWith("/api/mcp") &&
         !pathname.startsWith("/api/.well-known/")
       ) {
-        await authenticateMiss(read);
+        await authenticateMiss(request);
       }
       const socket =
         method === "GET" ? /^\/api\/ws\/([^/]+)$/.exec(pathname) : null;
       if (socket?.[1] !== undefined) {
         const answer = await upgradeSocket(
-          read,
-          tryDecodeParam(socket[1]),
+          request,
+          decodeParam(socket[1]),
           server,
         );
         if (answer) return answer;

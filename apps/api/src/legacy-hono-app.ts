@@ -2,7 +2,7 @@
   C1a: the Hono composition, moved verbatim from index.ts. createApp() in
   index.ts returns this; the plain fetch path (app-fetch.ts) is its
   successor and is not used in production yet. C1b switches createServer to
-  createFetch and deletes this file.
+  createFetch; this file is deleted later, after a clean soak.
 */
 
 import type { Session, User } from "better-auth/types";
