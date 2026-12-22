@@ -25,10 +25,12 @@ const { navigate, openPalette } = vi.hoisted(() => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) =>
-      key
-        .split(/[.:]/)
-        .at(-1)
-        ?.replace(/^./, (c) => c.toUpperCase()),
+      key === "home:title"
+        ? "Home"
+        : key
+            .split(".")
+            .at(-1)
+            ?.replace(/^./, (c) => c.toUpperCase()),
   }),
 }));
 vi.mock("@tanstack/react-router", () => ({
