@@ -318,7 +318,7 @@ Rules for later waves:
 
 End of program (KFL-429 final sweep, post E0–E5 merge). The census
 `grep -rn 'throw new' apps/api/src --include='*.ts' | grep -v '\.test\.'`
-measures **246 sites in 75 files**, and every one of them is sanctioned in
+measures **249 sites in 77 files**, and every one of them is sanctioned in
 the table below — there is **no unclassified naked throw** in the API tree.
 This table consolidates and supersedes the per-wave declaration lists
 (E0–E6 PR bodies and state briefs): a future diff that adds a `throw new`
@@ -373,10 +373,12 @@ catch-warn).
 | `effect/http/group-specs-c4-notification.ts` | 2 | param-validation 400 replay (:46); GitHub-configuration 503 replay (:316) | F2-final wave C4 (sanctioned spec-site class) |
 | `effect/http/group-specs-c2-repo.ts` | 1 | the param-validation replay throw carrying the byte-exact standard-validator failure body at the spec site | F2-final wave C2 (sanctioned spec-site class) |
 | `effect/http/group-specs-c1-project.ts` | 1 | the milestone-membership 404 masking face ("Project not found") replayed at the spec site inside the shared milestone privilege probe | F2-final wave C1 (sanctioned spec-site class) |
+| `effect/http/group-specs-c3-initiative.ts` | 2 | the probe-position late-validator replays: the malformed-JSON 400 and the standard-validator failure body (byte-exact) thrown at the probe position — the hono faces keep their inline validator originals | F2-final wave C3 (sanctioned spec-site class) |
+| `github-delegation/controllers/wire.ts` | 1 | the `configuredClient` 503 face copied verbatim into the shared wire core — the hono face keeps its inline original (zero-diff), pinned by the parity suite | F2-final wave C3 (sanctioned promoted-core class) |
 | `effect/http/group-specs-b1-integrations.ts` | 1 | telegram create's inline `validateTelegramConfig` -> 400 replay at the spec site (the hono face keeps its inline original; pinned by the parity suite's validation case) | F2-final wave B1 (sanctioned spec-site class) |
 | `project/index.ts`, `repo/repo-organization-access.ts`, `task-relation/index.ts` | 10 | inline `(c, next)` guard middleware resolving org context for the downstream permission middleware — the Hono contract layer permission middleware consumes | final sweep (this section) |
 | `project/controllers/create-project.ts`, `project/controllers/milestone-fields.ts`, `task/validate-task-fields.ts` | 8 | pure sync validators, each with its Effect twin (pattern 4 — twins consumed by the migrated cores) | conventions rule 4 |
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |
 | `maple.ts` | 2 | event-receipt guards inside fire-and-forget outbound telemetry (`trackTaskCreated`, invoked directly by `publishEvent` under `void` — containment is the function's own catch-warn, not the subscriber chain) | final sweep (this section) |
 
-Total: **246 sites / 75 files — census equals the sanctioned set exactly.**
+Total: **249 sites / 77 files — census equals the sanctioned set exactly.**

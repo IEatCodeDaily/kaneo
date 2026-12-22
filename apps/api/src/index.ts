@@ -64,6 +64,10 @@ import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
 import { projectSpec } from "./effect/http/group-specs-c1-project";
 import { repoSpec } from "./effect/http/group-specs-c2-repo";
 import {
+  githubDelegationSpec,
+  initiativeSpec,
+} from "./effect/http/group-specs-c3-initiative";
+import {
   notificationPreferencesSpec,
   notificationSpec,
   organizationGithubSpec,
@@ -877,6 +881,8 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
       dataTableSpec,
       projectSpec,
       repoSpec,
+      initiativeSpec,
+      githubDelegationSpec,
       notificationSpec,
       notificationPreferencesSpec,
       organizationGithubSpec,
