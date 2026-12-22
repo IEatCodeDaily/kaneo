@@ -1,4 +1,8 @@
 import "./instrument";
+// Loaded for their side effect: they register the activity and notification
+// event handlers. Without them, task changes record no activity and notify nobody.
+import "./activity/subscribers";
+import "./notification/subscribers";
 
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
