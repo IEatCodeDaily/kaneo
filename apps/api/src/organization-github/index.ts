@@ -14,10 +14,7 @@ import {
   listAdministeredInstallationsEffect,
   toInstallationResponse,
 } from "./controllers/list-administered-installations";
-import {
-  GithubAppNotConfiguredError,
-  GithubInstallationForbiddenError,
-} from "./errors";
+import { GithubAppNotConfiguredError } from "./errors";
 import {
   buildOrganizationGithubInstallUrl,
   saveOrganizationInstallationEffect,
@@ -172,24 +169,11 @@ const organizationGithub = new Hono<{
 
       return c.json(
         await runRoute(
-          Effect.gen(function* () {
-            // Defence in depth: the UI only offers installations the user
-            // administers, but the endpoint must enforce it too, or any org
-            // could claim any installation by calling this directly.
-            const administered = yield* listAdministeredInstallationsEffect({
-              organizationId,
-              userId,
-            });
-            if (!administered.some((i) => i.id === installationId)) {
-              return yield* new GithubInstallationForbiddenError({
-                message: "You do not administer this GitHub App installation",
-              });
-            }
-            return yield* saveOrganizationInstallationEffect(
-              organizationId,
-              installationId,
-            );
-          }),
+          saveOrganizationInstallationEffect(
+            organizationId,
+            installationId,
+            userId,
+          ),
         ),
       );
     },
