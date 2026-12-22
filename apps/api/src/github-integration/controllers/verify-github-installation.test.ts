@@ -1,12 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDb } from "../../effect/test";
 
 const state = vi.hoisted(() => {
   const holder = { current: null as unknown };
+  const dbHolder = { current: {} as unknown };
   return {
     get: () => holder.current,
     set: (value: unknown) => {
       holder.current = value;
     },
+    getDb: () => dbHolder.current,
+    setDb: (value: unknown) => {
+      dbHolder.current = value;
+    },
+  };
+});
+
+vi.mock("../../database", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    get default() {
+      return state.getDb();
+    },
+    getDatabase: state.getDb,
   };
 });
 
@@ -71,11 +88,13 @@ describe("verifyGithubInstallation parity", () => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
     state.set(null);
+    state.setDb(fakeDb({ select: [{ id: 9 }] }));
   });
 
   it("composes the unconfigured-app 500 through the outer catch message", async () => {
     const error = await failureOf(() =>
       verifyGithubInstallation({
+        userId: "u1",
         repositoryOwner: "acme",
         repositoryName: "app",
       }),
@@ -96,6 +115,7 @@ describe("verifyGithubInstallation parity", () => {
       }),
     );
     const result = (await verifyGithubInstallation({
+      userId: "u1",
       repositoryOwner: "acme",
       repositoryName: "app",
     })) as Record<string, unknown>;
@@ -122,6 +142,7 @@ describe("verifyGithubInstallation parity", () => {
       }),
     );
     const result = (await verifyGithubInstallation({
+      userId: "u1",
       repositoryOwner: "acme",
       repositoryName: "app",
     })) as Record<string, unknown>;
@@ -139,13 +160,14 @@ describe("verifyGithubInstallation parity", () => {
       }),
     );
     const result = (await verifyGithubInstallation({
+      userId: "u1",
       repositoryOwner: "acme",
       repositoryName: "app",
     })) as Record<string, unknown>;
     expect(result.isInstalled).toBe(false);
     expect(result.repositoryExists).toBe(true);
     expect(result.message).toBe(
-      "Repository exists but GitHub App is not installed",
+      "Repository exists, but the GitHub App is not installed or its account is not connected to your organization",
     );
     expect(result.installationUrl).toContain("target_id=55");
   });
@@ -158,12 +180,13 @@ describe("verifyGithubInstallation parity", () => {
       }),
     );
     const result = (await verifyGithubInstallation({
+      userId: "u1",
       repositoryOwner: "acme",
       repositoryName: "app",
     })) as Record<string, unknown>;
     expect(result.repositoryExists).toBe(false);
     expect(result.message).toBe(
-      "Repository does not exist or is not accessible",
+      "Repository does not exist, or its GitHub account is not connected to your organization",
     );
     expect(result.installationUrl).toBeUndefined();
     expect(result.settingsUrl).toBeUndefined();
@@ -178,6 +201,7 @@ describe("verifyGithubInstallation parity", () => {
     );
     const error = await failureOf(() =>
       verifyGithubInstallation({
+        userId: "u1",
         repositoryOwner: "acme",
         repositoryName: "app",
       }),
@@ -194,6 +218,7 @@ describe("verifyGithubInstallation parity", () => {
     );
     const error = await failureOf(() =>
       verifyGithubInstallation({
+        userId: "u1",
         repositoryOwner: "acme",
         repositoryName: "app",
       }),

@@ -1,6 +1,7 @@
 import { Effect, Result } from "effect";
 import { getGithubApp } from "../../plugins/github/utils/github-app";
 import { GitHubIntegrationOperationError } from "../errors";
+import { connectedInstallationsEffect } from "./connected-installations";
 
 type InstallationShape = {
   id: number;
@@ -54,9 +55,11 @@ async function getRepositoryId(owner: string, repo: string): Promise<number> {
 export const verifyGithubInstallationEffect = Effect.fn(
   "githubIntegration.verify",
 )(function* ({
+  userId,
   repositoryOwner,
   repositoryName,
 }: {
+  userId: string;
   repositoryOwner: string;
   repositoryName: string;
 }) {
@@ -73,6 +76,8 @@ export const verifyGithubInstallationEffect = Effect.fn(
     return yield* unconfigured();
   }
 
+  const connected = yield* connectedInstallationsEffect(userId);
+
   // One bootstrap window over installation lookup + installation octokit +
   // repo lookup — exactly the pre-migration outer try. Any 404 in it takes
   // the repo-recheck path; anything else composes the message-led 500.
@@ -86,6 +91,13 @@ export const verifyGithubInstallationEffect = Effect.fn(
           }),
         catch: (cause) => new GitHubIntegrationOperationError({ cause }),
       });
+      // Answer as if the app were not installed, so a private repository
+      // looks the same as one that does not exist.
+      if (!connected.some(({ id }) => id === installation.id)) {
+        return yield* new GitHubIntegrationOperationError({
+          cause: { status: 404 },
+        });
+      }
       const octokit = yield* Effect.tryPromise({
         try: () => githubApp.getInstallationOctokit(installation.id),
         catch: (cause) => new GitHubIntegrationOperationError({ cause }),
@@ -140,7 +152,8 @@ export const verifyGithubInstallationEffect = Effect.fn(
             missingPermissions: [],
             settingsUrl: undefined,
             installationUrl: undefined,
-            message: "Repository does not exist or is not accessible",
+            message:
+              "Repository does not exist, or its GitHub account is not connected to your organization",
           };
         }
         return yield* new GitHubIntegrationOperationError({
@@ -160,7 +173,8 @@ export const verifyGithubInstallationEffect = Effect.fn(
         permissions: null,
         hasRequiredPermissions: false,
         missingPermissions: [],
-        message: "Repository exists but GitHub App is not installed",
+        message:
+          "Repository exists, but the GitHub App is not installed or its account is not connected to your organization",
         installationUrl: process.env.GITHUB_APP_NAME
           ? `https://github.com/apps/${process.env.GITHUB_APP_NAME}/installations/new/permissions?target_id=${repoId}`
           : undefined,
@@ -221,6 +235,7 @@ export const verifyGithubInstallationEffect = Effect.fn(
 
 /** Promise boundary (same signature as before the migration). */
 const verifyGithubInstallation = (input: {
+  userId: string;
   repositoryOwner: string;
   repositoryName: string;
 }) => Effect.runPromise(verifyGithubInstallationEffect(input));
