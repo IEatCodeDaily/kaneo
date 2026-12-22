@@ -455,46 +455,38 @@ describe("wave C4 wire parity", () => {
     const organizationId = organization.id;
     const q = `?organizationId=${organizationId}`;
     const table = schema.organizationGithubInstallationTable;
-    await db
-      .insert(table)
-      .values({
-        ...connect(other.organization.id),
-        accountId: 7,
-        accountLogin: "foreign",
-        accountType: "Organization",
-      });
-    await db
-      .insert(schema.githubUserGrantTable)
-      .values({
-        userId: user.id,
-        providerId: "github-delegation",
-        githubUserId: "7",
-        githubLogin: "wire",
-        accessToken: "fixture",
-      });
+    await db.insert(table).values({
+      ...connect(other.organization.id),
+      accountId: 7,
+      accountLogin: "foreign",
+      accountType: "Organization",
+    });
+    await db.insert(schema.githubUserGrantTable).values({
+      userId: user.id,
+      providerId: "github-delegation",
+      githubUserId: "7",
+      githubLogin: "wire",
+      accessToken: "fixture",
+    });
     const delegated = vi.fn(async () =>
       Response.json({ total_count: 1, installations: [installation] }),
     );
     vi.stubGlobal("fetch", delegated);
     const getInstallation = vi.fn().mockResolvedValue({ data: installation });
-    const paginate = vi
-      .fn()
-      .mockResolvedValue([
-        {
-          id: 1,
-          name: "demo",
-          full_name: "wire/demo",
-          owner: { login: "wire" },
-          private: true,
-          default_branch: "main",
-        },
-      ]);
-    const getInstallationOctokit = vi
-      .fn()
-      .mockResolvedValue({
-        rest: { apps: { listReposAccessibleToInstallation: vi.fn() } },
-        paginate,
-      });
+    const paginate = vi.fn().mockResolvedValue([
+      {
+        id: 1,
+        name: "demo",
+        full_name: "wire/demo",
+        owner: { login: "wire" },
+        private: true,
+        default_branch: "main",
+      },
+    ]);
+    const getInstallationOctokit = vi.fn().mockResolvedValue({
+      rest: { apps: { listReposAccessibleToInstallation: vi.fn() } },
+      paginate,
+    });
     getGithubApp.mockReturnValue({
       octokit: { rest: { apps: { getInstallation } } },
       getInstallationOctokit,
