@@ -1,0 +1,59 @@
+import { eq } from "drizzle-orm";
+import { Effect } from "effect";
+import { accountTable } from "../../database/schema";
+import { Database } from "../../database/service";
+
+const PROVIDER_LABELS: Record<string, string> = {
+  credential: "Email and password",
+  github: "GitHub",
+  google: "Google",
+  discord: "Discord",
+  custom: process.env.CUSTOM_OAUTH_DISPLAY_NAME?.trim() || "ZITADEL",
+};
+
+const configuredProviders = () =>
+  [
+    process.env.GITHUB_OAUTH_CLIENT_ID && process.env.GITHUB_OAUTH_CLIENT_SECRET
+      ? "github"
+      : null,
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ? "google"
+      : null,
+    process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET
+      ? "discord"
+      : null,
+    process.env.CUSTOM_OAUTH_CLIENT_ID && process.env.CUSTOM_OAUTH_CLIENT_SECRET
+      ? "custom"
+      : null,
+  ].filter((providerId): providerId is string => Boolean(providerId));
+
+export const listLinkedIdentitiesEffect = Effect.fn(
+  "accountAuthentication.listIdentities",
+)(function* (userId: string) {
+  const database = yield* Database;
+  const accounts = yield* database.query((db) =>
+    db
+      .select({
+        id: accountTable.id,
+        providerId: accountTable.providerId,
+        accountId: accountTable.accountId,
+        createdAt: accountTable.createdAt,
+      })
+      .from(accountTable)
+      .where(eq(accountTable.userId, userId)),
+  );
+
+  return {
+    identities: accounts.map((account) => ({
+      id: account.id,
+      providerId: account.providerId,
+      providerName: PROVIDER_LABELS[account.providerId] ?? account.providerId,
+      accountId: account.accountId,
+      linkedAt: account.createdAt.toISOString(),
+    })),
+    providers: configuredProviders().map((providerId) => ({
+      providerId,
+      providerName: PROVIDER_LABELS[providerId] ?? providerId,
+    })),
+  };
+});
