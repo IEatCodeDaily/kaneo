@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { createFetch } from "../../../apps/api/src/app-fetch";
 import { createApp } from "../../../apps/api/src/index";
 import { mockAuthenticatedSession } from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
@@ -99,22 +100,36 @@ describe("CORS (K8)", () => {
     });
     expect(notFound.status).toBe(404);
     expect(notFound.headers.get("access-control-allow-origin")).toBe(trusted);
+
+    // A thrown error is answered inside the CORS wrapper, so the headers
+    // survive the 500 too (the catch must stay inside the CORS step).
+    const throwing = createFetch(async () => {
+      throw new Error("cors error path");
+    });
+    const failed = await throwing(
+      new Request("http://localhost/api/board", {
+        headers: { Origin: trusted },
+      }),
+    );
+    expect(failed.status).toBe(500);
+    expect(failed.headers.get("access-control-allow-origin")).toBe(trusted);
+    expect(failed.headers.get("access-control-allow-credentials")).toBe("true");
   });
 
   it("appends Vary instead of replacing it and keeps Set-Cookie values distinct", async () => {
-    const { app } = createApp();
-    // A route that already sets Vary and two cookies: the wrapper must append
-    // to Vary and must not collapse the two Set-Cookie values into one.
-    // Adapt this Hono-only route injection at the switch.
-    app.get("/__cors-pins", (c) => {
-      c.header("Vary", "Accept-Encoding");
-      c.header("Set-Cookie", "one=1", { append: true });
-      c.header("Set-Cookie", "two=2", { append: true });
-      return c.text("ok");
+    // A response that already sets Vary and two cookies: the wrapper must
+    // append to Vary and must not collapse the two Set-Cookie values.
+    const inner = new Response("ok", {
+      headers: [
+        ["Vary", "Accept-Encoding"],
+        ["Set-Cookie", "one=1"],
+        ["Set-Cookie", "two=2"],
+      ],
     });
-    const res = await app.request("/__cors-pins", {
-      headers: { Origin: trusted },
-    });
+    const fetch = createFetch(async () => inner);
+    const res = await fetch(
+      new Request("http://localhost/x", { headers: { Origin: trusted } }),
+    );
     expect(res.status).toBe(200);
     expect(res.headers.get("vary")).toBe("Accept-Encoding, Origin");
     expect(res.headers.getSetCookie()).toEqual(["one=1", "two=2"]);
