@@ -426,32 +426,8 @@ export const handleGitHubDelegationCallbackEffect = Effect.fn(
   return exchangeResult.success;
 });
 
-type DelegationCallbackInput =
-  | Request
-  | {
-      req: {
-        raw: Request;
-        query?: (key: string) => string | null | undefined;
-      };
-    };
-
-function callbackRequest(input: DelegationCallbackInput): Request {
-  if (input instanceof Request) return input;
-  const url = new URL(input.req.raw.url);
-  for (const key of ["error", "state", "code"]) {
-    const value = input.req.query?.(key);
-    if (value != null && !url.searchParams.has(key)) {
-      url.searchParams.set(key, value);
-    }
-  }
-  return new Request(url, input.req.raw);
-}
-
 /** Route boundary (same signature as before the migration). */
-export async function handleGitHubDelegationCallback(
-  input: DelegationCallbackInput,
-) {
-  const request = callbackRequest(input);
+export async function handleGitHubDelegationCallback(request: Request) {
   const result = await runRoute(handleGitHubDelegationCallbackEffect(request));
   return clientRedirect(result);
 }

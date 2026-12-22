@@ -125,7 +125,7 @@ const escapeHtml = (s: string) =>
  * so only the organization name (from its slug) and the key already in the
  * URL are shown: no task lookup, so ticket existence and titles stay private.
  */
-export async function teamsLinkPreviewRequestHandler(request: Request) {
+export async function teamsLinkPreviewHandler(request: Request) {
   const org = getQueryParam(request.url, "org") ?? "";
   const key = getQueryParam(request.url, "key") ?? "";
   if (
@@ -145,11 +145,6 @@ export async function teamsLinkPreviewRequestHandler(request: Request) {
   return wireHtml(
     `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><meta property="og:title" content="${title}"><meta name="twitter:title" content="${title}"><meta property="og:site_name" content="Kaneo"></head><body></body></html>`,
   );
-}
-
-/** Hono-facing alias kept for existing unit tests. */
-export function teamsLinkPreviewHandler(c: { req: { raw: Request } }) {
-  return teamsLinkPreviewRequestHandler(c.req.raw);
 }
 
 /** Task id from a long-form Kaneo task URL on our own origin, else null. */
@@ -358,7 +353,7 @@ export async function loadCardTask(
  * Framework for our bot; otherwise always 200 with a card or an empty result
  * (no difference between "missing" and "forbidden", so ids can't be probed).
  */
-export function teamsMessagesRequestHandler(
+export function teamsMessagesHandler(
   config: TeamsUnfurlConfig,
   keys: JWTVerifyGetKey = teamsEndorsedKeys(),
   load: typeof loadCardTask = loadCardTask,
@@ -457,15 +452,4 @@ export function teamsMessagesRequestHandler(
       200,
     );
   };
-}
-
-/** Hono-facing alias kept for existing unit tests. */
-export function teamsMessagesHandler(
-  config: TeamsUnfurlConfig,
-  keys: JWTVerifyGetKey = teamsEndorsedKeys(),
-  load: typeof loadCardTask = loadCardTask,
-  search: typeof searchCardTasks = searchCardTasks,
-) {
-  const handler = teamsMessagesRequestHandler(config, keys, load, search);
-  return (c: { req: { raw: Request } }) => handler(c.req.raw);
 }

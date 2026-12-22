@@ -178,8 +178,8 @@ import {
 } from "./utils/openapi-spec";
 import { seedDefaultOrganizationRoles } from "./utils/seed-default-organization-roles";
 import {
-  teamsLinkPreviewRequestHandler,
-  teamsMessagesRequestHandler,
+  teamsLinkPreviewHandler,
+  teamsMessagesHandler,
   teamsUnfurlConfigFromEnv,
 } from "./utils/teams-unfurl";
 import workflowRule from "./workflow-rule";
@@ -350,12 +350,9 @@ export function createApp(options: { effectWireFaces?: boolean } = {}) {
   // JWT, no cookies), so it sits with the other pre-auth webhooks.
   const teamsUnfurlConfig = teamsUnfurlConfigFromEnv();
   if (teamsUnfurlConfig) {
-    api.post("/teams/messages", (c) =>
-      teamsMessagesRequestHandler(teamsUnfurlConfig)(c.req.raw),
-    );
-    api.get("/teams/link-preview", (c) =>
-      teamsLinkPreviewRequestHandler(c.req.raw),
-    );
+    const teamsMessages = teamsMessagesHandler(teamsUnfurlConfig);
+    api.post("/teams/messages", (c) => teamsMessages(c.req.raw));
+    api.get("/teams/link-preview", (c) => teamsLinkPreviewHandler(c.req.raw));
   }
 
   api.post("/repo/webhook/github", (c) => handleGithubWebhookRoute(c.req.raw));
