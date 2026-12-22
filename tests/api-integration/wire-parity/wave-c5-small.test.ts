@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import {
@@ -712,7 +712,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     );
     expect(
       await compare(
-        "/api/team/missing-team/effective-members?organizationId=" + org,
+        `/api/team/missing-team/effective-members?organizationId=${org}`,
         json("GET"),
         404,
       ),

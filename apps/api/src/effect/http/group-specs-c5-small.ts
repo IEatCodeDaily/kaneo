@@ -135,10 +135,10 @@ const validateParams = async (
   params: Record<string, string>,
 ) => {
   const result = await schema["~standard"].validate(params);
-  if (result.issues) {
-    validationFailure(params, [...result.issues]);
+  if ("value" in result) {
+    return result.value as Record<string, string>;
   }
-  return result.value as Record<string, string>;
+  validationFailure(params, [...result.issues]);
 };
 
 /** validator("json", ...) replay, verbatim: content-type gate, malformed-json
@@ -154,10 +154,10 @@ const validateJson = async (schema: v.GenericSchema, request: Request) => {
     }
   }
   const result = await schema["~standard"].validate(raw);
-  if (result.issues) {
-    validationFailure(raw, [...result.issues]);
+  if ("value" in result) {
+    return result.value;
   }
-  return result.value;
+  validationFailure(raw, [...result.issues]);
 };
 
 const settingsUpdateSchema = v.object({
