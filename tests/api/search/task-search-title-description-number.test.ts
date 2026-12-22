@@ -156,7 +156,7 @@ describe("task search matches title, description and task number", () => {
   });
 
   // Fuzzy or full-text parsing of whole bodies made every search take ~1.7s:
-  // neither can use an index here, so both ran on every row.
+  // neither used an index in this query, so both ran on every row.
   it("never runs typo or full-text matching over descriptions or comments", async () => {
     await runSearch("handshake");
 

@@ -8,8 +8,9 @@ export function searchDocument(title: SQL, body: SQL) {
 
 /**
  * Substring match on the whole document. Terms are single words
- * (parseSearchQuery), so this already covers every full-text hit without
- * re-parsing each body per row.
+ * (parseSearchQuery), so this covers full-text hits without re-parsing each
+ * body per row. Exception: full-text ignored sub/superscript digits, so "10²"
+ * no longer matches a plain "10".
  */
 export function textMatch(document: SQL, text: string) {
   return ilike(document, `%${text.replace(/[\\%_]/g, "\\$&")}%`);
@@ -17,7 +18,8 @@ export function textMatch(document: SQL, text: string) {
 
 /**
  * Typo tolerance is for titles only: trigram similarity over full PR and
- * ticket bodies cost ~400ms per query and no index can serve it.
+ * ticket bodies cost ~400ms per query, and the planner cannot see through
+ * kaneo_search_typo to use the trigram indexes.
  */
 function typoMatch(title: SQL, text: string) {
   return sql`kaneo_search_typo(coalesce(${title}, ''), ${text})`;
