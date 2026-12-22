@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { BriefcaseBusiness, Library, Settings, Users } from "lucide-react";
+import { House, Library, Search, Settings, Users } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SidebarResizeHandle } from "@/components/common/sidebar-resize-handle";
+import { CreateTicketButton } from "@/components/create-ticket-button";
 import { NavBoards } from "@/components/nav-boards";
 import { NavDashboards } from "@/components/nav-dashboards";
 import { NavMain } from "@/components/nav-main";
@@ -23,8 +24,12 @@ import {
 } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
 import { shortcuts } from "@/constants/shortcuts";
+import useGetUnreadNotificationCount from "@/hooks/queries/notification/use-get-unread-notification-count";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
-import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
+import {
+  getModifierKeyText,
+  useRegisterShortcuts,
+} from "@/hooks/use-keyboard-shortcuts";
 import { useRememberCurrentView } from "@/hooks/use-remembered-view";
 import {
   SIDEBAR_ACTIVE_PILL,
@@ -33,7 +38,46 @@ import {
 } from "@/hooks/use-sidebar-active";
 import { useUserWebSocket } from "@/hooks/use-user-websocket";
 import { cn } from "@/lib/cn";
-import Search from "./search";
+import { useCommandPaletteStore } from "@/store/command-palette";
+
+type SidebarPanel = "home" | "resources";
+
+const HOME_ROUTES = [
+  SIDEBAR_ROUTES.home,
+  SIDEBAR_ROUTES.inbox,
+  SIDEBAR_ROUTES.myTasks,
+  SIDEBAR_ROUTES.initiatives,
+  SIDEBAR_ROUTES.digest,
+  SIDEBAR_ROUTES.projects,
+];
+const RESOURCE_ROUTES = [
+  SIDEBAR_ROUTES.boards,
+  SIDEBAR_ROUTES.repos,
+  SIDEBAR_ROUTES.tables,
+  SIDEBAR_ROUTES.dashboards,
+];
+
+function AppbarButton({
+  label,
+  hint,
+  className,
+  ...props
+}: React.ComponentProps<typeof Button> & { label: string; hint?: string }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={cn(
+        "relative size-11 ring-sidebar-ring sm:size-11 md:size-8",
+        SIDEBAR_ACTIVE_PILL,
+        className,
+      )}
+      aria-label={label}
+      title={hint ? `${label} (${hint})` : label}
+      {...props}
+    />
+  );
+}
 
 function ResourceNavigation() {
   return (
@@ -51,7 +95,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: organization } = useActiveOrganization();
   const navigate = useNavigate();
   const { isActive } = useSidebarActive();
-  const [mode, setMode] = useState<"work" | "resources">("work");
+  const { data: unread } = useGetUnreadNotificationCount();
+  const openPalette = useCommandPaletteStore((store) => store.setOpen);
+  // The panel follows the page; pages that belong to neither (a ticket,
+  // settings) keep the last one.
+  const routePanel: SidebarPanel | null =
+    RESOURCE_ROUTES.some((route) => isActive(route)) ||
+    isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true })
+      ? "resources"
+      : HOME_ROUTES.some((route) => isActive(route))
+        ? "home"
+        : null;
+  const [panel, setPanel] = useState<SidebarPanel>(routePanel ?? "home");
   const [createOpen, setCreateOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
   const membersActive = organization
@@ -67,17 +122,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         | undefined
     )?.workEnabled,
   );
-  const modeStorageKey = organization
+  const panelStorageKey = organization
     ? `kaneo:sidebar-mode:${organization.id}`
     : null;
   useEffect(() => {
-    if (!modeStorageKey) return;
-    const saved = sessionStorage.getItem(modeStorageKey);
-    setMode(saved === "resources" ? "resources" : "work");
-  }, [modeStorageKey]);
-  const selectMode = (nextMode: "work" | "resources") => {
-    setMode(nextMode);
-    if (modeStorageKey) sessionStorage.setItem(modeStorageKey, nextMode);
+    if (!panelStorageKey) return;
+    const next =
+      routePanel ??
+      (sessionStorage.getItem(panelStorageKey) === "resources"
+        ? "resources"
+        : "home");
+    setPanel(next);
+    sessionStorage.setItem(panelStorageKey, next);
+  }, [panelStorageKey, routePanel]);
+  const selectPanel = (next: SidebarPanel) => {
+    setPanel(next);
+    if (panelStorageKey) sessionStorage.setItem(panelStorageKey, next);
   };
   useRememberCurrentView();
   useUserWebSocket();
@@ -99,42 +159,59 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       rail={
         <nav
           aria-label="Appbar"
-          className="flex h-full w-14 shrink-0 flex-col items-center gap-1 border-sidebar-border border-r bg-sidebar py-2"
+          className="flex h-full w-12 shrink-0 flex-col items-center gap-1 bg-sidebar py-2"
         >
-          {workEnabled &&
-            (
-              [
-                ["work", BriefcaseBusiness, t("navigation:sidebar.work")],
-                ["resources", Library, t("navigation:sidebar.resources")],
-              ] as const
-            ).map(([value, Icon, label]) => (
-              <Button
-                key={value}
-                variant="ghost"
-                size="icon-sm"
-                className={`size-11 sm:size-11 md:size-7 ${SIDEBAR_ACTIVE_PILL}`}
-                aria-label={label}
-                title={label}
-                aria-pressed={mode === value}
-                data-active={mode === value}
-                onClick={() => selectMode(value)}
-              >
-                <Icon />
-              </Button>
-            ))}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={`mt-auto size-11 ring-sidebar-ring sm:size-11 md:size-7 ${SIDEBAR_ACTIVE_PILL}`}
-            aria-label={t("navigation:sidebar.settings")}
-            title={t("navigation:sidebar.settings")}
+          <OrgTeamSelector
+            open={organizationMenuOpen}
+            onOpenChange={setOrganizationMenuOpen}
+            onAddOrganization={() => setCreateOpen(true)}
+          />
+          <AppbarButton
+            label={t("home:title")}
+            aria-pressed={panel === "home"}
+            data-active={panel === "home"}
+            onClick={() => {
+              selectPanel("home");
+              if (organization)
+                navigate({
+                  to: `/dashboard/organization/${organization.slug}/home`,
+                });
+            }}
+          >
+            <House />
+            {(unread?.count ?? 0) > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 size-2 rounded-full bg-info"
+                data-testid="appbar-unread-dot"
+              />
+            )}
+          </AppbarButton>
+          <AppbarButton
+            label={t("navigation:commandPalette.search")}
+            hint={`${getModifierKeyText()} K`}
+            onClick={() => openPalette(true)}
+          >
+            <Search />
+          </AppbarButton>
+          <AppbarButton
+            label={t("navigation:sidebar.resources")}
+            aria-pressed={panel === "resources"}
+            data-active={panel === "resources"}
+            onClick={() => selectPanel("resources")}
+          >
+            <Library />
+          </AppbarButton>
+          <AppbarButton
+            label={t("navigation:sidebar.settings")}
+            className="mt-auto"
             data-active={settingsActive}
             onClick={() =>
               navigate({ to: "/dashboard/settings/account/information" })
             }
           >
             <Settings />
-          </Button>
+          </AppbarButton>
           <UserAvatar />
         </nav>
       }
@@ -150,38 +227,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           )}
           data-testid="sidebar-header"
         >
-          <OrgTeamSelector
-            open={organizationMenuOpen}
-            onOpenChange={setOrganizationMenuOpen}
-            onAddOrganization={() => setCreateOpen(true)}
-          />
-          <SidebarTrigger
-            className={cn("shrink-0", !isCollapsed && "ml-auto")}
-            data-testid="sidebar-toggle"
-          />
+          {!isCollapsed && (
+            <h2 className="min-w-0 flex-1 truncate px-2 font-semibold text-foreground text-sm">
+              {panel === "home"
+                ? t("home:title")
+                : t("navigation:sidebar.resources")}
+            </h2>
+          )}
+          <CreateTicketButton />
+          <SidebarTrigger className="shrink-0" data-testid="sidebar-toggle" />
         </div>
       </SidebarHeader>
-      {/*
-        better-layout: groups must be separated by more than the rhythm
-        inside them. Rows sit on gap-0.5 (2px) and menus on gap-1 (4px),
-        so the group rail needs gap-3 (12px) for the grouping to read as
-        structure instead of noise. The pinned cluster (search + primary
-        nav) is one unit: proximity beats sectioning for a toolbar, so it
-        uses intra-group spacing internally and the rail only separates it
-        from the real sections below.
-      */}
+      {/* Groups sit 12px apart: more than the 2-4px rhythm inside them, so the
+          grouping reads as structure. */}
       <SidebarContent className="gap-3 overflow-y-auto py-1">
-        {/* Search is a toolbar for the pinned cluster, not a peer section:
-            it shares NavMain's intra-group spacing; the rail gap still
-            separates this cluster from Boards/Repos/Tables below. */}
-        {/* Pinned cluster: search + primary nav stay fixed while the
-            resource sections scroll under them. bg-sidebar hides rows
-            scrolling past beneath the sticky block. */}
-        <div className="sticky top-0 z-10 flex flex-col bg-sidebar pb-1">
-          <Search />
-          <NavMain />
-        </div>
-        {workEnabled && mode === "work" ? <NavWork /> : <ResourceNavigation />}
+        {panel === "home" ? (
+          <>
+            <NavMain />
+            {workEnabled && <NavWork />}
+          </>
+        ) : (
+          <ResourceNavigation />
+        )}
       </SidebarContent>
       <SidebarFooter
         className={cn("gap-0 px-1 pb-1", isCollapsed && "items-center px-0")}

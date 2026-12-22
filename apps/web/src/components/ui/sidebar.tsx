@@ -27,7 +27,7 @@ import { renderElement } from "./render-element";
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = "14rem";
-// KFL-422: the phone drawer leaves the 56px appbar and a 40px scrim in view
+// KFL-422: the phone drawer leaves the 48px appbar and a 48px scrim in view
 const SIDEBAR_WIDTH_MOBILE = "min(280px, calc(100vw - 96px))";
 // #96: the collapsed rail should be a slim strip of icons, not a mini panel.
 const SIDEBAR_WIDTH_ICON = "2.5rem";
@@ -246,7 +246,7 @@ function Sidebar({
       data-state={state}
       data-variant={variant}
     >
-      {rail && <div aria-hidden="true" className="w-14 shrink-0" />}
+      {rail && <div aria-hidden="true" className="w-12 shrink-0" />}
       {/* This is what handles the sidebar gap on desktop */}
       <div
         className={cn(
@@ -271,7 +271,7 @@ function Sidebar({
           variant === "floating" || variant === "inset"
             ? `${variant === "floating" ? "p-2 " : ""}group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+2px)]`
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
-          rail && "left-14",
+          rail && "left-12",
           className,
         )}
         data-slot="sidebar-container"

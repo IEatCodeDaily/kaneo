@@ -61,6 +61,8 @@ test.describe("#122 team view scopes accessible boards and repos", () => {
     // Now the browser path: picking the team must put teamId on the wire.
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2000);
+    // Boards are listed (and fetched) by the Resources panel.
+    await page.getByRole("button", { name: "Resources" }).click();
 
     const scopedRequest = page.waitForRequest(
       (req) =>
@@ -69,7 +71,7 @@ test.describe("#122 team view scopes accessible boards and repos", () => {
       { timeout: 20_000 },
     );
 
-    await page.getByTestId("team-view-selector-value").click();
+    await page.getByTestId("sidebar-organization-identity").click();
     await page.getByRole("menuitem", { name: team.name }).click();
     await scopedRequest;
 
@@ -85,7 +87,7 @@ test.describe("#122 team view scopes accessible boards and repos", () => {
 
     // Back to "All": React Query may already hold the unscoped list, so assert
     // the restored state rather than requiring a fresh network round-trip.
-    await page.getByTestId("team-view-selector-value").click();
+    await page.getByTestId("sidebar-organization-identity").click();
     await page.getByRole("menuitem", { name: "All" }).click();
     await expect(page.getByTestId("team-view-selector-value")).toHaveText(
       "All",

@@ -29,6 +29,8 @@ export const SIDEBAR_ROUTES = {
     "/dashboard/organization/$organizationSlug/dashboards/$dashboardId",
   projects: "/dashboard/organization/$organizationSlug/projects",
   project: "/dashboard/organization/$organizationSlug/projects/$projectSlug",
+  initiatives: "/dashboard/organization/$organizationSlug/initiatives",
+  digest: "/dashboard/organization/$organizationSlug/digest",
   members: "/dashboard/organization/$organizationSlug/members",
   settings: "/dashboard/settings",
 } as const;

@@ -1822,9 +1822,7 @@ for (const [theme, tag, viewport, scale] of [
       members_h: r ? Math.round(r.height) : null,
       settings_in_appbar: !!appbar?.querySelector('[aria-label="Settings"]'),
       account_h: a ? Math.round(a.height) : null,
-      org_aria: q(
-        '[data-testid="sidebar-organization-identity"]',
-      )?.getAttribute("aria-label"),
+      org_name: q('[data-testid="sidebar-organization-identity"]')?.textContent,
     };
   });
   if (!m.members_label_visible)
@@ -1985,7 +1983,9 @@ for (const [tag, scheme] of [
       `sidebar-item-hover--desktop-${tag}.png`,
       async (page) => {
         const fails = [];
-        await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
+        await page.goto(`${BASE}/dashboard/organization/${slug}/home`, {
+          waitUntil: "networkidle",
+        });
         await page.waitForTimeout(1200);
         const row = page
           .locator('[data-slot="sidebar-menu-button"]:visible', {
@@ -4721,13 +4721,11 @@ if (pages.board) {
     const fails = [];
     if (tag === "desktop") {
       const hint = await page
-        .locator("button")
-        .filter({ hasText: /^Search/ })
-        .first()
-        .locator("kbd")
-        .textContent();
-      if (!/^(⌘K|Ctrl K)$/.test(hint ?? "") || hint === "/")
-        fails.push(`sidebar search shortcut ${hint}`);
+        .getByRole("navigation", { name: "Appbar" })
+        .getByRole("button", { name: "Search", exact: true })
+        .getAttribute("title");
+      if (!/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
+        fails.push(`appbar search shortcut ${hint}`);
     }
     await page.keyboard.press("/");
     const popup = page.locator('[data-slot="command-dialog-popup"]');
