@@ -127,7 +127,6 @@ async function lifecycle(
       responses.push({
         ...result,
         method,
-        suffix,
         text: normalize(result.text),
       });
       return value as T;
@@ -149,11 +148,15 @@ const initiativeLifecycle = (
 const delegationLifecycle = (
   run: (send: Send, member: Member) => Promise<void>,
 ) =>
-  lifecycle("/api/github-delegation", async () => {
-    const member = await createOrganizationMember({ role: "owner" });
-    await seedSession(member.user.id);
-    return member;
-  }, run);
+  lifecycle(
+    "/api/github-delegation",
+    async () => {
+      const member = await createOrganizationMember({ role: "owner" });
+      await seedSession(member.user.id);
+      return member;
+    },
+    run,
+  );
 
 const createInitiativeBody = (organizationId: string, ownerId: string) => ({
   organizationId,
@@ -314,7 +317,10 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       );
       expect(update.id).toBeTruthy();
 
-      const { board } = await createBoardFixture({ organizationId });
+      const { board } = await createBoardFixture({
+        organizationId,
+        slug: "wire-board",
+      });
       const resource = await send<{ id: string }>(
         "POST",
         `/${id}/resources?${scoped}`,
@@ -416,8 +422,9 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       ["POST", `/${initiative.id}/updates?${scoped}`, { health: "bad" }],
       ["POST", `/${initiative.id}/resources?${scoped}`, {}],
     ] as const) {
-      expect(await compare(`/api/initiative${suffix}`, json(method, body), 403))
-        .toBe("Insufficient permissions");
+      expect(
+        await compare(`/api/initiative${suffix}`, json(method, body), 403),
+      ).toBe("Insufficient permissions");
     }
     await compare(
       "/api/initiative",
@@ -493,11 +500,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       ["GET", `/digest?${scoped}`],
       ["GET", `/resolve/${initiative.slug}?${scoped}`],
       ["GET", mutation],
-      [
-        "POST",
-        "",
-        createInitiativeBody(organizationId, owner.user.id),
-      ],
+      ["POST", "", createInitiativeBody(organizationId, owner.user.id)],
       ["PATCH", mutation, { name: "Outsider edit" }],
       ["GET", `/${initiative.id}/eligible-projects?${scoped}`],
       ["PUT", `/${initiative.id}/projects?${scoped}`, { projectId: "project" }],
@@ -530,12 +533,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
 
   it("covers delegation initiate, status, refresh, and disconnect without exposing tokens", async () => {
     await delegationLifecycle(async (send, member) => {
-      const initiate = await send(
-        "GET",
-        "/initiate",
-        undefined,
-        302,
-      );
+      const initiate = await send("GET", "/initiate", undefined, 302);
       expect(initiate).toBeNull();
       const states = await db
         .select()
@@ -607,11 +605,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     vi.stubEnv("GITHUB_OAUTH_CLIENT_ID", "");
     vi.stubEnv("GITHUB_OAUTH_CLIENT_SECRET", "");
     expect(
-      await compare(
-        "/api/github-delegation/initiate",
-        json("GET"),
-        503,
-      ),
+      await compare("/api/github-delegation/initiate", json("GET"), 503),
     ).toBe("GitHub user delegation is not configured");
     vi.stubEnv("GITHUB_OAUTH_CLIENT_ID", "oauth-client-id");
     vi.stubEnv("GITHUB_OAUTH_CLIENT_SECRET", "oauth-client-secret");
@@ -651,11 +645,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     expect(cases).toHaveLength(4);
     for (const [method, suffix] of cases) {
       mockAnonymousSession();
-      await compare(
-        `/api/github-delegation${suffix}`,
-        json(method),
-        401,
-      );
+      await compare(`/api/github-delegation${suffix}`, json(method), 401);
     }
   });
 
