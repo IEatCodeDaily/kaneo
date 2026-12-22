@@ -96,12 +96,16 @@ async function request(
   status: number,
 ) {
   const response = await face(path, init);
-  const label = `${init.method} ${path}`;
+  const label = `${face === effectFace ? "effect" : "hono"} ${init.method} ${path}`;
   expect(response.headers.get("x-kaneo-face"), label).toBe(
     face === effectFace ? "effect" : null,
   );
-  expect(response.status, label).toBe(status);
-  return { text: await response.text(), headers: sortedHeaders(response) };
+  const text = await response.text();
+  expect(
+    response.status,
+    `${label}: body=${JSON.stringify(text.slice(0, 300))} headers=${sortedHeaders(response)}`,
+  ).toBe(status);
+  return { text, headers: sortedHeaders(response) };
 }
 
 async function compare(
