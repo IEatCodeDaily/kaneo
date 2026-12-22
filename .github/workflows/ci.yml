@@ -120,6 +120,9 @@ jobs:
         run: bun run --filter @kaneo/web typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      - name: API typecheck
+        # The API build only transpiles, so nothing else checks these types directly.
+        run: bun run --filter @kaneo/api typecheck
       - name: Web unit tests
         run: bun run --filter @kaneo/web test
 
