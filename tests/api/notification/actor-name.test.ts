@@ -52,7 +52,7 @@ vi.mock(
   }),
 );
 
-import "../../../apps/api/src/notification";
+import "../../../apps/api/src/notification/subscribers";
 
 it("stamps the actor on participant and assignment notifications", async () => {
   for (const type of ["task.status_changed", "task.assignee_changed"]) {
