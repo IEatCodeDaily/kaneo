@@ -239,27 +239,23 @@ export const agentSpec: GroupSpec = {
       path: "/",
       orgSources: noSources,
       orgAccess: false,
-      probe: async ({ request }) => {
-        const body = (await request.json()) as Record<string, unknown>;
-        return {
-          organizationId:
-            typeof body.organizationId === "string" ? body.organizationId : "",
-          name: typeof body.name === "string" ? body.name.trim() : "",
-          permissions: body.permissions,
-        };
-      },
-      core: ({ userId, probeResult }) =>
-        Effect.map(
+      probe: async ({ request }) => ({ body: await request.json() }),
+      core: ({ userId, probeResult }) => {
+        // The hono face dereferences the parsed body INSIDE runRoute, so a
+        // null-body TypeError renders as the plain-text defect 500 — the
+        // core must deref at the same position, never the probe.
+        const body = probeResult as Record<string, unknown>;
+        return Effect.map(
           createAgentEffect({
             userId,
-            ...(probeResult as {
-              organizationId: string;
-              name: string;
-              permissions: unknown;
-            }),
+            organizationId:
+              typeof body.organizationId === "string" ? body.organizationId : "",
+            name: typeof body.name === "string" ? body.name.trim() : "",
+            permissions: body.permissions,
           }),
           (created) => wireJson(created, 201),
-        ),
+        );
+      },
     },
     {
       id: "rotateAgentToken",
@@ -286,20 +282,18 @@ export const agentSpec: GroupSpec = {
       path: "/:id/avatar",
       orgSources: noSources,
       orgAccess: false,
-      probe: async ({ request }) => {
-        const body = (await request.json()) as Record<string, unknown>;
-        return {
-          contentType:
-            typeof body.contentType === "string" ? body.contentType : "",
-          data: typeof body.data === "string" ? body.data : "",
-        };
-      },
-      core: ({ params, userId, probeResult }) =>
-        saveAgentAvatarEffect({
+      probe: async ({ request }) => ({ body: await request.json() }),
+      core: ({ params, userId, probeResult }) => {
+        // Same inside-runRoute deref as the hono avatar handler (see the
+        // createAgent probe note).
+        const body = probeResult as Record<string, unknown>;
+        return saveAgentAvatarEffect({
           agentId: params.id ?? "",
           userId,
-          ...(probeResult as { contentType: string; data: string }),
-        }),
+          contentType: typeof body.contentType === "string" ? body.contentType : "",
+          data: typeof body.data === "string" ? body.data : "",
+        });
+      },
     },
     {
       id: "deleteAgentAvatar",

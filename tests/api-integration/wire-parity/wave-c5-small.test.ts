@@ -774,52 +774,12 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     const { board } = await createBoardFixture({ organizationId: org });
     const { user: member } = await addMember(org, "member");
     const { user: outsider } = await seed("admin");
-    const team = await seedTeam(org, "Platform");
     const { organization: otherOrg } = await seed("admin");
     const otherTeam = await seedTeam(otherOrg.id, "Outsiders");
     const base = `/api/resource-grant/${org}/board/${board.id}`;
 
     mockAuthenticatedSession(user);
     expect(await compare(base, json("GET"), 200)).toBe("[]");
-    const grant = JSON.parse(
-      await compare(
-        base,
-        json("PUT", {
-          principalType: "user",
-          principalId: member.id,
-          privilege: "view",
-        }),
-        200,
-      ),
-    ) as { id: string; privilege: string; teamId: string | null };
-    expect(grant).toMatchObject({ privilege: "view", teamId: null });
-    expect(JSON.parse(await compare(base, json("GET"), 200))).toMatchObject([
-      { id: grant.id, userId: member.id, privilege: "view" },
-    ]);
-    expect(
-      JSON.parse(
-        await compare(
-          base,
-          json("PUT", {
-            principalType: "user",
-            principalId: member.id,
-            privilege: "edit",
-          }),
-          200,
-        ),
-      ),
-    ).toMatchObject({ id: grant.id, privilege: "edit" });
-    expect(
-      await compare(
-        base,
-        json("PUT", {
-          principalType: "team",
-          principalId: team.id,
-          privilege: "manage",
-        }),
-        200,
-      ),
-    ).toContain(`"teamId":"${team.id}"`);
     expect(
       await compare(
         base,
@@ -965,7 +925,7 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     );
   });
 
-  it("replays the grant delete lifecycle per face", async () => {
+  it("replays the grant lifecycle per face", async () => {
     await lifecycle("/api/resource-grant", async (send, org, userId) => {
       const { board } = await createBoardFixture({ organizationId: org });
       const base = `/${org}/board/${board.id}`;
@@ -977,6 +937,19 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       expect(await send("GET", base)).toMatchObject([
         { id: grant.id, privilege: "view" },
       ]);
+      const edited = await send<{ id: string; privilege: string }>(
+        "PUT",
+        base,
+        { principalType: "user", principalId: userId, privilege: "edit" },
+      );
+      expect(edited).toMatchObject({ id: grant.id, privilege: "edit" });
+      const team = await seedTeam(org, "Lifecycle Team");
+      const viaTeam = await send<{ teamId: string | null }>("PUT", base, {
+        principalType: "team",
+        principalId: team.id,
+        privilege: "manage",
+      });
+      expect(viaTeam.teamId).toBe(team.id);
       expect(await send("DELETE", `${base}/${grant.id}`)).toEqual({
         id: grant.id,
       });
@@ -1054,9 +1027,6 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     ) as { configs: unknown[]; teams: { id: string }[] };
     expect(listed.configs).toEqual([]);
     expect(listed.teams.map((team) => team.id)).toContain(oidcTeam.id);
-    const saved = await compare("/api/oidc-team-sync", json("PUT", body), 200);
-    expect(saved).toContain(`"claimPath":"roles"`);
-    expect(saved).toContain(`"teamId":"${oidcTeam.id}"`);
     expect(
       await compare(
         "/api/oidc-team-sync",
@@ -1088,9 +1058,23 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         400,
       ),
     ).toBe("Malformed JSON in request body");
-    expect(
-      JSON.parse(await compare("/api/oidc-team-sync", json("GET"), 200)),
-    ).toMatchObject({ configs: [{ organizationId: org, claimPath: "roles" }] });
+  });
+
+  it("replays the oidc-team-sync upsert per face", async () => {
+    await lifecycle("/api/oidc-team-sync", async (send, org, userId) => {
+      process.env.SINGLE_ORG_MODE = "true";
+      await makeInstanceAdmin(userId);
+      const oidcTeam = await seedTeam(org, "Idp Team", { source: "oidc" });
+      const saved = await send<{ claimPath: string }>("PUT", "", {
+        organizationId: org,
+        claimPath: "roles",
+        roleMappings: [{ role: "admin", teamId: oidcTeam.id }],
+      });
+      expect(saved.claimPath).toBe("roles");
+      expect(await send("GET", "")).toMatchObject({
+        configs: [{ organizationId: org, claimPath: "roles" }],
+      });
+    });
   });
 
   it("pins oauth id-token and linked authentication identities", async () => {
