@@ -77,7 +77,11 @@ describe("API integration: cancelled requests", () => {
             timeout: 10_000,
           });
           browser.abort();
-          await answer;
+          // Never wait for good: an answer that needs the lock would hang here.
+          await Promise.race([
+            answer,
+            new Promise((resolve) => setTimeout(resolve, 2_000)),
+          ]);
         });
 
         expect((await answer)?.status).toBe(499);
