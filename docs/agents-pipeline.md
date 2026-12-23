@@ -40,7 +40,7 @@ S1 spec-review ──> S2 implementation ──> S3 qc-review ──> S4 merge-c
   (mapping: `.wayfinder/pipeline/github-map.json`). Stack the PR on the current
   stellarc integration branch, not `main`, so the diff shows only this ticket's commits.
 - Tracker proof comment (incl. PR URL) + In Review (never Done). The GitHub issue is
-  closed by the PR merge, not by hand; the Kaneo ticket is the status source of truth.
+  closed by the PR merge, not by hand; the Stellarc ticket is the status source of truth.
 
 ## GitHub issue/PR mirror
 
@@ -50,8 +50,8 @@ mapping lives in `.wayfinder/pipeline/github-map.json`. Gate rules:
 
 1. No implementation PR without its mirrored issue; the PR must reference it (`Closes #N`).
 2. One ticket = one PR. Rework cycles push to the same branch/PR.
-3. PR merge closes the issue; the orchestrator then advances the Kaneo ticket.
-4. Kaneo board remains the planning source of truth; GitHub is the code-review gate.
+3. PR merge closes the issue; the orchestrator then advances the Stellarc ticket.
+4. Stellarc board remains the planning source of truth; GitHub is the code-review gate.
 
 ## Stage state file
 
@@ -73,5 +73,5 @@ Enforcement rules:
 1. An agent brief for stage N always includes the stage file; the agent must refuse
    (report and stop) if stage N-1 lacks `"status": "pass"`.
 2. Stage artifacts (spec, QC verdict) are files, not chat summaries — they survive timeouts.
-3. Ticket-level ordering stays in Kaneo native `blocks` edges; stage-level ordering lives here.
+3. Ticket-level ordering stays in Stellarc native `blocks` edges; stage-level ordering lives here.
 4. Model diversity: S3 reviewer must be a different model family than the S2 implementer.

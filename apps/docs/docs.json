@@ -1,7 +1,7 @@
 {
 	"$schema": "https://mintlify.com/docs.json",
 	"theme": "almond",
-	"name": "Kaneo",
+	"name": "Stellarc",
 	"colors": {
 		"primary": "#111111",
 		"light": "#fafafa",
@@ -65,7 +65,6 @@
 						"group": "Installation",
 						"pages": [
 							"core/installation/index",
-							"core/installation/drim",
 							"core/installation/docker-compose",
 							"core/installation/object-storage-and-image-uploads",
 							"core/installation/storage-backends",
@@ -106,7 +105,7 @@
 					},
 					{
 						"group": "Deployment & Operations",
-						"pages": ["core/reverse-proxy/nginx", "core/deployments/railway"]
+						"pages": ["core/reverse-proxy/nginx"]
 					},
 					{
 						"group": "Migration",
@@ -122,13 +121,8 @@
 		"global": {
 			"anchors": [
 				{
-					"anchor": "Website",
-					"href": "https://kaneo.app",
-					"icon": "globe"
-				},
-				{
 					"anchor": "GitHub",
-					"href": "https://github.com/usekaneo/kaneo",
+					"href": "https://github.com/IEatCodeDaily/kaneo",
 					"icon": "github"
 				}
 			]
@@ -138,40 +132,23 @@
 		"links": [
 			{
 				"label": "GitHub",
-				"href": "https://github.com/usekaneo/kaneo"
+				"href": "https://github.com/IEatCodeDaily/kaneo"
 			}
-		],
-		"primary": {
-			"type": "button",
-			"label": "Open Kaneo",
-			"href": "https://kaneo.app"
-		}
+		]
 	},
 	"contextual": {
 		"options": ["copy", "view", "chatgpt", "claude", "cursor"]
 	},
 	"footer": {
 		"socials": {
-			"website": "https://kaneo.app",
-			"github": "https://github.com/usekaneo/kaneo",
-			"x": "https://x.com/usekaneo"
+			"github": "https://github.com/IEatCodeDaily/kaneo"
 		}
 	},
 	"seo": {
 		"indexing": "all",
 		"metatags": {
-			"og:site_name": "Kaneo Docs",
-			"og:type": "website",
-			"og:image": "https://kaneo.app/images/hero.png",
-			"twitter:card": "summary_large_image",
-			"twitter:site": "@usekaneo",
-			"twitter:image": "https://kaneo.app/images/hero.png"
-		}
-	},
-	"integrations": {
-		"plausible": {
-			"domain": "kaneo.app",
-			"server": "plausible.kaneo.app"
+			"og:site_name": "Stellarc Docs",
+			"og:type": "website"
 		}
 	}
 }

@@ -1,6 +1,6 @@
-# Kaneo KFL tracker operations
+# Stellarc KFL tracker operations
 
-The repository uses the live Kaneo Feature List board at `https://kaneo.entelechia.cloud`.
+The repository uses the live Stellarc Feature List board at `https://kaneo.entelechia.cloud`.
 
 ## Authentication
 

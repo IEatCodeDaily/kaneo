@@ -86,7 +86,7 @@ Explicitly **not** a JTBD observed anywhere in the product: free-form side data 
 - **Height** — spreadsheet-styled table with typed custom attributes; Enter/Esc/Tab cell navigation; collapsible groups; keyboard-first editing.
 - **Notion** — database with typed properties and multiple views (table among them); per-view sort/filter/group config; inline editors per property type; row opens the page (side peek). Cautionary tale: historically poor virtualization made large databases slow — virtualize from day one.
 
-Convergent invariants: **columns = real typed properties of the entity**, per-view persisted config, property-specific inline editors, bulk edit, keyboard nav, virtualization, export. The current Kaneo table violates every one.
+Convergent invariants: **columns = real typed properties of the entity**, per-view persisted config, property-specific inline editors, bulk edit, keyboard nav, virtualization, export. The current Stellarc table violates every one.
 
 ---
 
@@ -179,7 +179,7 @@ Listing capability (`task/index.ts:129–179` + `get-tasks.ts`): board-scoped; f
 1. **Scope:** is "Table" a per-board view of tickets (assumed default, zero API work) or an org-wide cross-board grid (needs A1)? Both eventually?
 2. **Standalone Tables fate:** keep the free-form spreadsheet behind the alpha flag, or delete it once ticket-table ships? Its data model cannot become a ticket table (D1/D2) — "fixing" it in place is not on the menu.
 3. **Custom fields:** does the product ever want user-defined ticket columns (Jira/Notion/Height style)? That is a real schema project (custom-field tables) and would change the column architecture — worth deciding before Phase 3 hardens the column set.
-4. **Estimates:** Linear/Jira show points; Kaneo has time entries but no estimate field anywhere. Add it (A6) or leave estimates out of the table?
+4. **Estimates:** Linear/Jira show points; Stellarc has time entries but no estimate field anywhere. Add it (A6) or leave estimates out of the table?
 5. **Saved views:** per-user private config only, or shareable team views (the resource-grant lattice could grade them like tables/boards)?
 6. **Mobile:** is the card fallback acceptable, or must the actual grid be usable on phones?
 7. **Concurrency:** is live multi-user editing a requirement (websocket/sync work), or is invalidate-refetch acceptable?
@@ -193,7 +193,7 @@ Owner direction supersedes the ticket-table-only recommendation in §6/§7: the 
 
 ### 9.1 How NocoDB actually does it (knowledge-based)
 
-NocoDB materializes each user table as a **real SQL table** in the underlying database (dynamic DDL per table/column, real typed columns and indexes) and keeps its own `nc_*` metadata tables describing bases/tables/fields/views. The power: native SQL, joins, direct external access. The costs: **runtime DDL** — migrations and rollbacks become app operations; multi-tenant DDL is risky; backups couple to dynamic objects; schema-managed ORMs (drizzle owns Kaneo's `schema.ts`, migrations are code) conflict with tables the ORM can't know about.
+NocoDB materializes each user table as a **real SQL table** in the underlying database (dynamic DDL per table/column, real typed columns and indexes) and keeps its own `nc_*` metadata tables describing bases/tables/fields/views. The power: native SQL, joins, direct external access. The costs: **runtime DDL** — migrations and rollbacks become app operations; multi-tenant DDL is risky; backups couple to dynamic objects; schema-managed ORMs (drizzle owns Stellarc's `schema.ts`, migrations are code) conflict with tables the ORM can't know about.
 
 ### 9.2 DECIDED: dedicated schema `kaneo_tables` in the same Postgres (owner decision)
 
@@ -283,5 +283,5 @@ Panels as jsonb (config-only, coarse-grained edits; split to rows only if sharin
 
 - **Storage = schema `kaneo_tables` inside the same Postgres.** Metadata in `public` (drizzle-managed); row tables dynamic via the DDL engine. Owner decision, supersedes the typed-EAV proposal of the first §9.2 revision.
 - **Typed EAV rejected:** per-cell joins + per-row casts make wide-table aggregation degrade with table width; real columns aggregate natively.
-- **Separate database deferred** to the Stellarc rewrite (second pool, cross-DB transaction loss, deploy/test/backup overhead not worth it at one deployment).
+- **Separate database deferred** to the separate Stellarc platform (second pool, cross-DB transaction loss, deploy/test/backup overhead not worth it at one deployment).
 - **Integration gate note:** fresh-Postgres test envs bootstrap the schema via `store/bootstrap()` + `reconcile()` — no docker-compose change beyond the one it already creates.
