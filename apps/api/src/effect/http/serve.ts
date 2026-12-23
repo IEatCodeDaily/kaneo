@@ -168,6 +168,14 @@ export const registerFactoryGroup = (
 };
 
 /**
+ * The browser cancelled the request: Effect answers 499 without the face
+ * marker. Nobody is waiting for the answer and nothing failed; a write that
+ * already started runs to its end.
+ */
+export const isCancelled = (request: Request, response: Response): boolean =>
+  response.status === 499 && request.signal.aborted;
+
+/**
  * Dispatch middleware for one Effect-face group: on a matched route, serve
  * from the Effect face; an ambiguous Effect failure (thrown or a response
  * without the face marker — Effect v4 converts in-request defects into
@@ -196,7 +204,8 @@ export const createWireDispatchMiddleware =
       thrown !== undefined ||
       response === undefined ||
       !response.headers.get("x-kaneo-face");
-    if (!failed) return response;
+    if (!failed || (response && isCancelled(c.req.raw, response)))
+      return response;
     console.error("Effect HttpApi face failed:", thrown ?? "unmarked response");
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       await next();
