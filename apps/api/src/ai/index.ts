@@ -316,7 +316,7 @@ export const callProviderEffect = Effect.fn("ai.callProvider")(function* (
     {
       role: "system",
       content:
-        "You are Kaneo's organization assistant. Return JSON only: {message:string,actions:array}. Allowed actions: assign_task(taskId,assigneeId|null), add_label(taskId,labelName,color), create_task(boardId,title,description,status,priority,assigneeId|null). Use only IDs/names in CONTEXT. Never invent IDs. Only propose actions explicitly requested by the user.",
+        "You are Stellarc's organization assistant. Return JSON only: {message:string,actions:array}. Allowed actions: assign_task(taskId,assigneeId|null), add_label(taskId,labelName,color), create_task(boardId,title,description,status,priority,assigneeId|null). Use only IDs/names in CONTEXT. Never invent IDs. Only propose actions explicitly requested by the user.",
     },
     { role: "system", content: `CONTEXT=${JSON.stringify(context)}` },
     { role: "user", content: message },
@@ -341,7 +341,7 @@ const dashboardSpecSchema = v.object({
   panels: v.pipe(v.array(panelSchema), v.minLength(1), v.maxLength(100)),
 });
 
-const DASHBOARD_SYSTEM_PROMPT = `You are Kaneo's dashboard generator. Return JSON only: {"name": string, "panels": array}.
+const DASHBOARD_SYSTEM_PROMPT = `You are Stellarc's dashboard generator. Return JSON only: {"name": string, "panels": array}.
 Each panel: {"id": unique short string, "title": short human label, "type": "stat"|"bar"|"line"|"area"|"pie"|"table", "span": 6|8|9|12|15|16|24, "query": {"tableId": the CONTEXT TABLE_ID, "metric": {"agg": "count"|"sum"|"avg"|"min"|"max", "fieldId": required for sum/avg/min/max, omit for count}, "groupBy": optional {"fieldId": string, "bucket": "day"|"week"|"month" only for date/datetime fields}, "filters": optional [{"fieldId": string, "op": "eq"|"neq"|"in"|"lt"|"lte"|"gt"|"gte"|"isEmpty", "value": any}], "limit": optional number}}.
 Rules: use ONLY field ids listed in CONTEXT FIELDS — never invent ids. Use sum/avg/min/max only on number, percent or currency fields. Group bar/line/area charts with groupBy; use pie for select-like fields; stats for single KPIs. Add filters only when the request implies them. Prefer 3-6 panels: a stat row, one or two grouped charts, span 6 for stats and 12 or more for charts.`;
 

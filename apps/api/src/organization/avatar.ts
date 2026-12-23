@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { HTTPException } from "hono/http-exception";
+import * as v from "valibot";
 import { schema } from "../database";
 import { Database } from "../database/service";
+import { validateParams } from "../effect/http/wire";
 import { decodeAvatarUploadEffect, MAX_AVATAR_BYTES } from "../user/avatar";
 
 export { MAX_AVATAR_BYTES };
@@ -87,6 +90,44 @@ export const getOrganizationAvatarEffect = Effect.fn("organization.getAvatar")(
 /** Promise boundary (same signature as before the migration). */
 export const getOrganizationAvatar = (organizationId: string) =>
   Effect.runPromise(getOrganizationAvatarEffect(organizationId));
+
+export const organizationAvatarParamsSchema = v.object({
+  organizationId: v.string(),
+});
+
+export async function getOrganizationAvatarHandler(
+  request: Request,
+  params: Record<string, string>,
+) {
+  const validated = await validateParams(
+    organizationAvatarParamsSchema,
+    params,
+  );
+  if (validated instanceof Response) return validated;
+  const { organizationId } = validated;
+  const avatar = await getOrganizationAvatar(organizationId);
+
+  if (!avatar) {
+    throw new HTTPException(404, { message: "Avatar not found" });
+  }
+
+  if (request.headers.get("If-None-Match") === avatar.etag) {
+    return new Response(null, {
+      status: 304,
+      headers: { ETag: avatar.etag },
+    });
+  }
+
+  return new Response(new Uint8Array(avatar.bytes) as BodyInit, {
+    headers: {
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "Content-Length": avatar.bytes.length.toString(),
+      "Content-Type": avatar.mimeType,
+      "X-Content-Type-Options": "nosniff",
+      ETag: avatar.etag,
+    },
+  });
+}
 
 export const deleteOrganizationAvatarEffect = Effect.fn(
   "organization.deleteAvatar",

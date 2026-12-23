@@ -53,10 +53,10 @@ import {
 } from "../../resource-access";
 import { organizationAccess } from "../../utils/organization-access-middleware";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
+import { lateJson, lateQuery } from "./group-specs-c3-initiative";
 
-// KFL-438 B2: registration order follows data-table/index.ts. CSV export
-// needs a raw response; link options/links validate only after privilege.
-// Those five shapes remain on Hono.
+// KFL-438 B2 + B3: registration order follows data-table/index.ts. CSV export
+// answers a raw response; the four link routes validate only after privilege.
 const fromOrg: EndpointSpec["orgSources"] = [
   { type: "param", key: "organizationId" },
 ];
@@ -73,6 +73,22 @@ const controller = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error: unknown) => error });
 
 type Privilege = Exclude<ResourcePrivilege, "none">;
+const assertTablePrivilege = async (
+  organizationId: string,
+  tableId: string,
+  userId: string,
+  required: Privilege,
+) => {
+  const allowed = await requireResourcePrivilege({
+    organizationId,
+    resourceType: "table",
+    resourceId: tableId,
+    userId,
+    required,
+  });
+  if (!allowed)
+    throw new HTTPException(404, { message: "Data table not found" });
+};
 const requireTablePrivilege = (
   organizationId: string,
   tableId: string,
@@ -80,17 +96,7 @@ const requireTablePrivilege = (
   required: Privilege,
 ) =>
   Effect.tryPromise({
-    try: async () => {
-      const allowed = await requireResourcePrivilege({
-        organizationId,
-        resourceType: "table",
-        resourceId: tableId,
-        userId,
-        required,
-      });
-      if (!allowed)
-        throw new HTTPException(404, { message: "Data table not found" });
-    },
+    try: () => assertTablePrivilege(organizationId, tableId, userId, required),
     catch: (error: unknown) => error,
   });
 
@@ -140,6 +146,38 @@ const querySpecSchema = v.object({
     v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(500)),
   ),
 });
+
+// The four link routes' payload schemas, copied verbatim from the hono
+// validators (they run after the table privilege check, see the probe hooks).
+const linkOptionsQuery = v.object({
+  q: v.optional(v.pipe(v.string(), v.maxLength(200))),
+  cursor: v.optional(v.pipe(v.string(), v.maxLength(4000))),
+});
+const rowLinksQuery = v.object({
+  cursor: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d+$/),
+      v.transform(Number),
+      v.integer(),
+      v.minValue(0),
+      v.maxValue(Number.MAX_SAFE_INTEGER),
+    ),
+  ),
+});
+const linkMutationSchema = v.strictObject({
+  add: v.optional(v.pipe(v.array(v.string()), v.maxLength(100))),
+  remove: v.optional(v.pipe(v.array(v.string()), v.maxLength(100))),
+  ifVersion: v.optional(v.string()),
+});
+const linkedRowSchema = v.strictObject({
+  values: v.record(v.string(), v.unknown()),
+  ifVersion: v.optional(v.string()),
+});
+type LinkOptionsQuery = v.InferOutput<typeof linkOptionsQuery>;
+type RowLinksQuery = v.InferOutput<typeof rowLinksQuery>;
+type LinkMutation = v.InferOutput<typeof linkMutationSchema>;
+type LinkedRow = v.InferOutput<typeof linkedRowSchema>;
 
 export const dataTableSpec: GroupSpec = {
   id: "data-table",
@@ -470,6 +508,38 @@ export const dataTableSpec: GroupSpec = {
       ),
     },
     {
+      id: "exportTableRows",
+      method: "POST",
+      path: "/organization/:organizationId/:tableId/row-export",
+      preGuards: [tablesEnabledGuard],
+      bodySchema: rowQuerySchema,
+      orgSources: fromOrg,
+      // hono answers a raw CSV response with fixed headers, not JSON. The
+      // handler body sits in the probe so an unexpected failure renders the
+      // same JSON 500 as the hono face (runRoute would flatten it to text).
+      probe: async (inputs) => {
+        const { organizationId, params, userId } = inputs;
+        const tableId = params.tableId ?? "";
+        await assertTablePrivilege(organizationId, tableId, userId, "view");
+        const body = await lateJson(rowQuerySchema)(inputs);
+        const result = await queryTableRows(
+          organizationId,
+          tableId,
+          body as v.InferOutput<typeof rowQuerySchema>,
+          true,
+          userId,
+        );
+        return new Response("csv" in result ? (result.csv ?? "") : "", {
+          status: 200,
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": 'attachment; filename="table.csv"',
+          },
+        });
+      },
+      core: ({ probeResult }) => Effect.succeed(probeResult),
+    },
+    {
       id: "queryDataTable",
       method: "POST",
       path: "/organization/:organizationId/:tableId/query",
@@ -728,6 +798,101 @@ export const dataTableSpec: GroupSpec = {
           ),
         ),
       ),
+    },
+    {
+      id: "getLinkOptions",
+      method: "GET",
+      path: "/organization/:organizationId/:tableId/fields/:fieldId/link-options",
+      preGuards: [tablesEnabledGuard],
+      orgSources: fromOrg,
+      // hono validates this query only after the table privilege check; the
+      // probe runs privilege -> validation -> handler at that same position.
+      probe: async (inputs) => {
+        const { organizationId, params, userId } = inputs;
+        const tableId = params.tableId ?? "";
+        await assertTablePrivilege(organizationId, tableId, userId, "view");
+        const parsed = await lateQuery(linkOptionsQuery)(inputs);
+        const query = parsed as LinkOptionsQuery;
+        return links.getLinkOptions(
+          organizationId,
+          tableId,
+          params.fieldId ?? "",
+          userId,
+          query.q,
+          query.cursor,
+        );
+      },
+      core: ({ probeResult }) => Effect.succeed(probeResult),
+    },
+    {
+      id: "getRowLinks",
+      method: "GET",
+      path: "/organization/:organizationId/:tableId/rows/:rowId/links/:fieldId",
+      preGuards: [tablesEnabledGuard],
+      orgSources: fromOrg,
+      probe: async (inputs) => {
+        const { organizationId, params, userId } = inputs;
+        const tableId = params.tableId ?? "";
+        await assertTablePrivilege(organizationId, tableId, userId, "view");
+        const parsed = await lateQuery(rowLinksQuery)(inputs);
+        const query = parsed as RowLinksQuery;
+        return links.getRowLinks(
+          organizationId,
+          tableId,
+          params.rowId ?? "",
+          params.fieldId ?? "",
+          userId,
+          query.cursor,
+        );
+      },
+      core: ({ probeResult }) => Effect.succeed(probeResult),
+    },
+    {
+      id: "mutateLinks",
+      method: "POST",
+      path: "/organization/:organizationId/:tableId/rows/:rowId/links/:fieldId",
+      preGuards: [tablesEnabledGuard],
+      orgSources: fromOrg,
+      probe: async (inputs) => {
+        const { organizationId, params, userId } = inputs;
+        const tableId = params.tableId ?? "";
+        await assertTablePrivilege(organizationId, tableId, userId, "edit");
+        const parsed = await lateJson(linkMutationSchema)(inputs);
+        const body = parsed as LinkMutation;
+        return links.mutateLinks(
+          organizationId,
+          tableId,
+          params.rowId ?? "",
+          params.fieldId ?? "",
+          body,
+          userId,
+        );
+      },
+      core: ({ probeResult }) => Effect.succeed(probeResult),
+    },
+    {
+      id: "createLinkedRow",
+      method: "POST",
+      path: "/organization/:organizationId/:tableId/rows/:rowId/links/:fieldId/new-row",
+      preGuards: [tablesEnabledGuard],
+      orgSources: fromOrg,
+      probe: async (inputs) => {
+        const { organizationId, params, userId } = inputs;
+        const tableId = params.tableId ?? "";
+        await assertTablePrivilege(organizationId, tableId, userId, "edit");
+        const parsed = await lateJson(linkedRowSchema)(inputs);
+        const body = parsed as LinkedRow;
+        return links.createLinkedRow(
+          organizationId,
+          tableId,
+          params.rowId ?? "",
+          params.fieldId ?? "",
+          body.values,
+          userId,
+          body.ifVersion,
+        );
+      },
+      core: ({ probeResult }) => Effect.succeed(probeResult),
     },
     {
       id: "restoreTableRow",

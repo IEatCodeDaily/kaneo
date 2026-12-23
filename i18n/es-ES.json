@@ -56,7 +56,7 @@
 				"organizationCreated": "Espacio de trabajo creado correctamente"
 			},
 			"workspaceName": "Nombre del espacio de trabajo",
-			"pageTitle": "Bienvenido a Kaneo",
+			"pageTitle": "Bienvenido a Stellarc",
 			"organizationPageTitle": "Crear espacio de trabajo",
 			"organizationName": "Nombre del espacio de trabajo"
 		},
@@ -68,7 +68,7 @@
 			"passwordDisabledAlert": "El registro con contraseña está deshabilitado. Usa un proveedor social o OIDC desde la página de registro.",
 			"pageTitle": "Crear Cuenta",
 			"subtitlePasswordDisabled": "Usa un proveedor social o OIDC para crear una cuenta",
-			"instanceAdminTitle": "Configura tu instancia de Kaneo",
+			"instanceAdminTitle": "Configura tu instancia de Stellarc",
 			"instanceAdminSubtitle": "Esta cuenta se convierte en la administradora de la instancia con acceso completo.",
 			"subtitleRegistrationDisabled": "El registro requiere una invitación",
 			"subtitleInvitation": "Crea una cuenta para aceptar tu invitación",
@@ -105,7 +105,7 @@
 			"pageTitleAccept": "Aceptar Invitación",
 			"loadingTitle": "Cargando invitación...",
 			"signInToAccept": "Inicia sesión para aceptar esta invitación.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> te ha invitado a unirse a su espacio de trabajo en Kaneo.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> te ha invitado a unirse a su espacio de trabajo en Stellarc.",
 			"joinWorkspace": "Unirse a {{workspaceName}}",
 			"signIn": "Iniciar sesión",
 			"createAccount": "Crear cuenta",
@@ -348,7 +348,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Crear un nuevo espacio de trabajo",
 				"description": "Crea un nuevo espacio de trabajo eligiendo un nombre.",
 				"namePlaceholder": "Nombre del espacio de trabajo",
@@ -358,7 +358,7 @@
 				"errorToast": "Hubo un error al crear el espacio de trabajo"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Crear un nuevo espacio de trabajo",
 				"description": "Crea un nuevo espacio de trabajo eligiendo un nombre.",
 				"namePlaceholder": "Nombre del espacio de trabajo",
@@ -452,7 +452,7 @@
 				"errorToast": "Hubo un error al crear el proyecto"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1334,7 +1334,7 @@
 			"subtitle": "Gestiona tus claves de API y recursos de desarrollo.",
 			"pageTitle": "Ajustes de Desarrollador",
 			"createApiKey": "Crear clave de API",
-			"apiKeysCardDescription": "Crea y gestiona las claves de API para acceder a Kaneo."
+			"apiKeysCardDescription": "Crea y gestiona las claves de API para acceder a Stellarc."
 		},
 		"projectGeneral": {
 			"pageTitle": "Ajustes del Proyecto",
@@ -1457,7 +1457,7 @@
 			"badgeNotConnected": "No connectado",
 			"importIssues": "Importar Issues",
 			"importing": "Importando...",
-			"commentTaskLinkHint": "Si está activado, Kaneo añade un comentario en cada nuevo issue de GitHub vinculado con la tarea.",
+			"commentTaskLinkHint": "Si está activado, Stellarc añade un comentario en cada nuevo issue de GitHub vinculado con la tarea.",
 			"repoNameLabel": "Nombre del repositorio",
 			"browse": "Buscar",
 			"repoNamePlaceholder": "e.g., mi-proyecto",
@@ -1471,7 +1471,7 @@
 				"updateError": "Error al actualizar la integración de GitHub",
 				"updated": "Integración con GitHub actualizada correctamente",
 				"removeError": "Error al eliminar la integración con GitHub",
-				"commentOnEnabled": "Kaneo añadirá un comentario con un enlace a la tarea en los nuevos issues",
+				"commentOnEnabled": "Stellarc añadirá un comentario con un enlace a la tarea en los nuevos issues",
 				"settingsUpdateError": "Error al actualizar la integración de GitHub",
 				"needsInstallOnRepo": "La aplicación de GitHub debe instalarse en este repositorio",
 				"commentOnDisabled": "Los comentarios con enlaces a tareas en nuevos issues están desactivados",
@@ -1483,7 +1483,7 @@
 				"installAppFirst": "Por favor, instala primero la aplicación de GitHub en este repositorio",
 				"issuesImported": "Issues importados correctamente"
 			},
-			"commentTaskLinkTitle": "Comenta Kaneo link en issues nuevos",
+			"commentTaskLinkTitle": "Comenta Stellarc link en issues nuevos",
 			"connect": "Conectar",
 			"importSectionTitle": "Importar issues de GitHub",
 			"appStatusTitle": "Estado de la App de GitHub",
@@ -1520,7 +1520,7 @@
 			"themeLight": "Día",
 			"sidebarDefaultDescription": "Mantener la barra lateral al iniciar",
 			"displayOptions": "Ver opciones",
-			"subtitle": "Personaliza tu experiencia Kaneo.",
+			"subtitle": "Personaliza tu experiencia Stellarc.",
 			"selectTheme": "Selecciona un tema",
 			"firstDayOfWeek": "Primer día de la semana",
 			"defaultView": "Vista por defecto",
@@ -1632,7 +1632,7 @@
 				"taskTitleChanged": "Cambios en el título"
 			},
 			"eventsTitle": "Notificaciones de eventos",
-			"secretHint": "Opcional. Si está configurado, Kaneo envía el cuerpo de la petición y añade la cabecera X-Kaneo-Signature.",
+			"secretHint": "Opcional. Si está configurado, Stellarc envía el cuerpo de la petición y añade la cabecera X-Kaneo-Signature.",
 			"paused": "Pausado",
 			"disconnect": "Desconectar",
 			"reminderLeadTimeLabel": "Enviar el webhook estas horas antes",
@@ -1640,7 +1640,7 @@
 			"webhookLabel": "URL del webhook",
 			"webhookPlaceholder": "https://ejemplo.com/webhooks/kaneo",
 			"eventsHint": "Elige qué cambios en el proyecto deben ser notificados a través de webhooks.",
-			"webhookHint": "Kaneo envía requests POST como JSON para cada evento activo.",
+			"webhookHint": "Stellarc envía requests POST como JSON para cada evento activo.",
 			"saveChanges": "Guardar cambios",
 			"connectionTitle": "Conexión de sálida a un webhook"
 		},
@@ -1668,7 +1668,7 @@
 				"removeError": "Error al eliminar la integración con Gitea",
 				"issuesImported": "Issues importadas correctamente",
 				"importError": "Error al importar issues",
-				"commentOnEnabled": "Kaneo comentará con un enlace a la tarea en las nuevas issues",
+				"commentOnEnabled": "Stellarc comentará con un enlace a la tarea en las nuevas issues",
 				"commentOnDisabled": "Los comentarios con enlace a la tarea en nuevas issues están desactivados",
 				"settingsUpdateError": "Error al actualizar la integración con Gitea",
 				"secretCopied": "Copiado",
@@ -1686,8 +1686,8 @@
 			"badgeNotConnected": "No conectado",
 			"repository": "Repositorio",
 			"repositoryHint": "Repositorio de Gitea vinculado",
-			"commentTaskLinkTitle": "Comentar el enlace de Kaneo en nuevas issues",
-			"commentTaskLinkHint": "Si está activado, Kaneo publica un comentario en cada nueva issue con un enlace a la tarea.",
+			"commentTaskLinkTitle": "Comentar el enlace de Stellarc en nuevas issues",
+			"commentTaskLinkHint": "Si está activado, Stellarc publica un comentario en cada nueva issue con un enlace a la tarea.",
 			"webhookTitle": "Webhook",
 			"webhookHint": "En tu repositorio de Gitea, añade un webhook con esta URL y secreto. Activa push, pull request, issues, comentarios de issues y create (para etiquetas).",
 			"webhookSecretLabel": "Secreto (debe coincidir con el secreto del webhook en Gitea)",
@@ -1880,7 +1880,7 @@
 		"notificationsPage": {
 			"pageTitle": "Notificaciones",
 			"title": "Notificaciones",
-			"subtitle": "Elige cómo Kaneo entrega las notificaciones de tu cuenta y qué canales usar.",
+			"subtitle": "Elige cómo Stellarc entrega las notificaciones de tu cuenta y qué canales usar.",
 			"statusConnected": "Conectado",
 			"statusPaused": "Pausado",
 			"emailTitle": "Correo electrónico",
@@ -1916,7 +1916,7 @@
 			"webhookUrlPlaceholder": "https://example.com/webhooks/kaneo",
 			"webhookSecretPlaceholder": "Secreto compartido opcional",
 			"webhookSecretHintConfigured": "Ya hay un secreto de firma configurado ({{masked}}). Introduce uno nuevo para reemplazarlo.",
-			"webhookSecretHintOptional": "Opcional. Kaneo firma el cuerpo de la petición cuando hay un secreto configurado.",
+			"webhookSecretHintOptional": "Opcional. Stellarc firma el cuerpo de la petición cuando hay un secreto configurado.",
 			"connectWebhook": "Conectar webhook",
 			"workspaceRulesTitle": "Reglas de entrega por espacio de trabajo",
 			"workspaceRulesDescription": "Reutiliza tus canales globales y decide qué espacios de trabajo y proyectos pueden enviar notificaciones a tu cuenta.",
@@ -2157,7 +2157,7 @@
 				"nameDescription": "Un nombre descriptivo para esta clave de API",
 				"expirationLabel": "Expiración",
 				"expirationNever": "Nunca",
-				"description": "Create una nueva clave de API para acceder a la API de Kaneo.",
+				"description": "Create una nueva clave de API para acceder a la API de Stellarc.",
 				"expirationPlaceholder": "Seleccionar fecha de expiración"
 			},
 			"createdModal": {
@@ -2237,7 +2237,7 @@
 			"threadIdHint": "Opcional. Úsalo para temas de foro dentro de grupos de Telegram.",
 			"chatLabelLabel": "Etiqueta del chat",
 			"chatLabelPlaceholder": "Actualizaciones de ingeniería",
-			"chatLabelHint": "Etiqueta opcional para tu referencia dentro de Kaneo.",
+			"chatLabelHint": "Etiqueta opcional para tu referencia dentro de Stellarc.",
 			"eventsTitle": "Notificaciones de eventos",
 			"eventsHint": "Elige qué cambios del proyecto deben publicarse en Telegram.",
 			"events": {
@@ -2413,12 +2413,12 @@
 		"noPendingTitle": "No hay invitaciones pendientes",
 		"continueToSetup": "Continuar a la configuración",
 		"email": {
-			"preview": "You're invited to {{organizationName}} on Kaneo",
+			"preview": "You're invited to {{organizationName}} on Stellarc",
 			"title": "Join {{organizationName}}",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Kaneo.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Stellarc.",
 			"ignore": "If this wasn't expected, you can safely ignore this email.",
-			"footer": "Kaneo organization invitation",
-			"subject": "{{inviterName}} invited you to join {{organizationName}} on Kaneo",
+			"footer": "Stellarc organization invitation",
+			"subject": "{{inviterName}} invited you to join {{organizationName}} on Stellarc",
 			"cta": "Accept invitation",
 			"sameEmail": "You can accept with the same email that received this message."
 		},

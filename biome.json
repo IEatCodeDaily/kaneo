@@ -12,6 +12,8 @@
 			"!**/coverage",
 			"!**/tsconfig*.json",
 			"!**/routeTree.gen.ts",
+			"!apps/api/src/contract.ts",
+			"!apps/api/src/contract.equality.ts",
 			"!**/dist",
 			"!**/dist.*",
 			"!**/cache",

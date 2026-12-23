@@ -1,4 +1,3 @@
-import { Hono } from "hono";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -118,10 +117,10 @@ describe("taskIdFromUrl", () => {
 });
 
 describe("teamsLinkPreviewHandler", () => {
-  const app = new Hono();
-  app.get("/p", teamsLinkPreviewHandler);
   const title = async (q: string) => {
-    const r = await app.request(`/p?${q}`);
+    const r = await teamsLinkPreviewHandler(
+      new Request(`https://task.example.com/p?${q}`),
+    );
     return r.status === 200
       ? (await r.text()).match(/<title>([^<]*)<\/title>/)?.[1]
       : r.status;
@@ -129,16 +128,16 @@ describe("teamsLinkPreviewHandler", () => {
   it("titles a ticket link with org name and key only", async () => {
     dbm.org = [{ name: "Noovoleum RDE" }];
     expect(await title("org=noovoleum&key=app-10")).toBe(
-      "Noovoleum RDE · APP-10 | Kaneo",
+      "Noovoleum RDE · APP-10 | Stellarc",
     );
   });
   it("escapes the org name and drops unknown orgs", async () => {
     dbm.org = [{ name: '<b>"x"&' }];
     expect(await title("org=o&key=A-1")).toBe(
-      "&#60;b&#62;&#34;x&#34;&#38; · A-1 | Kaneo",
+      "&#60;b&#62;&#34;x&#34;&#38; · A-1 | Stellarc",
     );
     dbm.org = [];
-    expect(await title("org=ghost&key=A-1")).toBe("A-1 | Kaneo");
+    expect(await title("org=ghost&key=A-1")).toBe("A-1 | Stellarc");
   });
   it("404s on malformed input", async () => {
     expect(await title("org=%3Cs%3E&key=A-1")).toBe(404);
@@ -185,7 +184,7 @@ describe("POST /teams/messages", () => {
     claims: Record<string, unknown>,
     opts?: { iss?: string; aud?: string },
   ) => Promise<string>;
-  let app: Hono;
+  let handle: ReturnType<typeof teamsMessagesHandler>;
   let signKey: CryptoKey;
   const seen: Array<[string, string]> = [];
 
@@ -206,15 +205,11 @@ describe("POST /teams/messages", () => {
       seen.push([taskId, oid]);
       return taskId === TASK && oid === OID ? card : null;
     };
-    app = new Hono();
-    app.post(
-      "/teams/messages",
-      teamsMessagesHandler(
-        config,
-        async () => publicKey,
-        load,
-        async (q, oid) => (q === "box" && oid === OID ? [card, card] : []),
-      ),
+    handle = teamsMessagesHandler(
+      config,
+      async () => publicKey,
+      load,
+      async (q, oid) => (q === "box" && oid === OID ? [card, card] : []),
     );
   });
 
@@ -231,14 +226,16 @@ describe("POST /teams/messages", () => {
     ...over,
   });
   const post = (token: string, body: unknown) =>
-    app.request("/teams/messages", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
+    handle(
+      new Request("https://task.example.com/teams/messages", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
   const attachments = async (r: Response) =>
     ((await r.json()) as { composeExtension: { attachments: unknown[] } })
       .composeExtension.attachments.length;

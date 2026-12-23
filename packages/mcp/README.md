@@ -1,19 +1,19 @@
-# Kaneo MCP server
+# Stellarc MCP server
 
-`@kaneo/mcp` is a local stdio MCP server for Kaneo.
+`@kaneo/mcp` is a local stdio MCP server for Stellarc.
 
-It runs over stdio, signs in with Kaneo's device flow, and then calls the Kaneo API with a bearer token. The package lives in `packages/mcp` in this monorepo and exposes the `kaneo-mcp` CLI.
+It runs over stdio, signs in with Stellarc's device flow, and then calls the Stellarc API with a bearer token. The package lives in `packages/mcp` in this monorepo and exposes the `kaneo-mcp` CLI.
 
-> **Tip:** Every Kaneo instance also ships a built-in HTTP MCP endpoint at `/api/mcp`. If your MCP client supports Streamable HTTP transport (e.g. Claude Code), you can connect directly without this package. See the [MCP docs](https://docs.kaneo.app/core/integrations/mcp) for details.
+> **Tip:** Every Stellarc instance also ships a built-in HTTP MCP endpoint at `/api/mcp`. If your MCP client supports Streamable HTTP transport (e.g. Claude Code), you can connect directly without this package. See the [MCP docs](https://github.com/IEatCodeDaily/kaneo/blob/main/apps/docs/core/integrations/mcp.mdx) for details.
 
 ## Prerequisites
 
 - Node.js 20+
-- A running Kaneo API (for example `http://localhost:1337`) and web app (for device approval UI).
+- A running Stellarc API (for example `http://localhost:1337`) and web app (for device approval UI).
 
-Kaneo allows `kaneo-cli` and `kaneo-mcp` by default, so you usually do not need extra server configuration.
+Stellarc allows `kaneo-cli` and `kaneo-mcp` by default, so you usually do not need extra server configuration.
 
-If you want to run this server with a different client ID, allow it on the Kaneo server:
+If you want to run this server with a different client ID, allow it on the Stellarc server:
 
 ```bash
 DEVICE_AUTH_CLIENT_IDS=kaneo-cli,kaneo-mcp,your-client-id
@@ -23,9 +23,9 @@ DEVICE_AUTH_CLIENT_IDS=kaneo-cli,kaneo-mcp,your-client-id
 
 | Variable | Description |
 |----------|-------------|
-| `KANEO_API_URL` | Kaneo API origin (default `http://localhost:1337`). Do not include `/api`. |
+| `KANEO_API_URL` | Stellarc API origin (default `http://localhost:1337`). Do not include `/api`. |
 | `KANEO_MCP_CLIENT_ID` | Device-flow client id (default `kaneo-mcp`). Must match `DEVICE_AUTH_CLIENT_IDS` on the server. |
-| `KANEO_API_KEY` | **Optional.** A Kaneo API key (create one under Settings → Account → Developer). When set, the server authenticates with it as a Bearer token and skips the interactive device flow — use this for headless/Docker setups. |
+| `KANEO_API_KEY` | **Optional.** A Stellarc API key (create one under Settings → Account → Developer). When set, the server authenticates with it as a Bearer token and skips the interactive device flow — use this for headless/Docker setups. |
 
 ## Install
 
@@ -101,7 +101,7 @@ The CLI entry points to `./dist/index.js`. Use `npx @kaneo/mcp` or `kaneo-mcp` a
 
 ## Authentication
 
-On the first tool call that needs Kaneo, the server:
+On the first tool call that needs Stellarc, the server:
 
 1. Requests a device code from `POST /api/auth/device/code`
 2. Prints the verification URL and user code to `stderr`

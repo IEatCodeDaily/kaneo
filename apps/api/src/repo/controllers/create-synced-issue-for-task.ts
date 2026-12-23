@@ -154,7 +154,7 @@ export const createSyncedIssueForTaskEffect = Effect.fn(
   );
   if (!row) {
     return yield* new RepoSyncError({
-      message: `Created GitHub issue #${data.number} but it did not mirror into Kaneo`,
+      message: `Created GitHub issue #${data.number} but it did not mirror into Stellarc`,
     });
   }
 

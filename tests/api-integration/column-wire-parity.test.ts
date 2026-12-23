@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import { createLegacyHonoApp } from "../../apps/api/src/legacy-hono-app";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -20,7 +21,7 @@ import {
  */
 
 const honoFace = (path: string, init?: RequestInit) =>
-  createApp({ effectWireFaces: false }).app.request(path, init);
+  createLegacyHonoApp({ effectWireFaces: false }).app.request(path, init);
 
 const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);

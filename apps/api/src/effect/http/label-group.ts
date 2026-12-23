@@ -19,6 +19,7 @@ import {
   createLabelBodySchema,
   updateLabelBodySchema,
 } from "../../label/wire-schemas";
+import { checkedRaw } from "./contract-guard";
 import { serveWireRequest, type WireEndpointConfig } from "./wire-executor";
 
 /**
@@ -129,36 +130,42 @@ export const LabelHandlers = HttpApiBuilder.group(
     handlers
       .handleRaw(
         "getTaskLabels",
-        serve((params) => ({
-          orgSources: taskSources,
-          core: () => getLabelsByTaskIdEffect(params.taskId ?? ""),
-        })),
+        serve((params) =>
+          checkedRaw<"GET", "/label/task/:taskId">()({
+            orgSources: taskSources,
+            core: () => getLabelsByTaskIdEffect(params.taskId ?? ""),
+          }),
+        ),
       )
       .handleRaw(
         "getOrganizationLabels",
-        serve((params) => ({
-          orgSources: [
-            { type: "param", key: "organizationId" },
-          ] as WireEndpointConfig["orgSources"],
-          core: () =>
-            getLabelsByOrganizationIdEffect(params.organizationId ?? ""),
-        })),
+        serve((params) =>
+          checkedRaw<"GET", "/label/organization/:organizationId">()({
+            orgSources: [
+              { type: "param", key: "organizationId" },
+            ] as WireEndpointConfig["orgSources"],
+            core: () =>
+              getLabelsByOrganizationIdEffect(params.organizationId ?? ""),
+          }),
+        ),
       )
       .handleRaw(
         "createLabel",
-        serve(() => ({
-          bodySchema: createLabelBodySchema,
-          orgSources: bodyOrgSource,
-          permission: { label: ["create"] },
-          core: ({ body, userId }) =>
-            createLabelEffect(
-              body.name as string,
-              body.color as string,
-              body.taskId as string | undefined,
-              body.organizationId as string,
-              userId,
-            ),
-        })),
+        serve(() =>
+          checkedRaw<"POST", "/label">()({
+            bodySchema: createLabelBodySchema,
+            orgSources: bodyOrgSource,
+            permission: { label: ["create"] },
+            core: ({ body, userId }) =>
+              createLabelEffect(
+                body.name as string,
+                body.color as string,
+                body.taskId as string | undefined,
+                body.organizationId as string,
+                userId,
+              ),
+          }),
+        ),
       )
       .handleRaw(
         "getLabel",
@@ -192,25 +199,29 @@ export const LabelHandlers = HttpApiBuilder.group(
       )
       .handleRaw(
         "updateLabel",
-        serve((params) => ({
-          bodySchema: updateLabelBodySchema,
-          orgSources: labelSources,
-          permission: { label: ["update"] },
-          core: ({ body }) =>
-            updateLabelEffect(
-              params.id ?? "",
-              body.name as string,
-              body.color as string,
-            ),
-        })),
+        serve((params) =>
+          checkedRaw<"PUT", "/label/:id">()({
+            bodySchema: updateLabelBodySchema,
+            orgSources: labelSources,
+            permission: { label: ["update"] },
+            core: ({ body }) =>
+              updateLabelEffect(
+                params.id ?? "",
+                body.name as string,
+                body.color as string,
+              ),
+          }),
+        ),
       )
       .handleRaw(
         "deleteLabel",
-        serve((params) => ({
-          orgSources: labelSources,
-          permission: { label: ["delete"] },
-          core: ({ userId }) => deleteLabelEffect(params.id ?? "", userId),
-        })),
+        serve((params) =>
+          checkedRaw<"DELETE", "/label/:id">()({
+            orgSources: labelSources,
+            permission: { label: ["delete"] },
+            core: ({ userId }) => deleteLabelEffect(params.id ?? "", userId),
+          }),
+        ),
       ),
 );
 

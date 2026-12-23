@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Kaneo is a self-hosted project management platform built with simplicity and performance as core principles. The codebase is organized as a **Bun workspace monorepo** with TurboRepo.
+Stellarc is a self-hosted project management platform: a fork of Kaneo, developed to become a prototype subsystem of Stellarc, and marked for deprecation until it is merged into it. Technical names keep `kaneo` (see `AGENTS.md`). The codebase is organized as a **Bun workspace monorepo** with TurboRepo.
 
 **Key Philosophy**: Features exist to solve real problems, not to impress. Avoid over-engineering - keep solutions simple and focused. Don't add features, refactoring, or improvements beyond what was asked.
 
@@ -71,7 +71,7 @@ kaneo/
 ├── apps/
 │   ├── api/          # Backend API (Hono/Bun/PostgreSQL)
 │   ├── web/          # Frontend app (React/Vite/TanStack)
-│   └── docs/         # Documentation site (Next.js)
+│   └── docs/         # Documentation site (Mintlify)
 ├── packages/
 │   ├── email/        # Email utilities
 │   ├── libs/         # Shared libraries
@@ -96,7 +96,7 @@ kaneo/
 - Build Tool: Vite
 - Styling: Tailwind CSS v4
 - State Management: Zustand
-- UI Components: Base UI (@base-ui/react) primitives and @ui-sdk/react components
+- UI Components: @ui-sdk/react parts styled in components/ui
 
 ### Key Architectural Patterns
 
@@ -227,7 +227,7 @@ See `ENVIRONMENT_SETUP.md` for detailed configuration and troubleshooting.
 
 ## Important Notes
 
-- **Package Manager**: This project uses **Bun** (pinned to `1.4.5` via the `packageManager` field), not npm, yarn or pnpm. The API runs on Bun; Vite, Vitest and `tsc` still need Node `>=20` on PATH
+- **Package Manager**: This project uses **Bun** (pinned to `1.5.0` via the `packageManager` field), not npm, yarn or pnpm. The API runs on Bun; Vite, Vitest and `tsc` still need Node `>=20` on PATH
 - **Migrations**: Auto-run on API startup, stored in `apps/api/drizzle/`
 - **Development Ports**: API runs on 1337, web runs on 5173
 - **Hot Reload**: Both API and web have watch mode via `bun run dev`

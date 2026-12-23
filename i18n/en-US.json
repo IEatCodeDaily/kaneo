@@ -109,7 +109,7 @@
 				"organizationCreated": "Organization created successfully"
 			},
 			"workspaceName": "Workspace name",
-			"pageTitle": "Welcome to Kaneo",
+			"pageTitle": "Welcome to Stellarc",
 			"organizationPageTitle": "Create Organization",
 			"organizationName": "Organization name"
 		},
@@ -121,7 +121,7 @@
 			"passwordDisabledAlert": "Password-based account creation is disabled. Use a configured social or OIDC sign-in method from the sign-in page.",
 			"pageTitle": "Create Account",
 			"subtitlePasswordDisabled": "Use social or OIDC sign-in to create an account",
-			"instanceAdminTitle": "Set up your Kaneo instance",
+			"instanceAdminTitle": "Set up your Stellarc instance",
 			"instanceAdminSubtitle": "This account becomes the instance administrator with full access.",
 			"subtitleRegistrationDisabled": "Registration requires an invitation",
 			"subtitleInvitation": "Create an account to accept your invitation",
@@ -158,7 +158,7 @@
 			"pageTitleAccept": "Accept Invitation",
 			"loadingTitle": "Loading invitation...",
 			"signInToAccept": "Sign in to accept this invitation.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> has invited you to join their organization on Kaneo.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> has invited you to join their organization on Stellarc.",
 			"joinWorkspace": "Join {{workspaceName}}",
 			"signIn": "Sign In",
 			"createAccount": "Create Account",
@@ -244,14 +244,14 @@
 			"passwordPlaceholder": "••••••••"
 		},
 		"teams": {
-			"title": "Kaneo for Teams",
+			"title": "Stellarc for Teams",
 			"subtitle": "Sign in once to use your boards inside Microsoft Teams.",
 			"signIn": "Sign in",
 			"signingIn": "Signing in...",
 			"failed": "Sign-in did not complete. Please try again.",
-			"cookieBlocked": "This Teams client blocks sign-in cookies inside tabs. Open Kaneo in your browser instead.",
+			"cookieBlocked": "This Teams client blocks sign-in cookies inside tabs. Open Stellarc in your browser instead.",
 			"openInBrowser": "Open in browser",
-			"noAccount": "No Kaneo account is linked to your Microsoft account yet. Sign in once in your browser, then reopen this tab."
+			"noAccount": "No Stellarc account is linked to your Microsoft account yet. Sign in once in your browser, then reopen this tab."
 		}
 	},
 	"notifications": {
@@ -461,7 +461,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Create a new organization",
 				"description": "Create a new organization by providing a name for your organization.",
 				"namePlaceholder": "Organization name",
@@ -471,7 +471,7 @@
 				"errorToast": "Failed to create organization"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Create a new workspace",
 				"description": "Create a new workspace by providing a name for your workspace.",
 				"namePlaceholder": "Workspace name",
@@ -565,7 +565,7 @@
 				"errorToast": "Failed to create board"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1674,7 +1674,7 @@
 			"badgeNotConnected": "Not Connected",
 			"importIssues": "Import Issues",
 			"importing": "Importing...",
-			"commentTaskLinkHint": "When enabled, Kaneo posts a comment on each new GitHub issue with a link to the ticket.",
+			"commentTaskLinkHint": "When enabled, Stellarc posts a comment on each new GitHub issue with a link to the ticket.",
 			"repoNameLabel": "Repository Name",
 			"browse": "Browse",
 			"repoNamePlaceholder": "e.g., my-board",
@@ -1688,7 +1688,7 @@
 				"updateError": "Failed to update GitHub integration",
 				"updated": "GitHub integration updated successfully",
 				"removeError": "Failed to remove GitHub integration",
-				"commentOnEnabled": "Kaneo will comment with a ticket link on new issues",
+				"commentOnEnabled": "Stellarc will comment with a ticket link on new issues",
 				"settingsUpdateError": "Failed to update GitHub integration",
 				"needsInstallOnRepo": "GitHub App needs to be installed on this repository",
 				"commentOnDisabled": "Ticket link comments on new issues are turned off",
@@ -1700,7 +1700,7 @@
 				"installAppFirst": "Please install the GitHub App on this repository first",
 				"issuesImported": "Issues imported successfully"
 			},
-			"commentTaskLinkTitle": "Comment Kaneo link on new issues",
+			"commentTaskLinkTitle": "Comment Stellarc link on new issues",
 			"connect": "Connect",
 			"importSectionTitle": "Import GitHub Issues",
 			"appStatusTitle": "GitHub App Status",
@@ -2012,7 +2012,7 @@
 			"disconnect": "Disconnect",
 			"toastRuleSavedGeneric": "Organization notification rule saved",
 			"workspaceCardHint": "Choose which channels this workspace can use for account notifications.",
-			"webhookSecretHintOptional": "Optional. Kaneo signs the request body when a secret is set.",
+			"webhookSecretHintOptional": "Optional. Stellarc signs the request body when a secret is set.",
 			"reminderLeadTimeUnitDays": "Days",
 			"gotifyTokenHintRequired": "Required. Use an application token from your Gotify server.",
 			"ntfyChannelHintEnabled": "Send matching organization notifications to ntfy.",
@@ -2038,7 +2038,7 @@
 			"gotifyTokenHintConfigured": "An app token is already configured ({{masked}}). Enter a new token to replace it.",
 			"allProjectsDescription": "Deliver notifications from every project in this workspace.",
 			"toastGotifyDisconnected": "Gotify disconnected",
-			"subtitle": "Choose how Kaneo delivers your account notifications and which channels to use.",
+			"subtitle": "Choose how Stellarc delivers your account notifications and which channels to use.",
 			"createRule": "Create rule",
 			"workspaceCardLabelNtfy": "ntfy",
 			"topic": "Topic",
@@ -2147,7 +2147,7 @@
 			},
 			"botTokenLabel": "Bot token",
 			"eventsTitle": "Event notifications",
-			"chatLabelHint": "Optional label for your reference inside Kaneo.",
+			"chatLabelHint": "Optional label for your reference inside Stellarc.",
 			"botTokenHint": "Create a bot with BotFather and paste its token here.",
 			"paused": "Paused",
 			"disconnect": "Disconnect",
@@ -2272,7 +2272,7 @@
 			"subtitle": "Manage your API keys and developer resources.",
 			"pageTitle": "Developer Settings",
 			"createApiKey": "Create API Key",
-			"apiKeysCardDescription": "Create and manage API keys for programmatic access to Kaneo."
+			"apiKeysCardDescription": "Create and manage API keys for programmatic access to Stellarc."
 		},
 		"slackIntegration": {
 			"channelHint": "Optional label for your reference. Slack controls the actual destination channel from the webhook setup.",
@@ -2331,7 +2331,7 @@
 			"currentToken": "stored",
 			"importIssues": "Import issues",
 			"importing": "Importing…",
-			"commentTaskLinkHint": "When enabled, Kaneo posts a comment on each new issue with a link to the ticket.",
+			"commentTaskLinkHint": "When enabled, Stellarc posts a comment on each new issue with a link to the ticket.",
 			"webhookCopy": "Copy",
 			"repoNameLabel": "Repository name",
 			"browse": "Browse",
@@ -2351,7 +2351,7 @@
 				"updateError": "Failed to save Gitea integration",
 				"updated": "Gitea integration saved",
 				"removeError": "Failed to remove Gitea integration",
-				"commentOnEnabled": "Kaneo will comment with a ticket link on new issues",
+				"commentOnEnabled": "Stellarc will comment with a ticket link on new issues",
 				"settingsUpdateError": "Failed to update Gitea integration",
 				"verifyWarning": "Check token permissions or repository access",
 				"commentOnDisabled": "Ticket link comments on new issues are turned off",
@@ -2365,7 +2365,7 @@
 				"notGiteaInstance": "The URL does not point to a Gitea instance",
 				"redirected": "Gitea URL redirected (usually to HTTPS). Use the final URL directly."
 			},
-			"commentTaskLinkTitle": "Comment Kaneo link on new issues",
+			"commentTaskLinkTitle": "Comment Stellarc link on new issues",
 			"connect": "Connect",
 			"tokenLabel": "Personal access token",
 			"importSectionTitle": "Import Gitea issues",
@@ -2530,7 +2530,7 @@
 			"themeLight": "Light",
 			"sidebarDefaultDescription": "Keep sidebar expanded on startup",
 			"displayOptions": "Display options",
-			"subtitle": "Customize your Kaneo experience.",
+			"subtitle": "Customize your Stellarc experience.",
 			"selectTheme": "Select a theme",
 			"firstDayOfWeek": "First Day of Week",
 			"defaultView": "Default View",
@@ -2587,7 +2587,7 @@
 				"taskTitleChanged": "Title changes"
 			},
 			"eventsTitle": "Event notifications",
-			"secretHint": "Optional. If provided, Kaneo signs the request body and sends the hex digest in the X-Kaneo-Signature header.",
+			"secretHint": "Optional. If provided, Stellarc signs the request body and sends the hex digest in the X-Kaneo-Signature header.",
 			"paused": "Paused",
 			"disconnect": "Disconnect",
 			"reminderLeadTimeLabel": "Send the webhook this many hours before",
@@ -2595,7 +2595,7 @@
 			"webhookLabel": "Endpoint URL",
 			"webhookPlaceholder": "https://example.com/webhooks/kaneo",
 			"eventsHint": "Choose which board changes should trigger outgoing webhooks.",
-			"webhookHint": "Kaneo sends POST requests with a JSON payload for each enabled event.",
+			"webhookHint": "Stellarc sends POST requests with a JSON payload for each enabled event.",
 			"saveChanges": "Save changes",
 			"connectionTitle": "Outgoing webhook connection"
 		},
@@ -2674,7 +2674,7 @@
 				"nameDescription": "A descriptive name for this API key",
 				"expirationLabel": "Expiration",
 				"expirationNever": "Never",
-				"description": "Create a new API key to access the Kaneo API programmatically.",
+				"description": "Create a new API key to access the Stellarc API programmatically.",
 				"expirationPlaceholder": "Select expiration"
 			},
 			"createdModal": {
@@ -2924,7 +2924,7 @@
 			"statusOn": "On",
 			"statusOff": "Off",
 			"statusNotSetUp": "Not set up",
-			"teamsDescription": "Show this organization’s tickets in Microsoft Teams: sign in from the Kaneo tab, preview pasted ticket links, and search tickets from chat. Teams only shows tickets the person can already see in Kaneo.",
+			"teamsDescription": "Show this organization’s tickets in Microsoft Teams: sign in from the Teams tab, preview pasted ticket links, and search tickets from chat. Teams only shows tickets the person can already see in Stellarc.",
 			"teamsToggle": "Allow Microsoft Teams",
 			"teamsCapability": {
 				"tab": "Teams tab sign-in",
@@ -2933,7 +2933,7 @@
 			},
 			"ready": "Ready",
 			"notConfigured": "Not configured on this instance",
-			"teamsSetupHint": "An instance administrator must register the Kaneo Teams app first (TEAMS_SSO_* and TEAMS_BOT_APP_ID).",
+			"teamsSetupHint": "An instance administrator must register the Teams app first (TEAMS_SSO_* and TEAMS_BOT_APP_ID).",
 			"updateError": "Could not update the integration"
 		},
 		"organizationAvatar": {
@@ -2957,12 +2957,12 @@
 		"noPendingTitle": "No pending invitations",
 		"continueToSetup": "Continue to Setup",
 		"email": {
-			"preview": "You're invited to {{organizationName}} on Kaneo",
+			"preview": "You're invited to {{organizationName}} on Stellarc",
 			"title": "Join {{organizationName}}",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Kaneo.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Stellarc.",
 			"ignore": "If this wasn't expected, you can safely ignore this email.",
-			"footer": "Kaneo organization invitation",
-			"subject": "{{inviterName}} invited you to join {{organizationName}} on Kaneo",
+			"footer": "Stellarc organization invitation",
+			"subject": "{{inviterName}} invited you to join {{organizationName}} on Stellarc",
 			"cta": "Accept invitation",
 			"sameEmail": "You can accept with the same email that received this message."
 		},

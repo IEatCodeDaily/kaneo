@@ -1,8 +1,8 @@
 // Mechanical design rules for every class string under apps/web/src.
 // Runs in ci.yml's lint job.
 //
-//   node scripts/design-lint.mjs                    check
-//   node scripts/design-lint.mjs --update-baseline  lower the legacy counts
+//   bun scripts/design-lint.mjs                    check
+//   bun scripts/design-lint.mjs --update-baseline  lower the legacy counts
 //
 // Every rule carries its own probes (`bad` must fire, `good` must not) and the
 // probes run before every check, so a rule can never be silently dead.
@@ -423,7 +423,7 @@ if (offenders.length > 0) {
 }
 if (stale.length > 0) {
   console.error(
-    `design-lint: ${stale.length} baseline count(s) too high — run: node scripts/design-lint.mjs --update-baseline`,
+    `design-lint: ${stale.length} baseline count(s) too high — run: bun scripts/design-lint.mjs --update-baseline`,
   );
   for (const line of stale) console.error(`  ${line}`);
 }

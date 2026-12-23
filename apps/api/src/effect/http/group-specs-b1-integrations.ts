@@ -1,6 +1,9 @@
+import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
+import db from "../../database";
+import { boardTable } from "../../database/schema";
 import {
   createDiscordIntegrationEffect,
   deleteDiscordIntegrationEffect,
@@ -17,13 +20,17 @@ import {
 import { createGiteaIntegrationEffect } from "../../gitea-integration/controllers/create-gitea-integration";
 import { deleteGiteaIntegrationEffect } from "../../gitea-integration/controllers/delete-gitea-integration";
 import { getGiteaIntegrationEffect } from "../../gitea-integration/controllers/get-gitea-integration";
+import { importGiteaIssuesEffect } from "../../gitea-integration/controllers/import-gitea-issues";
 import { listGiteaRepositoriesEffect } from "../../gitea-integration/controllers/list-gitea-repositories";
+import { updateGiteaIntegrationEffect } from "../../gitea-integration/controllers/update-gitea-integration";
 import { verifyGiteaAccessEffect } from "../../gitea-integration/controllers/verify-gitea-access";
 import { GiteaIntegrationOperationError } from "../../gitea-integration/errors";
 import { createGithubIntegrationEffect } from "../../github-integration/controllers/create-github-integration";
 import { deleteGithubIntegrationEffect } from "../../github-integration/controllers/delete-github-integration";
 import { getGithubIntegrationEffect } from "../../github-integration/controllers/get-github-integration";
+import { importIssuesEffect } from "../../github-integration/controllers/import-issues";
 import { listUserRepositoriesEffect } from "../../github-integration/controllers/list-user-repositories";
+import { updateGithubIntegrationEffect } from "../../github-integration/controllers/update-github-integration";
 import { verifyGithubInstallationEffect } from "../../github-integration/controllers/verify-github-installation";
 import { normalizeDiscordConfig } from "../../plugins/discord/config";
 import { normalizeGenericWebhookConfig } from "../../plugins/generic-webhook/config";
@@ -47,8 +54,14 @@ import {
   telegramIntegrationPatchBodySchema,
   upsertTelegramIntegrationEffect,
 } from "../../telegram-integration/controllers/telegram-controller";
-import { hasOrganizationPermission } from "../../utils/require-organization-permission";
-import type { GroupSpec } from "./group-factory";
+import {
+  hasOrganizationPermission,
+  requireOrganizationPermission,
+} from "../../utils/require-organization-permission";
+import { validateOrganizationAccess } from "../../utils/validate-organization-access";
+import { checked } from "./contract-guard";
+import type { EndpointSpec, GroupSpec } from "./group-factory";
+import { wireJson } from "./wire";
 import type { WireEndpointConfig } from "./wire-executor";
 
 /**
@@ -57,13 +70,6 @@ import type { WireEndpointConfig } from "./wire-executor";
  * source arrays are copied verbatim from organizationAccess.fromBoard.
  *
  * Executor-coverage boundaries (scoped OUT, reported as executor gaps):
- * - github PATCH /board/:boardId and gitea PATCH /board/:boardId map a
- *   failure-as-data core result to a result-dependent 404 JSON response; the
- *   factory can only emit 200 success bodies or fixed literal responses.
- * - github/gitea POST /import-issues interpose a bespoke inline access
- *   middleware (404 "Board not found", validateOrganizationAccess, then
- *   task:create permission) between validation and the core; the executor
- *   has no arbitrary pre-core middleware capability.
  * - the webhook-ingest routes mounted before authentication stay on their
  *   public hono mounts by design.
  */
@@ -77,11 +83,46 @@ const fromBoard = (idKey = "boardId"): Sources => [
 
 const manageSettings = { organization: ["manage_settings"] };
 
+/**
+ * The bespoke inline access middleware both import-issues routes mount
+ * between validation and the core, replayed at the probe position: 401
+ * without a user, the board from the BODY only (404 "Board not found"),
+ * organization access with the API key id, then task:create. The probe runs
+ * at exactly the position the inline middleware occupies on the hono chain.
+ */
+const importIssuesProbe: NonNullable<EndpointSpec["probe"]> = async ({
+  context,
+  userId,
+}) => {
+  if (!userId) {
+    throw new HTTPException(401, { message: "Unauthorized" });
+  }
+  const { boardId } = (await context.req.json()) as { boardId: string };
+  const [board] = await db
+    .select({ organizationId: boardTable.organizationId })
+    .from(boardTable)
+    .where(eq(boardTable.id, boardId))
+    .limit(1);
+  if (!board) {
+    throw new HTTPException(404, { message: "Board not found" });
+  }
+  const apiKey = context.get("apiKey") as { id?: string } | undefined;
+  await validateOrganizationAccess(userId, board.organizationId, apiKey?.id);
+  context.set("organizationId", board.organizationId);
+  await requireOrganizationPermission({ task: ["create"] })(
+    context,
+    async () => {},
+  );
+  return boardId;
+};
+
+const importIssuesBodySchema = v.object({ boardId: v.string() });
+
 export const githubIntegrationSpec: GroupSpec = {
   id: "github-integration",
   prefix: "/api/github-integration",
   endpoints: [
-    {
+    checked<"GET", "/github-integration/app-info">()({
       id: "getAppInfo",
       method: "GET",
       path: "/app-info",
@@ -91,16 +132,16 @@ export const githubIntegrationSpec: GroupSpec = {
         Effect.sync(() => ({
           appName: process.env.GITHUB_APP_NAME || null,
         })),
-    },
-    {
+    }),
+    checked<"GET", "/github-integration/repositories">()({
       id: "listRepositories",
       method: "GET",
       path: "/repositories",
       orgAccess: false,
       orgSources: noOrg,
-      core: () => listUserRepositoriesEffect(),
-    },
-    {
+      core: ({ userId }) => listUserRepositoriesEffect(userId),
+    }),
+    checked<"POST", "/github-integration/verify">()({
       id: "verifyInstallation",
       method: "POST",
       path: "/verify",
@@ -110,20 +151,21 @@ export const githubIntegrationSpec: GroupSpec = {
       }),
       orgAccess: false,
       orgSources: noOrg,
-      core: ({ body }) =>
+      core: ({ body, userId }) =>
         verifyGithubInstallationEffect({
+          userId,
           repositoryOwner: body.repositoryOwner as string,
           repositoryName: body.repositoryName as string,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/github-integration/board/:boardId">()({
       id: "getIntegration",
       method: "GET",
       path: "/board/:boardId",
       orgSources: fromBoard(),
       core: ({ params }) => getGithubIntegrationEffect(params.boardId ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/github-integration/board/:boardId">()({
       id: "createIntegration",
       method: "POST",
       path: "/board/:boardId",
@@ -139,15 +181,55 @@ export const githubIntegrationSpec: GroupSpec = {
           repositoryOwner: body.repositoryOwner as string,
           repositoryName: body.repositoryName as string,
         }),
-    },
+    }),
     {
+      id: "updateIntegration",
+      method: "PATCH",
+      path: "/board/:boardId",
+      bodySchema: v.object({
+        isActive: v.optional(v.boolean()),
+        commentTaskLinkOnGitHubIssue: v.optional(v.boolean()),
+      }),
+      orgSources: fromBoard(),
+      permission: manageSettings,
+      // failure-as-data: the core reports a missing row as { ok: false } and
+      // the route maps it to the 404 JSON response.
+      core: ({ params, body }) => {
+        const fields = body as {
+          isActive?: boolean;
+          commentTaskLinkOnGitHubIssue?: boolean;
+        };
+        return Effect.map(
+          updateGithubIntegrationEffect({
+            boardId: params.boardId ?? "",
+            isActive: fields.isActive,
+            commentTaskLinkOnGitHubIssue: fields.commentTaskLinkOnGitHubIssue,
+          }),
+          (result) =>
+            result.ok
+              ? wireJson(result.updated, 200)
+              : wireJson({ error: "Integration not found" }, 404),
+        );
+      },
+    },
+    checked<"DELETE", "/github-integration/board/:boardId">()({
       id: "deleteIntegration",
       method: "DELETE",
       path: "/board/:boardId",
       orgSources: fromBoard(),
       permission: manageSettings,
       core: ({ params }) => deleteGithubIntegrationEffect(params.boardId ?? ""),
-    },
+    }),
+    checked<"POST", "/github-integration/import-issues">()({
+      id: "importIssues",
+      method: "POST",
+      path: "/import-issues",
+      bodySchema: importIssuesBodySchema,
+      orgAccess: false,
+      orgSources: noOrg,
+      probe: importIssuesProbe,
+      core: ({ probeResult }) => importIssuesEffect(probeResult as string),
+    }),
   ],
 };
 
@@ -155,7 +237,7 @@ export const giteaIntegrationSpec: GroupSpec = {
   id: "gitea-integration",
   prefix: "/api/gitea-integration",
   endpoints: [
-    {
+    checked<"POST", "/gitea-integration/repositories">()({
       id: "listRepositories",
       method: "POST",
       path: "/repositories",
@@ -170,8 +252,8 @@ export const giteaIntegrationSpec: GroupSpec = {
           baseUrl: body.baseUrl as string,
           accessToken: body.accessToken as string,
         }),
-    },
-    {
+    }),
+    checked<"POST", "/gitea-integration/verify">()({
       id: "verifyAccess",
       method: "POST",
       path: "/verify",
@@ -190,8 +272,8 @@ export const giteaIntegrationSpec: GroupSpec = {
           repositoryOwner: body.repositoryOwner as string,
           repositoryName: body.repositoryName as string,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/gitea-integration/board/:boardId">()({
       id: "getIntegration",
       method: "GET",
       path: "/board/:boardId",
@@ -206,8 +288,8 @@ export const giteaIntegrationSpec: GroupSpec = {
         }),
       core: ({ params, probeResult }) =>
         getGiteaIntegrationEffect(params.boardId ?? "", probeResult as boolean),
-    },
-    {
+    }),
+    checked<"POST", "/gitea-integration/board/:boardId">()({
       id: "createIntegration",
       method: "POST",
       path: "/board/:boardId",
@@ -237,15 +319,55 @@ export const giteaIntegrationSpec: GroupSpec = {
           }
           return loaded;
         }),
-    },
+    }),
     {
+      id: "updateIntegration",
+      method: "PATCH",
+      path: "/board/:boardId",
+      bodySchema: v.object({
+        isActive: v.optional(v.boolean()),
+        commentTaskLinkOnGiteaIssue: v.optional(v.boolean()),
+      }),
+      orgSources: fromBoard(),
+      permission: manageSettings,
+      // failure-as-data: the core reports a missing row as { ok: false } and
+      // the route maps it to the 404 JSON response.
+      core: ({ params, body }) => {
+        const fields = body as {
+          isActive?: boolean;
+          commentTaskLinkOnGiteaIssue?: boolean;
+        };
+        return Effect.map(
+          updateGiteaIntegrationEffect({
+            boardId: params.boardId ?? "",
+            isActive: fields.isActive,
+            commentTaskLinkOnGiteaIssue: fields.commentTaskLinkOnGiteaIssue,
+          }),
+          (result) =>
+            result.ok
+              ? wireJson(result.updated, 200)
+              : wireJson({ error: "Integration not found" }, 404),
+        );
+      },
+    },
+    checked<"DELETE", "/gitea-integration/board/:boardId">()({
       id: "deleteIntegration",
       method: "DELETE",
       path: "/board/:boardId",
       orgSources: fromBoard(),
       permission: manageSettings,
       core: ({ params }) => deleteGiteaIntegrationEffect(params.boardId ?? ""),
-    },
+    }),
+    checked<"POST", "/gitea-integration/import-issues">()({
+      id: "importIssues",
+      method: "POST",
+      path: "/import-issues",
+      bodySchema: importIssuesBodySchema,
+      orgAccess: false,
+      orgSources: noOrg,
+      probe: importIssuesProbe,
+      core: ({ probeResult }) => importGiteaIssuesEffect(probeResult as string),
+    }),
   ],
 };
 

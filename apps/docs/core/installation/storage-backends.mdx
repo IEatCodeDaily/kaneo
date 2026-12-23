@@ -5,14 +5,14 @@ description: Configure private uploads with MinIO, AWS S3, or Cloudflare R2.
 
 ## Overview
 
-Kaneo uses S3-compatible object storage for uploads in:
+Stellarc uses S3-compatible object storage for uploads in:
 
 - task descriptions
 - task comments
 
 The browser uploads directly to the configured storage backend using presigned URLs.
 
-Kaneo then serves uploaded assets back through its own API.
+Stellarc then serves uploaded assets back through its own API.
 
 Current behavior:
 
@@ -26,7 +26,7 @@ That means one rule matters for every backend:
 
 Do not use a Docker-internal hostname such as `http://minio:9000` for a public deployment unless the browser can actually reach it.
 
-## Required Kaneo variables
+## Required Stellarc variables
 
 ```env
 S3_ENDPOINT=
@@ -63,7 +63,7 @@ S3_REGION=us-east-1
 S3_FORCE_PATH_STYLE=true
 ```
 
-This works when Kaneo and MinIO are on the same Docker network and your browser reaches MinIO through `localhost`.
+This works when Stellarc and MinIO are on the same Docker network and your browser reaches MinIO through `localhost`.
 
 ### Public deployment
 
@@ -71,15 +71,15 @@ For a public deployment, expose MinIO on its own hostname through your reverse p
 
 Example:
 
-- Kaneo: `https://cloud.kaneo.app`
-- MinIO: `https://files.cloud.kaneo.app`
+- Stellarc: `https://stellarc.example.com`
+- MinIO: `https://files.example.com`
 
 This can be done with Caddy, Nginx, Traefik, or any other reverse proxy.
 
 Then use:
 
 ```env
-S3_ENDPOINT=https://files.cloud.kaneo.app
+S3_ENDPOINT=https://files.example.com
 S3_BUCKET=kaneo-uploads
 S3_ACCESS_KEY_ID=kaneo
 S3_SECRET_ACCESS_KEY=<generate-a-strong-random-secret>
@@ -91,7 +91,7 @@ You also need:
 
 - a created bucket
 - a dedicated, non-root MinIO user with access limited to that bucket
-- MinIO CORS allowing your Kaneo origin
+- MinIO CORS allowing your Stellarc origin
 - no anonymous bucket read policy is required
 
 <Warning>
@@ -122,8 +122,8 @@ For another AWS region, adjust:
 
 ### Using an IAM role instead of an access key
 
-If Kaneo runs on AWS (EC2, ECS, or EKS), you can omit `S3_ACCESS_KEY_ID` and
-`S3_SECRET_ACCESS_KEY` entirely and let Kaneo authenticate with the instance's
+If Stellarc runs on AWS (EC2, ECS, or EKS), you can omit `S3_ACCESS_KEY_ID` and
+`S3_SECRET_ACCESS_KEY` entirely and let Stellarc authenticate with the instance's
 IAM role. Leave both unset and the AWS SDK resolves credentials from its default
 provider chain (instance profile, ECS task role, or EKS IRSA).
 
@@ -145,7 +145,7 @@ Recommended S3 CORS policy:
   {
     "AllowedHeaders": ["*"],
     "AllowedMethods": ["GET", "PUT", "HEAD"],
-    "AllowedOrigins": ["https://cloud.kaneo.app"],
+    "AllowedOrigins": ["https://stellarc.example.com"],
     "ExposeHeaders": ["ETag"]
   }
 ]
@@ -171,11 +171,11 @@ S3_FORCE_PATH_STYLE=false
 Notes:
 
 - `S3_REGION=auto` is typical for R2
-- a public bucket is not required for Kaneo's current private asset flow
+- a public bucket is not required for Stellarc's current private asset flow
 
 ## One copy-paste self-hosted example
 
-This example gives you Kaneo + MinIO in one Compose file.
+This example gives you Stellarc + MinIO in one Compose file.
 
 ```yml
 services:
@@ -192,21 +192,13 @@ services:
       timeout: 5s
       retries: 5
 
-  api:
-    image: ghcr.io/usekaneo/api:latest
+  kaneo:
+    image: ghcr.io/ieatcodedaily/kaneo:latest
     env_file:
       - .env
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
-
-  web:
-    image: ghcr.io/usekaneo/web:latest
-    env_file:
-      - .env
-    depends_on:
-      - api
     restart: unless-stopped
 
   minio:
@@ -226,13 +218,13 @@ volumes:
 Matching `.env`:
 
 ```env
-KANEO_CLIENT_URL=https://cloud.kaneo.app
-KANEO_API_URL=https://cloud.kaneo.app/api
+KANEO_CLIENT_URL=https://stellarc.example.com
+KANEO_API_URL=https://stellarc.example.com/api
 
 MINIO_ROOT_USER=<generate-a-unique-admin-user>
 MINIO_ROOT_PASSWORD=<generate-a-strong-random-secret>
 
-S3_ENDPOINT=https://files.cloud.kaneo.app
+S3_ENDPOINT=https://files.example.com
 S3_BUCKET=kaneo-uploads
 S3_ACCESS_KEY_ID=<generate-a-unique-admin-user>
 S3_SECRET_ACCESS_KEY=<generate-a-strong-random-secret>
@@ -243,8 +235,8 @@ S3_FORCE_PATH_STYLE=true
 Before testing uploads:
 
 1. Create the `kaneo-uploads` bucket.
-2. Configure MinIO CORS for your Kaneo origin.
-3. Make sure `files.cloud.kaneo.app` resolves publicly.
+2. Configure MinIO CORS for your Stellarc origin.
+3. Make sure `files.example.com` resolves publicly.
 
 ## Troubleshooting
 

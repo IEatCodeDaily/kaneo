@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver } from "hono-openapi";
 import * as v from "valibot";
@@ -12,6 +12,7 @@ import {
   githubUserGrantTable,
 } from "../database/schema";
 import { Database } from "../database/service";
+import { getQueryParam } from "../effect/http/wire";
 import { runRoute } from "../effect/route";
 import {
   DelegationNotRefreshableError,
@@ -370,16 +371,16 @@ async function exchangeCodeForGrant(
 
 export const handleGitHubDelegationCallbackEffect = Effect.fn(
   "githubDelegation.callback",
-)(function* (c: Context) {
-  const providerError = c.req.query("error");
-  const state = c.req.query("state");
-  const code = c.req.query("code");
+)(function* (request: Request) {
+  const providerError = getQueryParam(request.url, "error");
+  const state = getQueryParam(request.url, "state");
+  const code = getQueryParam(request.url, "code");
   if (providerError || !state || !code) return "denied";
 
   // Pre-migration a session failure redirected "failed" silently.
   const sessionResult = yield* Effect.result(
     Effect.tryPromise({
-      try: () => currentSession(c.req.raw),
+      try: () => currentSession(request),
       catch: (cause) => new DelegationOperationError({ cause }),
     }),
   );
@@ -426,8 +427,8 @@ export const handleGitHubDelegationCallbackEffect = Effect.fn(
 });
 
 /** Route boundary (same signature as before the migration). */
-export async function handleGitHubDelegationCallback(c: Context) {
-  const result = await runRoute(handleGitHubDelegationCallbackEffect(c));
+export async function handleGitHubDelegationCallback(request: Request) {
+  const result = await runRoute(handleGitHubDelegationCallbackEffect(request));
   return clientRedirect(result);
 }
 

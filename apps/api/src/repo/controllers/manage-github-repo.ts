@@ -93,7 +93,7 @@ export const resolveInstallationIdEffect = Effect.fn(
 
   if (!liveId) {
     return yield* new GitHubAppError({
-      message: `The Kaneo GitHub App is not installed on "${repo.owner}". Install it for that account, then reload.`,
+      message: `The GitHub App is not installed on "${repo.owner}". Install it for that account, then reload.`,
     });
   }
 

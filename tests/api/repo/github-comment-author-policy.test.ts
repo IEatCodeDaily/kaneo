@@ -23,7 +23,7 @@ describe("selectGitHubCommentAuthor", () => {
 describe("formatGitHubCommentBody", () => {
   it("appends the attribution as a single trailing quoted line", () => {
     expect(formatGitHubCommentBody("Hello there", "Ada")).toBe(
-      "Hello there\n\n> Ada (sent from kaneo)",
+      "Hello there\n\n> Ada (sent from Stellarc)",
     );
   });
 
@@ -55,28 +55,28 @@ describe("formatGitHubCommentBody", () => {
 
     // Exactly one quoted line, and it is the trailing attribution.
     const quoted = result.split("\n").filter((line) => line.startsWith("> "));
-    expect(quoted).toEqual(["> Ada (sent from kaneo)"]);
+    expect(quoted).toEqual(["> Ada (sent from Stellarc)"]);
   });
 
   it("attributes delegated (human-authored) comments too", () => {
     // Regression: the delegated path previously emitted the body with no
     // attribution at all, relying on GitHub's easy-to-miss "with <App>" badge.
     const result = formatGitHubCommentBody("ship it", "Raisal Wardana");
-    expect(result.endsWith("> Raisal Wardana (sent from kaneo)")).toBe(true);
+    expect(result.endsWith("> Raisal Wardana (sent from Stellarc)")).toBe(true);
   });
 
   it("falls back to a generic name when the user has none", () => {
     expect(formatGitHubCommentBody("hi", null)).toBe(
-      "hi\n\n> A Kaneo user (sent from kaneo)",
+      "hi\n\n> A Stellarc user (sent from Stellarc)",
     );
     expect(formatGitHubCommentBody("hi", "   ")).toBe(
-      "hi\n\n> A Kaneo user (sent from kaneo)",
+      "hi\n\n> A Stellarc user (sent from Stellarc)",
     );
   });
 
   it("does not leave a blank gap between body and attribution", () => {
     expect(formatGitHubCommentBody("hi\n\n\n", "Ada")).toBe(
-      "hi\n\n> Ada (sent from kaneo)",
+      "hi\n\n> Ada (sent from Stellarc)",
     );
   });
 });

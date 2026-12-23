@@ -1,14 +1,14 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Kaneo API",
-    "description": "Kaneo Project Management API - Manage projects, tasks, labels, and more",
+    "title": "Stellarc API",
+    "description": "Stellarc Project Management API - Manage projects, tasks, labels, and more",
     "version": "1.0.0"
   },
   "servers": [
     {
       "url": "https://cloud.kaneo.app/api",
-      "description": "Kaneo API Server"
+      "description": "Stellarc API Server"
     }
   ],
   "components": {

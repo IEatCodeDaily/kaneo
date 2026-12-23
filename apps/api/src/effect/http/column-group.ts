@@ -16,6 +16,7 @@ import {
   reorderColumnsBodySchema,
   updateColumnBodySchema,
 } from "../../column/wire-schemas";
+import { checkedRaw } from "./contract-guard";
 import { serveWireRequest, type WireEndpointConfig } from "./wire-executor";
 
 /**
@@ -101,64 +102,74 @@ export const ColumnHandlers = HttpApiBuilder.group(
     handlers
       .handleRaw(
         "getColumns",
-        serve((params) => ({
-          orgSources: boardSources,
-          core: () => getColumnsEffect(params.boardId ?? ""),
-        })),
+        serve((params) =>
+          checkedRaw<"GET", "/column/:boardId">()({
+            orgSources: boardSources,
+            core: () => getColumnsEffect(params.boardId ?? ""),
+          }),
+        ),
       )
       .handleRaw(
         "createColumn",
-        serve((params) => ({
-          bodySchema: createColumnBodySchema,
-          orgSources: boardSources,
-          permission: { board: ["update"] },
-          core: ({ body }) =>
-            createColumnEffect({
-              boardId: params.boardId ?? "",
-              name: body.name as string,
-              icon: body.icon as string | undefined,
-              color: body.color as string | undefined,
-              statusType: body.statusType as string | undefined,
-              showOnBoard: body.showOnBoard as boolean | undefined,
-            }),
-        })),
+        serve((params) =>
+          checkedRaw<"POST", "/column/:boardId">()({
+            bodySchema: createColumnBodySchema,
+            orgSources: boardSources,
+            permission: { board: ["update"] },
+            core: ({ body }) =>
+              createColumnEffect({
+                boardId: params.boardId ?? "",
+                name: body.name as string,
+                icon: body.icon as string | undefined,
+                color: body.color as string | undefined,
+                statusType: body.statusType as string | undefined,
+                showOnBoard: body.showOnBoard as boolean | undefined,
+              }),
+          }),
+        ),
       )
       .handleRaw(
         "reorderColumns",
-        serve((params) => ({
-          bodySchema: reorderColumnsBodySchema,
-          orgSources: boardSources,
-          permission: { board: ["update"] },
-          core: ({ body }) =>
-            reorderColumnsEffect(
-              params.boardId ?? "",
-              body.columns as Array<{ id: string; position: number }>,
-            ),
-        })),
+        serve((params) =>
+          checkedRaw<"PUT", "/column/reorder/:boardId">()({
+            bodySchema: reorderColumnsBodySchema,
+            orgSources: boardSources,
+            permission: { board: ["update"] },
+            core: ({ body }) =>
+              reorderColumnsEffect(
+                params.boardId ?? "",
+                body.columns as Array<{ id: string; position: number }>,
+              ),
+          }),
+        ),
       )
       .handleRaw(
         "updateColumn",
-        serve((params) => ({
-          bodySchema: updateColumnBodySchema,
-          orgSources: columnSources,
-          permission: { board: ["update"] },
-          core: ({ body }) =>
-            // Pass the validated body through exactly like the Hono face
-            // does - a key-by-key reconstruction would silently drop new
-            // schema fields.
-            updateColumnEffect(
-              params.id ?? "",
-              body as Parameters<typeof updateColumnEffect>[1],
-            ),
-        })),
+        serve((params) =>
+          checkedRaw<"PUT", "/column/:id">()({
+            bodySchema: updateColumnBodySchema,
+            orgSources: columnSources,
+            permission: { board: ["update"] },
+            core: ({ body }) =>
+              // Pass the validated body through exactly like the Hono face
+              // does - a key-by-key reconstruction would silently drop new
+              // schema fields.
+              updateColumnEffect(
+                params.id ?? "",
+                body as Parameters<typeof updateColumnEffect>[1],
+              ),
+          }),
+        ),
       )
       .handleRaw(
         "deleteColumn",
-        serve((params) => ({
-          orgSources: columnSources,
-          permission: { board: ["update"] },
-          core: () => deleteColumnEffect(params.id ?? ""),
-        })),
+        serve((params) =>
+          checkedRaw<"DELETE", "/column/:id">()({
+            orgSources: columnSources,
+            permission: { board: ["update"] },
+            core: () => deleteColumnEffect(params.id ?? ""),
+          }),
+        ),
       ),
 );
 

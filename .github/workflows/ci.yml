@@ -29,11 +29,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
-      # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 20.20.2
+          bun-version: 1.5.0
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
@@ -61,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -104,7 +100,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -124,6 +120,9 @@ jobs:
         run: bun run --filter @kaneo/web typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      - name: API typecheck
+        # The API build only transpiles, so nothing else checks these types directly.
+        run: bun run --filter @kaneo/api typecheck
       - name: Web unit tests
         run: bun run --filter @kaneo/web test
 
@@ -157,7 +156,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       # Test/build tooling (vitest, vite, tsc) executes on Node; the API itself runs on Bun.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -216,7 +215,7 @@ jobs:
       # loaded locally, never published, so the Bun download cache is the one cache kept.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
           no-cache: true
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:

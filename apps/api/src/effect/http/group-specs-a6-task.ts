@@ -33,6 +33,7 @@ import { updateTaskStatusEffect } from "../../task/controllers/update-task-statu
 import { updateTaskTitleEffect } from "../../task/controllers/update-task-title";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
 import { organizationAccess } from "../../utils/organization-access-middleware";
+import { checked } from "./contract-guard";
 import type { GroupSpec } from "./group-factory";
 
 /**
@@ -67,7 +68,7 @@ export const taskSpec: GroupSpec = {
       core: ({ params }) =>
         Effect.promise(() => listParentCandidates(params.organizationId ?? "")),
     },
-    {
+    checked<"GET", "/task/my-tasks">()({
       id: "myTasks",
       method: "GET",
       path: "/my-tasks",
@@ -98,8 +99,8 @@ export const taskSpec: GroupSpec = {
           limit: query.limit as number | undefined,
           offset: query.offset as number | undefined,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/task/tasks/:boardId">()({
       id: "listTasks",
       method: "GET",
       path: "/tasks/:boardId",
@@ -127,8 +128,8 @@ export const taskSpec: GroupSpec = {
         }),
       ),
       core: ({ params, query }) => getTasksEffect(params.boardId ?? "", query),
-    },
-    {
+    }),
+    checked<"PATCH", "/task/reorder/:boardId">()({
       id: "reorderTasks",
       method: "PATCH",
       path: "/reorder/:boardId",
@@ -152,8 +153,8 @@ export const taskSpec: GroupSpec = {
           body.tasks as Array<{ id: string; position: number; status: string }>,
           userId,
         ),
-    },
-    {
+    }),
+    checked<"PATCH", "/task/bulk">()({
       id: "bulkUpdateTasks",
       method: "PATCH",
       path: "/bulk",
@@ -204,8 +205,8 @@ export const taskSpec: GroupSpec = {
             userId,
           });
         }),
-    },
-    {
+    }),
+    checked<"POST", "/task/:boardId">()({
       id: "createTask",
       method: "POST",
       path: "/:boardId",
@@ -236,14 +237,14 @@ export const taskSpec: GroupSpec = {
           priority: body.priority as string,
           status: body.status as string,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/task/:id">()({
       id: "getTask",
       method: "GET",
       path: "/:id",
       orgSources: fromTask(),
       core: ({ params }) => getTaskEffect(params.id ?? ""),
-    },
+    }),
     {
       id: "listTaskRepoLinks",
       method: "GET",
@@ -255,7 +256,7 @@ export const taskSpec: GroupSpec = {
         // onError (same handleAppError).
         getTaskRepoItemLinksEffect(params.id ?? "", organizationId),
     },
-    {
+    checked<"PUT", "/task/move/:id">()({
       id: "moveTask",
       method: "PUT",
       path: "/move/:id",
@@ -272,8 +273,8 @@ export const taskSpec: GroupSpec = {
           destinationStatus: body.destinationStatus as string | undefined,
           currentUserId: userId,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/task/:id">()({
       id: "updateTask",
       method: "PUT",
       path: "/:id",
@@ -304,15 +305,15 @@ export const taskSpec: GroupSpec = {
           body.userId as string | undefined,
           userId,
         ),
-    },
-    {
+    }),
+    checked<"GET", "/task/export/:boardId">()({
       id: "exportTasks",
       method: "GET",
       path: "/export/:boardId",
       orgSources: fromBoard("boardId"),
       core: ({ params }) => exportTasksEffect(params.boardId ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/task/import/:boardId">()({
       id: "importTasks",
       method: "POST",
       path: "/import/:boardId",
@@ -337,7 +338,7 @@ export const taskSpec: GroupSpec = {
           body.tasks as ImportTask[],
           userId,
         ),
-    },
+    }),
     {
       id: "listTrashedBoardTasks",
       method: "GET",
@@ -346,23 +347,23 @@ export const taskSpec: GroupSpec = {
       core: ({ params }) =>
         getTrashedTasksEffect({ boardId: params.boardId ?? "" }),
     },
-    {
+    checked<"GET", "/task/trash/organization/:organizationId">()({
       id: "listTrashedOrganizationTasks",
       method: "GET",
       path: "/trash/organization/:organizationId",
       orgSources: fromParam("organizationId"),
       core: ({ params }) =>
         getTrashedTasksEffect({ organizationId: params.organizationId ?? "" }),
-    },
-    {
+    }),
+    checked<"POST", "/task/trash/:id/restore">()({
       id: "restoreTask",
       method: "POST",
       path: "/trash/:id/restore",
       orgSources: fromTask(),
       permission: { task: ["delete"] },
       core: ({ params, userId }) => restoreTaskEffect(params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"DELETE", "/task/trash/:id">()({
       id: "permanentlyDeleteTask",
       method: "DELETE",
       path: "/trash/:id",
@@ -370,16 +371,16 @@ export const taskSpec: GroupSpec = {
       permission: { task: ["delete"] },
       core: ({ params, userId }) =>
         permanentlyDeleteTaskEffect(params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"DELETE", "/task/:id">()({
       id: "deleteTask",
       method: "DELETE",
       path: "/:id",
       orgSources: fromTask(),
       permission: { task: ["delete"] },
       core: ({ params, userId }) => deleteTaskEffect(params.id ?? "", userId),
-    },
-    {
+    }),
+    checked<"PUT", "/task/status/:id">()({
       id: "updateTaskStatus",
       method: "PUT",
       path: "/status/:id",
@@ -392,8 +393,8 @@ export const taskSpec: GroupSpec = {
           status: body.status as string,
           currentUserId: userId,
         }),
-    },
-    {
+    }),
+    checked<"GET", "/task/following/:id">()({
       id: "isFollowingTask",
       method: "GET",
       path: "/following/:id",
@@ -403,8 +404,8 @@ export const taskSpec: GroupSpec = {
           isFollowingTaskEffect({ taskId: params.id ?? "", userId }),
           (following) => ({ following }),
         ),
-    },
-    {
+    }),
+    checked<"PUT", "/task/following/:id">()({
       id: "setTaskFollowing",
       method: "PUT",
       path: "/following/:id",
@@ -416,8 +417,8 @@ export const taskSpec: GroupSpec = {
           userId,
           following: body.following as boolean,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/task/archived/:id">()({
       id: "setTaskArchived",
       method: "PUT",
       path: "/archived/:id",
@@ -430,8 +431,8 @@ export const taskSpec: GroupSpec = {
           archived: body.archived as boolean,
           currentUserId: userId,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/task/priority/:id">()({
       id: "updateTaskPriority",
       method: "PUT",
       path: "/priority/:id",
@@ -444,8 +445,8 @@ export const taskSpec: GroupSpec = {
           priority: body.priority as string,
           currentUserId: userId,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/task/assignee/:id">()({
       id: "updateTaskAssignee",
       method: "PUT",
       path: "/assignee/:id",
@@ -468,8 +469,8 @@ export const taskSpec: GroupSpec = {
           organizationId,
         });
       },
-    },
-    {
+    }),
+    checked<"PUT", "/task/due-date/:id">()({
       id: "updateTaskDueDate",
       method: "PUT",
       path: "/due-date/:id",
@@ -486,8 +487,8 @@ export const taskSpec: GroupSpec = {
           currentUserId: userId,
         });
       },
-    },
-    {
+    }),
+    checked<"PUT", "/task/title/:id">()({
       id: "updateTaskTitle",
       method: "PUT",
       path: "/title/:id",
@@ -500,8 +501,8 @@ export const taskSpec: GroupSpec = {
           title: body.title as string,
           currentUserId: userId,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/task/image-upload/:id">()({
       id: "createTaskImageUpload",
       method: "PUT",
       path: "/image-upload/:id",
@@ -528,8 +529,8 @@ export const taskSpec: GroupSpec = {
             }),
           catch: (error: unknown) => error,
         }),
-    },
-    {
+    }),
+    checked<"POST", "/task/image-upload/:id/finalize">()({
       id: "finalizeTaskImageUpload",
       method: "POST",
       path: "/image-upload/:id/finalize",
@@ -559,8 +560,8 @@ export const taskSpec: GroupSpec = {
             ),
           catch: (error: unknown) => error,
         }),
-    },
-    {
+    }),
+    checked<"PUT", "/task/description/:id">()({
       id: "updateTaskDescription",
       method: "PUT",
       path: "/description/:id",
@@ -573,6 +574,6 @@ export const taskSpec: GroupSpec = {
           description: body.description as string,
           currentUserId: userId,
         }),
-    },
+    }),
   ],
 };

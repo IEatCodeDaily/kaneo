@@ -8,11 +8,7 @@ import { authenticateApiRequest } from "../../utils/authenticate-api-request";
 import { organizationAccessMiddleware } from "../../utils/organization-access-middleware";
 import { requireOrganizationPermission } from "../../utils/require-organization-permission";
 import { runRoute } from "../route";
-import {
-  JSON_BODY_CONTENT_TYPE,
-  wireJson,
-  wireValidationFailure,
-} from "./wire";
+import { validateJsonBody, validateQuery, wireJson } from "./wire";
 
 /**
  * Dual-serve wire executor for one contract-group endpoint (F2a/KFL-436, F2b/KFL-437).
@@ -118,90 +114,6 @@ export type WireEndpointConfig = {
   }) => Effect.Effect<unknown, unknown, never>;
 };
 
-/** hono/validator's malformed-json face, verbatim. */
-const malformedJsonException = () =>
-  new HTTPException(400, {
-    message: "Malformed JSON in request body",
-  });
-
-/**
- * hono's query parser (utils/url.js tryDecode/_decodeURI/_getQueryParam),
- * verbatim - the executor's query replay must parse EXACTLY like the hono
- * Context so validation-failure data bytes, duplicate-key arrays,
- * empty-name skipping, and prototype-key behavior match byte-for-byte.
- */
-const tryDecode = (str: string, decoder: (input: string) => string): string => {
-  try {
-    return decoder(str);
-  } catch {
-    return str.replace(/(?:%[0-9A-Fa-f]{2})+/g, (match) => {
-      try {
-        return decoder(match);
-      } catch {
-        return match;
-      }
-    });
-  }
-};
-
-const decodeQueryValue = (raw: string): string => {
-  let value = raw;
-  if (!/[%+]/.test(value)) {
-    return value;
-  }
-  if (value.indexOf("+") !== -1) {
-    value = value.replace(/\+/g, " ");
-  }
-  return value.indexOf("%") !== -1
-    ? tryDecode(value, decodeURIComponent)
-    : value;
-};
-
-const getQueryParams = (url: string): Record<string, string[]> => {
-  const results: Record<string, string[]> = {};
-  const encoded = /[%+]/.test(url);
-  let keyIndex = url.indexOf("?", 8);
-  while (keyIndex !== -1) {
-    const nextKeyIndex = url.indexOf("&", keyIndex + 1);
-    let valueIndex = url.indexOf("=", keyIndex);
-    if (valueIndex > nextKeyIndex && nextKeyIndex !== -1) {
-      valueIndex = -1;
-    }
-    let name = url.slice(
-      keyIndex + 1,
-      valueIndex === -1
-        ? nextKeyIndex === -1
-          ? undefined
-          : nextKeyIndex
-        : valueIndex,
-    );
-    if (encoded) {
-      name = decodeQueryValue(name);
-    }
-    keyIndex = nextKeyIndex;
-    if (name === "") {
-      continue;
-    }
-    let value: string;
-    if (valueIndex === -1) {
-      value = "";
-    } else {
-      value = url.slice(
-        valueIndex + 1,
-        nextKeyIndex === -1 ? undefined : nextKeyIndex,
-      );
-      if (encoded) {
-        value = decodeQueryValue(value);
-      }
-    }
-    if (!(results[name] && Array.isArray(results[name]))) {
-      results[name] = [];
-    }
-    results[name]?.push(value);
-  }
-  return results;
-};
-
 export async function serveWireRequest(
   request: Request,
   config: WireEndpointConfig,
@@ -259,46 +171,24 @@ export async function serveWireRequest(
     if (config.querySchema) {
       // validator("query", ...) face: the search params as a plain record,
       // validated after authn (the hono chain authenticates first, then the
-      // route's query validator runs). The input comes from the hono query
-      // parser port above: duplicate keys collapse into arrays and single
-      // keys stay scalars, matching validator.js exactly.
-      // hono's validator("query") input construction, verbatim (hono
-      // validator.js): duplicate keys collapse into ARRAYS, so a schema
-      // expecting a string rejects them with 400 exactly like the hono
-      // face. (Single keys stay strings; the earlier last-wins flatten
-      // diverged from hono and split authorization from the validated id.)
-      const queryRecord: Record<string, unknown> = Object.fromEntries(
-        Object.entries(getQueryParams(request.url)).map(([key, values]) =>
-          values.length === 1 ? [key, values[0]] : [key, values],
-        ),
-      );
-      const queryResult =
-        await config.querySchema["~standard"].validate(queryRecord);
-      if (queryResult.issues) {
-        return wireValidationFailure(queryRecord, [...queryResult.issues]);
-      }
-      queryValue = queryResult.value as Record<string, unknown>;
+      // route's query validator runs). validateQuery is the shared parser and
+      // failure face; duplicate keys collapse into arrays, matching hono.
+      const queryResult = await validateQuery(config.querySchema, request);
+      if (queryResult instanceof Response) return queryResult;
+      queryValue = queryResult as Record<string, unknown>;
     }
     if (config.bodySchema) {
-      // validator("json", ...) face: parse failures are the malformed-json
-      // 400 before schema validation even runs.
-      const contentType = request.headers.get("content-type");
-      let raw: unknown = {};
-      if (contentType && JSON_BODY_CONTENT_TYPE.test(contentType)) {
-        try {
-          raw = await readBody();
-        } catch {
-          // hono/validator converts parse failures to this exact
-          // HTTPException before onError sees them; handleAppError is the
-          // onError face (passthrough + Sentry for >= 500).
-          return handleAppError(malformedJsonException(), context);
-        }
-      }
-      const result = await config.bodySchema["~standard"].validate(raw);
-      if (result.issues) {
-        return wireValidationFailure(raw, [...result.issues]);
-      }
-      bodyValue = result.value;
+      // validator("json", ...) face: validateJsonBody is the shared parser and
+      // failure face (parse failures are the malformed-json 400 before schema
+      // validation runs); the memoized read keeps the body shareable with the
+      // organization-access body source below.
+      const bodyResult = await validateJsonBody(
+        config.bodySchema,
+        request,
+        readBody,
+      );
+      if (bodyResult instanceof Response) return bodyResult;
+      bodyValue = bodyResult;
     }
 
     if (config.orgAccess !== false) {

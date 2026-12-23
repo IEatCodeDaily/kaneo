@@ -28,6 +28,10 @@ export default defineConfig({
         __dirname,
         "../../tests/api-integration/mocks/email.ts",
       ),
+      "@sentry/bun": resolve(
+        __dirname,
+        "../../tests/api-integration/mocks/sentry.ts",
+      ),
     },
   },
 });

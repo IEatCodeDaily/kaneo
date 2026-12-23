@@ -1,9 +1,17 @@
-# AGENTS.md — Kaneo fork operating contract
+# AGENTS.md — Stellarc operating contract
 
 Canonical contract for every AI agent (Claude Code, Codex, Cursor, Hermes) working
 this repo. CLAUDE.md defers to this file. Read it before touching code.
 
-Applies to the fork (IEatCodeDaily/kaneo). `main` is the only long-lived branch.
+This is a fork of Kaneo (IEatCodeDaily/kaneo), developed to become a prototype subsystem
+of Stellarc. It is marked for deprecation and stays in use until it is merged into
+Stellarc. The separate `IEatCodeDaily/stellarc` repo is that platform, not this code.
+
+**Naming:** write "Stellarc" in docs and in anything people read. Technical names stay
+`kaneo` (`KANEO_*`, `@kaneo/*`, `X-Kaneo-*`, `kaneo_tables`, `kaneo-mcp`, image, chart,
+URLs): running installs and integrations depend on them. "Kaneo" means upstream.
+
+`main` is the only long-lived branch.
 Upstream is `usekaneo/kaneo`; we cherry-pick, we don't blind-merge.
 
 ---
@@ -65,7 +73,8 @@ threshold in `vitest.config.ts`. Raise the floor when you raise coverage; never 
 ## 5. Shipping: PR to main is the whole job
 
 ```
-feature branch ──PR──▶ main ──auto──▶ kaneo.entelechia.cloud   (preview, always = main)
+feature branch ──PR──▶ main ──auto──▶ internal copy on talos
+                         ├──image + pin──▶ kaneo.entelechia.cloud   (public preview)
                          └──manual Release workflow──▶ vYYYY.MMDD.HHmm image ──▶ task.noovoleum.site
 ```
 
@@ -76,17 +85,22 @@ feature branch ──PR──▶ main ──auto──▶ kaneo.entelechia.cloud
    `web-checks` (web typecheck + web suite), `integration` and `render` (builds the
    kaneo image and screenshots seeded pages, artifact `ui-shots`); the branch must be
    up to date. Merge with squash.
-2. **Entelechia deploys itself.** Within ~5 min of CI passing on the new main
-   commit, talos builds a clean checkout of it, backs up the DB, cuts over and
-   health-checks (auto-rollback). The result is the `entelechia` commit status on
-   the main commit. **Never deploy a branch or a worktree to entelechia by hand** —
-   no systemd drop-ins, no mirrors. To preview unmerged work, use the CI `render`
-   job's screenshots (`gh workflow run ci.yml --ref <branch>` for a branch without a PR). Mechanism: `deploy/entelechia/`.
+2. **Merging does not update kaneo.entelechia.cloud.** Within ~5 min of CI passing
+   on the new main commit, talos builds it, backs up the DB, cuts over and
+   health-checks (auto-rollback). That is an internal copy on the same database;
+   its result is the `entelechia` commit status. Mechanism: `deploy/entelechia/`.
+   The public site runs a pinned image. To update it, from main with green CI:
+   `gh workflow run docker.yml --ref main -f version=<package.json version>-<N> -f latest=false`,
+   then change the `# RELEASE` line of `compose/apps-web/kaneo/compose.yaml` in
+   `IEatCodeDaily/infra-scripts` by PR. Check the public page, and read its log
+   with `docker logs kaneo-kaneo-1` on `apps-web`; the talos log is not the live one.
+   **Never deploy a branch or a worktree by hand.** To preview unmerged work, use
+   the CI `render` job's screenshots (`gh workflow run ci.yml --ref <branch>` for a
+   branch without a PR).
 3. **Stable release = manual.** The owner runs Actions → **Release** on `main`. It
    refuses a commit whose CI did not pass, stamps `YYYY.MMDD.HHmm` (WIB), pushes
    `ghcr.io/ieatcodedaily/kaneo:<version>` (+ `latest`), tags `v<version>` and
-   publishes a GitHub Release. The app footer shows that version (entelechia shows
-   `main-<sha>`).
+   publishes a GitHub Release. The app footer shows that version.
 4. **Production** pins the release tag in `noovoleum/infra-deploy-ucollect-internal-prod`
    → `stacks/kaneo/compose.yml` (PR there). Komodo redeploys. Only on the owner's go.
 
@@ -96,7 +110,7 @@ Load `.agents/skills/kaneo-ui/SKILL.md` before touching anything under
 `apps/web/src/components` or `routes`. The primitives in `components/ui/` own
 inset, bar heights and radii; dialogs, sheets and confirmations take `size` and
 `inset`, never `className`. CI enforces it three ways: the web typecheck,
-`node scripts/design-lint.mjs` (its baseline only shrinks), and the geometry
+`bun scripts/design-lint.mjs` (its baseline only shrinks), and the geometry
 asserts in `tests/ui-render/render.mjs`. A review finding a machine could have
 caught becomes a rule in the same PR. Rationale: `docs/ui-design-language.md`.
 

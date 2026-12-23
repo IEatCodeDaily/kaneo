@@ -568,9 +568,9 @@ export default function TaskResources({
                 <GitPullRequest className="size-4 shrink-0 text-muted-foreground" />
               )}
               {/*
-                A repo link points at a repository Kaneo itself renders, so it
+                A repo link points at a repository Stellarc itself renders, so it
                 navigates in-app. Board-level GitHub links (rendered elsewhere)
-                have no Kaneo page and open on GitHub instead.
+                have no Stellarc page and open on GitHub instead.
               */}
               <Link
                 className="flex min-w-0 flex-1 items-center gap-1.5 text-sm hover:text-primary-soft-foreground hover:underline"
@@ -645,7 +645,7 @@ export default function TaskResources({
             /*
               #30: integration-linked rows were hardcoded to github.com. When the
               issue/PR lives in a repository connected to this organization it
-              must open inside Kaneo. Branches have no in-app page, so they still
+              must open inside Stellarc. Branches have no in-app page, so they still
               go out to the provider.
             */
             const internalTarget =
@@ -733,7 +733,7 @@ export default function TaskResources({
           })}
 
           {/*
-            Kaneo-internal row links: label is the row's primary value (via
+            Stellarc-internal row links: label is the row's primary value (via
             the stored title), the source is the table name. In-app Link when
             the stored URL is the table route; the id is never displayed.
           */}
@@ -754,7 +754,7 @@ export default function TaskResources({
                   className="shrink-0 text-xs text-muted-foreground"
                   title={meta.tableName}
                 >
-                  {meta.tableName ?? "Kaneo link"}
+                  {meta.tableName ?? "Stellarc link"}
                 </span>
                 <ExternalLink className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
               </>
@@ -797,7 +797,8 @@ export default function TaskResources({
             // A pasted Kaneo URL's id must not surface: title, else a
             // readable fallback for internal links, else the URL as before.
             const label =
-              link.title || (isInternalUrl(link.url) ? "Kaneo link" : link.url);
+              link.title ||
+              (isInternalUrl(link.url) ? "Stellarc link" : link.url);
             return (
               <div
                 className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60"

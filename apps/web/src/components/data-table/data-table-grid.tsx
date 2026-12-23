@@ -138,6 +138,7 @@ import {
 } from "@/fetchers/data-table/data-table";
 import {
   dataTableKeys,
+  mergeRowValues,
   useDataTableMutations,
 } from "@/hooks/data-table/use-data-tables";
 import { useGetActiveOrganizationMembers } from "@/hooks/queries/organization-members/use-get-active-organization-members";
@@ -1349,36 +1350,75 @@ export function DataTableGrid({
     [],
   );
 
-  const pendingCells = useRef(new Set<string>());
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  // The newest save per cell. A value entered while its cell is still saving
+  // waits for that save, so none is lost and the last one wins.
+  const cellSaves = useRef(
+    new Map<
+      string,
+      { value: unknown; editor: typeof editing; saved: Promise<boolean> }
+    >(),
+  );
   const commitCell = useCallback(
-    async (row: DataTableRow, field: DataTableField, value: unknown) => {
+    (
+      row: DataTableRow,
+      field: DataTableField,
+      value: unknown,
+    ): Promise<boolean> => {
+      if (!canEdit || field.system) return Promise.resolve(false);
       const key = `${row.id}:${field.id}`;
-      if (!canEdit || field.system || pendingCells.current.has(key))
-        return false;
-      pendingCells.current.add(key);
-      try {
-        await upsertCell.mutateAsync({
-          organizationId,
-          tableId: table.id,
-          rowId: row.id,
-          fieldId: field.id,
-          value,
-        });
-        setEditing((current) =>
-          current?.rowId === row.id && current.fieldId === field.id
-            ? null
-            : current,
+      const editor = editingRef.current;
+      const previous = cellSaves.current.get(key);
+      // Enter and then blur commit the same value twice; save it once.
+      if (previous?.editor === editor && Object.is(previous.value, value))
+        return previous.saved;
+      // Show a waiting value at once: a multi-select builds its next value
+      // from the one on screen.
+      if (previous)
+        mergeRowValues(
+          queryClient,
+          dataTableKeys.detail(organizationId, table.id),
+          row.id,
+          { [field.id]: value },
         );
-        refocusGrid();
-        return true;
-      } catch {
-        toast.error(t("navigation:tables.saveCellError"));
-        return false;
-      } finally {
-        pendingCells.current.delete(key);
-      }
+      const save = async () => {
+        await previous?.saved;
+        try {
+          await upsertCell.mutateAsync({
+            organizationId,
+            tableId: table.id,
+            rowId: row.id,
+            fieldId: field.id,
+            value,
+          });
+          // An editor opened since then keeps its text and the focus.
+          if (editingRef.current === editor) {
+            setEditing(null);
+            refocusGrid();
+          }
+          return true;
+        } catch {
+          toast.error(t("navigation:tables.saveCellError"));
+          return false;
+        } finally {
+          if (cellSaves.current.get(key)?.saved === saved)
+            cellSaves.current.delete(key);
+        }
+      };
+      const saved = save();
+      cellSaves.current.set(key, { value, editor, saved });
+      return saved;
     },
-    [canEdit, organizationId, table.id, upsertCell.mutateAsync, refocusGrid, t],
+    [
+      canEdit,
+      organizationId,
+      queryClient,
+      table.id,
+      upsertCell.mutateAsync,
+      refocusGrid,
+      t,
+    ],
   );
 
   const setActiveCell = (rowIndex: number, colIndex: number) => {

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Same strictness the web typecheck applies to this source through AppType.
+    // ponytail: 19 existing errors with noUncheckedIndexedAccess on; drop this line once they are fixed.
+    "noUncheckedIndexedAccess": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+}

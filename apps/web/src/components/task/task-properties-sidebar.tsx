@@ -829,7 +829,7 @@ export default function TaskPropertiesSidebar({
                         {label.name}
                       </span>
                       {/*
-                        #147: repo-owned labels carry the source mark, Kaneo
+                        #147: repo-owned labels carry the source mark, Stellarc
                         labels carry nothing. Deliberately an icon rather than
                         a second text label next to the name.
                       */}

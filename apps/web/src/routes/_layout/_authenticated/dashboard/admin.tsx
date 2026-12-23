@@ -411,7 +411,7 @@ function AdminPage() {
                                 <p className="text-xs text-muted-foreground">
                                   Existing mappings:{" "}
                                   {config.roleMappings.length}. IdP-synced
-                                  teams: {syncedTeams.length}. Kaneo-managed
+                                  teams: {syncedTeams.length}. Stellarc-managed
                                   teams cannot be targeted by OIDC mappings.
                                 </p>
                                 <div className="space-y-2">
@@ -573,7 +573,7 @@ function AdminPage() {
                     <Section
                       title="Instance configuration"
                       icon={<ServerCog />}
-                      description="Read-only runtime configuration. Change these values in the deployment environment and restart Kaneo."
+                      description="Read-only runtime configuration. Change these values in the deployment environment and restart Stellarc."
                     >
                       <StatusGrid values={status.instance} />
                     </Section>

@@ -28,8 +28,13 @@ import {
   resourceTypes,
 } from "../../initiative/projection";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
+import { checked } from "./contract-guard";
 import type { EndpointSpec, GroupSpec } from "./group-factory";
-import { JSON_BODY_CONTENT_TYPE, wireValidationFailure } from "./wire";
+import {
+  JSON_BODY_CONTENT_TYPE,
+  validateQuery,
+  wireValidationFailure,
+} from "./wire";
 import type { WireEndpointConfig } from "./wire-executor";
 
 /**
@@ -130,7 +135,7 @@ const initiativeResourceBodySchema = v.object({
  * standard-schema validation, failure response, and validated-value handoff
  * as the executor's bodySchema channel - only the chain position differs.
  */
-const lateJson = (
+export const lateJson = (
   schema: v.GenericSchema,
 ): NonNullable<EndpointSpec["probe"]> =>
   async function validateLateJson({ context }) {
@@ -154,11 +159,28 @@ const lateJson = (
     return result.value;
   };
 
+/**
+ * hono-openapi's validator("query", ...) replay at the post-permission probe
+ * position: the same hono query parser, standard-schema validation, failure
+ * response, and validated-value handoff as the executor's querySchema
+ * channel - only the chain position differs.
+ */
+export const lateQuery = (
+  schema: v.GenericSchema,
+): NonNullable<EndpointSpec["probe"]> =>
+  async function validateLateQuery({ request }) {
+    const result = await validateQuery(schema, request);
+    if (result instanceof Response) {
+      throw new HTTPException(400, { res: result });
+    }
+    return result;
+  };
+
 export const initiativeSpec: GroupSpec = {
   id: "initiative",
   prefix: "/api/initiative",
   endpoints: [
-    {
+    checked<"GET", "/initiative">()({
       id: "listInitiatives",
       method: "GET",
       path: "/",
@@ -178,9 +200,12 @@ export const initiativeSpec: GroupSpec = {
           userId,
           new URL(request.url).searchParams.get("includeArchived") === "true",
         ),
-      core: ({ probeResult }) => Effect.succeed(probeResult),
-    },
-    {
+      core: ({ probeResult }) =>
+        Effect.succeed(
+          probeResult as Awaited<ReturnType<typeof initiativeSummaries>>,
+        ),
+    }),
+    checked<"GET", "/initiative/digest">()({
       id: "getInitiativeDigest",
       method: "GET",
       path: "/digest",
@@ -189,9 +214,10 @@ export const initiativeSpec: GroupSpec = {
       permission: read,
       // Same raw-await boundary as the list route — see the probe note there.
       probe: ({ organizationId, userId }) => workDigest(organizationId, userId),
-      core: ({ probeResult }) => Effect.succeed(probeResult),
-    },
-    {
+      core: ({ probeResult }) =>
+        Effect.succeed(probeResult as Awaited<ReturnType<typeof workDigest>>),
+    }),
+    checked<"GET", "/initiative/resolve/:slug">()({
       id: "resolveInitiativeSlug",
       method: "GET",
       path: "/resolve/:slug",
@@ -200,8 +226,8 @@ export const initiativeSpec: GroupSpec = {
       permission: read,
       core: ({ organizationId, userId, params }) =>
         resolveSlugEffect(organizationId, userId, params.slug ?? ""),
-    },
-    {
+    }),
+    checked<"GET", "/initiative/:id">()({
       id: "getInitiative",
       method: "GET",
       path: "/:id",
@@ -210,8 +236,8 @@ export const initiativeSpec: GroupSpec = {
       permission: read,
       core: ({ organizationId, userId, params }) =>
         detailEffect(organizationId, userId, params.id ?? ""),
-    },
-    {
+    }),
+    checked<"POST", "/initiative">()({
       id: "createInitiative",
       method: "POST",
       path: "/",
@@ -234,8 +260,8 @@ export const initiativeSpec: GroupSpec = {
           requested,
         });
       },
-    },
-    {
+    }),
+    checked<"PATCH", "/initiative/:id", "late-body">()({
       id: "updateInitiative",
       method: "PATCH",
       path: "/:id",
@@ -255,8 +281,8 @@ export const initiativeSpec: GroupSpec = {
           body: patchBody as Record<string, unknown>,
         });
       },
-    },
-    {
+    }),
+    checked<"GET", "/initiative/:id/eligible-projects">()({
       id: "listEligibleInitiativeProjects",
       method: "GET",
       path: "/:id/eligible-projects",
@@ -265,8 +291,8 @@ export const initiativeSpec: GroupSpec = {
       permission: readAndUpdate,
       core: ({ organizationId, userId, params }) =>
         eligibleProjectsEffect(organizationId, userId, params.id ?? ""),
-    },
-    {
+    }),
+    checked<"PUT", "/initiative/:id/projects", "late-body">()({
       id: "linkInitiativeProject",
       method: "PUT",
       path: "/:id/projects",
@@ -283,8 +309,8 @@ export const initiativeSpec: GroupSpec = {
             probeResult as v.InferOutput<typeof linkProjectBodySchema>
           ).projectId,
         }),
-    },
-    {
+    }),
+    checked<"DELETE", "/initiative/:id/projects/:projectId">()({
       id: "unlinkInitiativeProject",
       method: "DELETE",
       path: "/:id/projects/:projectId",
@@ -298,8 +324,8 @@ export const initiativeSpec: GroupSpec = {
           initiativeId: params.id ?? "",
           projectId: params.projectId ?? "",
         }),
-    },
-    {
+    }),
+    checked<"POST", "/initiative/:id/updates", "late-body">()({
       id: "addInitiativeUpdate",
       method: "POST",
       path: "/:id/updates",
@@ -319,8 +345,8 @@ export const initiativeSpec: GroupSpec = {
           health,
         });
       },
-    },
-    {
+    }),
+    checked<"POST", "/initiative/:id/resources", "late-body">()({
       id: "addInitiativeResource",
       method: "POST",
       path: "/:id/resources",
@@ -341,7 +367,7 @@ export const initiativeSpec: GroupSpec = {
           note: note ?? null,
         });
       },
-    },
+    }),
     {
       id: "deleteInitiativeResource",
       method: "DELETE",

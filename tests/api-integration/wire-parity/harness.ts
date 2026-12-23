@@ -1,4 +1,5 @@
 import { createApp } from "../../../apps/api/src/index";
+import { createLegacyHonoApp } from "../../../apps/api/src/legacy-hono-app";
 
 /**
  * F2-final shared wire-parity helpers (KFL-438): every bulk-wave suite
@@ -7,7 +8,7 @@ import { createApp } from "../../../apps/api/src/index";
  */
 
 export const honoFace = (path: string, init?: RequestInit) =>
-  createApp({ effectWireFaces: false }).app.request(path, init);
+  createLegacyHonoApp({ effectWireFaces: false }).app.request(path, init);
 
 export const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);

@@ -1771,6 +1771,40 @@ for (const [theme, tag, viewport, scale] of [
   }
 }
 
+// Signed-out page: the only place the wordmark shows to everyone.
+for (const theme of ["light", "dark"]) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: "reduce",
+    colorScheme: theme,
+  });
+  await ctx.addInitScript((t) => {
+    localStorage.setItem(
+      "user-preferences",
+      JSON.stringify({ state: { theme: t }, version: 0 }),
+    );
+  }, theme);
+  const page = await ctx.newPage();
+  const fails = [];
+  page.on("pageerror", (e) => fails.push(String(e)));
+  await page.goto(`${BASE}/auth/sign-in`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const m = await page.evaluate(() => ({
+    title: document.title,
+    oldName: document.body.innerText.includes("Kaneo"),
+    logo: [...document.images].some(
+      (i) => i.alt === "Stellarc" && i.naturalWidth > 0 && i.offsetWidth > 0,
+    ),
+  }));
+  if (!m.title.includes("Stellarc") || m.oldName || !m.logo)
+    fails.push(`product name or logo wrong ${JSON.stringify(m)}`);
+  const shot = `sign-in--desktop-${theme}.png`;
+  await page.screenshot({ path: join(OUT, shot) });
+  checks[shot] = { fails, ...m };
+  console.log(`${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}`);
+  await ctx.close();
+}
+
 // Phone sheet with a collapsed desktop preference: chrome must be expanded
 // (`state` tracks the desktop preference; isMobile overrides it — review fix b).
 {

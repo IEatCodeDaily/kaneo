@@ -71,18 +71,12 @@ const grant = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const fakeContext = (query: Record<string, string>) =>
-  ({
-    req: {
-      query: (key: string) => query[key] ?? null,
-      raw: new Request("https://kaneo.example/api/github-delegation/callback"),
-    },
-  }) as never;
-
 const locationOf = async (query: Record<string, string>) => {
-  const res = (await handleGitHubDelegationCallback(
-    fakeContext(query),
-  )) as Response;
+  const res = await handleGitHubDelegationCallback(
+    new Request(
+      `https://kaneo.example/api/github-delegation/callback?${new URLSearchParams(query)}`,
+    ),
+  );
   return res.headers.get("location") ?? "";
 };
 

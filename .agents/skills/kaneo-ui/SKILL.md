@@ -3,7 +3,7 @@ name: kaneo-ui
 description: Use when adding or changing any UI in apps/web. Names the primitive for each pattern and the rules CI enforces.
 ---
 
-# Kaneo UI
+# Stellarc UI
 
 Dense, dark-first, cold monochrome chrome with semantic status colours. The primitives in `apps/web/src/components/ui/`
 own every inset, bar height and radius. Feature code composes them and adds
@@ -99,7 +99,7 @@ are plain `<div>`s inside it, never one `CardPanel` per row.
 
 ## What CI enforces
 
-`node scripts/design-lint.mjs` (CI `lint` job):
+`bun scripts/design-lint.mjs` (CI `lint` job):
 
 It scans every file under `apps/web/src`, variant prefixes included
 (`md:text-lg`, `[&_x]:rounded-xl`); comments are ignored.
@@ -113,7 +113,7 @@ It scans every file under `apps/web/src`, variant prefixes included
   `scripts/design-lint-baseline.json`. In `components/ui` every style rule is
   a ratchet, so a primitive cannot take a class the lint rejects elsewhere.
 - After removing offenders, or moving or renaming a file, run
-  `node scripts/design-lint.mjs --update-baseline`. It refuses when a rule's
+  `bun scripts/design-lint.mjs --update-baseline`. It refuses when a rule's
   total grew. Never edit the baseline by hand, never delete it.
 - The web typecheck (CI `web-checks`) gates: the modal primitives do not accept
   `className`.
@@ -130,7 +130,7 @@ A sweep without a rule decays.
 
 ## Before you call UI work done
 
-1. `node scripts/design-lint.mjs` is clean.
+1. `bun scripts/design-lint.mjs` is clean.
 2. The render run is green and you looked at the shots for the surface you
    changed, in dark and light, desktop and phone.
 3. A new modal surface has a state in `OVERLAY_STATES`.

@@ -52,7 +52,7 @@ function RootErrorComponent({ error, reset }: ErrorComponentProps) {
     <div className="flex h-svh w-full items-center justify-center bg-background p-6">
       <ErrorFallback
         className="max-w-2xl"
-        description="Kaneo hit an unexpected error while rendering this view."
+        description="Stellarc hit an unexpected error while rendering this view."
         error={error}
         onRetry={reset}
         title="Something went wrong"

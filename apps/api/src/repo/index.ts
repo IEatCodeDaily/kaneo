@@ -1104,7 +1104,7 @@ const repo = new Hono<{
       operationId: "createSyncedIssueForTask",
       tags: ["Repos"],
       description:
-        "Create a GitHub issue from an existing Kaneo task and make the task follow it",
+        "Create a GitHub issue from an existing Stellarc task and make the task follow it",
       responses: {
         200: { description: "Synced issue created" },
       },
@@ -1469,7 +1469,7 @@ const repo = new Hono<{
       operationId: "reopenRepoIssue",
       tags: ["Repos"],
       description:
-        "Reopen a closed GitHub issue as the authorized Kaneo member",
+        "Reopen a closed GitHub issue as the authorized Stellarc member",
     }),
     validator(
       "param",

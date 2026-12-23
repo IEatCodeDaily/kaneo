@@ -3,6 +3,10 @@ import { describeRoute, resolver } from "hono-openapi";
 import { configSchema } from "../schemas";
 import getSettings from "../utils/get-settings";
 
+export function getConfig() {
+  return getSettings();
+}
+
 const config = new Hono().get(
   "/",
   describeRoute({
@@ -19,8 +23,7 @@ const config = new Hono().get(
     },
   }),
   async (c) => {
-    const settings = getSettings();
-    return c.json(settings);
+    return c.json(getConfig());
   },
 );
 

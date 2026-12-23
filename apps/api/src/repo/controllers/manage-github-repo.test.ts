@@ -147,7 +147,7 @@ describe("resolveInstallationId parity", () => {
     const error = await failureOf(() => resolveInstallationId(githubRepo));
     expect(error?.status ?? error?.constructor?.status).toBe(422);
     expect(error?.message).toBe(
-      'The Kaneo GitHub App is not installed on "acme". Install it for that account, then reload.',
+      'The GitHub App is not installed on "acme". Install it for that account, then reload.',
     );
   });
 

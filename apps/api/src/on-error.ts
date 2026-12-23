@@ -1,10 +1,12 @@
 import * as Sentry from "@sentry/bun";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { wireJson } from "./effect/http/wire";
 import { toHttpException } from "./effect/route";
 
 /**
- * Central Hono error handler (used by createApp's app.onError).
+ * Central error handler (used by createApp's app.onError and by the plain
+ * fetch path in app-fetch.ts, which has no Hono Context).
  *
  * Branch order matters:
  * 1. `HTTPException` passthrough — pre-migration behavior, unchanged.
@@ -17,7 +19,7 @@ import { toHttpException } from "./effect/route";
  *    real failure and still captures to Sentry; < 500 is expected and silent.
  * 3. Anything else: 500 JSON + Sentry (unchanged).
  */
-export function handleAppError(err: unknown, c: Context): Response {
+export function handleAppError(err: unknown, _c?: Context): Response {
   if (err instanceof HTTPException) {
     // expected errors (401/404/...) are not reported; real failures are
     if (err.status >= 500) {
@@ -38,7 +40,7 @@ export function handleAppError(err: unknown, c: Context): Response {
 
   console.error("[unhandled error]", err);
   Sentry.captureException(err);
-  return c.json(
+  return wireJson(
     {
       message: "Internal Server Error",
       error: err instanceof Error ? err.message : String(err),

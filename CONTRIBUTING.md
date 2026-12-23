@@ -1,6 +1,9 @@
-# Contributing to Kaneo
+# Contributing to Stellarc
 
-Thanks for wanting to contribute to Kaneo! Whether you're fixing bugs, adding features, or improving docs, we appreciate your help.
+> **Marked for deprecation.** This is a fork of [Kaneo](https://github.com/usekaneo/kaneo), developed to become a prototype
+> subsystem of Stellarc. It stays in use until it is merged into Stellarc, and is then retired.
+
+Bug fixes and small improvements are welcome. [AGENTS.md](AGENTS.md) has the full working rules.
 
 ## Table of Contents
 
@@ -26,7 +29,7 @@ We want everyone to feel welcome here. Please be respectful and follow our [Code
 
 ### What You'll Need
 
-- **Bun** (1.4.5 or newer)
+- **Bun** (1.5.0 or newer)
 - **Node.js** (20 or newer, still used by Vite/Vitest/tsc tooling)
 - **Git**
 - **Docker** (optional, for testing full deployments)
@@ -62,8 +65,7 @@ This starts both the API (port 1337) and web app (port 5173). Both will automati
 
 ### Finding Something to Work On
 
-- **Browse [open issues](https://github.com/usekaneo/kaneo/issues)** - look for "good first issue" labels
-- **Check our [Discord](https://discord.gg/rU4tSyhXXU)** - we often discuss features and bugs there
+- **Browse [open issues](https://github.com/IEatCodeDaily/kaneo/issues)** - look for "good first issue" labels
 - **Found a bug?** Feel free to fix it and open a PR
 
 ### The Process
@@ -116,7 +118,7 @@ We use [conventional commits](https://www.conventionalcommits.org/) to keep our 
 
 ### Localization (i18n)
 
-Kaneo uses [i18next](https://www.i18next.com/) with [react-i18next](https://react.i18next.com/) in the web app. We want user-facing copy to stay consistent, translatable, and easy to maintain.
+Stellarc uses [i18next](https://www.i18next.com/) with [react-i18next](https://react.i18next.com/) in the web app. We want user-facing copy to stay consistent, translatable, and easy to maintain.
 
 #### Approach
 
@@ -185,7 +187,7 @@ t("projects:greeting", { name: userName });
 kaneo/
 ├── apps/
 │   ├── api/          # Backend API (Bun/Hono)
-│   ├── docs/         # Documentation site (Next.js)
+│   ├── docs/         # Documentation site (Mintlify)
 │   └── web/          # Frontend app (React/Vite)
 ├── packages/         # Shared code and configs
 └── charts/           # Kubernetes Helm charts
@@ -193,16 +195,15 @@ kaneo/
 
 ## Need Help?
 
-- **Discord**: Join our [Discord server](https://discord.gg/rU4tSyhXXU) for real-time help
-- **Issues**: Open a [GitHub issue](https://github.com/usekaneo/kaneo/issues) for bugs or feature requests
+- **Issues**: Open a [GitHub issue](https://github.com/IEatCodeDaily/kaneo/issues) for bugs or feature requests
 - **Discussions**: Use GitHub Discussions for questions about contributing
 
 ## Types of Contributions We Love
 
 - **Bug fixes** - Found something broken? Fix it!
 - **New features** - Have an idea? Let's discuss it first
-- **Documentation** - Help others understand how to use Kaneo
+- **Documentation** - Help others understand how to use Stellarc
 - **Performance improvements** - Make things faster
-- **Accessibility** - Help make Kaneo usable for everyone
+- **Accessibility** - Help make Stellarc usable for everyone
 
-Thanks for contributing to Kaneo! 🚀
+Thanks for contributing to Stellarc! 🚀

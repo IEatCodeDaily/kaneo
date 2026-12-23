@@ -70,9 +70,9 @@ function RouteComponent() {
           <div className="space-y-1">
             <h2 className="text-sm font-semibold">Sign-in methods</h2>
             <p className="text-sm text-muted-foreground">
-              Link any identity provider configured by this Kaneo installation.
-              GitHub delegation below is separate and is never used to sign you
-              in.
+              Link any identity provider configured by this Stellarc
+              installation. GitHub delegation below is separate and is never
+              used to sign you in.
             </p>
           </div>
 
