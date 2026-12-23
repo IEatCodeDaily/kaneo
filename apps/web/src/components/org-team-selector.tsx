@@ -5,6 +5,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import DefaultAvatar from "@/components/avatar/default-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +16,6 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
-import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import { VersionDisplay } from "@/components/version-display";
 import { shortcuts } from "@/constants/shortcuts";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
@@ -90,10 +90,9 @@ function TeamBadge({ className }: { className?: string }) {
 }
 
 /**
- * The merged sidebar identity selector: one trigger showing the organization
- * and the active team scope, one menu that lists the current organization's
- * teams first, then the other organizations. Members/Settings live in the
- * sidebar footer, not here.
+ * The appbar's identity selector: one avatar trigger for the organization and
+ * the active team scope, one menu that lists the current organization's teams
+ * first, then the other organizations.
  */
 export function OrgTeamSelector({
   open,
@@ -105,9 +104,6 @@ export function OrgTeamSelector({
   onAddOrganization: () => void;
 }) {
   const { t } = useTranslation();
-  const { state, isMobile } = useSidebar();
-  // On mobile the sheet is always expanded; `state` tracks the desktop preference.
-  const collapsed = state === "collapsed" && !isMobile;
   const { data: organization } = useActiveOrganization();
   const { data: organizations } = useGetOrganizations();
   const navigate = useNavigate();
@@ -201,51 +197,26 @@ export function OrgTeamSelector({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         render={
-          <SidebarMenuButton
+          <Button
             data-testid="sidebar-organization-identity"
-            aria-expanded={open}
-            className={cn(
-              // h-auto at both breakpoints: the size variant's h-11/md:h-7
-              // otherwise clips the second (team) row.
-              "h-auto md:h-auto min-w-0 flex-1 flex-col items-stretch gap-0.5 rounded-md px-2 py-1 text-sidebar-foreground",
-              // rail: header stacks vertically, so flex-1 would shrink the trigger to its padding
-              collapsed && "flex-none items-center justify-center p-0!",
-            )}
-            size="default"
-            tooltip={organization?.name ?? ""}
-            aria-label={organization?.name}
+            className="size-11 shrink-0 sm:size-11 md:size-8"
+            size="icon-sm"
+            title={`${organization?.name ?? ""} · ${teamLabel}`}
+            variant="ghost"
           />
         }
       >
-        {/* User-card lockup: org avatar left with the team badge overlapping
-            its lower-right edge (reference sketch); team name as the primary
-            line, org name muted beneath. */}
-        {!collapsed ? (
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="relative shrink-0 self-start">
-              <OrgAvatar organization={organization} className="size-8" />
-              <TeamBadge className="size-4" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col items-start">
-              <span
-                className="w-full truncate text-left text-sm font-medium text-foreground"
-                data-testid="team-view-selector-value"
-              >
-                {teamLabel}
-              </span>
-              <span className="w-full truncate text-left text-xs text-muted-foreground">
-                {organization?.name}
-              </span>
-            </span>
-          </span>
-        ) : (
-          // SidebarMenuButton hides non-svg children on the rail
-          // ([&>*:not(svg)]:hidden); `block!` keeps the org avatar visible there.
-          <span className="relative block! size-7 shrink-0">
-            <OrgAvatar organization={organization} className="size-7" />
-            <TeamBadge className="size-3.5" />
-          </span>
-        )}
+        <span className="relative shrink-0">
+          <OrgAvatar
+            organization={organization}
+            className="size-6 rounded-md"
+          />
+          <TeamBadge className="size-3" />
+        </span>
+        <span className="sr-only">
+          {organization?.name},{" "}
+          <span data-testid="team-view-selector-value">{teamLabel}</span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"

@@ -5797,9 +5797,6 @@
             "comingSoon": {
               "type": "string"
             },
-            "work": {
-              "type": "string"
-            },
             "resources": {
               "type": "string"
             },
@@ -5850,7 +5847,6 @@
             "recentViewAll",
             "soon",
             "comingSoon",
-            "work",
             "resources",
             "cycles",
             "settings",

@@ -16,18 +16,25 @@ let organization = {
   workEnabled: true,
 };
 // Mutable so the pinned-entry tests can move the active route.
-let pathname = "/dashboard/organization/acme";
+let pathname = "/dashboard/organization/acme/home";
+let unread = 0;
+const { navigate, openPalette } = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  openPalette: vi.fn(),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) =>
-      key
-        .split(".")
-        .at(-1)
-        ?.replace(/^./, (c) => c.toUpperCase()),
+      key === "home:title"
+        ? "Home"
+        : key
+            .split(".")
+            .at(-1)
+            ?.replace(/^./, (c) => c.toUpperCase()),
   }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useLocation: () => ({ pathname }),
 }));
 vi.mock("@/hooks/use-remembered-view", () => ({
@@ -44,8 +51,18 @@ vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
 vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
   default: () => ({ data: organization }),
 }));
-vi.mock("@/components/search", () => ({ default: () => <div /> }));
-vi.mock("./search", () => ({ default: () => <div /> }));
+vi.mock(
+  "@/hooks/queries/notification/use-get-unread-notification-count",
+  () => ({ default: () => ({ data: { count: unread } }) }),
+);
+vi.mock("@/store/command-palette", () => ({
+  useCommandPaletteStore: (
+    select: (store: { setOpen: typeof openPalette }) => unknown,
+  ) => select({ setOpen: openPalette }),
+}));
+vi.mock("@/components/create-ticket-button", () => ({
+  CreateTicketButton: () => <button type="button">Create ticket</button>,
+}));
 vi.mock("@/components/nav-main", () => ({
   NavMain: () => <div data-testid="nav-main" />,
 }));
@@ -131,7 +148,10 @@ import { AppSidebar } from "./app-sidebar";
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
-  pathname = "/dashboard/organization/acme";
+  pathname = "/dashboard/organization/acme/home";
+  unread = 0;
+  navigate.mockClear();
+  openPalette.mockClear();
   organization = {
     id: "org-1",
     slug: "acme",
@@ -141,7 +161,7 @@ afterEach(() => {
   };
 });
 
-describe("AppSidebar work and footer structure", () => {
+describe("AppSidebar appbar and panels", () => {
   it("registers W S to open organization switching", () => {
     render(<AppSidebar />);
     const options =
@@ -155,78 +175,108 @@ describe("AppSidebar work and footer structure", () => {
       "true",
     );
   });
-  it("merges organization and team selection in the header", () => {
+  it("orders the Appbar: org and team, Home, Search, Resources, then account", () => {
     render(<AppSidebar />);
-    const header = screen.getByRole("banner");
-    const footer = screen.getByRole("contentinfo");
-    expect(header).toContainElement(screen.getByTestId("org-team-selector"));
-    expect(header).toContainElement(
-      screen.getByTestId("sidebar-organization-identity"),
-    );
-    expect(footer).not.toContainElement(
-      screen.getByTestId("org-team-selector"),
-    );
-    expect(footer).toContainElement(
+    const appbar = screen.getByRole("navigation", { name: "Appbar" });
+    expect(
+      [...appbar.querySelectorAll("button, [data-testid='user-avatar']")].map(
+        (el) => el.getAttribute("aria-label") ?? el.getAttribute("data-testid"),
+      ),
+    ).toEqual([
+      "sidebar-organization-identity",
+      "Home",
+      "Search",
+      "Resources",
+      "Settings",
+      "user-avatar",
+    ]);
+    expect(screen.getByRole("contentinfo")).toContainElement(
       screen.getByRole("button", { name: "Members" }),
     );
-    const appbar = screen.getByRole("navigation", { name: "Appbar" });
-    expect(appbar).toContainElement(screen.getByTestId("user-avatar"));
-    expect(appbar).toContainElement(
-      screen.getByRole("button", { name: "Settings" }),
-    );
-    expect(appbar).not.toContainElement(
-      screen.getByTestId("org-team-selector"),
-    );
-    expect(footer).not.toContainElement(screen.getByTestId("user-avatar"));
   });
-  it("pins search and primary nav above the scrolling resources", () => {
+  it("titles the panel and keeps ticket creation in its header", () => {
     render(<AppSidebar />);
-    const main = screen.getByRole("main");
-    const pinned = main.firstElementChild as HTMLElement;
-    expect(pinned.className).toContain("sticky");
-    expect(pinned.className).toContain("top-0");
-    expect(pinned.className).toContain("bg-sidebar");
-    expect(pinned).toContainElement(screen.getByTestId("nav-main"));
-  });
-  it("lays out the team selector and toggle horizontally", () => {
-    render(<AppSidebar />);
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("Home");
+    expect(header).toContainElement(
+      screen.getByRole("button", { name: "Create ticket" }),
+    );
     expect(screen.getByTestId("sidebar-header").className).toContain(
       "flex-row",
     );
-  });
-  it("shows Work/Resources mode only at the feature boundary", () => {
-    render(<AppSidebar />);
-    expect(screen.getByRole("button", { name: "Work" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Resources" }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("nav-work")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Resources" }));
-    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+    expect(header).toHaveTextContent("Resources");
   });
-  it("switches the sidebar from the Appbar without replacing the org selector", () => {
+  it("opens the search palette from the Appbar without leaving the panel", () => {
     render(<AppSidebar />);
-    const appbar = screen.getByRole("navigation", { name: "Appbar" });
-    const work = screen.getByRole("button", { name: "Work" });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(openPalette).toHaveBeenCalledWith(true);
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+  });
+  it("switches panels: Home goes home, Resources only swaps the list", () => {
+    render(<AppSidebar />);
+    const home = screen.getByRole("button", { name: "Home" });
     const resources = screen.getByRole("button", { name: "Resources" });
-    const selector = screen.getByTestId("org-team-selector");
-    expect(appbar).toContainElement(work);
-    expect(appbar).toContainElement(resources);
-    expect(work).toHaveAttribute("aria-pressed", "true");
+    expect(home).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("nav-work")).toBeInTheDocument();
+
     fireEvent.click(resources);
     expect(resources).toHaveAttribute("aria-pressed", "true");
-    expect(work).toHaveAttribute("aria-pressed", "false");
+    expect(home).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+    expect(screen.queryByTestId("nav-main")).toBeNull();
     expect(screen.queryByTestId("nav-work")).toBeNull();
-    expect(screen.getByTestId("org-team-selector")).toBe(selector);
+    expect(navigate).not.toHaveBeenCalled();
     expect(sessionStorage.getItem("kaneo:sidebar-mode:org-1")).toBe(
       "resources",
+    );
+
+    fireEvent.click(home);
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/dashboard/organization/acme/home",
+    });
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+  });
+  it.each([
+    ["/dashboard/organization/acme", "nav-boards"],
+    ["/dashboard/organization/acme/board/kfl/board", "nav-boards"],
+    ["/dashboard/organization/acme/repo/core/code", "nav-boards"],
+    ["/dashboard/organization/acme/table/people", "nav-boards"],
+    ["/dashboard/organization/acme/dashboards", "nav-boards"],
+    ["/dashboard/organization/acme/inbox", "nav-main"],
+    ["/dashboard/organization/acme/projects/apollo", "nav-main"],
+  ])("shows the panel that owns %s", (path, panel) => {
+    // The page wins over the last manual pick.
+    sessionStorage.setItem(
+      "kaneo:sidebar-mode:org-1",
+      panel === "nav-main" ? "resources" : "home",
+    );
+    pathname = path;
+    render(<AppSidebar />);
+    expect(screen.getByTestId(panel)).toBeInTheDocument();
+  });
+  it("keeps the last panel on pages neither one owns", () => {
+    pathname = "/dashboard/acme/tickets/KFL-1";
+    sessionStorage.setItem("kaneo:sidebar-mode:org-1", "resources");
+    render(<AppSidebar />);
+    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+    expect(screen.queryByTestId("nav-main")).toBeNull();
+  });
+  it("marks Home while notifications are unread", () => {
+    const { rerender } = render(<AppSidebar />);
+    expect(screen.queryByTestId("appbar-unread-dot")).toBeNull();
+    unread = 3;
+    rerender(<AppSidebar />);
+    expect(screen.getByRole("button", { name: "Home" })).toContainElement(
+      screen.getByTestId("appbar-unread-dot"),
     );
   });
   it("contains Work completely when the Alpha feature is disabled", () => {
     organization = { ...organization, workEnabled: false };
     render(<AppSidebar />);
-    expect(screen.queryByRole("button", { name: "Work" })).toBeNull();
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
     expect(screen.queryByTestId("nav-work")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resources" }));
     expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
     expect(screen.getByTestId("nav-repos")).toBeInTheDocument();
     expect(screen.getByTestId("nav-tables")).toBeInTheDocument();
@@ -293,12 +343,5 @@ describe("AppSidebar work and footer structure", () => {
     const cls = screen.getByRole("button", { name: "Settings" }).className;
     expect(cls).toContain("focus-visible:ring-2");
     expect(cls).toContain("ring-sidebar-ring");
-  });
-
-  it("restores the organization-scoped mode from session storage", () => {
-    sessionStorage.setItem("kaneo:sidebar-mode:org-1", "resources");
-    render(<AppSidebar />);
-    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
-    expect(screen.queryByTestId("nav-work")).toBeNull();
   });
 });
