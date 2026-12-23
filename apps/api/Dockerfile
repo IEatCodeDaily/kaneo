@@ -1,7 +1,7 @@
-# oven/bun:1.4.5-alpine, manifest list covering linux/amd64 + linux/arm64.
+# oven/bun:1.5.0-alpine, manifest list covering linux/amd64 + linux/arm64.
 # Bump: docker buildx imagetools inspect oven/bun:<tag> -> the top-level Digest.
 # Build stage
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS builder
 
 RUN apk add --no-cache python3 make g++
 
@@ -51,7 +51,7 @@ RUN sed -i 's/"extends": "@kaneo\/typescript-config\/base.json"/"extends": "..\/
 # Production dependencies stage - runs on the BUILD platform (native, no QEMU emulation).
 # All API runtime deps are pure JavaScript (bcrypt was replaced with bcryptjs), so the
 # resulting node_modules is architecture-independent and safe to copy into the arm64 runtime.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS prod-deps
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS prod-deps
 
 WORKDIR /app
 
@@ -85,7 +85,7 @@ RUN cd /app/apps/api && bun -e "const fs=require('fs');for(const m of ['bcryptjs
   bun -e "await import('@kaneo/permissions'); await import('@kaneo/email'); await import('@kaneo/search'); console.log('workspace packages resolve')"
 
 # Production stage
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS runtime
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS runtime
 
 # Set up user in a single layer
 RUN addgroup -g 1001 appuser && \

@@ -1,6 +1,6 @@
-# oven/bun:1.4.5-alpine, manifest list covering linux/amd64 + linux/arm64.
+# oven/bun:1.5.0-alpine, manifest list covering linux/amd64 + linux/arm64.
 # Bump: docker buildx imagetools inspect oven/bun:<tag> -> the top-level Digest.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS api-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS api-builder
 
 RUN apk add --no-cache python3 make g++
 
@@ -42,7 +42,7 @@ RUN bun run build
 # Assembles the production node_modules on the BUILD platform (native, no QEMU emulation).
 # All API runtime deps are pure JavaScript (bcrypt was replaced with bcryptjs), so this
 # node_modules is architecture-independent and is copied into the runtime stage below.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS api-runtime
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS api-runtime
 
 WORKDIR /app
 
@@ -74,7 +74,7 @@ COPY --from=api-builder /app/packages/search/dist ./packages/search/dist
 RUN cd /app/apps/api && bun -e "const fs=require('fs');for(const m of ['bcryptjs','hono','pg','drizzle-orm','better-auth','ioredis','valibot','octokit','@modelcontextprotocol/sdk','@sentry/bun']){fs.accessSync('node_modules/'+m+'/package.json')}" && \
   bun -e "await import('@kaneo/permissions'); await import('@kaneo/email'); await import('@kaneo/search'); console.log('workspace packages resolve')"
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS web-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS web-builder
 
 RUN apk add --no-cache python3 make g++
 
@@ -110,7 +110,7 @@ WORKDIR /app/apps/web
 ARG KANEO_VERSION
 RUN bun run build
 
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS runtime
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS runtime
 
 RUN apk add --no-cache nginx=~1.30 && \
   addgroup -g 1001 appuser && \

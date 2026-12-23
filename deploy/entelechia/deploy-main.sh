@@ -87,6 +87,15 @@ case "$ci" in
   *) echo "CI $ci on ${SHA:0:8}, not deploying"; exit 0 ;;
 esac
 
+# CI and the images test the pinned Bun, so the host must not run another one.
+# Like a red CI this is not recorded as failed-sha: once the host is fixed, the next run deploys.
+PINNED=$(git -C "$GIT_DIR" show "$SHA:package.json" | sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p')
+HOST_BUN=$("$HOME/.bun/bin/bun" --version || true)
+if [ -z "$PINNED" ] || [ "$HOST_BUN" != "$PINNED" ]; then
+  echo "host has Bun '$HOST_BUN', ${SHA:0:8} pins '$PINNED', not deploying"
+  exit 1
+fi
+
 status() { # state description
   gh api -X POST "repos/$REPO/statuses/$SHA" -f state="$1" -f context=entelechia \
     -f target_url=https://kaneo.entelechia.cloud -f description="$2" >/dev/null || true
