@@ -103,6 +103,7 @@ import {
   deleteDataTableRow,
   importTableCsv,
 } from "@/fetchers/data-table/data-table";
+import { mergeRowValues } from "@/hooks/data-table/use-data-tables";
 import { DataTableGrid } from "./data-table-grid";
 
 const table = (type: DataTableFieldType = "text"): DataTable => ({
@@ -369,6 +370,15 @@ describe("uniform first-column interaction", () => {
       // Leaving the field commits the same value again: still one save.
       fireEvent.blur(input);
       expect(upsertCell).toHaveBeenCalledTimes(1);
+      // The waiting value shows at once: the next pick in a multi-select
+      // starts from it.
+      expect(mergeRowValues).toHaveBeenCalledOnce();
+      expect(mergeRowValues).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "r",
+        { first: "new" },
+      );
 
       finish[0]();
       await waitFor(() => expect(upsertCell).toHaveBeenCalledTimes(2));
