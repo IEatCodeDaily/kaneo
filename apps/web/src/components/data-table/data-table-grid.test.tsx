@@ -1,5 +1,6 @@
 import "@/test/no-animations";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -102,6 +103,7 @@ import {
   deleteDataTableRow,
   importTableCsv,
 } from "@/fetchers/data-table/data-table";
+import { mergeRowValues } from "@/hooks/data-table/use-data-tables";
 import { DataTableGrid } from "./data-table-grid";
 
 const table = (type: DataTableFieldType = "text"): DataTable => ({
@@ -348,6 +350,74 @@ describe("uniform first-column interaction", () => {
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
       "recover this draft",
     );
+  });
+  it("a value entered while the same cell is saving is saved next, and typing is not interrupted", async () => {
+    const finish: Array<() => void> = [];
+    upsertCell.mockImplementation(
+      () => new Promise((resolve) => finish.push(() => resolve({}))),
+    );
+    try {
+      mount();
+      fireEvent.click(screen.getAllByRole("gridcell")[0]);
+      const grid = screen.getByRole("grid");
+      fireEvent.keyDown(grid, { key: "Delete" });
+      await waitFor(() => expect(upsertCell).toHaveBeenCalledTimes(1));
+
+      fireEvent.keyDown(grid, { key: "n" });
+      const input = screen.getByRole("textbox", { name: "Title" });
+      fireEvent.change(input, { target: { value: "new" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      // Leaving the field commits the same value again: still one save.
+      fireEvent.blur(input);
+      expect(upsertCell).toHaveBeenCalledTimes(1);
+      // The waiting value shows at once: the next pick in a multi-select
+      // starts from it.
+      expect(mergeRowValues).toHaveBeenCalledOnce();
+      expect(mergeRowValues).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "r",
+        { first: "new" },
+      );
+
+      finish[0]();
+      await waitFor(() => expect(upsertCell).toHaveBeenCalledTimes(2));
+      expect(upsertCell.mock.calls.map(([input]) => input.value)).toEqual([
+        null,
+        "new",
+      ]);
+      expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("new");
+
+      finish[1]();
+      await waitFor(() =>
+        expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull(),
+      );
+      expect(upsertCell).toHaveBeenCalledTimes(2);
+    } finally {
+      upsertCell.mockReset().mockResolvedValue({});
+    }
+  });
+  it("a finished save leaves an editor opened after it alone", async () => {
+    let finish = () => {};
+    upsertCell.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({});
+        }),
+    );
+    mount();
+    fireEvent.click(screen.getAllByRole("gridcell")[0]);
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Delete" });
+    await waitFor(() => expect(upsertCell).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(grid, { key: "n" });
+    const input = screen.getByRole("textbox", { name: "Title" });
+    input.focus();
+
+    await act(async () => finish());
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(upsertCell).toHaveBeenCalledTimes(1);
   });
   it("read-only Enter cannot edit but the gutter still expands", () => {
     mount("text", false);
