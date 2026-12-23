@@ -64,6 +64,7 @@ import {
 } from "./effect/http/group-specs-c5-small";
 import {
   columnWireHandler,
+  isCancelled,
   labelWireHandler,
   matchesColumnRoute,
   matchesLabelRoute,
@@ -430,9 +431,10 @@ const buildGroups = (): Group[] => {
 };
 
 /*
-  A face either answers with its own response (marked with x-kaneo-face) or
-  throws; there is no fall-through to the Hono router in the new path. Any
-  failure is answered by handleAppError with the same bytes Hono would send.
+  A face either answers with its own response (marked with x-kaneo-face, or a
+  499 when the browser cancelled) or throws; there is no fall-through to the
+  Hono router in the new path. Any failure is answered by handleAppError with
+  the same bytes Hono would send.
 */
 export const serveGroup = async (
   group: Group,
@@ -441,7 +443,8 @@ export const serveGroup = async (
   let thrown: unknown;
   try {
     const response = await group.serve(request);
-    if (response.headers.get("x-kaneo-face")) return response;
+    if (response.headers.get("x-kaneo-face") || isCancelled(request, response))
+      return response;
   } catch (error) {
     thrown = error;
   }
