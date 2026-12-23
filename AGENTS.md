@@ -73,7 +73,8 @@ threshold in `vitest.config.ts`. Raise the floor when you raise coverage; never 
 ## 5. Shipping: PR to main is the whole job
 
 ```
-feature branch ──PR──▶ main ──auto──▶ kaneo.entelechia.cloud   (preview, always = main)
+feature branch ──PR──▶ main ──auto──▶ internal copy on talos
+                         ├──image + pin──▶ kaneo.entelechia.cloud   (public preview)
                          └──manual Release workflow──▶ vYYYY.MMDD.HHmm image ──▶ task.noovoleum.site
 ```
 
@@ -84,17 +85,22 @@ feature branch ──PR──▶ main ──auto──▶ kaneo.entelechia.cloud
    `web-checks` (web typecheck + web suite), `integration` and `render` (builds the
    kaneo image and screenshots seeded pages, artifact `ui-shots`); the branch must be
    up to date. Merge with squash.
-2. **Entelechia deploys itself.** Within ~5 min of CI passing on the new main
-   commit, talos builds a clean checkout of it, backs up the DB, cuts over and
-   health-checks (auto-rollback). The result is the `entelechia` commit status on
-   the main commit. **Never deploy a branch or a worktree to entelechia by hand** —
-   no systemd drop-ins, no mirrors. To preview unmerged work, use the CI `render`
-   job's screenshots (`gh workflow run ci.yml --ref <branch>` for a branch without a PR). Mechanism: `deploy/entelechia/`.
+2. **Merging does not update kaneo.entelechia.cloud.** Within ~5 min of CI passing
+   on the new main commit, talos builds it, backs up the DB, cuts over and
+   health-checks (auto-rollback). That is an internal copy on the same database;
+   its result is the `entelechia` commit status. Mechanism: `deploy/entelechia/`.
+   The public site runs a pinned image. To update it, from main with green CI:
+   `gh workflow run docker.yml --ref main -f version=<package.json version>-<N> -f latest=false`,
+   then change the `# RELEASE` line of `compose/apps-web/kaneo/compose.yaml` in
+   `IEatCodeDaily/infra-scripts` by PR. Check the public page, and read its log
+   with `docker logs kaneo-kaneo-1` on `apps-web`; the talos log is not the live one.
+   **Never deploy a branch or a worktree by hand.** To preview unmerged work, use
+   the CI `render` job's screenshots (`gh workflow run ci.yml --ref <branch>` for a
+   branch without a PR).
 3. **Stable release = manual.** The owner runs Actions → **Release** on `main`. It
    refuses a commit whose CI did not pass, stamps `YYYY.MMDD.HHmm` (WIB), pushes
    `ghcr.io/ieatcodedaily/kaneo:<version>` (+ `latest`), tags `v<version>` and
-   publishes a GitHub Release. The app footer shows that version (entelechia shows
-   `main-<sha>`).
+   publishes a GitHub Release. The app footer shows that version.
 4. **Production** pins the release tag in `noovoleum/infra-deploy-ucollect-internal-prod`
    → `stacks/kaneo/compose.yml` (PR there). Komodo redeploys. Only on the owner's go.
 
