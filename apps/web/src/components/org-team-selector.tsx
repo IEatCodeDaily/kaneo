@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { Check, ChevronDown, Loader2, UsersRound } from "lucide-react";
+import { Check, Loader2, UsersRound } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import DefaultAvatar from "@/components/avatar/default-avatar";
@@ -199,8 +199,8 @@ export function OrgTeamSelector({
         render={
           <Button
             data-testid="sidebar-organization-identity"
-            className="h-11 w-full shrink-0 gap-0 px-0 sm:h-11 md:h-8"
-            size="sm"
+            className="size-11 shrink-0 sm:size-11 md:size-8"
+            size="icon-sm"
             title={`${organization?.name ?? ""} · ${teamLabel}`}
             variant="ghost"
           />
@@ -213,7 +213,6 @@ export function OrgTeamSelector({
           />
           <TeamBadge className="size-3" />
         </span>
-        <ChevronDown aria-hidden="true" className="size-3" />
         <span className="sr-only">
           {organization?.name},{" "}
           <span data-testid="team-view-selector-value">{teamLabel}</span>
