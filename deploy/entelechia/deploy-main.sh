@@ -87,6 +87,15 @@ case "$ci" in
   *) echo "CI $ci on ${SHA:0:8}, not deploying"; exit 0 ;;
 esac
 
+# CI and the images test the pinned Bun, so the host must not run another one.
+# Like a red CI this is not recorded as failed-sha: once the host is fixed, the next run deploys.
+PINNED=$(git -C "$GIT_DIR" show "$SHA:package.json" | sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p')
+HOST_BUN=$("$HOME/.bun/bin/bun" --version || true)
+if [ -z "$PINNED" ] || [ "$HOST_BUN" != "$PINNED" ]; then
+  echo "host has Bun '$HOST_BUN', ${SHA:0:8} pins '$PINNED', not deploying"
+  exit 1
+fi
+
 status() { # state description
   gh api -X POST "repos/$REPO/statuses/$SHA" -f state="$1" -f context=entelechia \
     -f target_url=https://kaneo.entelechia.cloud -f description="$2" >/dev/null || true
@@ -114,9 +123,6 @@ install -m600 "$ENV_DIR/web.env" "$NEW/apps/web/.env"
 install -m600 "$ENV_DIR/web.env.production.local" "$NEW/apps/web/.env.production.local"
 
 cd "$NEW"
-# CI and the images test the pinned Bun; the host must not run another one.
-PINNED=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)
-[ "$(bun --version)" = "$PINNED" ] || fail "host has Bun $(bun --version), main pins $PINNED"
 bun install --frozen-lockfile --ignore-scripts >"$STATE/install.log" 2>&1 \
   || fail "bun install failed"
 KANEO_VERSION="main-${SHA:0:8}" bun run build >"$STATE/build.log" 2>&1 \
