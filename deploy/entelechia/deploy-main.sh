@@ -114,6 +114,9 @@ install -m600 "$ENV_DIR/web.env" "$NEW/apps/web/.env"
 install -m600 "$ENV_DIR/web.env.production.local" "$NEW/apps/web/.env.production.local"
 
 cd "$NEW"
+# CI and the images test the pinned Bun; the host must not run another one.
+PINNED=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)
+[ "$(bun --version)" = "$PINNED" ] || fail "host has Bun $(bun --version), main pins $PINNED"
 bun install --frozen-lockfile --ignore-scripts >"$STATE/install.log" 2>&1 \
   || fail "bun install failed"
 KANEO_VERSION="main-${SHA:0:8}" bun run build >"$STATE/build.log" 2>&1 \
