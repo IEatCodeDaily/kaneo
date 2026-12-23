@@ -25,9 +25,9 @@ export function isInternalUrl(url: string) {
 /** Readable last resort: the host, never a path that could carry ids. */
 export function hostLabel(url: string) {
   try {
-    return new URL(url).host || "Kaneo link";
+    return new URL(url).host || "Stellarc link";
   } catch {
-    return "Kaneo link";
+    return "Stellarc link";
   }
 }
 
@@ -42,5 +42,5 @@ export function resourceLinkLabel(
 ) {
   const named = (title ?? "").trim();
   if (named && !hasRawId(named)) return named;
-  return isInternalUrl(url) ? "Kaneo link" : hostLabel(url);
+  return isInternalUrl(url) ? "Stellarc link" : hostLabel(url);
 }

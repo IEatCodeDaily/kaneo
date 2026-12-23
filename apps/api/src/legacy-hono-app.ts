@@ -291,7 +291,7 @@ export function createLegacyHonoApp(
     KFL-177: minimal public ticket embed for Teams/Discord/Telegram/Outline.
     Registered here, alongside the other public routes and BEFORE the auth
     middleware, because an embed is fetched by a third-party site with no
-    Kaneo session. Returns only ticket key, title and organization name; the
+    Stellarc session. Returns only ticket key, title and organization name; the
     controller 404s (never 403s) on a private board so the endpoint cannot be
     used to probe which ticket ids exist.
   */

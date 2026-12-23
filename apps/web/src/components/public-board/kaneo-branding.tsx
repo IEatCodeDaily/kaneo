@@ -5,7 +5,7 @@ export function KaneoBranding() {
 
   return (
     <a
-      href="https://kaneo.app"
+      href="https://github.com/IEatCodeDaily/kaneo"
       target="_blank"
       rel="noopener noreferrer"
       className="hover:text-foreground transition-colors"

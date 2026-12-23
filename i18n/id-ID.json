@@ -56,7 +56,7 @@
 				"organizationCreated": "Ruang kerja berhasil dibuat"
 			},
 			"workspaceName": "Nama ruang kerja",
-			"pageTitle": "Selamat datang di Kaneo",
+			"pageTitle": "Selamat datang di Stellarc",
 			"organizationPageTitle": "Buat Ruang Kerja",
 			"organizationName": "Nama ruang kerja"
 		},
@@ -68,7 +68,7 @@
 			"passwordDisabledAlert": "Pembuatan akun berbasis kata sandi dinonaktifkan. Gunakan metode masuk sosial atau OIDC yang telah dikonfigurasi dari halaman masuk.",
 			"pageTitle": "Buat Akun",
 			"subtitlePasswordDisabled": "Gunakan masuk sosial atau OIDC untuk membuat akun",
-			"instanceAdminTitle": "Siapkan instans Kaneo Anda",
+			"instanceAdminTitle": "Siapkan instans Stellarc Anda",
 			"instanceAdminSubtitle": "Akun ini menjadi administrator instans dengan akses penuh.",
 			"subtitleRegistrationDisabled": "Pendaftaran memerlukan undangan",
 			"subtitleInvitation": "Buat akun untuk menerima undangan Anda",
@@ -105,7 +105,7 @@
 			"pageTitleAccept": "Terima Undangan",
 			"loadingTitle": "Memuat undangan...",
 			"signInToAccept": "Masuk untuk menerima undangan ini.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> mengundang Anda untuk bergabung ke ruang kerjanya di Kaneo.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> mengundang Anda untuk bergabung ke ruang kerjanya di Stellarc.",
 			"joinWorkspace": "Gabung {{workspaceName}}",
 			"signIn": "Masuk",
 			"createAccount": "Buat Akun",
@@ -348,7 +348,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Buat ruang kerja baru",
 				"description": "Buat ruang kerja baru dengan memberikan nama untuk ruang kerja Anda.",
 				"namePlaceholder": "Nama ruang kerja",
@@ -358,7 +358,7 @@
 				"errorToast": "Gagal membuat ruang kerja"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Buat ruang kerja baru",
 				"description": "Buat ruang kerja baru dengan memberikan nama untuk ruang kerja Anda.",
 				"namePlaceholder": "Nama ruang kerja",
@@ -452,7 +452,7 @@
 				"errorToast": "Gagal membuat proyek"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1337,7 +1337,7 @@
 			"subtitle": "Kelola API key dan sumber daya pengembang Anda.",
 			"pageTitle": "Pengaturan Pengembang",
 			"createApiKey": "Buat API Key",
-			"apiKeysCardDescription": "Buat dan kelola API key untuk akses terprogram ke Kaneo."
+			"apiKeysCardDescription": "Buat dan kelola API key untuk akses terprogram ke Stellarc."
 		},
 		"projectGeneral": {
 			"pageTitle": "Pengaturan Proyek",
@@ -1460,7 +1460,7 @@
 			"badgeNotConnected": "Tidak Terhubung",
 			"importIssues": "Impor Issue",
 			"importing": "Mengimpor...",
-			"commentTaskLinkHint": "Saat diaktifkan, Kaneo memposting komentar pada setiap issue GitHub baru dengan tautan ke tugas.",
+			"commentTaskLinkHint": "Saat diaktifkan, Stellarc memposting komentar pada setiap issue GitHub baru dengan tautan ke tugas.",
 			"repoNameLabel": "Nama Repositori",
 			"browse": "Jelajahi",
 			"repoNamePlaceholder": "misalnya, my-board",
@@ -1474,7 +1474,7 @@
 				"updateError": "Gagal memperbarui integrasi GitHub",
 				"updated": "Integrasi GitHub berhasil diperbarui",
 				"removeError": "Gagal menghapus integrasi GitHub",
-				"commentOnEnabled": "Kaneo akan berkomentar dengan tautan tugas pada issue baru",
+				"commentOnEnabled": "Stellarc akan berkomentar dengan tautan tugas pada issue baru",
 				"settingsUpdateError": "Gagal memperbarui integrasi GitHub",
 				"needsInstallOnRepo": "GitHub App perlu dipasang pada repositori ini",
 				"commentOnDisabled": "Komentar tautan tugas pada issue baru dimatikan",
@@ -1486,7 +1486,7 @@
 				"installAppFirst": "Pasang GitHub App pada repositori ini terlebih dahulu",
 				"issuesImported": "Issue berhasil diimpor"
 			},
-			"commentTaskLinkTitle": "Komentari tautan Kaneo pada issue baru",
+			"commentTaskLinkTitle": "Komentari tautan Stellarc pada issue baru",
 			"connect": "Hubungkan",
 			"importSectionTitle": "Impor Issue GitHub",
 			"appStatusTitle": "Status GitHub App",
@@ -1523,7 +1523,7 @@
 			"themeLight": "Terang",
 			"sidebarDefaultDescription": "Biarkan sanel samping terbuka saat mulai",
 			"displayOptions": "Opsi tampilan",
-			"subtitle": "Sesuaikan pengalaman Kaneo Anda.",
+			"subtitle": "Sesuaikan pengalaman Stellarc Anda.",
 			"selectTheme": "Pilih tema",
 			"firstDayOfWeek": "Hari Pertama Minggu",
 			"defaultView": "Tampilan Default",
@@ -1621,7 +1621,7 @@
 			"currentToken": "tersimpan",
 			"importIssues": "Impor issue",
 			"importing": "Mengimpor…",
-			"commentTaskLinkHint": "Saat diaktifkan, Kaneo memposting komentar pada setiap issue baru dengan tautan ke tugas.",
+			"commentTaskLinkHint": "Saat diaktifkan, Stellarc memposting komentar pada setiap issue baru dengan tautan ke tugas.",
 			"webhookCopy": "Salin",
 			"repoNameLabel": "Nama repositori",
 			"browse": "Jelajahi",
@@ -1641,7 +1641,7 @@
 				"updateError": "Gagal menyimpan integrasi Gitea",
 				"updated": "Integrasi Gitea disimpan",
 				"removeError": "Gagal menghapus integrasi Gitea",
-				"commentOnEnabled": "Kaneo akan berkomentar dengan tautan tugas pada issue baru",
+				"commentOnEnabled": "Stellarc akan berkomentar dengan tautan tugas pada issue baru",
 				"settingsUpdateError": "Gagal memperbarui integrasi Gitea",
 				"verifyWarning": "Periksa izin token atau akses repositori",
 				"commentOnDisabled": "Komentar tautan tugas pada issue baru dimatikan",
@@ -1655,7 +1655,7 @@
 				"notGiteaInstance": "The URL does not point to a Gitea instance",
 				"redirected": "Gitea URL redirected (usually to HTTPS). Use the final URL directly."
 			},
-			"commentTaskLinkTitle": "Komentari tautan Kaneo pada issue baru",
+			"commentTaskLinkTitle": "Komentari tautan Stellarc pada issue baru",
 			"connect": "Hubungkan",
 			"tokenLabel": "Token akses pribadi",
 			"importSectionTitle": "Impor issue Gitea",
@@ -1712,7 +1712,7 @@
 				"taskTitleChanged": "Perubahan judul"
 			},
 			"eventsTitle": "Notifikasi event",
-			"secretHint": "Opsional. Jika diberikan, Kaneo menandatangani body request dan mengirim digest hex di header X-Kaneo-Signature.",
+			"secretHint": "Opsional. Jika diberikan, Stellarc menandatangani body request dan mengirim digest hex di header X-Kaneo-Signature.",
 			"paused": "Dijeda",
 			"disconnect": "Putuskan",
 			"reminderLeadTimeLabel": "Kirim webhook sekian jam sebelum tenggat",
@@ -1720,7 +1720,7 @@
 			"webhookLabel": "URL endpoint",
 			"webhookPlaceholder": "https://example.com/webhooks/kaneo",
 			"eventsHint": "Pilih perubahan proyek yang harus memicu webhook keluar.",
-			"webhookHint": "Kaneo mengirim request POST dengan payload JSON untuk setiap event yang diaktifkan.",
+			"webhookHint": "Stellarc mengirim request POST dengan payload JSON untuk setiap event yang diaktifkan.",
 			"saveChanges": "Simpan perubahan",
 			"connectionTitle": "Koneksi webhook keluar"
 		},
@@ -1937,7 +1937,7 @@
 			"disconnect": "Putuskan",
 			"toastRuleSavedGeneric": "Aturan notifikasi ruang kerja disimpan",
 			"workspaceCardHint": "Pilih kanal yang dapat digunakan ruang kerja ini untuk notifikasi akun.",
-			"webhookSecretHintOptional": "Opsional. Kaneo mendeteksi dan menandatangani isi request jika secret dikonfigurasi.",
+			"webhookSecretHintOptional": "Opsional. Stellarc mendeteksi dan menandatangani isi request jika secret dikonfigurasi.",
 			"reminderLeadTimeUnitDays": "Hari",
 			"gotifyTokenHintRequired": "Wajib. Gunakan token aplikasi dari server Gotify Anda.",
 			"ntfyChannelHintEnabled": "Kirim notifikasi ruang kerja yang sesuai ke ntfy.",
@@ -1963,7 +1963,7 @@
 			"gotifyTokenHintConfigured": "Token aplikasi sudah dikonfigurasi ({{masked}}). Masukkan token baru untuk menggantinya.",
 			"allProjectsDescription": "Kirim notifikasi dari setiap proyek di ruang kerja ini.",
 			"toastGotifyDisconnected": "Gotify diputuskan",
-			"subtitle": "Pilih cara Kaneo mengirim notifikasi akun Anda dan kanal yang digunakan.",
+			"subtitle": "Pilih cara Stellarc mengirim notifikasi akun Anda dan kanal yang digunakan.",
 			"createRule": "Buat aturan",
 			"workspaceCardLabelNtfy": "ntfy",
 			"topic": "Topik",
@@ -2316,7 +2316,7 @@
 				"nameDescription": "Nama deskriptif untuk API key ini",
 				"expirationLabel": "Masa berlaku",
 				"expirationNever": "Tidak pernah",
-				"description": "Buat API key baru untuk mengakses API Kaneo secara terprogram.",
+				"description": "Buat API key baru untuk mengakses API Stellarc secara terprogram.",
 				"expirationPlaceholder": "Pilih masa berlaku"
 			},
 			"createdModal": {
@@ -2399,7 +2399,7 @@
 			},
 			"botTokenLabel": "Token bot",
 			"eventsTitle": "Notifikasi event",
-			"chatLabelHint": "Label opsional untuk referensi Anda di Kaneo.",
+			"chatLabelHint": "Label opsional untuk referensi Anda di Stellarc.",
 			"botTokenHint": "Buat bot dengan BotFather dan tempel tokennya di sini.",
 			"paused": "Dijeda",
 			"disconnect": "Putuskan",
@@ -2569,12 +2569,12 @@
 		"noPendingTitle": "Tidak ada undangan tertunda",
 		"continueToSetup": "Lanjutkan ke Penyiapan",
 		"email": {
-			"preview": "You're invited to {{organizationName}} on Kaneo",
+			"preview": "You're invited to {{organizationName}} on Stellarc",
 			"title": "Join {{organizationName}}",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Kaneo.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Stellarc.",
 			"ignore": "If this wasn't expected, you can safely ignore this email.",
-			"footer": "Kaneo organization invitation",
-			"subject": "{{inviterName}} invited you to join {{organizationName}} on Kaneo",
+			"footer": "Stellarc organization invitation",
+			"subject": "{{inviterName}} invited you to join {{organizationName}} on Stellarc",
 			"cta": "Accept invitation",
 			"sameEmail": "You can accept with the same email that received this message."
 		},

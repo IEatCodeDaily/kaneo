@@ -25,6 +25,6 @@ export function formatGitHubCommentBody(
   body: string,
   authorName: string | null | undefined,
 ): string {
-  const who = authorName?.trim() || "A Kaneo user";
-  return `${body.replace(/\s+$/, "")}\n\n> ${who} (sent from kaneo)`;
+  const who = authorName?.trim() || "A Stellarc user";
+  return `${body.replace(/\s+$/, "")}\n\n> ${who} (sent from Stellarc)`;
 }

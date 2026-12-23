@@ -84,8 +84,8 @@ if (!rootElement.innerHTML) {
     <StrictMode>
       <ErrorBoundary
         className="m-6"
-        fallbackDescription="Kaneo could not start this view. Reload the page to try again."
-        fallbackTitle="Kaneo hit an unexpected error"
+        fallbackDescription="Stellarc could not start this view. Reload the page to try again."
+        fallbackTitle="Stellarc hit an unexpected error"
       >
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>

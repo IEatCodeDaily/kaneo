@@ -1,8 +1,8 @@
 {
 	"openapi": "3.0.3",
 	"info": {
-		"title": "Kaneo API",
-		"description": "Kaneo Board Management API - Manage boards, tasks, labels, and more",
+		"title": "Stellarc API",
+		"description": "Stellarc Board Management API - Manage boards, tasks, labels, and more",
 		"version": "1.0.0"
 	},
 	"components": {
@@ -536,7 +536,7 @@
 				"security": [],
 				"responses": {
 					"302": {
-						"description": "Redirect to the Kaneo consent page"
+						"description": "Redirect to the Stellarc consent page"
 					},
 					"400": {
 						"description": "Invalid authorization request",
@@ -13982,7 +13982,7 @@
 			"post": {
 				"operationId": "createSyncedIssueForTask",
 				"tags": ["Repos"],
-				"description": "Create a GitHub issue from an existing Kaneo task and make the task follow it",
+				"description": "Create a GitHub issue from an existing Stellarc task and make the task follow it",
 				"responses": {
 					"200": {
 						"description": "Synced issue created"
@@ -14657,7 +14657,7 @@
 			"post": {
 				"operationId": "reopenRepoIssue",
 				"tags": ["Repos"],
-				"description": "Reopen a closed GitHub issue as the authorized Kaneo member",
+				"description": "Reopen a closed GitHub issue as the authorized Stellarc member",
 				"responses": {},
 				"parameters": [
 					{

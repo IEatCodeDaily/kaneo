@@ -157,6 +157,6 @@ describe("createGitHubPullRequestReview", () => {
       userId: "user-1",
     });
     expect(createReview.mock.calls[1][0].body).toContain("looks good");
-    expect(createReview.mock.calls[1][0].body).toContain("sent from kaneo");
+    expect(createReview.mock.calls[1][0].body).toContain("sent from Stellarc");
   });
 });

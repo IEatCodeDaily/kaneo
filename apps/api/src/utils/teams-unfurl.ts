@@ -140,10 +140,10 @@ export async function teamsLinkPreviewHandler(request: Request) {
     .where(eq(organizationTable.slug, org.toLowerCase()))
     .limit(1);
   const title = escapeHtml(
-    `${[organization?.name, key.toUpperCase()].filter(Boolean).join(" · ")} | Kaneo`,
+    `${[organization?.name, key.toUpperCase()].filter(Boolean).join(" · ")} | Stellarc`,
   );
   return wireHtml(
-    `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><meta property="og:title" content="${title}"><meta name="twitter:title" content="${title}"><meta property="og:site_name" content="Kaneo"></head><body></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><meta property="og:title" content="${title}"><meta name="twitter:title" content="${title}"><meta property="og:site_name" content="Stellarc"></head><body></body></html>`,
   );
 }
 
@@ -193,7 +193,7 @@ export function teamsTabLink(url: string, teamsAppId: string): string {
   const path = new URL(url).pathname;
   const q = new URLSearchParams({
     webUrl: url,
-    label: "Kaneo",
+    label: "Stellarc",
     context: JSON.stringify({ subEntityId: path }),
   });
   return `https://teams.microsoft.com/l/entity/${teamsAppId}/kaneo-home?${q}`;
@@ -225,7 +225,7 @@ function cardAttachment(t: CardTask, teamsAppId?: string) {
     actions: [
       {
         type: "Action.OpenUrl",
-        title: "Open in Kaneo",
+        title: "Open in Stellarc",
         url: teamsAppId ? teamsTabLink(t.url, teamsAppId) : t.url,
       },
     ],

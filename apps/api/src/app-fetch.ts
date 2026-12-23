@@ -106,7 +106,7 @@ import {
 import { upgradeSocket } from "./ws/upgrade";
 
 /*
-  C1a: the plain fetch path for the Kaneo API, built NEXT TO the Hono app
+  C1a: the plain fetch path for the Stellarc API, built NEXT TO the Hono app
   (legacy-hono-app.ts) and not used in production yet. C1b switches
   createServer to it; the Hono composition goes later, after a clean soak.
 

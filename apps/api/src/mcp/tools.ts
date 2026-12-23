@@ -266,7 +266,7 @@ export function registerMcpTools(
   server.registerTool(
     "whoami",
     {
-      description: "Return the current Kaneo session and user.",
+      description: "Return the current Stellarc session and user.",
       inputSchema: z.object({}),
     },
     async () =>
@@ -1277,7 +1277,7 @@ export function registerMcpTools(
     "generate_dashboard",
     {
       description:
-        "Generate a dashboard from a data table using Kaneo's configured AI provider. Pass a tableId and a natural-language description of the wanted overview; returns the created dashboard with panels (metric/stat/grouped charts) whose queries reference the table's real field ids. Requires the AI feature enabled and organization update permission.",
+        "Generate a dashboard from a data table using Stellarc's configured AI provider. Pass a tableId and a natural-language description of the wanted overview; returns the created dashboard with panels (metric/stat/grouped charts) whose queries reference the table's real field ids. Requires the AI feature enabled and organization update permission.",
       inputSchema: z.object({
         organizationId: nonEmptyString,
         tableId: nonEmptyString,

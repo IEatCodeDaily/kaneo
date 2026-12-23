@@ -104,7 +104,7 @@ export default function TicketPage({
                   .filter(Boolean)
                   .join(" · ")
         }
-        suffix="Kaneo"
+        suffix="Stellarc"
       />
       {loading ? (
         <TaskDetailsSkeleton />

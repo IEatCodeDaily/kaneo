@@ -67,15 +67,15 @@ OrganizationInvitationEmail.PreviewProps = {
   to: "invitee@example.com",
   copy: {
     subject:
-      "{{inviterName}} invited you to join {{organizationName}} on Kaneo",
-    preview: "You're invited to {{organizationName}} on Kaneo",
+      "{{inviterName}} invited you to join {{organizationName}} on Stellarc",
+    preview: "You're invited to {{organizationName}} on Stellarc",
     title: "Join {{organizationName}}",
     subtitle:
-      "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Kaneo.",
+      "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Stellarc.",
     cta: "Accept invitation",
     sameEmail: "You can accept with the same email that received this message.",
     ignore: "If this wasn't expected, you can safely ignore this email.",
-    footer: "Kaneo organization invitation",
+    footer: "Stellarc organization invitation",
   },
 } as OrganizationInvitationEmailProps;
 

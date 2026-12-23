@@ -19,18 +19,18 @@ it("prefers a human title", () => {
 it("never shows an id-shaped title or path", () => {
   expect(
     resourceLinkLabel(internal("/dashboard/organization/x/table/t1"), null),
-  ).toBe("Kaneo link");
+  ).toBe("Stellarc link");
   expect(
     resourceLinkLabel(
       internal("/dashboard/organization/x/table/t1"),
       "fskd8b8dl0gpntdx74m27rjh",
     ),
-  ).toBe("Kaneo link");
+  ).toBe("Stellarc link");
 });
 
 it("falls back to the host for external links", () => {
   expect(resourceLinkLabel("https://figma.com/file/abc123", null)).toBe(
     "figma.com",
   );
-  expect(hostLabel("not a url")).toBe("Kaneo link");
+  expect(hostLabel("not a url")).toBe("Stellarc link");
 });

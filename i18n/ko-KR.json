@@ -56,7 +56,7 @@
 				"organizationCreated": "워크스페이스가 생성되었습니다"
 			},
 			"workspaceName": "워크스페이스 이름",
-			"pageTitle": "Kaneo에 오신 것을 환영합니다",
+			"pageTitle": "Stellarc에 오신 것을 환영합니다",
 			"organizationPageTitle": "워크스페이스 만들기",
 			"organizationName": "워크스페이스 이름"
 		},
@@ -68,7 +68,7 @@
 			"passwordDisabledAlert": "비밀번호 기반 계정 생성이 비활성화되어 있습니다. 로그인 페이지에서 구성된 소셜 또는 OIDC 로그인 방법을 사용하세요.",
 			"pageTitle": "계정 만들기",
 			"subtitlePasswordDisabled": "계정을 만들려면 소셜 또는 OIDC 로그인을 사용하세요",
-			"instanceAdminTitle": "Kaneo 인스턴스 설정",
+			"instanceAdminTitle": "Stellarc 인스턴스 설정",
 			"instanceAdminSubtitle": "이 계정은 전체 권한을 가진 인스턴스 관리자가 됩니다.",
 			"subtitleRegistrationDisabled": "회원가입에는 초대가 필요합니다",
 			"subtitleInvitation": "초대를 수락하려면 계정을 만드세요",
@@ -105,7 +105,7 @@
 			"pageTitleAccept": "초대 수락",
 			"loadingTitle": "초대 로딩 중...",
 			"signInToAccept": "이 초대를 수락하려면 로그인하세요.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter>님이 Kaneo 워크스페이스에 초대했습니다.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter>님이 Stellarc 워크스페이스에 초대했습니다.",
 			"joinWorkspace": "{{workspaceName}} 참여",
 			"signIn": "로그인",
 			"createAccount": "계정 만들기",
@@ -348,7 +348,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "새 워크스페이스 만들기",
 				"description": "워크스페이스 이름을 지정하여 새 워크스페이스를 만듭니다.",
 				"namePlaceholder": "워크스페이스 이름",
@@ -358,7 +358,7 @@
 				"errorToast": "워크스페이스 생성에 실패했습니다"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "새 워크스페이스 만들기",
 				"description": "워크스페이스 이름을 지정하여 새 워크스페이스를 만듭니다.",
 				"namePlaceholder": "워크스페이스 이름",
@@ -452,7 +452,7 @@
 				"errorToast": "프로젝트 생성에 실패했습니다"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1337,7 +1337,7 @@
 			"subtitle": "API 키와 개발자 리소스를 관리합니다.",
 			"pageTitle": "개발자 설정",
 			"createApiKey": "API 키 만들기",
-			"apiKeysCardDescription": "Kaneo에 프로그래밍 방식으로 접근하기 위한 API 키를 만들고 관리합니다."
+			"apiKeysCardDescription": "Stellarc에 프로그래밍 방식으로 접근하기 위한 API 키를 만들고 관리합니다."
 		},
 		"projectGeneral": {
 			"pageTitle": "프로젝트 설정",
@@ -1460,7 +1460,7 @@
 			"badgeNotConnected": "연결 안 됨",
 			"importIssues": "이슈 가져오기",
 			"importing": "가져오는 중...",
-			"commentTaskLinkHint": "활성화하면 Kaneo가 새 GitHub 이슈마다 작업 링크가 포함된 댓글을 게시합니다.",
+			"commentTaskLinkHint": "활성화하면 Stellarc가 새 GitHub 이슈마다 작업 링크가 포함된 댓글을 게시합니다.",
 			"repoNameLabel": "저장소 이름",
 			"browse": "찾아보기",
 			"repoNamePlaceholder": "예: my-board",
@@ -1474,7 +1474,7 @@
 				"updateError": "GitHub 연동 업데이트에 실패했습니다",
 				"updated": "GitHub 연동이 업데이트되었습니다",
 				"removeError": "GitHub 연동 제거에 실패했습니다",
-				"commentOnEnabled": "Kaneo가 새 이슈에 작업 링크를 포함한 댓글을 게시합니다",
+				"commentOnEnabled": "Stellarc가 새 이슈에 작업 링크를 포함한 댓글을 게시합니다",
 				"settingsUpdateError": "GitHub 연동 업데이트에 실패했습니다",
 				"needsInstallOnRepo": "GitHub 앱을 이 저장소에 설치해야 합니다",
 				"commentOnDisabled": "새 이슈의 작업 링크 댓글이 꺼져 있습니다",
@@ -1486,7 +1486,7 @@
 				"installAppFirst": "먼저 이 저장소에 GitHub 앱을 설치하세요",
 				"issuesImported": "이슈를 가져왔습니다"
 			},
-			"commentTaskLinkTitle": "새 이슈에 Kaneo 링크 댓글 달기",
+			"commentTaskLinkTitle": "새 이슈에 Stellarc 링크 댓글 달기",
 			"connect": "연결",
 			"importSectionTitle": "GitHub 이슈 가져오기",
 			"appStatusTitle": "GitHub 앱 상태",
@@ -1523,7 +1523,7 @@
 			"themeLight": "라이트",
 			"sidebarDefaultDescription": "시작 시 사이드바를 펼친 상태로 유지",
 			"displayOptions": "표시 옵션",
-			"subtitle": "Kaneo 사용 환경을 맞춤 설정합니다.",
+			"subtitle": "Stellarc 사용 환경을 맞춤 설정합니다.",
 			"selectTheme": "테마 선택",
 			"firstDayOfWeek": "주의 첫 요일",
 			"defaultView": "기본 보기",
@@ -1621,7 +1621,7 @@
 			"currentToken": "저장됨",
 			"importIssues": "이슈 가져오기",
 			"importing": "가져오는 중…",
-			"commentTaskLinkHint": "활성화하면 Kaneo가 새 이슈마다 작업 링크가 포함된 댓글을 게시합니다.",
+			"commentTaskLinkHint": "활성화하면 Stellarc가 새 이슈마다 작업 링크가 포함된 댓글을 게시합니다.",
 			"webhookCopy": "복사",
 			"repoNameLabel": "저장소 이름",
 			"browse": "찾아보기",
@@ -1641,7 +1641,7 @@
 				"updateError": "Gitea 연동 저장에 실패했습니다",
 				"updated": "Gitea 연동이 저장되었습니다",
 				"removeError": "Gitea 연동 제거에 실패했습니다",
-				"commentOnEnabled": "Kaneo가 새 이슈에 작업 링크를 포함한 댓글을 게시합니다",
+				"commentOnEnabled": "Stellarc가 새 이슈에 작업 링크를 포함한 댓글을 게시합니다",
 				"settingsUpdateError": "Gitea 연동 업데이트에 실패했습니다",
 				"verifyWarning": "토큰 권한 또는 저장소 접근을 확인하세요",
 				"commentOnDisabled": "새 이슈의 작업 링크 댓글이 꺼져 있습니다",
@@ -1655,7 +1655,7 @@
 				"notGiteaInstance": "The URL does not point to a Gitea instance",
 				"redirected": "Gitea URL redirected (usually to HTTPS). Use the final URL directly."
 			},
-			"commentTaskLinkTitle": "새 이슈에 Kaneo 링크 댓글 달기",
+			"commentTaskLinkTitle": "새 이슈에 Stellarc 링크 댓글 달기",
 			"connect": "연결",
 			"tokenLabel": "개인 액세스 토큰",
 			"importSectionTitle": "Gitea 이슈 가져오기",
@@ -1712,7 +1712,7 @@
 				"taskTitleChanged": "제목 변경"
 			},
 			"eventsTitle": "이벤트 알림",
-			"secretHint": "선택 사항. 입력하면 Kaneo가 요청 본문에 서명하고 16진수 다이제스트를 X-Kaneo-Signature 헤더로 전송합니다.",
+			"secretHint": "선택 사항. 입력하면 Stellarc가 요청 본문에 서명하고 16진수 다이제스트를 X-Kaneo-Signature 헤더로 전송합니다.",
 			"paused": "일시 중지됨",
 			"disconnect": "연결 해제",
 			"reminderLeadTimeLabel": "마감 몇 시간 전에 웹훅 전송",
@@ -1720,7 +1720,7 @@
 			"webhookLabel": "엔드포인트 URL",
 			"webhookPlaceholder": "https://example.com/webhooks/kaneo",
 			"eventsHint": "발신 웹훅을 트리거할 프로젝트 변경 사항을 선택합니다.",
-			"webhookHint": "Kaneo는 활성화된 각 이벤트에 대해 JSON 페이로드와 함께 POST 요청을 전송합니다.",
+			"webhookHint": "Stellarc는 활성화된 각 이벤트에 대해 JSON 페이로드와 함께 POST 요청을 전송합니다.",
 			"saveChanges": "변경사항 저장",
 			"connectionTitle": "발신 웹훅 연결"
 		},
@@ -1937,7 +1937,7 @@
 			"disconnect": "연결 해제",
 			"toastRuleSavedGeneric": "워크스페이스 알림 규칙이 저장되었습니다",
 			"workspaceCardHint": "이 워크스페이스가 계정 알림에 사용할 수 있는 채널을 선택합니다.",
-			"webhookSecretHintOptional": "선택 사항. 시크릿이 설정된 경우 Kaneo가 요청 본문에 서명합니다.",
+			"webhookSecretHintOptional": "선택 사항. 시크릿이 설정된 경우 Stellarc가 요청 본문에 서명합니다.",
 			"reminderLeadTimeUnitDays": "일",
 			"gotifyTokenHintRequired": "필수. Gotify 서버의 애플리케이션 토큰을 사용하세요.",
 			"ntfyChannelHintEnabled": "일치하는 워크스페이스 알림을 ntfy로 전송합니다.",
@@ -1963,7 +1963,7 @@
 			"gotifyTokenHintConfigured": "앱 토큰이 이미 구성되어 있습니다 ({{masked}}). 교체하려면 새 토큰을 입력하세요.",
 			"allProjectsDescription": "이 워크스페이스의 모든 프로젝트에서 알림을 전송합니다.",
 			"toastGotifyDisconnected": "Gotify 연결이 해제되었습니다",
-			"subtitle": "Kaneo가 계정 알림을 전달하는 방법과 사용할 채널을 선택합니다.",
+			"subtitle": "Stellarc가 계정 알림을 전달하는 방법과 사용할 채널을 선택합니다.",
 			"createRule": "규칙 만들기",
 			"workspaceCardLabelNtfy": "ntfy",
 			"topic": "토픽",
@@ -2178,7 +2178,7 @@
 				"nameDescription": "이 API 키에 대한 설명적인 이름",
 				"expirationLabel": "만료",
 				"expirationNever": "안 함",
-				"description": "Kaneo API에 프로그래밍 방식으로 접근하기 위한 새 API 키를 만듭니다.",
+				"description": "Stellarc API에 프로그래밍 방식으로 접근하기 위한 새 API 키를 만듭니다.",
 				"expirationPlaceholder": "만료 선택"
 			},
 			"createdModal": {
@@ -2261,7 +2261,7 @@
 			},
 			"botTokenLabel": "봇 토큰",
 			"eventsTitle": "이벤트 알림",
-			"chatLabelHint": "Kaneo 내부 참고용 선택 라벨입니다.",
+			"chatLabelHint": "Stellarc 내부 참고용 선택 라벨입니다.",
 			"botTokenHint": "BotFather로 봇을 만들고 해당 토큰을 여기에 붙여넣으세요.",
 			"paused": "일시 중지됨",
 			"disconnect": "연결 해제",
@@ -2434,12 +2434,12 @@
 		"noPendingTitle": "대기 중인 초대가 없습니다",
 		"continueToSetup": "설정으로 계속",
 		"email": {
-			"preview": "You're invited to {{organizationName}} on Kaneo",
+			"preview": "You're invited to {{organizationName}} on Stellarc",
 			"title": "Join {{organizationName}}",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Kaneo.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Stellarc.",
 			"ignore": "If this wasn't expected, you can safely ignore this email.",
-			"footer": "Kaneo organization invitation",
-			"subject": "{{inviterName}} invited you to join {{organizationName}} on Kaneo",
+			"footer": "Stellarc organization invitation",
+			"subject": "{{inviterName}} invited you to join {{organizationName}} on Stellarc",
 			"cta": "Accept invitation",
 			"sameEmail": "You can accept with the same email that received this message."
 		},
