@@ -1,10 +1,10 @@
-# Kaneo Tables: cross-table relations
+# Stellarc Tables: cross-table relations
 
 Document ID: KANEO-TABLE-RELATIONS · revision 1 · 2026-11-17 (WIB)
 
 Status: **Draft design for implementation review; not implemented or approved for release.**
 
-Owner / approval: Kaneo product owner · author: Terminus, design sub-agent. Independent review belongs to the parent workstream; not performed by another agent in this task.
+Owner / approval: Stellarc product owner · author: Terminus, design sub-agent. Independent review belongs to the parent workstream; not performed by another agent in this task.
 
 Audience: API, web and database implementers. Allowed use: estimate, review and sequence implementation; no database change is authorized by this document.
 
@@ -44,7 +44,7 @@ All statements below are **proposed defaults**, except the source observations i
 | Link editing is disabled and cells show a count only. Ticket cells already supply chip/picker conventions; the shared cell content is reused in the row drawer. | [field-options-dialog.tsx:223–242](../apps/web/src/components/data-table/field-options-dialog.tsx#L223), [cells.tsx:329–338](../apps/web/src/components/data-table/data-table-cells.tsx#L329), [ticket-cell.tsx](../apps/web/src/components/data-table/ticket-cell.tsx), [row-sheet.tsx](../apps/web/src/components/data-table/row-sheet.tsx) | Add relation presentation to the shared cell path, not a second drawer-specific renderer. |
 | CSV currently serializes only loaded visible rows; link import is deliberately skipped. History stores JSON snapshots and cascades on table purge; the DDL ledger has no table FK. | [grid.tsx:919–1022](../apps/web/src/components/data-table/data-table-grid.tsx#L919), [data-table-csv.ts](../apps/web/src/components/data-table/data-table-csv.ts), [schema.ts:910–954](../apps/api/src/database/schema.ts#L910) | Phase 1 must disable misleading link CSV operations; Phase 3 supplies complete server-side resolution/export. Relation history must not expose hidden-target snapshots. |
 
-Prior art, inspected 2026-11-17: NocoDB's [Link to Another Record](https://nocodb.com/docs/product/tables/fields/field-types/links-based/link-to-another-record) documents four cardinalities, self-links, primary-value chips, linked-record expansion/creation and an automatic inverse for one-to-many. Its [Lookup](https://nocodb.com/docs/product/tables/fields/field-types/links-based/lookup) and [Rollup](https://nocodb.com/docs/product/tables/fields/field-types/links-based/rollup), and Airtable's [lookup](https://support.airtable.com/docs/lookup-field-overview) / [rollup](https://support.airtable.com/docs/rollup-field-overview), establish the linked-source → field → aggregate interaction. Kaneo adopts those core jobs, not every paid/conditional/formula feature or vendor-specific deletion behavior. The API and storage below are Kaneo proposals, not those vendors' interfaces.
+Prior art, inspected 2026-11-17: NocoDB's [Link to Another Record](https://nocodb.com/docs/product/tables/fields/field-types/links-based/link-to-another-record) documents four cardinalities, self-links, primary-value chips, linked-record expansion/creation and an automatic inverse for one-to-many. Its [Lookup](https://nocodb.com/docs/product/tables/fields/field-types/links-based/lookup) and [Rollup](https://nocodb.com/docs/product/tables/fields/field-types/links-based/rollup), and Airtable's [lookup](https://support.airtable.com/docs/lookup-field-overview) / [rollup](https://support.airtable.com/docs/rollup-field-overview), establish the linked-source → field → aggregate interaction. Stellarc adopts those core jobs, not every paid/conditional/formula feature or vendor-specific deletion behavior. The API and storage below are Stellarc proposals, not those vendors' interfaces.
 
 ## 3. Relation kinds and field-dialog choices
 
@@ -394,7 +394,7 @@ At panel save **and execution**, require source and every referenced target tabl
 
 ## 11. Worked example: purchasing, invoices and CRM
 
-These are user-created tables/fields, not new hard-coded Kaneo business entities. Primary fields below are ordinary text business identifiers; uniqueness is an operational convention for CSV resolution, not something existing scalar-field validation already enforces. All money fields in this example use `currency {code:"IDR"}`. Relationships are optional at the storage level; completion/approval rules belong to the later business workflow.
+These are user-created tables/fields, not new hard-coded Stellarc business entities. Primary fields below are ordinary text business identifiers; uniqueness is an operational convention for CSV resolution, not something existing scalar-field validation already enforces. All money fields in this example use `currency {code:"IDR"}`. Relationships are optional at the storage level; completion/approval rules belong to the later business workflow.
 
 ```mermaid
 erDiagram

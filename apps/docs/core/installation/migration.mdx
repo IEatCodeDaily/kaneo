@@ -3,6 +3,10 @@ title: Migration guide
 description: How to upgrade from the two-container setup (api + web) to the combined kaneo container introduced in v2.6.0.
 ---
 
+<Info>
+This page is about original Kaneo versions from before the Stellarc fork. It is kept for reference.
+</Info>
+
 ## What changed in v2.6.0
 
 This release replaces the separate `api` and `web` containers with a single `kaneo` container. nginx runs on port 5173 and proxies `/api/` requests to the internal Node API. Everything else — the database, volumes, environment variables — works the same.

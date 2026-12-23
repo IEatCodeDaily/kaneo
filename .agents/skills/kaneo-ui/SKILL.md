@@ -3,7 +3,7 @@ name: kaneo-ui
 description: Use when adding or changing any UI in apps/web. Names the primitive for each pattern and the rules CI enforces.
 ---
 
-# Kaneo UI
+# Stellarc UI
 
 Dense, dark-first, cold monochrome chrome with semantic status colours. The primitives in `apps/web/src/components/ui/`
 own every inset, bar height and radius. Feature code composes them and adds

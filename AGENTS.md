@@ -1,9 +1,17 @@
-# AGENTS.md — Kaneo fork operating contract
+# AGENTS.md — Stellarc operating contract
 
 Canonical contract for every AI agent (Claude Code, Codex, Cursor, Hermes) working
 this repo. CLAUDE.md defers to this file. Read it before touching code.
 
-Applies to the fork (IEatCodeDaily/kaneo). `main` is the only long-lived branch.
+This is a fork of Kaneo (IEatCodeDaily/kaneo), developed to become a prototype subsystem
+of Stellarc. It is marked for deprecation and stays in use until it is merged into
+Stellarc. The separate `IEatCodeDaily/stellarc` repo is that platform, not this code.
+
+**Naming:** write "Stellarc" in docs and in anything people read. Technical names stay
+`kaneo` (`KANEO_*`, `@kaneo/*`, `X-Kaneo-*`, `kaneo_tables`, `kaneo-mcp`, image, chart,
+URLs): running installs and integrations depend on them. "Kaneo" means upstream.
+
+`main` is the only long-lived branch.
 Upstream is `usekaneo/kaneo`; we cherry-pick, we don't blind-merge.
 
 ---
