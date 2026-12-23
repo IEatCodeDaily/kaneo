@@ -9,8 +9,7 @@ import { describe, expect, it } from "vitest";
  * route shapes. Historical drizzle migrations, marketing site mock data,
  * and the better-auth workspace billing plugin are out of scope.
  *
- * KFL-366 supersession (orchestrator ruling, see
- * .wayfinder/pipeline/KFL-366.qc.md defect 2): this guard originally also
+ * KFL-366 supersession (orchestrator ruling): this guard originally also
  * banned the path names `apps/api/src/project/`, `components/nav-projects`,
  * `fetchers/project/`, `hooks/.../project/` outright, on the assumption those
  * names could only mean the deleted workspace-era code. KFL-366 introduces

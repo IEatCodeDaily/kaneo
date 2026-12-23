@@ -71,7 +71,7 @@ kaneo/
 ├── apps/
 │   ├── api/          # Backend API (Hono/Bun/PostgreSQL)
 │   ├── web/          # Frontend app (React/Vite/TanStack)
-│   └── docs/         # Documentation site (Next.js)
+│   └── docs/         # Documentation site (Mintlify)
 ├── packages/
 │   ├── email/        # Email utilities
 │   ├── libs/         # Shared libraries
