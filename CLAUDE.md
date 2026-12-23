@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Kaneo is a self-hosted project management platform built with simplicity and performance as core principles. The codebase is organized as a **Bun workspace monorepo** with TurboRepo.
+Stellarc is a self-hosted project management platform: a fork of Kaneo, developed to become a prototype subsystem of Stellarc, and marked for deprecation until it is merged into it. Technical names keep `kaneo` (see `AGENTS.md`). The codebase is organized as a **Bun workspace monorepo** with TurboRepo.
 
 **Key Philosophy**: Features exist to solve real problems, not to impress. Avoid over-engineering - keep solutions simple and focused. Don't add features, refactoring, or improvements beyond what was asked.
 

@@ -7,7 +7,7 @@ Boards in the sidebar — not a board setting.
 
 ```
 Organization
-├── Boards          → Tasks        (Kaneo's planning domain)
+├── Boards          → Tasks        (Stellarc's planning domain)
 └── Repos           → Issues, PRs  (mirror of the provider's domain)
 ```
 
@@ -17,9 +17,9 @@ is never forced to become one.
 ## Why
 
 The previous design scoped a GitHub/Gitea integration to a *board* and created
-a Kaneo task for every incoming issue (`external_link.task_id` was `NOT NULL`,
+a Stellarc task for every incoming issue (`external_link.task_id` was `NOT NULL`,
 so a link could not exist without a task). That forced provider data through
-Kaneo's board/column/status model and produced constant impedance mismatch —
+Stellarc's board/column/status model and produced constant impedance mismatch —
 "feature-linking hell". Segregating the domains removes the problem instead of
 adding mapping rules on top of it.
 
@@ -34,7 +34,7 @@ adding mapping rules on top of it.
      AND confrelid::regclass::text='task';   -- must return zero rows
    ```
 3. Issues/PRs are **read-only mirrors**. State, labels and numbers are stored
-   exactly as the provider reports them. Kaneo does not own this data.
+   exactly as the provider reports them. Stellarc does not own this data.
 4. Boards keep notification-style integrations only: Discord, Slack, Telegram,
    generic webhooks. GitHub/Gitea were removed from board settings.
 5. No UI links an issue/PR to a task. If a relationship is ever wanted it must

@@ -1,6 +1,6 @@
-# Kaneo Mintlify Docs
+# Stellarc Mintlify Docs
 
-This directory contains Kaneo documentation powered by Mintlify.
+This directory contains Stellarc documentation powered by Mintlify.
 
 ## Monorepo setup
 

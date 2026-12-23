@@ -1,15 +1,15 @@
 ---
-description: Overview of the Kaneo project structure, architecture, and key technologies
+description: Overview of the Stellarc project structure, architecture, and key technologies
 globs: 
 alwaysApply: true
 ---
 # Project Overview
 
-Kaneo is a self-hosted project management platform built with a focus on simplicity and performance. This document provides an overview of the project structure and architecture.
+Stellarc is a self-hosted project management platform: a fork of Kaneo, developed to become a prototype subsystem of Stellarc, and marked for deprecation until it is merged into it. This document provides an overview of the project structure and architecture.
 
 ## Project Structure
 
-Kaneo is organized as a **monorepo** using bun workspaces:
+Stellarc is organized as a **monorepo** using bun workspaces:
 
 ```
 kaneo/
