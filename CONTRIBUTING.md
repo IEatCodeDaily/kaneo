@@ -187,7 +187,7 @@ t("projects:greeting", { name: userName });
 kaneo/
 ├── apps/
 │   ├── api/          # Backend API (Bun/Hono)
-│   ├── docs/         # Documentation site (Next.js)
+│   ├── docs/         # Documentation site (Mintlify)
 │   └── web/          # Frontend app (React/Vite)
 ├── packages/         # Shared code and configs
 └── charts/           # Kubernetes Helm charts
