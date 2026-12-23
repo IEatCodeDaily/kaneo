@@ -62,7 +62,7 @@
   "devDependencies": {
     "@effect/platform-bun": "4.2.1",
     "@electric-sql/client": "1.5.28",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/pg": "^8.20.0",
     "@vitest/coverage-v8": "^4.1.10",
     "typescript": "^5.9.3",

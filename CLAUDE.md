@@ -227,7 +227,7 @@ See `ENVIRONMENT_SETUP.md` for detailed configuration and troubleshooting.
 
 ## Important Notes
 
-- **Package Manager**: This project uses **Bun** (pinned to `1.4.5` via the `packageManager` field), not npm, yarn or pnpm. The API runs on Bun; Vite, Vitest and `tsc` still need Node `>=20` on PATH
+- **Package Manager**: This project uses **Bun** (pinned to `1.5.0` via the `packageManager` field), not npm, yarn or pnpm. The API runs on Bun; Vite, Vitest and `tsc` still need Node `>=20` on PATH
 - **Migrations**: Auto-run on API startup, stored in `apps/api/drizzle/`
 - **Development Ports**: API runs on 1337, web runs on 5173
 - **Hot Reload**: Both API and web have watch mode via `bun run dev`

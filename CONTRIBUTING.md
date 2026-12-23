@@ -26,7 +26,7 @@ We want everyone to feel welcome here. Please be respectful and follow our [Code
 
 ### What You'll Need
 
-- **Bun** (1.4.5 or newer)
+- **Bun** (1.5.0 or newer)
 - **Node.js** (20 or newer, still used by Vite/Vitest/tsc tooling)
 - **Git**
 - **Docker** (optional, for testing full deployments)
