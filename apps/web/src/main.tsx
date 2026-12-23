@@ -20,27 +20,6 @@ import { routeTree } from "./routeTree.gen";
 
 if (inTeamsHost()) void keepAliveInTeams().catch(() => {});
 
-console.log(`
-                     ////////  
-              /////  ////////  
-            //////// ////////  
-  //////// ///////// ///////   
-  //////// ///////// //////    
-  //////// ///////// ////      
-  //////// ///////// ///       
-  //////// ///////// /////     
-  //////// ///////// //////    
-  //////// ///////// ////////  
-  //////// ///////// ////////  
-  //////// ///////// ////////  
-  //////// ////////            
-  ////////  /////              
-  ///////                      
-                   
-  
-  All you need. Nothing you don't.
-`);
-
 /** Applied to every route that doesn't define its own `errorComponent`. */
 function RouteErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error("[RouteErrorComponent]", error);
