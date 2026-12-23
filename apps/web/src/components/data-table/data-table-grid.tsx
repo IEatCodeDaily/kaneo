@@ -138,6 +138,7 @@ import {
 } from "@/fetchers/data-table/data-table";
 import {
   dataTableKeys,
+  mergeRowValues,
   useDataTableMutations,
 } from "@/hooks/data-table/use-data-tables";
 import { useGetActiveOrganizationMembers } from "@/hooks/queries/organization-members/use-get-active-organization-members";
@@ -1372,6 +1373,15 @@ export function DataTableGrid({
       // Enter and then blur commit the same value twice; save it once.
       if (previous?.editor === editor && Object.is(previous.value, value))
         return previous.saved;
+      // Show a waiting value at once: a multi-select builds its next value
+      // from the one on screen.
+      if (previous)
+        mergeRowValues(
+          queryClient,
+          dataTableKeys.detail(organizationId, table.id),
+          row.id,
+          { [field.id]: value },
+        );
       const save = async () => {
         await previous?.saved;
         try {
@@ -1400,7 +1410,15 @@ export function DataTableGrid({
       cellSaves.current.set(key, { value, editor, saved });
       return saved;
     },
-    [canEdit, organizationId, table.id, upsertCell.mutateAsync, refocusGrid, t],
+    [
+      canEdit,
+      organizationId,
+      queryClient,
+      table.id,
+      upsertCell.mutateAsync,
+      refocusGrid,
+      t,
+    ],
   );
 
   const setActiveCell = (rowIndex: number, colIndex: number) => {
