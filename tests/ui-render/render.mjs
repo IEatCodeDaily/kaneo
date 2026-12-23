@@ -5069,7 +5069,10 @@ if (pages.ticket) {
   await page.goto(BASE + pages.ticket, { waitUntil: "networkidle" });
   const fails = [];
   const lg = page.locator('[data-slot="command-dialog-popup"].h-105').first();
-  const candidates = page.locator("button:has(svg.size-3\\.5)");
+  // Only the page: the sidebar's own buttons (Members) navigate away.
+  const candidates = page.locator(
+    '[data-slot="sidebar-inset"] button:has(svg.size-3\\.5)',
+  );
   const count = await candidates.count();
   let opened = 0;
   for (let i = 0; i < count; i++) {
