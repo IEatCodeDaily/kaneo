@@ -100,7 +100,7 @@ function buildDeliveryContent(notification: {
         title: "New ticket created",
         body: taskTitle
           ? `A new ticket was created: ${taskTitle}`
-          : "A new ticket was created in Kaneo.",
+          : "A new ticket was created in Stellarc.",
       };
     }
     case "organization_created": {
@@ -112,7 +112,7 @@ function buildDeliveryContent(notification: {
         title: "Organization created",
         body: organizationName
           ? `Organization created: ${organizationName}`
-          : "A new organization was created in Kaneo.",
+          : "A new organization was created in Stellarc.",
       };
     }
     case "task_status_changed": {
@@ -124,7 +124,7 @@ function buildDeliveryContent(notification: {
         body:
           taskTitle && oldStatus && newStatus
             ? `${taskTitle} moved from ${oldStatus} to ${newStatus}.`
-            : "A ticket status changed in Kaneo.",
+            : "A ticket status changed in Stellarc.",
       };
     }
     case "task_assignee_changed": {
@@ -133,7 +133,7 @@ function buildDeliveryContent(notification: {
         title: "Ticket assigned to you",
         body: taskTitle
           ? `You were assigned to ${taskTitle}.`
-          : "A ticket was assigned to you in Kaneo.",
+          : "A ticket was assigned to you in Stellarc.",
       };
     }
     case "time_entry_created": {
@@ -142,7 +142,7 @@ function buildDeliveryContent(notification: {
         title: "Time entry created",
         body: taskTitle
           ? `A time entry was created for ${taskTitle}.`
-          : "A time entry was created in Kaneo.",
+          : "A time entry was created in Stellarc.",
       };
     }
     case "due_date_reminder": {
@@ -178,7 +178,7 @@ function buildDeliveryContent(notification: {
           : "You were mentioned",
         body: taskTitle
           ? `You were mentioned in ${taskTitle}.`
-          : "You were mentioned in a Kaneo ticket.",
+          : "You were mentioned in a Stellarc ticket.",
       };
     }
     case "task_comment": {
@@ -193,13 +193,13 @@ function buildDeliveryContent(notification: {
           : "New ticket comment",
         body: taskTitle
           ? `A new comment was added to ${taskTitle}.`
-          : "A new comment was added to a Kaneo ticket.",
+          : "A new comment was added to a Stellarc ticket.",
       };
     }
     default:
       return {
-        title: notification.title ?? "New Kaneo notification",
-        body: notification.content ?? "You have a new notification in Kaneo.",
+        title: notification.title ?? "New Stellarc notification",
+        body: notification.content ?? "You have a new notification in Stellarc.",
       };
   }
 }
@@ -509,7 +509,7 @@ export async function deliverNotification(
         title: content.title,
         message: content.body,
         actionUrl: context.taskUrl,
-        actionLabel: context.taskUrl ? "Open in Kaneo" : undefined,
+        actionLabel: context.taskUrl ? "Open in Stellarc" : undefined,
         locale: user.locale ?? null,
       }).then(() => undefined),
     );

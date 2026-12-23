@@ -56,7 +56,7 @@
 				"organizationCreated": "Werkruimte succesvol aangemaakt"
 			},
 			"workspaceName": "Werkruimtenaam",
-			"pageTitle": "Welkom bij Kaneo",
+			"pageTitle": "Welkom bij Stellarc",
 			"organizationPageTitle": "Werkruimte maken",
 			"organizationName": "Werkruimtenaam"
 		},
@@ -68,7 +68,7 @@
 			"passwordDisabledAlert": "Account aanmaken met wachtwoord is uitgeschakeld. Gebruik een sociale of OIDC-methode.",
 			"pageTitle": "Account aanmaken",
 			"subtitlePasswordDisabled": "Gebruik sociale media of OIDC om een account aan te maken",
-			"instanceAdminTitle": "Stel je Kaneo-instantie in",
+			"instanceAdminTitle": "Stel je Stellarc-instantie in",
 			"instanceAdminSubtitle": "Dit account wordt de instantiebeheerder met volledige toegang.",
 			"subtitleRegistrationDisabled": "Registratie vereist een uitnodiging",
 			"subtitleInvitation": "Maak een account aan om je uitnodiging te accepteren",
@@ -105,7 +105,7 @@
 			"pageTitleAccept": "Uitnodiging accepteren",
 			"loadingTitle": "Uitnodiging laden...",
 			"signInToAccept": "Log in om deze uitnodiging te accepteren.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> heeft je uitgenodigd om deel te nemen aan hun werkruimte op Kaneo.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> heeft je uitgenodigd om deel te nemen aan hun werkruimte op Stellarc.",
 			"joinWorkspace": "Deelnemen aan {{workspaceName}}",
 			"signIn": "Inloggen",
 			"createAccount": "Account aanmaken",
@@ -348,7 +348,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Een nieuwe werkruimte aanmaken",
 				"description": "Maak een nieuwe werkruimte aan door een naam op te geven.",
 				"namePlaceholder": "Naam werkruimte",
@@ -358,7 +358,7 @@
 				"errorToast": "Aanmaken van werkruimte mislukt"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Een nieuwe werkruimte aanmaken",
 				"description": "Maak een nieuwe werkruimte aan door een naam op te geven.",
 				"namePlaceholder": "Naam werkruimte",
@@ -452,7 +452,7 @@
 				"errorToast": "Aanmaken van board mislukt"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1335,7 +1335,7 @@
 			"subtitle": "Beheer je API-sleutels en ontwikkelaarsbronnen.",
 			"pageTitle": "Ontwikkelaarsinstellingen",
 			"createApiKey": "API-sleutel maken",
-			"apiKeysCardDescription": "Maak en beheer API-sleutels voor programmatische toegang tot Kaneo."
+			"apiKeysCardDescription": "Maak en beheer API-sleutels voor programmatische toegang tot Stellarc."
 		},
 		"projectGeneral": {
 			"pageTitle": "Projectinstellingen",
@@ -1458,7 +1458,7 @@
 			"badgeNotConnected": "Niet verbonden",
 			"importIssues": "Issues importeren",
 			"importing": "Importeren...",
-			"commentTaskLinkHint": "Wanneer ingeschakeld, plaatst Kaneo een reactie op elke nieuwe GitHub issue met een link naar de taak.",
+			"commentTaskLinkHint": "Wanneer ingeschakeld, plaatst Stellarc een reactie op elke nieuwe GitHub issue met een link naar de taak.",
 			"repoNameLabel": "Repositorynaam",
 			"browse": "Bladeren",
 			"repoNamePlaceholder": "bijv. mijn-board",
@@ -1472,7 +1472,7 @@
 				"updateError": "Bijwerken GitHub integratie mislukt",
 				"updated": "GitHub integratie succesvol bijgewerkt",
 				"removeError": "Verwijderen GitHub integratie mislukt",
-				"commentOnEnabled": "Kaneo zal reageren met een taaklink op nieuwe issues",
+				"commentOnEnabled": "Stellarc zal reageren met een taaklink op nieuwe issues",
 				"settingsUpdateError": "Bijwerken GitHub integratie mislukt",
 				"needsInstallOnRepo": "GitHub App moet op deze repository worden geïnstalleerd",
 				"commentOnDisabled": "Reacties met taaklinks op nieuwe issues staan uit",
@@ -1484,7 +1484,7 @@
 				"installAppFirst": "Installeer eerst de GitHub App op deze repository",
 				"issuesImported": "Issues succesvol geïmporteerd"
 			},
-			"commentTaskLinkTitle": "Reageer met Kaneo-link op nieuwe issues",
+			"commentTaskLinkTitle": "Reageer met Stellarc-link op nieuwe issues",
 			"connect": "Verbinden",
 			"importSectionTitle": "GitHub Issues importeren",
 			"appStatusTitle": "GitHub App Status",
@@ -1521,7 +1521,7 @@
 			"themeLight": "Licht",
 			"sidebarDefaultDescription": "Houd de zijbalk uitgeklapt bij het opstarten",
 			"displayOptions": "Weergaveopties",
-			"subtitle": "Pas je Kaneo-ervaring aan.",
+			"subtitle": "Pas je Stellarc-ervaring aan.",
 			"selectTheme": "Selecteer een thema",
 			"firstDayOfWeek": "Eerste dag van de week",
 			"defaultView": "Standaardweergave",
@@ -1633,7 +1633,7 @@
 				"taskTitleChanged": "Titelwijzigingen"
 			},
 			"eventsTitle": "Gebeurtenis-meldingen",
-			"secretHint": "Optioneel. Indien opgegeven, ondertekent Kaneo de verzoektekst en verzendt de hex-digest in de 'X-Kaneo-Signature' header.",
+			"secretHint": "Optioneel. Indien opgegeven, ondertekent Stellarc de verzoektekst en verzendt de hex-digest in de 'X-Kaneo-Signature' header.",
 			"paused": "Gepauzeerd",
 			"disconnect": "Ontkoppelen",
 			"reminderLeadTimeLabel": "Verstuur de webhook dit aantal uren van tevoren",
@@ -1641,7 +1641,7 @@
 			"webhookLabel": "Eindpunt-URL (Endpoint URL)",
 			"webhookPlaceholder": "https://voorbeeld.nl/webhooks/kaneo",
 			"eventsHint": "Kies welke boardwijzigingen uitgaande webhooks moeten activeren.",
-			"webhookHint": "Kaneo verzendt POST-verzoeken met een JSON-payload voor elke ingeschakelde gebeurtenis.",
+			"webhookHint": "Stellarc verzendt POST-verzoeken met een JSON-payload voor elke ingeschakelde gebeurtenis.",
 			"saveChanges": "Wijzigingen opslaan",
 			"connectionTitle": "Uitgaande webhook-verbinding"
 		},
@@ -1669,7 +1669,7 @@
 				"removeError": "Verwijderen Gitea-integratie mislukt",
 				"issuesImported": "Issues succesvol geïmporteerd",
 				"importError": "Importeren issues mislukt",
-				"commentOnEnabled": "Kaneo zal reageren met een taaklink op nieuwe issues",
+				"commentOnEnabled": "Stellarc zal reageren met een taaklink op nieuwe issues",
 				"commentOnDisabled": "Reacties met taaklinks op nieuwe issues staan uit",
 				"settingsUpdateError": "Bijwerken Gitea-integratie mislukt",
 				"secretCopied": "Gekopieerd",
@@ -1687,8 +1687,8 @@
 			"badgeNotConnected": "Niet verbonden",
 			"repository": "Repository",
 			"repositoryHint": "Gekoppelde Gitea-repository",
-			"commentTaskLinkTitle": "Reageer met Kaneo-link op nieuwe issues",
-			"commentTaskLinkHint": "Wanneer ingeschakeld, plaatst Kaneo een reactie op elke nieuwe issue met een link naar de taak.",
+			"commentTaskLinkTitle": "Reageer met Stellarc-link op nieuwe issues",
+			"commentTaskLinkHint": "Wanneer ingeschakeld, plaatst Stellarc een reactie op elke nieuwe issue met een link naar de taak.",
 			"webhookTitle": "Webhook",
 			"webhookHint": "Voeg in je Gitea-repository een webhook toe met deze URL en dit geheim. Schakel push, pull request, issues, issue-reacties en create (voor labels) in.",
 			"webhookSecretLabel": "Geheim (moet overeenkomen met het webhook-geheim in Gitea)",
@@ -1881,7 +1881,7 @@
 		"notificationsPage": {
 			"pageTitle": "Meldingen",
 			"title": "Meldingen",
-			"subtitle": "Kies hoe Kaneo je accountmeldingen bezorgt en welke kanalen worden gebruikt.",
+			"subtitle": "Kies hoe Stellarc je accountmeldingen bezorgt en welke kanalen worden gebruikt.",
 			"statusConnected": "Verbonden",
 			"statusPaused": "Gepauzeerd",
 			"emailTitle": "E-mail",
@@ -1917,7 +1917,7 @@
 			"webhookUrlPlaceholder": "https://example.com/webhooks/kaneo",
 			"webhookSecretPlaceholder": "Optioneel gedeeld geheim",
 			"webhookSecretHintConfigured": "Er is al een ondertekeningsgeheim geconfigureerd ({{masked}}). Voer een nieuwe in om deze te vervangen.",
-			"webhookSecretHintOptional": "Optioneel. Kaneo ondertekent de verzoektekst wanneer er een geheim is ingesteld.",
+			"webhookSecretHintOptional": "Optioneel. Stellarc ondertekent de verzoektekst wanneer er een geheim is ingesteld.",
 			"connectWebhook": "Webhook verbinden",
 			"workspaceRulesTitle": "Bezorgingsregels per werkruimte",
 			"workspaceRulesDescription": "Hergebruik je globale kanalen en bepaal vervolgens welke werkruimtes en projecten accountmeldingen mogen versturen.",
@@ -2158,7 +2158,7 @@
 				"nameDescription": "Een beschrijvende naam voor deze API-sleutel",
 				"expirationLabel": "Vervaldatum",
 				"expirationNever": "Nooit",
-				"description": "Maak een nieuwe API-sleutel aan om programmatisch toegang te krijgen tot de Kaneo API.",
+				"description": "Maak een nieuwe API-sleutel aan om programmatisch toegang te krijgen tot de Stellarc API.",
 				"expirationPlaceholder": "Selecteer verloop"
 			},
 			"createdModal": {
@@ -2238,7 +2238,7 @@
 			"threadIdHint": "Optioneel. Gebruik dit voor forumtopics binnen Telegram-groepen.",
 			"chatLabelLabel": "Chatlabel",
 			"chatLabelPlaceholder": "Engineering-updates",
-			"chatLabelHint": "Optioneel label voor eigen referentie binnen Kaneo.",
+			"chatLabelHint": "Optioneel label voor eigen referentie binnen Stellarc.",
 			"eventsTitle": "Gebeurtenis-meldingen",
 			"eventsHint": "Kies welke projectwijzigingen naar Telegram gepost moeten worden.",
 			"events": {
@@ -2414,12 +2414,12 @@
 		"noPendingTitle": "Geen openstaande uitnodigingen",
 		"continueToSetup": "Doorgaan naar configuratie",
 		"email": {
-			"preview": "You're invited to {{organizationName}} on Kaneo",
+			"preview": "You're invited to {{organizationName}} on Stellarc",
 			"title": "Join {{organizationName}}",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Kaneo.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) invited you to collaborate in Stellarc.",
 			"ignore": "If this wasn't expected, you can safely ignore this email.",
-			"footer": "Kaneo organization invitation",
-			"subject": "{{inviterName}} invited you to join {{organizationName}} on Kaneo",
+			"footer": "Stellarc organization invitation",
+			"subject": "{{inviterName}} invited you to join {{organizationName}} on Stellarc",
 			"cta": "Accept invitation",
 			"sameEmail": "You can accept with the same email that received this message."
 		},

@@ -90,7 +90,7 @@ export function ErrorDisplay({
 
             {parsedError.type === "cors" && (
               <Button
-                onClick={() => window.open("https://kaneo.app/docs", "_blank")}
+                onClick={() => window.open("https://github.com/IEatCodeDaily/kaneo/tree/main/apps/docs/core", "_blank")}
                 variant="outline"
                 size="icon"
                 className="w-full"

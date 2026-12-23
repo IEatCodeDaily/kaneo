@@ -56,7 +56,7 @@
 				"organizationCreated": "Çalışma alanı başarıyla oluşturuldu"
 			},
 			"workspaceName": "Çalışma alanı adı",
-			"pageTitle": "Kaneo'ya Hoş Geldiniz",
+			"pageTitle": "Stellarc'a Hoş Geldiniz",
 			"organizationPageTitle": "Çalışma Alanı Oluştur",
 			"organizationName": "Çalışma alanı adı"
 		},
@@ -68,7 +68,7 @@
 			"passwordDisabledAlert": "Parola tabanlı hesap oluşturma devre dışı. Giriş sayfasından yapılandırılmış bir sosyal veya OIDC giriş yöntemi kullanın.",
 			"pageTitle": "Hesap Oluştur",
 			"subtitlePasswordDisabled": "Hesap oluşturmak için sosyal veya OIDC giriş yöntemini kullanın",
-			"instanceAdminTitle": "Kaneo örneğinizi kurun",
+			"instanceAdminTitle": "Stellarc örneğinizi kurun",
 			"instanceAdminSubtitle": "Bu hesap, tam erişime sahip örnek yöneticisi olur.",
 			"subtitleRegistrationDisabled": "Kayıt bir davet gerektirir",
 			"subtitleInvitation": "Davetinizi kabul etmek için bir hesap oluşturun",
@@ -105,7 +105,7 @@
 			"pageTitleAccept": "Daveti Kabul Et",
 			"loadingTitle": "Davet yükleniyor...",
 			"signInToAccept": "Bu daveti kabul etmek için giriş yapın.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> sizi Kaneo üzerindeki çalışma alanına katılmaya davet etti.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> sizi Stellarc üzerindeki çalışma alanına katılmaya davet etti.",
 			"joinWorkspace": "{{workspaceName}} çalışma alanına katıl",
 			"signIn": "Giriş Yap",
 			"createAccount": "Hesap Oluştur",
@@ -348,7 +348,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Yeni çalışma alanı oluştur",
 				"description": "Çalışma alanınız için bir ad girerek yeni bir çalışma alanı oluşturun.",
 				"namePlaceholder": "Çalışma alanı adı",
@@ -358,7 +358,7 @@
 				"errorToast": "Çalışma alanı oluşturulamadı"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Yeni çalışma alanı oluştur",
 				"description": "Çalışma alanınız için bir ad girerek yeni bir çalışma alanı oluşturun.",
 				"namePlaceholder": "Çalışma alanı adı",
@@ -452,7 +452,7 @@
 				"errorToast": "Proje oluşturulamadı"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1337,7 +1337,7 @@
 			"subtitle": "API anahtarlarınızı ve geliştirici kaynaklarınızı yönetin.",
 			"pageTitle": "Geliştirici Ayarları",
 			"createApiKey": "API Anahtarı Oluştur",
-			"apiKeysCardDescription": "Kaneo'ya programlı erişim için API anahtarları oluşturun ve yönetin."
+			"apiKeysCardDescription": "Stellarc'a programlı erişim için API anahtarları oluşturun ve yönetin."
 		},
 		"projectGeneral": {
 			"pageTitle": "Proje Ayarları",
@@ -1460,7 +1460,7 @@
 			"badgeNotConnected": "Bağlı Değil",
 			"importIssues": "Sorunları İçe Aktar",
 			"importing": "İçe aktarılıyor...",
-			"commentTaskLinkHint": "Etkinleştirildiğinde, Kaneo her yeni GitHub sorununa talep bağlantısı içeren bir yorum gönderir.",
+			"commentTaskLinkHint": "Etkinleştirildiğinde, Stellarc her yeni GitHub sorununa talep bağlantısı içeren bir yorum gönderir.",
 			"repoNameLabel": "Depo Adı",
 			"browse": "Göz at",
 			"repoNamePlaceholder": "örn. my-board",
@@ -1474,7 +1474,7 @@
 				"updateError": "GitHub entegrasyonu güncellenemedi",
 				"updated": "GitHub entegrasyonu başarıyla güncellendi",
 				"removeError": "GitHub entegrasyonu kaldırılamadı",
-				"commentOnEnabled": "Kaneo yeni sorunlara talep bağlantısıyla yorum yapacak",
+				"commentOnEnabled": "Stellarc yeni sorunlara talep bağlantısıyla yorum yapacak",
 				"settingsUpdateError": "GitHub entegrasyonu güncellenemedi",
 				"needsInstallOnRepo": "GitHub Uygulamasının bu depoya kurulması gerekiyor",
 				"commentOnDisabled": "Yeni sorunlardaki talep bağlantısı yorumları kapatıldı",
@@ -1486,7 +1486,7 @@
 				"installAppFirst": "Lütfen önce GitHub Uygulamasını bu depoya kurun",
 				"issuesImported": "Sorunlar başarıyla içe aktarıldı"
 			},
-			"commentTaskLinkTitle": "Yeni sorunlara Kaneo bağlantısı yorumu yap",
+			"commentTaskLinkTitle": "Yeni sorunlara Stellarc bağlantısı yorumu yap",
 			"connect": "Bağlan",
 			"importSectionTitle": "GitHub Sorunlarını İçe Aktar",
 			"appStatusTitle": "GitHub Uygulama Durumu",
@@ -1523,7 +1523,7 @@
 			"themeLight": "Açık",
 			"sidebarDefaultDescription": "Başlangıçta kenar çubuğunu geniş tut",
 			"displayOptions": "Görüntüleme seçenekleri",
-			"subtitle": "Kaneo deneyiminizi özelleştirin.",
+			"subtitle": "Stellarc deneyiminizi özelleştirin.",
 			"selectTheme": "Tema seçin",
 			"firstDayOfWeek": "Haftanın İlk Günü",
 			"defaultView": "Varsayılan Görünüm",
@@ -1621,7 +1621,7 @@
 			"currentToken": "kaydedildi",
 			"importIssues": "Sorunları içe aktar",
 			"importing": "İçe aktarılıyor…",
-			"commentTaskLinkHint": "Etkinleştirildiğinde, Kaneo her yeni sorununa talep bağlantısı içeren bir yorum gönderir.",
+			"commentTaskLinkHint": "Etkinleştirildiğinde, Stellarc her yeni sorununa talep bağlantısı içeren bir yorum gönderir.",
 			"webhookCopy": "Kopyala",
 			"repoNameLabel": "Depo adı",
 			"browse": "Göz at",
@@ -1641,7 +1641,7 @@
 				"updateError": "Gitea entegrasyonu kaydedilemedi",
 				"updated": "Gitea entegrasyonu kaydedildi",
 				"removeError": "Gitea entegrasyonu kaldırılamadı",
-				"commentOnEnabled": "Kaneo yeni sorunlara talep bağlantısıyla yorum yapacak",
+				"commentOnEnabled": "Stellarc yeni sorunlara talep bağlantısıyla yorum yapacak",
 				"settingsUpdateError": "Gitea entegrasyonu güncellenemedi",
 				"verifyWarning": "Belirteç izinlerini veya depo erişimini kontrol edin",
 				"commentOnDisabled": "Yeni sorunlardaki talep bağlantısı yorumları kapatıldı",
@@ -1655,7 +1655,7 @@
 				"notGiteaInstance": "The URL does not point to a Gitea instance",
 				"redirected": "Gitea URL redirected (usually to HTTPS). Use the final URL directly."
 			},
-			"commentTaskLinkTitle": "Yeni sorunlara Kaneo bağlantısı yorumu yap",
+			"commentTaskLinkTitle": "Yeni sorunlara Stellarc bağlantısı yorumu yap",
 			"connect": "Bağlan",
 			"tokenLabel": "Kişisel erişim belirteci",
 			"importSectionTitle": "Gitea sorunlarını içe aktar",
@@ -1712,7 +1712,7 @@
 				"taskTitleChanged": "Başlık değişiklikleri"
 			},
 			"eventsTitle": "Olay bildirimleri",
-			"secretHint": "İsteğe bağlı. Sağlanırsa, Kaneo istek gövdesini imzalar ve hex özetini X-Kaneo-Signature başlığında gönderir.",
+			"secretHint": "İsteğe bağlı. Sağlanırsa, Stellarc istek gövdesini imzalar ve hex özetini X-Kaneo-Signature başlığında gönderir.",
 			"paused": "Duraklatıldı",
 			"disconnect": "Bağlantıyı kes",
 			"reminderLeadTimeLabel": "Webhook'u bitiş tarihinden bu kadar saat önce gönder",
@@ -1720,7 +1720,7 @@
 			"webhookLabel": "Uç nokta URL'si",
 			"webhookPlaceholder": "https://example.com/webhooks/kaneo",
 			"eventsHint": "Hangi proje değişikliklerinin giden webhook'ları tetikleyeceğini seçin.",
-			"webhookHint": "Kaneo, etkinleştirilen her olay için JSON yükü ile POST istekleri gönderir.",
+			"webhookHint": "Stellarc, etkinleştirilen her olay için JSON yükü ile POST istekleri gönderir.",
 			"saveChanges": "Değişiklikleri kaydet",
 			"connectionTitle": "Giden webhook bağlantısı"
 		},
@@ -1937,7 +1937,7 @@
 			"disconnect": "Bağlantıyı kes",
 			"toastRuleSavedGeneric": "Çalışma alanı bildirim kuralı kaydedildi",
 			"workspaceCardHint": "Bu çalışma alanının hesap bildirimleri için hangi kanalları kullanabileceğini seçin.",
-			"webhookSecretHintOptional": "İsteğe bağlı. Bir gizli anahtar ayarlandığında Kaneo istek gövdesini imzalar.",
+			"webhookSecretHintOptional": "İsteğe bağlı. Bir gizli anahtar ayarlandığında Stellarc istek gövdesini imzalar.",
 			"reminderLeadTimeUnitDays": "Gün",
 			"gotifyTokenHintRequired": "Gereklidir. Gotify sunucunuzdan bir uygulama belirteci kullanın.",
 			"ntfyChannelHintEnabled": "Eşleşen çalışma alanı bildirimlerini ntfy'ye gönder.",
@@ -1963,7 +1963,7 @@
 			"gotifyTokenHintConfigured": "Bir uygulama belirteci zaten yapılandırılmış ({{masked}}). Değiştirmek için yeni bir belirteç girin.",
 			"allProjectsDescription": "Bu çalışma alanındaki tüm projelerden bildirimleri teslim et.",
 			"toastGotifyDisconnected": "Gotify bağlantısı kesildi",
-			"subtitle": "Kaneo'nun hesap bildirimlerinizi nasıl ileteceğini ve hangi kanalları kullanacağını seçin.",
+			"subtitle": "Stellarc'ın hesap bildirimlerinizi nasıl ileteceğini ve hangi kanalları kullanacağını seçin.",
 			"createRule": "Kural oluştur",
 			"workspaceCardLabelNtfy": "ntfy",
 			"topic": "Konu",
@@ -2178,7 +2178,7 @@
 				"nameDescription": "Bu API anahtarı için açıklayıcı bir ad",
 				"expirationLabel": "Süre Sonu",
 				"expirationNever": "Asla",
-				"description": "Kaneo API'sine programlı erişim için yeni bir API anahtarı oluşturun.",
+				"description": "Stellarc API'sine programlı erişim için yeni bir API anahtarı oluşturun.",
 				"expirationPlaceholder": "Süre sonu seçin"
 			},
 			"createdModal": {
@@ -2261,7 +2261,7 @@
 			},
 			"botTokenLabel": "Bot belirteci",
 			"eventsTitle": "Olay bildirimleri",
-			"chatLabelHint": "Kaneo içinde referansınız için isteğe bağlı etiket.",
+			"chatLabelHint": "Stellarc içinde referansınız için isteğe bağlı etiket.",
 			"botTokenHint": "BotFather ile bir bot oluşturun ve belirtecini buraya yapıştırın.",
 			"paused": "Duraklatıldı",
 			"disconnect": "Bağlantıyı kes",
@@ -2442,14 +2442,14 @@
 			"acceptSuccess": "Davet kabul edildi! Aramıza hoş geldiniz."
 		},
 		"email": {
-			"subject": "{{inviterName}}, sizi Kaneo'da {{workspaceName}} çalışma alanına davet etti",
-			"preview": "Kaneo'da {{workspaceName}} çalışma alanına davet edildiniz",
+			"subject": "{{inviterName}}, sizi Stellarc'ta {{workspaceName}} çalışma alanına davet etti",
+			"preview": "Stellarc'ta {{workspaceName}} çalışma alanına davet edildiniz",
 			"title": "{{workspaceName}} çalışma alanına katılın",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) sizi Kaneo'da birlikte çalışmaya davet etti.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) sizi Stellarc'ta birlikte çalışmaya davet etti.",
 			"cta": "Daveti kabul et",
 			"sameEmail": "Daveti, bu mesajı alan e-posta adresiyle kabul edebilirsiniz.",
 			"ignore": "Bu davet beklenmedikse bu e-postayı güvenle yok sayabilirsiniz.",
-			"footer": "Kaneo çalışma alanı daveti"
+			"footer": "Stellarc çalışma alanı daveti"
 		},
 		"table": {
 			"workspace": "Çalışma Alanı",

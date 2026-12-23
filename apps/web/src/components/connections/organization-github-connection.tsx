@@ -121,7 +121,7 @@ export function OrganizationGithubConnection() {
             <CardTitle>Install the GitHub App</CardTitle>
             <CardDescription>
               GitHub controls which account and repositories the app can access.
-              After installing, come back here — Kaneo registers it
+              After installing, come back here — Stellarc registers it
               automatically.
             </CardDescription>
           </CardHeader>
@@ -145,7 +145,7 @@ export function OrganizationGithubConnection() {
               </Button>
             )}
             <p className="text-sm text-muted-foreground">
-              Nothing is selected or exposed inside Kaneo.
+              Nothing is selected or exposed inside Stellarc.
             </p>
           </CardPanel>
         </Card>

@@ -56,7 +56,7 @@
 				"organizationCreated": "Espace de travail créé avec succès"
 			},
 			"workspaceName": "Nom de l'espace de travail",
-			"pageTitle": "Bienvenue sur Kaneo",
+			"pageTitle": "Bienvenue sur Stellarc",
 			"organizationPageTitle": "Créer un espace de travail",
 			"organizationName": "Nom de l'espace de travail"
 		},
@@ -68,7 +68,7 @@
 			"passwordDisabledAlert": "La création de compte par mot de passe est désactivée. Utilisez une méthode de connexion sociale ou OIDC configurée depuis la page de connexion.",
 			"pageTitle": "Créer un compte",
 			"subtitlePasswordDisabled": "Utilisez la connexion sociale ou OIDC pour créer un compte",
-			"instanceAdminTitle": "Configurez votre instance Kaneo",
+			"instanceAdminTitle": "Configurez votre instance Stellarc",
 			"instanceAdminSubtitle": "Ce compte devient l'administrateur de l'instance avec un accès complet.",
 			"subtitleRegistrationDisabled": "L'inscription nécessite une invitation",
 			"subtitleInvitation": "Créer un compte pour accepter votre invitation",
@@ -105,7 +105,7 @@
 			"pageTitleAccept": "Accepter l'invitation",
 			"loadingTitle": "Chargement de l'invitation...",
 			"signInToAccept": "Connectez-vous pour accepter cette invitation.",
-			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> vous a invité à rejoindre son espace de travail sur Kaneo.",
+			"inviteBodySignedOut": "<inviter>{{inviterName}}</inviter> vous a invité à rejoindre son espace de travail sur Stellarc.",
 			"joinWorkspace": "Rejoindre {{workspaceName}}",
 			"signIn": "Se connecter",
 			"createAccount": "Créer un compte",
@@ -348,7 +348,7 @@
 		},
 		"modals": {
 			"createOrganization": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Créer un nouvel espace de travail",
 				"description": "Créez un nouvel espace de travail en lui donnant un nom.",
 				"namePlaceholder": "Nom de l'espace de travail",
@@ -358,7 +358,7 @@
 				"errorToast": "Échec de la création de l'espace de travail"
 			},
 			"createWorkspace": {
-				"breadcrumbKaneo": "KANEO",
+				"breadcrumbKaneo": "STELLARC",
 				"title": "Créer un nouvel espace de travail",
 				"description": "Créez un nouvel espace de travail en lui donnant un nom.",
 				"namePlaceholder": "Nom de l'espace de travail",
@@ -452,7 +452,7 @@
 				"errorToast": "Échec de la création du projet"
 			}
 		},
-		"appName": "Kaneo",
+		"appName": "Stellarc",
 		"team": {
 			"members": {
 				"people": "People"
@@ -1337,7 +1337,7 @@
 			"subtitle": "Gérez vos clés API et vos ressources développeur.",
 			"pageTitle": "Paramètres développeur",
 			"createApiKey": "Créer une clé API",
-			"apiKeysCardDescription": "Créez et gérez des clés API pour un accès programmatique à Kaneo."
+			"apiKeysCardDescription": "Créez et gérez des clés API pour un accès programmatique à Stellarc."
 		},
 		"projectGeneral": {
 			"pageTitle": "Paramètres du projet",
@@ -1460,7 +1460,7 @@
 			"badgeNotConnected": "Non connecté",
 			"importIssues": "Importer les problèmes",
 			"importing": "Importation...",
-			"commentTaskLinkHint": "Lorsque cette option est activée, Kaneo publie un commentaire avec un lien de tâche sur chaque nouveau problème GitHub.",
+			"commentTaskLinkHint": "Lorsque cette option est activée, Stellarc publie un commentaire avec un lien de tâche sur chaque nouveau problème GitHub.",
 			"repoNameLabel": "Nom du dépôt",
 			"browse": "Parcourir",
 			"repoNamePlaceholder": "e.g., my-board",
@@ -1474,7 +1474,7 @@
 				"updateError": "Échec de la mise à jour de l'intégration GitHub",
 				"updated": "Intégration GitHub mise à jour avec succès",
 				"removeError": "Échec de la suppression de l'intégration GitHub",
-				"commentOnEnabled": "Kaneo laissera un commentaire avec un lien de tâche sur les nouveaux problèmes",
+				"commentOnEnabled": "Stellarc laissera un commentaire avec un lien de tâche sur les nouveaux problèmes",
 				"settingsUpdateError": "Échec de la mise à jour de l'intégration GitHub",
 				"needsInstallOnRepo": "L'application GitHub doit être installée sur ce dépôt",
 				"commentOnDisabled": "Les commentaires de lien de tâche sur les nouveaux problèmes sont désactivés",
@@ -1486,7 +1486,7 @@
 				"installAppFirst": "Veuillez installer l'application GitHub sur ce dépôt en premier",
 				"issuesImported": "Problèmes importés avec succès"
 			},
-			"commentTaskLinkTitle": "Commenter le lien Kaneo sur les nouveaux problèmes",
+			"commentTaskLinkTitle": "Commenter le lien Stellarc sur les nouveaux problèmes",
 			"connect": "Connecter",
 			"importSectionTitle": "Importer les problèmes GitHub",
 			"appStatusTitle": "Statut de l'application GitHub",
@@ -1523,7 +1523,7 @@
 			"themeLight": "Clair",
 			"sidebarDefaultDescription": "Garder la barre latérale ouverte au démarrage",
 			"displayOptions": "Options d'affichage",
-			"subtitle": "Personnalisez votre expérience Kaneo.",
+			"subtitle": "Personnalisez votre expérience Stellarc.",
 			"selectTheme": "Sélectionnez un thème",
 			"firstDayOfWeek": "Premier jour de la semaine",
 			"defaultView": "Vue par défaut",
@@ -1621,7 +1621,7 @@
 			"currentToken": "stored",
 			"importIssues": "Import issues",
 			"importing": "Importing…",
-			"commentTaskLinkHint": "When enabled, Kaneo posts a comment on each new issue with a link to the ticket.",
+			"commentTaskLinkHint": "When enabled, Stellarc posts a comment on each new issue with a link to the ticket.",
 			"webhookCopy": "Copy",
 			"repoNameLabel": "Repository name",
 			"browse": "Browse",
@@ -1641,7 +1641,7 @@
 				"updateError": "Failed to save Gitea integration",
 				"updated": "Gitea integration saved",
 				"removeError": "Failed to remove Gitea integration",
-				"commentOnEnabled": "Kaneo will comment with a ticket link on new issues",
+				"commentOnEnabled": "Stellarc will comment with a ticket link on new issues",
 				"settingsUpdateError": "Failed to update Gitea integration",
 				"verifyWarning": "Check token permissions or repository access",
 				"commentOnDisabled": "Ticket link comments on new issues are turned off",
@@ -1655,7 +1655,7 @@
 				"notGiteaInstance": "The URL does not point to a Gitea instance",
 				"redirected": "Gitea URL redirected (usually to HTTPS). Use the final URL directly."
 			},
-			"commentTaskLinkTitle": "Comment Kaneo link on new issues",
+			"commentTaskLinkTitle": "Comment Stellarc link on new issues",
 			"connect": "Connect",
 			"tokenLabel": "Personal access token",
 			"importSectionTitle": "Import Gitea issues",
@@ -1712,7 +1712,7 @@
 				"taskTitleChanged": "Changements de titre"
 			},
 			"eventsTitle": "Notifications d'événements",
-			"secretHint": "Facultatif. Si défini, Kaneo signe le corps de la requête et envoie le digest hexadécimal dans l'en-tête X-Kaneo-Signature.",
+			"secretHint": "Facultatif. Si défini, Stellarc signe le corps de la requête et envoie le digest hexadécimal dans l'en-tête X-Kaneo-Signature.",
 			"paused": "En pause",
 			"disconnect": "Déconnecter",
 			"reminderLeadTimeLabel": "Nombre d'heures avant l'échéance pour l'envoi du webhook",
@@ -1720,7 +1720,7 @@
 			"webhookLabel": "URL du point de terminaison",
 			"webhookPlaceholder": "https://example.com/webhooks/kaneo",
 			"eventsHint": "Choisissez les changements de projet qui déclenchent les webhooks sortants.",
-			"webhookHint": "Kaneo envoie des requêtes POST avec une charge JSON pour chaque événement activé.",
+			"webhookHint": "Stellarc envoie des requêtes POST avec une charge JSON pour chaque événement activé.",
 			"saveChanges": "Enregistrer les modifications",
 			"connectionTitle": "Connexion webhook sortant"
 		},
@@ -1937,7 +1937,7 @@
 			"disconnect": "Déconnecter",
 			"toastRuleSavedGeneric": "Règle de notification de l'espace de travail enregistrée",
 			"workspaceCardHint": "Choisissez quels canaux cet espace de travail peut utiliser pour les notifications du compte.",
-			"webhookSecretHintOptional": "Facultatif. Kaneo signe le corps de la requête lorsqu'un secret est défini.",
+			"webhookSecretHintOptional": "Facultatif. Stellarc signe le corps de la requête lorsqu'un secret est défini.",
 			"reminderLeadTimeUnitDays": "Jours",
 			"gotifyTokenHintRequired": "Obligatoire. Utilisez un jeton d'application provenant de votre serveur Gotify.",
 			"ntfyChannelHintEnabled": "Envoyer les notifications correspondantes de cet espace de travail vers ntfy.",
@@ -1963,7 +1963,7 @@
 			"gotifyTokenHintConfigured": "Un jeton d'application est déjà configuré ({{masked}}). Saisissez-en un nouveau pour le remplacer.",
 			"allProjectsDescription": "Envoyer les notifications de tous les projets de cet espace de travail.",
 			"toastGotifyDisconnected": "Gotify déconnecté",
-			"subtitle": "Choisissez comment Kaneo transmet les notifications de votre compte et quels canaux utiliser.",
+			"subtitle": "Choisissez comment Stellarc transmet les notifications de votre compte et quels canaux utiliser.",
 			"createRule": "Créer une règle",
 			"workspaceCardLabelNtfy": "ntfy",
 			"topic": "Sujet",
@@ -2178,7 +2178,7 @@
 				"nameDescription": "Un nom descriptif pour cette clé API",
 				"expirationLabel": "Expiration",
 				"expirationNever": "Jamais",
-				"description": "Créez une nouvelle clé API pour accéder à l'API Kaneo par programme.",
+				"description": "Créez une nouvelle clé API pour accéder à l'API Stellarc par programme.",
 				"expirationPlaceholder": "Sélectionner une expiration"
 			},
 			"createdModal": {
@@ -2261,7 +2261,7 @@
 			},
 			"botTokenLabel": "Jeton du bot",
 			"eventsTitle": "Notifications d'événements",
-			"chatLabelHint": "Libellé facultatif pour votre référence dans Kaneo.",
+			"chatLabelHint": "Libellé facultatif pour votre référence dans Stellarc.",
 			"botTokenHint": "Créez un bot avec BotFather et collez son jeton ici.",
 			"paused": "En pause",
 			"disconnect": "Déconnecter",
@@ -2434,12 +2434,12 @@
 		"noPendingTitle": "Aucune invitation en attente",
 		"continueToSetup": "Continuer vers la configuration",
 		"email": {
-			"preview": "Vous êtes invité à rejoindre {{organizationName}} sur Kaneo",
+			"preview": "Vous êtes invité à rejoindre {{organizationName}} sur Stellarc",
 			"title": "Rejoindre {{organizationName}}",
-			"subtitle": "{{inviterName}} ({{inviterEmail}}) vous invite à collaborer sur Kaneo.",
+			"subtitle": "{{inviterName}} ({{inviterEmail}}) vous invite à collaborer sur Stellarc.",
 			"ignore": "Si vous ne vous attendiez pas à recevoir ce message, vous pouvez l’ignorer.",
-			"footer": "Invitation à un espace de travail Kaneo",
-			"subject": "{{inviterName}} vous invite à rejoindre {{organizationName}} sur Kaneo",
+			"footer": "Invitation à un espace de travail Stellarc",
+			"subject": "{{inviterName}} vous invite à rejoindre {{organizationName}} sur Stellarc",
 			"cta": "Accepter l’invitation",
 			"sameEmail": "Vous pouvez accepter l’invitation avec l’adresse e-mail qui a reçu ce message."
 		},

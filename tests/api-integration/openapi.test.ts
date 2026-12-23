@@ -31,17 +31,17 @@ describe("API integration: openapi", () => {
       documentation: {
         openapi: "3.0.3",
         info: {
-          title: "Kaneo API",
+          title: "Stellarc API",
           version: "1.0.0",
           description:
-            "Kaneo Board Management API - Manage boards, tasks, labels, and more",
+            "Stellarc Board Management API - Manage boards, tasks, labels, and more",
         },
         servers: [
           {
             url: normalizeApiServerUrl(
               process.env.KANEO_API_URL || "https://cloud.kaneo.app",
             ),
-            description: "Kaneo API Server",
+            description: "Stellarc API Server",
           },
         ],
         components: {
@@ -166,7 +166,7 @@ describe("API integration: openapi", () => {
     };
 
     expect(payload.openapi).toBe("3.0.3");
-    expect(payload.info?.title).toBe("Kaneo API");
+    expect(payload.info?.title).toBe("Stellarc API");
     expect(payload.paths?.["/config"]).toBeTruthy();
     expect(
       Object.keys(payload.paths || {}).some((path) =>

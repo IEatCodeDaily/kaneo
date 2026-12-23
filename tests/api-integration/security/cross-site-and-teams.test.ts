@@ -223,7 +223,7 @@ describe("teams endpoints (configured)", () => {
     const html = await res.text();
     // the org slug does not exist, so only the (already public) key is shown
     expect(html).toContain(
-      '<meta property="og:title" content="ABC-1 | Kaneo">',
+      '<meta property="og:title" content="ABC-1 | Stellarc">',
     );
 
     // Ask for an existing private ticket without a session.
@@ -253,7 +253,7 @@ describe("teams endpoints (configured)", () => {
     expect(named.status).toBe(200);
     const namedHtml = await named.text();
     expect(namedHtml).toContain(
-      `<meta property="og:title" content="${member.organization.name} · ABC-1 | Kaneo">`,
+      `<meta property="og:title" content="${member.organization.name} · ABC-1 | Stellarc">`,
     );
     expect(namedHtml).not.toContain(title);
 

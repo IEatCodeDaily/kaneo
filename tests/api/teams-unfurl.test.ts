@@ -128,16 +128,16 @@ describe("teamsLinkPreviewHandler", () => {
   it("titles a ticket link with org name and key only", async () => {
     dbm.org = [{ name: "Noovoleum RDE" }];
     expect(await title("org=noovoleum&key=app-10")).toBe(
-      "Noovoleum RDE · APP-10 | Kaneo",
+      "Noovoleum RDE · APP-10 | Stellarc",
     );
   });
   it("escapes the org name and drops unknown orgs", async () => {
     dbm.org = [{ name: '<b>"x"&' }];
     expect(await title("org=o&key=A-1")).toBe(
-      "&#60;b&#62;&#34;x&#34;&#38; · A-1 | Kaneo",
+      "&#60;b&#62;&#34;x&#34;&#38; · A-1 | Stellarc",
     );
     dbm.org = [];
-    expect(await title("org=ghost&key=A-1")).toBe("A-1 | Kaneo");
+    expect(await title("org=ghost&key=A-1")).toBe("A-1 | Stellarc");
   });
   it("404s on malformed input", async () => {
     expect(await title("org=%3Cs%3E&key=A-1")).toBe(404);

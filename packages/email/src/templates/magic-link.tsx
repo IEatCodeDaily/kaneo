@@ -12,24 +12,24 @@ export type MagicLinkEmailProps = {
 
 const messages = {
   en: {
-    preview: "Sign in to Kaneo",
+    preview: "Sign in to Stellarc",
     title: "Your secure sign-in link",
-    subtitle: "Use this link to continue to your Kaneo organization.",
-    cta: "Sign in to Kaneo",
+    subtitle: "Use this link to continue to your Stellarc organization.",
+    cta: "Sign in to Stellarc",
     expiry: "This link expires in 5 minutes for your security.",
     ignore: "If you didn't request this, you can ignore this email.",
-    footer: "Kaneo security email",
+    footer: "Stellarc security email",
   },
   de: {
-    preview: "Bei Kaneo anmelden",
+    preview: "Bei Stellarc anmelden",
     title: "Dein sicherer Anmeldelink",
     subtitle:
-      "Verwende diesen Link, um mit deinem Kaneo-Organisation fortzufahren.",
-    cta: "Bei Kaneo anmelden",
+      "Verwende diesen Link, um mit deinem Stellarc-Organisation fortzufahren.",
+    cta: "Bei Stellarc anmelden",
     expiry: "Dieser Link laeuft aus Sicherheitsgruenden in 5 Minuten ab.",
     ignore:
       "Wenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren.",
-    footer: "Kaneo Sicherheits-E-Mail",
+    footer: "Stellarc Sicherheits-E-Mail",
   },
 } as const;
 

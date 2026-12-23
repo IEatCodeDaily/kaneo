@@ -343,7 +343,7 @@ export default function RepoTaskLinks({
               <DialogHeader>
                 <DialogTitle>Link an existing ticket</DialogTitle>
                 <DialogDescription>
-                  This creates a local Kaneo relation; the GitHub issue or pull
+                  This creates a local Stellarc relation; the GitHub issue or pull
                   request remains authoritative.
                 </DialogDescription>
               </DialogHeader>

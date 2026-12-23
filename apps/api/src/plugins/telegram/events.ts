@@ -173,7 +173,7 @@ async function sendTelegramMessage(
     `<b>Board:</b> ${escapeHtml(data.boardName)}`,
     `<b>Status:</b> ${escapeHtml(toSentenceCase(data.status))}`,
     `<b>Priority:</b> ${escapeHtml(toSentenceCase(data.priority))}`,
-    `<b>Triggered by:</b> ${escapeHtml(data.actorName ?? "Kaneo")}`,
+    `<b>Triggered by:</b> ${escapeHtml(data.actorName ?? "Stellarc")}`,
   ];
 
   try {

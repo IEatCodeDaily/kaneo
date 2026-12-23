@@ -89,7 +89,7 @@ export function AccountGithubConnection() {
   return (
     <section className="space-y-4">
       <SectionHeading
-        description="Used only for GitHub actions you personally initiate from Kaneo."
+        description="Used only for GitHub actions you personally initiate from Stellarc."
         title="Your GitHub account"
       />
 
@@ -157,7 +157,7 @@ export function AccountGithubConnection() {
                 <ShieldCheck className="size-5" /> Granted permissions
               </CardTitle>
               <CardDescription>
-                Permissions you granted to Kaneo through your personal
+                Permissions you granted to Stellarc through your personal
                 authorization.
               </CardDescription>
             </CardHeader>
@@ -185,7 +185,7 @@ export function AccountGithubConnection() {
           <CardHeader>
             <CardTitle>Connect your GitHub account</CardTitle>
             <CardDescription>
-              Authorize Kaneo with the GitHub account it should act as for you.
+              Authorize Stellarc with the GitHub account it should act as for you.
               You will be redirected to GitHub to review the requested
               permissions.
             </CardDescription>
@@ -204,7 +204,7 @@ export function AccountGithubConnection() {
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect your GitHub account?</AlertDialogTitle>
             <AlertDialogDescription>
-              Kaneo will immediately stop using this identity for actions on
+              Stellarc will immediately stop using this identity for actions on
               your behalf. Organization GitHub App installations are not
               affected.
             </AlertDialogDescription>

@@ -25,7 +25,7 @@ export async function openApiDocument(): Promise<unknown> {
 
   const spec = {
     ...structuredClone(kaneoSpec),
-    servers: [{ url: serverUrl, description: "Kaneo API Server" }],
+    servers: [{ url: serverUrl, description: "Stellarc API Server" }],
   };
 
   let authSpec: Record<string, unknown> = {};
