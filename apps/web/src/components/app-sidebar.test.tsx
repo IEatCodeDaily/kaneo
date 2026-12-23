@@ -17,6 +17,7 @@ let organization = {
 };
 // Mutable so the pinned-entry tests can move the active route.
 let pathname = "/dashboard/organization/acme/home";
+let search: { team?: string } = {};
 let unread = 0;
 const { navigate, openPalette } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -35,7 +36,7 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
-  useLocation: () => ({ pathname }),
+  useLocation: () => ({ pathname, search }),
 }));
 vi.mock("@/hooks/use-remembered-view", () => ({
   useRememberCurrentView: () => undefined,
@@ -67,13 +68,15 @@ vi.mock("@/components/nav-main", () => ({
   NavMain: () => <div data-testid="nav-main" />,
 }));
 vi.mock("@/components/nav-work", () => ({
-  NavWork: () => <div data-testid="nav-work" />,
+  NavWork: ({ workEnabled }: { workEnabled: boolean }) => (
+    <div data-testid="nav-work">{String(workEnabled)}</div>
+  ),
+}));
+vi.mock("@/components/nav-teams", () => ({
+  NavTeams: () => <div data-testid="nav-teams" />,
 }));
 vi.mock("@/components/nav-boards", () => ({
   NavBoards: () => <div data-testid="nav-boards" />,
-}));
-vi.mock("@/components/nav-projects", () => ({
-  NavProjects: () => <div data-testid="nav-projects" />,
 }));
 vi.mock("@/components/nav-repos", () => ({
   NavRepos: () => <div data-testid="nav-repos" />,
@@ -139,8 +142,7 @@ vi.mock("@/components/ui/sidebar", () => ({
   SidebarFooter: ({ children }: { children: React.ReactNode }) => (
     <footer>{children}</footer>
   ),
-  SidebarTrigger: () => <button type="button">toggle</button>,
-  useSidebar: () => ({ toggleSidebar: vi.fn(), state: "expanded" }),
+  useSidebar: () => ({ toggleSidebar: vi.fn() }),
 }));
 
 import { AppSidebar } from "./app-sidebar";
@@ -149,6 +151,7 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   pathname = "/dashboard/organization/acme/home";
+  search = {};
   unread = 0;
   navigate.mockClear();
   openPalette.mockClear();
@@ -201,9 +204,8 @@ describe("AppSidebar appbar and panels", () => {
     expect(header).toContainElement(
       screen.getByRole("button", { name: "Create ticket" }),
     );
-    expect(screen.getByTestId("sidebar-header").className).toContain(
-      "flex-row",
-    );
+    // Collapsing is a drag or the shortcut; the header has no button for it.
+    expect(header.querySelectorAll("button")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Resources" }));
     expect(header).toHaveTextContent("Resources");
   });
@@ -255,6 +257,13 @@ describe("AppSidebar appbar and panels", () => {
     render(<AppSidebar />);
     expect(screen.getByTestId(panel)).toBeInTheDocument();
   });
+  it("stays on Home when a resource list is narrowed to a team", () => {
+    pathname = "/dashboard/organization/acme";
+    search = { team: "t-1" };
+    render(<AppSidebar />);
+    expect(screen.getByTestId("nav-teams")).toBeInTheDocument();
+    expect(screen.queryByTestId("nav-boards")).toBeNull();
+  });
   it("keeps the last panel on pages neither one owns", () => {
     pathname = "/dashboard/acme/tickets/KFL-1";
     sessionStorage.setItem("kaneo:sidebar-mode:org-1", "resources");
@@ -271,11 +280,11 @@ describe("AppSidebar appbar and panels", () => {
       screen.getByTestId("appbar-unread-dot"),
     );
   });
-  it("contains Work completely when the Alpha feature is disabled", () => {
+  it("tells the workspace group when the Work feature is off", () => {
     organization = { ...organization, workEnabled: false };
     render(<AppSidebar />);
     expect(screen.getByTestId("nav-main")).toBeInTheDocument();
-    expect(screen.queryByTestId("nav-work")).toBeNull();
+    expect(screen.getByTestId("nav-work")).toHaveTextContent("false");
     fireEvent.click(screen.getByRole("button", { name: "Resources" }));
     expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
     expect(screen.getByTestId("nav-repos")).toBeInTheDocument();

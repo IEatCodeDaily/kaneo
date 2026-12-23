@@ -200,12 +200,8 @@ describe("NavMain compact personal group", () => {
       screen.getByRole("button", { name: /Delivery/ }),
     ).toBeInTheDocument();
   });
-  it("uses compact rows and separate count and chevron columns", () => {
+  it("separates the count and chevron columns", () => {
     render(<NavMain />);
-    expect(
-      screen.getByRole("button", { name: "navigation:sidebar.inbox" })
-        .className,
-    ).toContain("h-6");
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
       "data-slot",
       "nav-trailing",
@@ -222,15 +218,18 @@ describe("NavMain compact personal group", () => {
     // with the Inbox unread count for attention.
     expect(screen.queryByTestId("recent-count-badge")).not.toBeInTheDocument();
   });
-  it("renders compact Recent rows with relative open times", () => {
+  it("leaves Overview to the workspace group", () => {
+    render(<NavMain />);
+    expect(screen.queryByRole("button", { name: "home:title" })).toBeNull();
+  });
+  it("renders Recent rows with relative open times", () => {
     const view = render(<NavMain />);
     fireEvent.click(
       screen.getByRole("button", { name: "navigation:sidebar.recent" }),
     );
     view.rerender(<NavMain />);
     const delivery = screen.getByRole("button", { name: /Delivery/ });
-    expect(delivery.className).toContain("h-6");
-    expect(delivery.className).toContain("text-xs");
+    expect(delivery.className).toContain("text-ui");
     expect(delivery).toHaveTextContent("1m");
   });
 

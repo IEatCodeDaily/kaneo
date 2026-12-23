@@ -10,6 +10,7 @@ import { NavDashboards } from "@/components/nav-dashboards";
 import { NavMain } from "@/components/nav-main";
 import { NavRepos } from "@/components/nav-repos";
 import { NavTables } from "@/components/nav-tables";
+import { NavTeams } from "@/components/nav-teams";
 import { NavWork } from "@/components/nav-work";
 import { OrgTeamSelector } from "@/components/org-team-selector";
 import CreateOrganizationModal from "@/components/shared/modals/create-organization-modal";
@@ -19,7 +20,6 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
-  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
@@ -90,21 +90,22 @@ function ResourceNavigation() {
   );
 }
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  const { toggleSidebar, state, isMobile } = useSidebar();
+  const { toggleSidebar } = useSidebar();
   const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
   const navigate = useNavigate();
-  const { isActive } = useSidebarActive();
+  const { isActive, team } = useSidebarActive();
   const { data: unread } = useGetUnreadNotificationCount();
   const openPalette = useCommandPaletteStore((store) => store.setOpen);
   // The panel follows the page; pages that belong to neither (a ticket,
-  // settings) keep the last one.
+  // settings) keep the last one. A list narrowed to a team was opened from
+  // that team, under Home.
   const routePanel: SidebarPanel | null =
-    RESOURCE_ROUTES.some((route) => isActive(route)) ||
-    isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true })
-      ? "resources"
-      : HOME_ROUTES.some((route) => isActive(route))
-        ? "home"
+    team || HOME_ROUTES.some((route) => isActive(route))
+      ? "home"
+      : RESOURCE_ROUTES.some((route) => isActive(route)) ||
+          isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true })
+        ? "resources"
         : null;
   const [panel, setPanel] = useState<SidebarPanel>(routePanel ?? "home");
   const [createOpen, setCreateOpen] = useState(false);
@@ -113,8 +114,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     ? isActive(SIDEBAR_ROUTES.members, { organizationSlug: organization.slug })
     : false;
   const settingsActive = isActive(SIDEBAR_ROUTES.settings);
-  // On mobile the sheet is always expanded; `state` tracks the desktop preference.
-  const isCollapsed = state === "collapsed" && !isMobile;
   const workEnabled = Boolean(
     (
       organization as
@@ -153,7 +152,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   });
   return (
     <Sidebar
-      collapsible="icon"
+      collapsible="offcanvas"
       variant="inset"
       className="border-none pt-1.5"
       rail={
@@ -217,51 +216,39 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       }
       {...props}
     >
-      <SidebarHeader
-        className={cn("pt-1 pb-1.5", isCollapsed && "items-center px-0")}
-      >
+      <SidebarHeader className="pt-1 pb-1.5">
         <div
-          className={cn(
-            "flex w-full items-center gap-1",
-            isCollapsed ? "flex-col" : "flex-row",
-          )}
+          className="flex w-full flex-row items-center gap-1"
           data-testid="sidebar-header"
         >
-          {!isCollapsed && (
-            <h2 className="min-w-0 flex-1 truncate px-2 font-semibold text-foreground text-sm">
-              {panel === "home"
-                ? t("home:title")
-                : t("navigation:sidebar.resources")}
-            </h2>
-          )}
+          <h2 className="min-w-0 flex-1 truncate px-2 font-semibold text-foreground text-sm">
+            {panel === "home"
+              ? t("home:title")
+              : t("navigation:sidebar.resources")}
+          </h2>
           <CreateTicketButton />
-          <SidebarTrigger className="shrink-0" data-testid="sidebar-toggle" />
         </div>
       </SidebarHeader>
-      {/* Groups sit 12px apart: more than the 2-4px rhythm inside them, so the
+      {/* Groups sit 16px apart: far more than the 1px between rows, so the
           grouping reads as structure. */}
-      <SidebarContent className="gap-3 overflow-y-auto py-1">
+      <SidebarContent className="gap-4 overflow-y-auto py-1">
         {panel === "home" ? (
           <>
             <NavMain />
-            {workEnabled && <NavWork />}
+            <NavWork workEnabled={workEnabled} />
+            <NavTeams workEnabled={workEnabled} />
           </>
         ) : (
           <ResourceNavigation />
         )}
       </SidebarContent>
-      <SidebarFooter
-        className={cn("gap-0 px-1 pb-1", isCollapsed && "items-center px-0")}
-      >
+      <SidebarFooter className="gap-0">
         <button
           type="button"
           aria-label="Members"
           className={cn(
-            "flex cursor-pointer items-center gap-2 rounded-lg text-xs outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2",
+            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-ui outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 sm:min-h-7",
             SIDEBAR_ACTIVE_PILL,
-            isCollapsed
-              ? "size-7 justify-center"
-              : "min-h-11 w-full px-2 sm:min-h-8",
           )}
           data-active={membersActive}
           onClick={() =>
@@ -271,8 +258,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             })
           }
         >
-          <Users className="size-4" />
-          {!isCollapsed && <span>Members</span>}
+          <Users className="size-3.5" strokeWidth={2.25} />
+          <span>Members</span>
         </button>
       </SidebarFooter>
       <CreateOrganizationModal

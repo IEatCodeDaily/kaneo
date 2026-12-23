@@ -2,10 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronRight,
-  Clock3,
-  House,
+  CircleCheck,
+  Clock,
   Inbox,
-  ListChecks,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,7 +45,7 @@ export function NavMain() {
   const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
   const navigate = useNavigate();
-  const { isActive } = useSidebarActive();
+  const { isActive, team } = useSidebarActive();
   const recentOpen = useUserPreferencesStore((state) => state.recentOpen);
   const setRecentOpen = useUserPreferencesStore((state) => state.setRecentOpen);
   const [viewAllOpen, setViewAllOpen] = useState(false);
@@ -63,13 +62,6 @@ export function NavMain() {
   const ticketsUrl = `/dashboard/organization/${organization.slug}/my-tasks`;
   const primary = [
     {
-      label: t("home:title"),
-      icon: House,
-      url: `/dashboard/organization/${organization.slug}/home`,
-      pattern: SIDEBAR_ROUTES.home,
-      badge: null,
-    },
-    {
       label: t("navigation:sidebar.inbox"),
       icon: Inbox,
       url: inboxUrl,
@@ -78,21 +70,21 @@ export function NavMain() {
     },
     {
       label: t("navigation:sidebar.myTasks"),
-      icon: ListChecks,
+      icon: CircleCheck,
       url: ticketsUrl,
       pattern: SIDEBAR_ROUTES.myTasks,
       badge: <MyTasksCountBadge organizationId={organization.id} />,
     },
   ];
   return (
-    <SidebarGroup className="px-2">
+    <SidebarGroup className="px-2 py-0">
       <SidebarGroupContent>
-        <SidebarMenu className="gap-0">
+        <SidebarMenu>
           {primary.map(({ label, icon: Icon, url, pattern, badge }) => (
             <SidebarMenuItem key={url}>
               <SidebarMenuButton
-                className={`h-6 text-xs ${SIDEBAR_ACTIVE_PILL}`}
-                isActive={isActive(pattern, orgParams)}
+                className={SIDEBAR_ACTIVE_PILL}
+                isActive={!team && isActive(pattern, orgParams)}
                 onClick={() => navigate({ to: url })}
                 tooltip={label}
               >
@@ -117,10 +109,9 @@ export function NavMain() {
                 <SidebarMenuButton
                   aria-expanded={recentOpen}
                   aria-label={t("navigation:sidebar.recent")}
-                  className="h-6 text-xs"
                   onClick={() => setRecentOpen(!recentOpen)}
                 >
-                  <Clock3 />
+                  <Clock />
                   <span className="min-w-0 flex-1 truncate">
                     {t("navigation:sidebar.recent")}
                   </span>
@@ -129,7 +120,7 @@ export function NavMain() {
                     data-slot="nav-trailing"
                   >
                     <span
-                      className="flex w-4 shrink-0 justify-center [&>svg]:size-4"
+                      className="flex w-4 shrink-0 justify-center [&>svg]:size-3"
                       data-testid="recent-chevron-column"
                     >
                       {recentOpen ? <ChevronDown /> : <ChevronRight />}
@@ -156,7 +147,7 @@ export function NavMain() {
                             key={page.pathname}
                           >
                             <SidebarMenuSubButton
-                              className={`h-6 text-xs ${SIDEBAR_ACTIVE_PILL}`}
+                              className={`h-7 text-ui ${SIDEBAR_ACTIVE_PILL}`}
                               isActive={isActive(page.pathname, undefined, {
                                 exact: true,
                               })}

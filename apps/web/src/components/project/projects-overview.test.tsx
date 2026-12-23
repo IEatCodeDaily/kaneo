@@ -166,6 +166,7 @@ const live = [
     name: "Scheduling rebuild",
     summary: "Installer-owned calendars",
     status: "started",
+    leadTeamId: "team-1",
     leadUserName: "Ada Lovelace",
     targetDate: "2027-03-15",
     progress: progress(3, 20),
@@ -244,6 +245,13 @@ const groupTitles = () =>
     .map((row) => row.textContent);
 
 describe("ProjectsOverview — the Ledger", () => {
+  it("narrows the list to the projects one team leads", () => {
+    render(<ProjectsOverview teamId="team-1" />);
+    expect(screen.getByText("Scheduling rebuild")).toBeInTheDocument();
+    expect(screen.queryByText("Setup wizard")).toBeNull();
+    expect(screen.getByText("1 · 0 completed")).toBeInTheDocument();
+  });
+
   it("heads the page with the live count and the status chips, All on by default", () => {
     render(<ProjectsOverview />);
 

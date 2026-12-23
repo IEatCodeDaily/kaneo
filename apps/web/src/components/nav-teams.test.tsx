@@ -1,0 +1,122 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  teams: [] as { id: string; name: string }[],
+  reposEnabled: true,
+  location: { pathname: "/", search: {} as { team?: string } },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    search,
+    ...props
+  }: React.ComponentProps<"a"> & {
+    to: string;
+    params: { organizationSlug: string };
+    search?: { team?: string };
+  }) => (
+    <a
+      {...props}
+      href={`${to.replace("$organizationSlug", params.organizationSlug)}?team=${search?.team}`}
+    />
+  ),
+  useLocation: () => state.location,
+}));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key.split(".").at(-1) }),
+  initReactI18next: { type: "3rdParty", init: () => {} },
+}));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
+  default: () => ({
+    data: { id: "org-1", slug: "acme", reposEnabled: state.reposEnabled },
+  }),
+}));
+vi.mock("@/hooks/queries/organization/use-my-teams", () => ({
+  useMyTeams: () => ({ data: state.teams }),
+}));
+vi.mock("@/components/avatar/default-avatar", () => ({
+  DefaultAvatar: () => null,
+}));
+
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { useUserPreferencesStore } from "@/store/user-preferences";
+import { NavTeams } from "./nav-teams";
+
+const show = (workEnabled = true) =>
+  render(
+    <SidebarProvider>
+      <NavTeams workEnabled={workEnabled} />
+    </SidebarProvider>,
+  );
+const links = () =>
+  screen.queryAllByRole("link").map((link) => link.getAttribute("href"));
+
+beforeEach(() => {
+  state.teams = [
+    { id: "t-1", name: "Firmware" },
+    { id: "t-2", name: "Platform" },
+  ];
+  state.reposEnabled = true;
+  state.location = {
+    pathname: "/dashboard/organization/acme/home",
+    search: {},
+  };
+});
+afterEach(() => {
+  cleanup();
+  useUserPreferencesStore.setState({ closedNavSections: [] });
+});
+
+describe("NavTeams", () => {
+  it("links each team to its own tickets, projects, boards and repos", () => {
+    show();
+    expect(links().slice(0, 4)).toEqual([
+      "/dashboard/organization/acme/my-tasks?team=t-1",
+      "/dashboard/organization/acme/projects?team=t-1",
+      "/dashboard/organization/acme?team=t-1",
+      "/dashboard/organization/acme/repo?team=t-1",
+    ]);
+    expect(links()).toHaveLength(8);
+  });
+  it("closes one team without touching the other, and remembers it", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /Firmware/ }));
+    expect(links()).toHaveLength(4);
+    cleanup();
+    show();
+    expect(screen.getByRole("button", { name: /Firmware/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(links().every((href) => href?.endsWith("team=t-2"))).toBe(true);
+  });
+  it("lights only the open team's page", () => {
+    state.location = {
+      pathname: "/dashboard/organization/acme/projects",
+      search: { team: "t-2" },
+    };
+    show();
+    expect(
+      screen
+        .getAllByRole("link")
+        .filter((link) => link.dataset.active === "true")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/dashboard/organization/acme/projects?team=t-2"]);
+  });
+  it("leaves out pages the organization has turned off", () => {
+    state.reposEnabled = false;
+    show(false);
+    expect(links()).toHaveLength(4);
+    expect(links().some((href) => /projects|repo/.test(href ?? ""))).toBe(
+      false,
+    );
+  });
+  it("shows nothing to someone who is in no team", () => {
+    state.teams = [];
+    show();
+    expect(screen.queryByText("yourTeams")).toBeNull();
+  });
+});

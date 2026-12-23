@@ -45,7 +45,7 @@ export const SIDEBAR_ROUTES = {
  * theme modes (#102's amber badge contract).
  */
 export const SIDEBAR_ACTIVE_PILL =
-  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary-soft data-[active=true]:font-semibold data-[active=true]:text-primary-soft-foreground";
+  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary-soft data-[active=true]:text-primary-soft-foreground";
 
 /**
  * The treatment for clickable SECTION HEADERS (Boards/Repos/Tables/Dashboards
@@ -119,9 +119,11 @@ export function sidebarEntryIsActive(
  * declared route patterns instead of per-file pathname surgery.
  */
 export function useSidebarActive() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   return {
     pathname,
+    /** The team a list page is narrowed to (`?team=`), if any. */
+    team: (search as { team?: string } | undefined)?.team,
     isActive: (
       pattern: string,
       expected?: Record<string, string>,

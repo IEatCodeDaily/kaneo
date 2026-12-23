@@ -246,7 +246,12 @@ function Sidebar({
       data-state={state}
       data-variant={variant}
     >
-      {rail && <div aria-hidden="true" className="w-12 shrink-0" />}
+      {/* The appbar stays put when the panel beside it slides away. */}
+      {rail && (
+        <div className="w-12 shrink-0">
+          <div className="fixed inset-y-0 left-0 z-20">{rail}</div>
+        </div>
+      )}
       {/* This is what handles the sidebar gap on desktop */}
       <div
         className={cn(
@@ -275,9 +280,9 @@ function Sidebar({
           className,
         )}
         data-slot="sidebar-container"
+        inert={state === "collapsed" && collapsible === "offcanvas"}
         {...props}
       >
-        {rail && <div className="absolute inset-y-0 right-full">{rail}</div>}
         <div
           className="flex h-full w-full flex-col border-l border-(--nav-seam) border-r border-(--line) bg-(--s-side) group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5"
           data-sidebar="sidebar"
@@ -419,7 +424,7 @@ function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
   return (
     <ul
       className={cn(
-        "flex w-full min-w-0 flex-col gap-1 group-data-[collapsible=icon]:items-center",
+        "flex w-full min-w-0 flex-col gap-px group-data-[collapsible=icon]:items-center",
         className,
       )}
       data-sidebar="menu"
@@ -441,7 +446,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg p-2 text-left outline-hidden ring-sidebar-ring transition-[width,height,padding,color,background-color,border-color] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 group-data-[collapsible=icon]:[&>*:not(svg)]:hidden",
+  "peer/menu-button flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-md p-2 text-left font-medium outline-hidden ring-sidebar-ring transition-[width,height,padding,color,background-color,border-color] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-3.5 [&>svg]:shrink-0 [&>svg]:[stroke-width:2.25] group-data-[collapsible=icon]:[&>*:not(svg)]:hidden",
   {
     defaultVariants: {
       size: "default",
@@ -449,7 +454,7 @@ const sidebarMenuButtonVariants = cva(
     },
     variants: {
       size: {
-        default: "h-11 text-sm md:h-6 md:!text-xs",
+        default: "h-11 text-sm md:h-7 md:!text-ui",
         lg: "h-10 text-sm group-data-[collapsible=icon]:p-0!",
         sm: "h-11 text-sm md:h-6 md:!text-xs",
       },

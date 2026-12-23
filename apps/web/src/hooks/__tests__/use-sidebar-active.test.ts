@@ -423,7 +423,7 @@ describe("pinned entries", () => {
 describe("shared selected treatment", () => {
   it("is a single pill constant every depth reuses", () => {
     expect(SIDEBAR_ACTIVE_PILL).toBe(
-      "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary-soft data-[active=true]:font-semibold data-[active=true]:text-primary-soft-foreground",
+      "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary-soft data-[active=true]:text-primary-soft-foreground",
     );
   });
 

@@ -12,6 +12,8 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
+import { useMyTeams } from "@/hooks/queries/organization/use-my-teams";
+import { useSidebarActive } from "@/hooks/use-sidebar-active";
 import { cn } from "@/lib/cn";
 
 type OrganizationLayoutProps = {
@@ -40,6 +42,9 @@ export default function OrganizationLayout({
   className,
 }: OrganizationLayoutProps) {
   const { data: organization } = useActiveOrganization();
+  const { team } = useSidebarActive();
+  const { data: teams } = useMyTeams(organization?.id ?? "", Boolean(team));
+  const teamName = teams?.find(({ id }) => id === team)?.name;
 
   return (
     <Layout hideMobileUserFab={hideMobileUserFab}>
@@ -66,6 +71,16 @@ export default function OrganizationLayout({
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator className="hidden sm:block" />
+                  {teamName && (
+                    <>
+                      <BreadcrumbItem className="min-w-0">
+                        <span className="block truncate text-xs font-normal text-card-foreground">
+                          {teamName}
+                        </span>
+                      </BreadcrumbItem>
+                      <BreadcrumbSeparator />
+                    </>
+                  )}
                   <BreadcrumbItem className="min-w-0">
                     <span
                       className="block truncate text-xs font-normal text-card-foreground"

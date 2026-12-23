@@ -40,6 +40,7 @@ import {
   ticketDueState,
 } from "@/lib/my-tasks-view";
 import { getPriorityIcon } from "@/lib/priority";
+import { teamSearch } from "@/lib/team-search";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 // The filter menu is board-sized; load it on demand so My Tickets (which
@@ -54,7 +55,8 @@ export const Route = createFileRoute(
   // links, exactly like the board drawer.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { taskId?: string; boardId?: string } => ({
+  ): { taskId?: string; boardId?: string; team?: string } => ({
+    ...teamSearch(search),
     taskId: typeof search.taskId === "string" ? search.taskId : undefined,
     boardId: typeof search.boardId === "string" ? search.boardId : undefined,
   }),
@@ -79,8 +81,9 @@ export function MyTasksComponent() {
   const organizationId = organization?.id ?? "";
   const day = useLocalDay();
   const navigate = useNavigate();
-  const { taskId: openTaskId, boardId: openBoardId } = Route.useSearch();
-  const [relation, setRelation] = useState<MyTasksRelation>("all");
+  const { taskId: openTaskId, boardId: openBoardId, team } = Route.useSearch();
+  const [pickedRelation, setRelation] = useState<MyTasksRelation>("all");
+  const relation = team ? "team" : pickedRelation;
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
@@ -139,6 +142,7 @@ export function MyTasksComponent() {
   // it keeps the flag state visible in the count without another round trip.
   const relationFiltered: MyTask[] = allTasks.filter(
     (task) =>
+      (!team || task.teamId === team) &&
       (!flaggedOnly || task.flagged) &&
       matchesTaskFilters(
         { ...task, userId: task.assigneeId ?? null },
@@ -178,6 +182,7 @@ export function MyTasksComponent() {
   );
   const groupedTasks = groupMyTasks(tasks, group, new Date(day));
   const locallyFiltered =
+    Boolean(team) ||
     hasActiveFilters ||
     flaggedOnly ||
     importantOnly ||
@@ -211,7 +216,8 @@ export function MyTasksComponent() {
               {t("myTasks:title")}
             </h1>
             <div className="-my-1 flex min-w-0 items-center gap-1 overflow-x-auto py-1 max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]">
-              {RELATIONS.map(({ value, labelKey }) => (
+              {/* A team page has one relation: that team's tickets. */}
+              {(team ? [] : RELATIONS).map(({ value, labelKey }) => (
                 <Button
                   key={value}
                   type="button"
@@ -518,6 +524,7 @@ export function MyTasksComponent() {
                                 search={{
                                   taskId: task.id,
                                   boardId: task.boardId,
+                                  team,
                                 }}
                                 aria-current={
                                   openTaskId === task.id ? "true" : undefined
@@ -703,7 +710,7 @@ export function MyTasksComponent() {
           taskId={openTaskId}
           boardId={openBoardId}
           organizationId={organizationId}
-          onClose={() => navigate({ to: ".", search: {} })}
+          onClose={() => navigate({ to: ".", search: { team } })}
         />
       ) : null}
     </OrganizationLayout>

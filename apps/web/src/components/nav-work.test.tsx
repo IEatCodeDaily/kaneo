@@ -1,31 +1,26 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-/**
- * KFL-378 polish pass, driven by the better-ui / better-accessibility /
- * better-colors / better-layout review skills.
- *
- * Each test pins a measured live defect:
- *  - HIGH   focus: the Settings row was a raw <button> with no
- *           focus-visible ring, so keyboard users got the browser default
- *           (outline auto 1px @ 50% alpha) which is invisible on #0a0a0b.
- *  - MEDIUM disabled placeholders leaned on opacity-50 alone (~1.9:1).
- *           better-accessibility: never rely on one channel; add a text cue.
- *  - MEDIUM group rhythm: inter-group gap measured 4px against a 4px
- *           intra-group gap. better-layout wants >= 2x separation.
- *  - LOW    icon stroke was 2px beside 12px/400 text; better-ui matches
- *           1.5px stroke to regular text weight.
- */
-
+let location: { pathname: string; search: { team?: string } };
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, ...props }: React.ComponentProps<"a"> & { to: string }) => (
+  Link: ({
+    to,
+    params: _params,
+    ...props
+  }: React.ComponentProps<"a"> & { to: string; params: unknown }) => (
     <a {...props} href={to} />
   ),
-  useMatchRoute: () => () => false,
-  useNavigate: () => vi.fn(),
-  useLocation: () => ({ pathname: "/dashboard/organization/acme/projects" }),
+  useLocation: () => location,
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),
@@ -33,9 +28,6 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
   default: () => ({ data: { id: "org-1", slug: "acme", name: "Acme" } }),
-}));
-vi.mock("./nav-projects", () => ({
-  NavProjects: () => <div data-testid="nav-projects" />,
 }));
 
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -58,44 +50,49 @@ beforeAll(() => {
   });
 });
 
-const renderWork = () =>
+const renderWork = (workEnabled = true) =>
   render(
     <SidebarProvider>
-      <NavWork />
+      <NavWork workEnabled={workEnabled} />
     </SidebarProvider>,
   );
 
+beforeEach(() => {
+  location = {
+    pathname: "/dashboard/organization/acme/projects",
+    search: {},
+  };
+});
 afterEach(cleanup);
 
 describe("sidebar polish contracts", () => {
-  it("gives disabled Work placeholders a non-colour cue and a real disabled role", () => {
+  it("lists the organization's pages as single links", () => {
     renderWork();
-    for (const label of ["Views"]) {
-      const row = screen.getByRole("button", { name: new RegExp(label) });
-      // better-accessibility: state must not be carried by opacity alone.
-      expect(row).toHaveAttribute("aria-disabled", "true");
-      expect(row.textContent).toMatch(/Soon/i);
-    }
-  });
-
-  it("opens Initiatives and Digest as links", () => {
-    renderWork();
-    expect(screen.getByRole("link", { name: /initiatives/i })).toHaveAttribute(
-      "href",
-      expect.stringContaining("/initiatives"),
-    );
-    expect(screen.getByRole("link", { name: /digest/i })).toHaveAttribute(
-      "href",
-      expect.stringContaining("/digest"),
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+      [
+        "navigation:sidebar.overview",
+        "navigation:sidebar.initiatives",
+        "navigation:sidebar.projects",
+        "navigation:sidebar.digest",
+      ],
     );
   });
 
-  it("keeps placeholder icons at the stroke weight of the label text", () => {
+  it("keeps only Overview when the Work feature is off", () => {
+    renderWork(false);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link")).toHaveTextContent("overview");
+  });
+
+  it("lights Projects, but not while the list is narrowed to a team", () => {
     renderWork();
-    const row = screen.getByRole("button", { name: /Views/ });
-    const svg = row.querySelector("svg");
-    // better-ui: 1.5px stroke beside regular (400) 12px text.
-    expect(svg?.getAttribute("stroke-width")).toBe("1.5");
+    const active = () =>
+      screen.getByRole("link", { name: /projects/ }).dataset.active;
+    expect(active()).toBe("true");
+    cleanup();
+    location = { ...location, search: { team: "t-1" } };
+    renderWork();
+    expect(active()).toBe("false");
   });
 
   it("separates sidebar groups by more than the rhythm inside them", async () => {
@@ -110,7 +107,7 @@ describe("sidebar polish contracts", () => {
     )?.[1];
     expect(contentClass).toBeDefined();
     const gapStep = Number(contentClass?.match(/(?:^|\s)gap-(\d+)/)?.[1]);
-    // rows use gap-0.5 and menus gap-1, so the group rail must exceed gap-2
+    // rows sit 1px apart, so the group rail must clearly exceed that
     expect(gapStep).toBeGreaterThanOrEqual(3);
   });
 });

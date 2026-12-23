@@ -8,6 +8,7 @@ import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { isDemoMode } from "@/constants/urls";
 import { cn } from "@/lib/cn";
@@ -30,6 +31,7 @@ type ContentProps = {
 };
 
 function LayoutHeader({ children, className }: HeaderProps) {
+  const { state } = useSidebar();
   return (
     <header
       className={cn(
@@ -39,7 +41,7 @@ function LayoutHeader({ children, className }: HeaderProps) {
       )}
     >
       <SidebarTrigger
-        className="shrink-0 md:hidden"
+        className={cn("shrink-0", state === "expanded" && "md:hidden")}
         data-testid="mobile-sidebar-toggle"
       />
       {children}

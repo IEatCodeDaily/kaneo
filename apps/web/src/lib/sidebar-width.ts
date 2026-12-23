@@ -9,6 +9,8 @@
 export const SIDEBAR_DEFAULT_WIDTH_PX = 240;
 /** Narrow enough for icon+label rows to stay usable. */
 export const SIDEBAR_MIN_WIDTH_PX = 192;
+/** Dragged narrower than this, the sidebar closes instead of sticking at the minimum. */
+const SIDEBAR_COLLAPSE_BELOW_PX = 128;
 /** Hard ceiling; the ratio clamp below usually bites first. */
 export const SIDEBAR_MAX_WIDTH_PX = 480;
 /** The sidebar may never take more than this share of the viewport. */
@@ -50,6 +52,9 @@ export function parseStoredSidebarWidth(
   }
   return clampSidebarWidth(value, viewportWidth);
 }
+
+export const shouldCollapseSidebar = (clientX: number) =>
+  clientX < SIDEBAR_COLLAPSE_BELOW_PX;
 
 /** Left-anchored sidebar: the width IS the pointer's x position. */
 export function sidebarWidthFromPointer(

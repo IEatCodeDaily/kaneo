@@ -271,6 +271,10 @@ async function seed(api) {
     name: "Platform",
     organizationId: org.id,
   });
+  await post("/auth/organization/add-team-member", {
+    teamId: team.id,
+    userId: user.id,
+  });
   await post("/agent", {
     organizationId: org.id,
     name: "Release bot",
@@ -1888,7 +1892,46 @@ for (const [shot, prefs, act] of [
       await page.waitForTimeout(400);
     },
   ],
-  ["rail--desktop-dark.png", { sidebarDefaultOpen: false }, async () => {}],
+  [
+    // KFL-443: dragging the edge far left closes the panel and leaves the
+    // appbar; the header's button brings the panel back at its old width.
+    "rail--desktop-dark.png",
+    {},
+    async (page) => {
+      const panel = page.locator('[data-slot="sidebar-container"]');
+      const expand = page.getByTestId("mobile-sidebar-toggle").first();
+      const before = await panel.boundingBox();
+      const collapse = async () => {
+        const grip = await page
+          .getByTestId("sidebar-resize-handle")
+          .boundingBox();
+        await page.mouse.move(grip.x + 3, 400);
+        await page.mouse.down();
+        await page.mouse.move(grip.x - 60, 400, { steps: 4 });
+        await page.mouse.move(110, 400, { steps: 6 });
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+      };
+      if (await expand.isVisible())
+        throw new Error("expand button shows while the sidebar is open");
+      await collapse();
+      const closed = await panel.boundingBox();
+      if (closed.x + closed.width > 1)
+        throw new Error(`panel still on screen ${JSON.stringify(closed)}`);
+      if (!(await page.getByRole("navigation", { name: "Appbar" }).isVisible()))
+        throw new Error("appbar left with the panel");
+      await expand.click();
+      await page.waitForTimeout(400);
+      const after = await panel.boundingBox();
+      if (after.x !== before.x || after.width !== before.width)
+        throw new Error(
+          `reopened at ${after.x}+${after.width}, was ${before.x}+${before.width}`,
+        );
+      await collapse();
+      if (!(await expand.isVisible()))
+        throw new Error("no expand button in the header");
+    },
+  ],
 ]) {
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -1921,35 +1964,13 @@ for (const [shot, prefs, act] of [
   const m = await page.evaluate(() => {
     const b = document.querySelector('[aria-label="Open profile menu"]');
     const r = b?.getBoundingClientRect();
-    // rail axis (design v3 §4): centre x of every visible control in the collapsed sidebar
-    const rail = document.querySelector(
-      '[data-state="collapsed"] [data-sidebar="sidebar"]',
-    );
-    const xs = rail
-      ? [...rail.querySelectorAll("button, a")]
-          .map((el) => el.getBoundingClientRect())
-          .filter((q) => q.width > 0 && q.height > 0)
-          .map((q) => Math.round(q.left + q.width / 2))
-      : [];
-    const offAxis = rail
-      ? [...rail.querySelectorAll("button, a")]
-          .filter((el) => el.getBoundingClientRect().width > 0)
-          .map((el) => {
-            const q = el.getBoundingClientRect();
-            return `${Math.round(q.left + q.width / 2)}:${Math.round(q.width)}x${Math.round(q.height)}:${el.getAttribute("aria-label") ?? el.getAttribute("data-testid") ?? el.textContent?.trim().slice(0, 12)}`;
-          })
-      : [];
     return {
       account_trigger: r
         ? `${Math.round(r.width)}x${Math.round(r.height)}`
         : null,
-      rail_axis: xs.length ? [...new Set(xs)].sort((a, b) => a - b) : undefined,
-      rail_controls: offAxis.length ? offAxis : undefined,
     };
   });
   if (!m.account_trigger) fails.push("account trigger missing");
-  if (m.rail_axis && m.rail_axis.at(-1) - m.rail_axis[0] > 2)
-    fails.push(`rail controls off one axis: centres ${m.rail_axis.join(",")}`);
   await page.screenshot({ path: join(OUT, shot) });
   checks[shot] = { fails, ...m };
   console.log(

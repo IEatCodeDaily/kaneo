@@ -1,79 +1,60 @@
-import { Link, useMatchRoute } from "@tanstack/react-router";
-import { BarChart3, Eye, Goal } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Box, ChartNoAxesColumn, Flag, House } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { NavSection } from "@/components/sidebar/nav-section";
 import {
-  SidebarGroup,
-  SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
-import { SIDEBAR_ACTIVE_PILL } from "@/hooks/use-sidebar-active";
-import { NavProjects } from "./nav-projects";
+import {
+  SIDEBAR_ACTIVE_PILL,
+  SIDEBAR_ROUTES,
+  useSidebarActive,
+} from "@/hooks/use-sidebar-active";
 
-const pages = [
-  {
-    key: "initiatives",
-    to: "/dashboard/organization/$organizationSlug/initiatives",
-    icon: Goal,
-  },
-  {
-    key: "digest",
-    to: "/dashboard/organization/$organizationSlug/digest",
-    icon: BarChart3,
-  },
+const PAGES = [
+  { key: "overview", to: SIDEBAR_ROUTES.home, icon: House },
+  { key: "initiatives", to: SIDEBAR_ROUTES.initiatives, icon: Flag },
+  { key: "projects", to: SIDEBAR_ROUTES.projects, icon: Box },
+  { key: "digest", to: SIDEBAR_ROUTES.digest, icon: ChartNoAxesColumn },
 ] as const;
 
-export function NavWork() {
+/** Pages about the whole organization. Without the Work feature only Overview is left. */
+export function NavWork({ workEnabled }: { workEnabled: boolean }) {
   const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
-  const matchRoute = useMatchRoute();
+  const { isActive, team } = useSidebarActive();
   const { isMobile, setOpenMobile } = useSidebar();
   if (!organization) return null;
   const params = { organizationSlug: organization.slug };
   return (
-    <>
-      <SidebarGroup className="p-2 pb-0">
-        <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            {pages.map(({ key, to, icon: Icon }) => (
-              <SidebarMenuItem key={key}>
-                <SidebarMenuButton
-                  render={
-                    <Link
-                      to={to}
-                      params={params}
-                      onClick={() => isMobile && setOpenMobile(false)}
-                    />
-                  }
-                  isActive={Boolean(matchRoute({ to, params, fuzzy: true }))}
-                  className={`h-7 text-xs ${SIDEBAR_ACTIVE_PILL}`}
-                  tooltip={t(`work:${key}`)}
-                >
-                  <Icon strokeWidth={1.5} />
-                  <span>{t(`work:${key}`)}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-            <SidebarMenuItem>
+    <NavSection id="workspace" label={t("navigation:sidebar.workspace")}>
+      <SidebarMenu>
+        {PAGES.filter(({ key }) => workEnabled || key === "overview").map(
+          ({ key, to, icon: Icon }) => (
+            <SidebarMenuItem key={key}>
               <SidebarMenuButton
-                aria-disabled="true"
-                className="h-7 text-xs opacity-60"
-                tooltip={`Views — ${t("navigation:sidebar.comingSoon")}`}
+                className={SIDEBAR_ACTIVE_PILL}
+                // A team's own page lights the row under that team instead.
+                isActive={!team && isActive(to, params)}
+                render={
+                  <Link
+                    to={to}
+                    params={params}
+                    onClick={() => isMobile && setOpenMobile(false)}
+                  />
+                }
               >
-                <Eye strokeWidth={1.5} />
-                <span className="flex-1">Views</span>
-                <span className="rounded-sm bg-sidebar-accent px-1 text-xs text-sidebar-accent-foreground uppercase tracking-wide">
-                  {t("navigation:sidebar.soon")}
-                </span>
+                <Icon />
+                <span>{t(`navigation:sidebar.${key}`)}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-      <NavProjects />
-    </>
+          ),
+        )}
+      </SidebarMenu>
+    </NavSection>
   );
 }

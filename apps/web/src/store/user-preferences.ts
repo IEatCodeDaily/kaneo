@@ -144,12 +144,9 @@ type UserPreferencesStore = {
   setRecentPageLimit: (limit: number) => void;
   recentOpen: boolean;
   setRecentOpen: (open: boolean) => void;
-  hiddenProjectIds: string[];
-  setProjectSidebarVisibility: (
-    userId: string,
-    projectId: string,
-    visible: boolean,
-  ) => void;
+  /** Home sidebar groups the user closed; everything is open by default. */
+  closedNavSections: string[];
+  toggleNavSection: (id: string) => void;
 };
 
 export const useUserPreferencesStore = create<UserPreferencesStore>()(
@@ -356,16 +353,13 @@ export const useUserPreferencesStore = create<UserPreferencesStore>()(
         set({ recentPageLimit: Math.min(10, Math.max(2, limit)) }),
       recentOpen: true,
       setRecentOpen: (recentOpen) => set({ recentOpen }),
-      hiddenProjectIds: [],
-      setProjectSidebarVisibility: (userId, projectId, visible) =>
-        set((state) => {
-          const key = `${userId}:${projectId}`;
-          return {
-            hiddenProjectIds: visible
-              ? state.hiddenProjectIds.filter((id) => id !== key)
-              : Array.from(new Set([...state.hiddenProjectIds, key])),
-          };
-        }),
+      closedNavSections: [],
+      toggleNavSection: (id) =>
+        set(({ closedNavSections: closed }) => ({
+          closedNavSections: closed.includes(id)
+            ? closed.filter((other) => other !== id)
+            : [...closed, id],
+        })),
     }),
     {
       name: "user-preferences",

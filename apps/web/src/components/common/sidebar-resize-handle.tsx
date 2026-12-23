@@ -4,6 +4,8 @@ import { cn } from "@/lib/cn";
 import {
   clampSidebarWidth,
   parseStoredSidebarWidth,
+  SIDEBAR_MIN_WIDTH_PX,
+  shouldCollapseSidebar,
   sidebarWidthFromPointer,
 } from "@/lib/sidebar-width";
 import { useUserPreferencesStore } from "@/store/user-preferences";
@@ -40,7 +42,7 @@ export function useSidebarWidth() {
 }
 
 export function SidebarResizeHandle() {
-  const { state, isMobile } = useSidebar();
+  const { state, isMobile, setOpen } = useSidebar();
   const setSidebarWidth = useUserPreferencesStore((s) => s.setSidebarWidth);
   const [dragging, setDragging] = useState(false);
   // Live width during the drag; persisted only on pointer-up.
@@ -63,8 +65,22 @@ export function SidebarResizeHandle() {
         event.currentTarget
           .closest('[data-slot="sidebar-container"]')
           ?.getBoundingClientRect().left ?? 0;
+      const widthBefore =
+        provider?.style.getPropertyValue("--sidebar-width") ?? "";
+      let collapsed = false;
 
       const onMove = (move: PointerEvent) => {
+        const collapse = shouldCollapseSidebar(move.clientX - left);
+        if (collapse !== collapsed) {
+          collapsed = collapse;
+          setOpen(!collapse);
+        }
+        if (collapse) {
+          // Reopening later restores the width from before this drag.
+          liveWidthRef.current = null;
+          provider?.style.setProperty("--sidebar-width", widthBefore);
+          return;
+        }
         const width = sidebarWidthFromPointer(
           move.clientX - left,
           window.innerWidth,
@@ -89,10 +105,10 @@ export function SidebarResizeHandle() {
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    [setSidebarWidth],
+    [setOpen, setSidebarWidth],
   );
 
-  // No resize affordance on mobile (sheet) or when collapsed to icons.
+  // No resize affordance on mobile (sheet) or when collapsed.
   if (isMobile || state === "collapsed") return null;
 
   return (
@@ -116,6 +132,10 @@ export function SidebarResizeHandle() {
             ?.getBoundingClientRect().width ?? 240;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
+          if (event.key === "ArrowLeft" && current <= SIDEBAR_MIN_WIDTH_PX) {
+            setOpen(false);
+            return;
+          }
           const delta = event.key === "ArrowRight" ? step : -step;
           setSidebarWidth(
             clampSidebarWidth(current + delta, window.innerWidth),

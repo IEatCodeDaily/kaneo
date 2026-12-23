@@ -47,6 +47,7 @@ import useDeleteRepo from "@/hooks/mutations/repo/use-delete-repo";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import useGetRepos from "@/hooks/queries/repo/use-get-repos";
 import { formatDateMedium } from "@/lib/format";
+import { teamSearch } from "@/lib/team-search";
 import { toast } from "@/lib/toast";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
@@ -54,6 +55,7 @@ export const Route = createFileRoute(
   "/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/",
 )({
   component: RouteComponent,
+  validateSearch: teamSearch,
 });
 
 function RouteComponent() {
@@ -62,7 +64,11 @@ function RouteComponent() {
   const { data: organization } = useActiveOrganization();
   const organizationId = organization?.id ?? "";
   const navigate = useNavigate();
-  const { data: repos, isLoading } = useGetRepos({ organizationId });
+  const { team } = Route.useSearch();
+  const { data: repos, isLoading } = useGetRepos({
+    organizationId,
+    teamId: team,
+  });
   const { user } = useAuth();
 
   const resyncRepo = useMutation({
