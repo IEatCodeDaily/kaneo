@@ -797,7 +797,8 @@ export default function TaskResources({
             // A pasted Kaneo URL's id must not surface: title, else a
             // readable fallback for internal links, else the URL as before.
             const label =
-              link.title || (isInternalUrl(link.url) ? "Stellarc link" : link.url);
+              link.title ||
+              (isInternalUrl(link.url) ? "Stellarc link" : link.url);
             return (
               <div
                 className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60"

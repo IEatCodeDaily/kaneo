@@ -199,7 +199,8 @@ function buildDeliveryContent(notification: {
     default:
       return {
         title: notification.title ?? "New Stellarc notification",
-        body: notification.content ?? "You have a new notification in Stellarc.",
+        body:
+          notification.content ?? "You have a new notification in Stellarc.",
       };
   }
 }

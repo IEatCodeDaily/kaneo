@@ -185,8 +185,8 @@ export function AccountGithubConnection() {
           <CardHeader>
             <CardTitle>Connect your GitHub account</CardTitle>
             <CardDescription>
-              Authorize Stellarc with the GitHub account it should act as for you.
-              You will be redirected to GitHub to review the requested
+              Authorize Stellarc with the GitHub account it should act as for
+              you. You will be redirected to GitHub to review the requested
               permissions.
             </CardDescription>
           </CardHeader>
