@@ -4392,11 +4392,12 @@ const OVERLAY_STATES = [
       header_h: 44,
     },
   ],
-  // KFL-444 Customize Home: the dialog on a Home page, and a sidebar whose
-  // saved layout hides one row and swaps two. The dialog rides the overlay
-  // states (want pins the 400px size-sm geometry); the plain sidebar state
-  // wants no overlay geometry, so its want is empty and only the interaction
-  // assertions + the screenshot matter.
+  // KFL-444 Customize Home: the dialog on a Home page (dark, light, phone —
+  // pristine opens, so the want pins the 400px size-sm geometry), a keyboard
+  // reorder interaction state, and a sidebar whose saved layout hides one row
+  // and swaps two. The interaction states want no overlay geometry: the
+  // dragged row keeps its transform through the shot, which would dirty the
+  // measurements the pristine states already pin.
   ...[
     ["desktop-dark", "dark", DESKTOP],
     ["desktop-light", "light", DESKTOP],
@@ -4429,68 +4430,75 @@ const OVERLAY_STATES = [
           .count())
       )
         throw new Error("Missing Reset to default");
-      if (suffix === "desktop-dark") {
-        // Keyboard reorder: grab the first grip, move it down one row, drop.
-        const readLabels = () =>
-          popup
-            .getByRole("switch")
-            .evaluateAll((els) =>
-              els.map((el) => el.getAttribute("aria-label") ?? ""),
-            );
-        const moved = (labels) =>
-          labels.indexOf("Show Inbox") > labels.indexOf("Show My Tickets");
-        const grip = popup.getByRole("button", { name: "Reorder Inbox" });
-        await grip.focus();
-        await grip.press(" ");
-        await p.waitForTimeout(200);
-        // Dump the mid-drag state: proves whether dnd-kit picked the item up.
-        const duringDrag = await p.evaluate(() => ({
-          liveRegions: [...document.querySelectorAll("[aria-live]")]
-            .map((el) => el.textContent?.trim())
-            .filter(Boolean),
-          instructions: [
-            ...document.querySelectorAll('[id^="DndDescribedBy"]'),
-          ].map((el) => el.textContent?.slice(0, 90)),
-          grabbed: [...document.querySelectorAll('[aria-grabbed="true"]')].map(
-            (el) => el.getAttribute("aria-label"),
-          ),
-        }));
-        await p.keyboard.press("ArrowDown");
-        await p.waitForTimeout(150);
-        await p.keyboard.press("ArrowDown");
-        await p.waitForTimeout(150);
-        await p.keyboard.press(" ");
-        await p.waitForTimeout(500);
-        let labels = await readLabels();
-        if (!moved(labels)) {
-          console.log(
-            "KEYBOARD-REORDER-DUMP",
-            JSON.stringify(duringDrag),
-            JSON.stringify(labels),
-          );
-          // Pointer drag on the same grip: the primary reorder interaction.
-          const box = await grip.boundingBox();
-          if (!box) throw new Error("grip has no box");
-          await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-          await p.mouse.down();
-          await p.mouse.move(box.x + box.width / 2, box.y + box.height + 40, {
-            steps: 10,
-          });
-          await p.mouse.up();
-          await p.waitForTimeout(500);
-          labels = await readLabels();
-        }
-        if (!moved(labels))
-          throw new Error(
-            `neither keyboard nor pointer reorder moved Inbox below My Tickets (mid-drag: ${JSON.stringify(duringDrag)}); labels: ${JSON.stringify(labels)}`,
-          );
-        await p.waitForTimeout(400);
-      }
     },
     viewport.width === 390
       ? { ...GUTTER, footer_inset: 16, width: 390 }
       : { ...GUTTER, footer_inset: 16, width: 400, header_h: 44, footer_h: 52 },
   ]),
+  [
+    "home-customize-keyboard--desktop-dark",
+    "dark",
+    DESKTOP,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      await p.getByRole("button", { name: "Customize sidebar" }).click();
+      const popup = p
+        .locator('[data-slot="dialog-popup"]', { hasText: "Reset to default" })
+        .first();
+      await popup.waitFor();
+      // Keyboard reorder: grab the first grip, move it down a row, drop.
+      const readLabels = () =>
+        popup
+          .getByRole("switch")
+          .evaluateAll((els) =>
+            els.map((el) => el.getAttribute("aria-label") ?? ""),
+          );
+      const moved = (labels) =>
+        labels.indexOf("Show Inbox") > labels.indexOf("Show My Tickets");
+      const grip = popup.getByRole("button", { name: "Reorder Inbox" });
+      await grip.focus();
+      await grip.press(" ");
+      await p.waitForTimeout(200);
+      // Dump the mid-drag state: proves whether dnd-kit picked the item up.
+      const duringDrag = await p.evaluate(() => ({
+        liveRegions: [...document.querySelectorAll("[aria-live]")]
+          .map((el) => el.textContent?.trim())
+          .filter(Boolean),
+        grabbed: [...document.querySelectorAll('[aria-grabbed="true"]')].map(
+          (el) => el.getAttribute("aria-label"),
+        ),
+      }));
+      await p.keyboard.press("ArrowDown");
+      await p.waitForTimeout(200);
+      await p.keyboard.press(" ");
+      await p.waitForTimeout(500);
+      let labels = await readLabels();
+      if (!moved(labels)) {
+        console.log(
+          "KEYBOARD-REORDER-DUMP",
+          JSON.stringify(duringDrag),
+          JSON.stringify(labels),
+        );
+        // Pointer drag on the same grip: the primary reorder interaction.
+        const box = await grip.boundingBox();
+        if (!box) throw new Error("grip has no box");
+        await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await p.mouse.down();
+        await p.mouse.move(box.x + box.width / 2, box.y + box.height + 40, {
+          steps: 10,
+        });
+        await p.mouse.up();
+        await p.waitForTimeout(500);
+        labels = await readLabels();
+      }
+      if (!moved(labels))
+        throw new Error(
+          `neither keyboard nor pointer reorder moved Inbox below My Tickets (mid-drag: ${JSON.stringify(duringDrag)}); labels: ${JSON.stringify(labels)}`,
+        );
+    },
+    {},
+  ],
   [
     "home-sidebar-custom--desktop-dark",
     "dark",
