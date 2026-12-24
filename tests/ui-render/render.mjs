@@ -4947,7 +4947,7 @@ if (pages.board) {
         fails.push(`appbar search shortcut ${hint}`);
       await appbarSearch.click();
       await page
-        .waitForURL("**/search", { timeout: 5000 })
+        .waitForURL("**/search?*", { timeout: 5000 })
         .catch(() =>
           fails.push(`appbar Search did not open the page: ${page.url()}`),
         );
