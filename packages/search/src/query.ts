@@ -76,7 +76,7 @@ function listValues(name: SearchFilter, raw: string): string[] | undefined {
   return values;
 }
 
-const DATE_PATTERN = /^(updated|created):([<>])(\d+)d$/i;
+const DATE_PATTERN = /^(updated|created):([<>])(\d{1,5})d$/i;
 
 /** Quoted values support column/member names with spaces. Unknown syntax stays text. */
 export function parseSearchQuery(query: string) {
@@ -91,7 +91,7 @@ export function parseSearchQuery(query: string) {
     const date = token.match(DATE_PATTERN);
     if (date) {
       const days = Number(date[3]);
-      if (days > 0 && Number.isSafeInteger(days)) {
+      if (days > 0) {
         dates[date[1]?.toLowerCase() as "updated" | "created"] = {
           op: date[2] as "<" | ">",
           days,

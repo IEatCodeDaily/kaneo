@@ -95,6 +95,8 @@ describe("search query", () => {
         "updated:7d updated:<7w updated:<0d -foo:bar -updated:<7d",
       ).text,
     ).toBe("updated:7d updated:<7w updated:<0d -foo:bar -updated:<7d");
+    // More days than a Date can go back would crash the search.
+    expect(parseSearchQuery("updated:<999999999d").dates).toEqual({});
     expect(parseSearchQuery("label:,").text).toBe("label:,");
     expect(parseSearchQuery("-is:maybe").text).toBe("-is:maybe");
   });
