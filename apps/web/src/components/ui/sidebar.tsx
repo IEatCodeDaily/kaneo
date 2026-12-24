@@ -271,8 +271,8 @@ function Sidebar({
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
           // Adjust the padding for floating and inset variants. Inset (KFL-422) takes
-          // no ring: the navigation's plane runs edge to edge, its seam on the appbar
-          // and its hairline on the field (the mock's .side).
+          // no ring: the navigation's plane runs edge to edge, its seam on the appbar.
+          // The page's own rounded border is the only line on the other side.
           variant === "floating" || variant === "inset"
             ? `${variant === "floating" ? "p-2 " : ""}group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+2px)]`
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
@@ -284,7 +284,7 @@ function Sidebar({
         {...props}
       >
         <div
-          className="flex h-full w-full flex-col border-l border-(--nav-seam) border-r border-(--line) bg-(--s-side) group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5"
+          className="flex h-full w-full flex-col border-l border-(--nav-seam) bg-(--s-side) group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5"
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
         >

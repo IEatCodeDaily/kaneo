@@ -5192,6 +5192,48 @@ for (const [preset, mode, tag, appearance] of [
     const palette = await page.evaluate(themeContrast);
     if (palette.buttonContrast < 4.5 || palette.mutedContrast < 4.5)
       throw new Error(`palette contrast ${JSON.stringify(palette)}`);
+    if (!appearance && mode === "dark") {
+      // KFL-443: navigation < page < row hover and popups, in every preset.
+      const planes = await page.evaluate(() => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        const inset = document.querySelector('[data-slot="sidebar-inset"]');
+        const paint = (parent, color, className = "") => {
+          const el = document.createElement("div");
+          el.className = className;
+          if (color) el.style.backgroundColor = `var(${color})`;
+          parent.append(el);
+          ctx.fillStyle = getComputedStyle(el).backgroundColor;
+          el.remove();
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].map((v) => {
+            const c = v / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const card = paint(inset, "--card");
+        return {
+          nav: paint(document.body, "--sidebar"),
+          page: paint(inset, "--background"),
+          hover: paint(inset, "--row-hover"),
+          selected: paint(inset, "--row-selected"),
+          popup: paint(document.body, null, "bg-popover"),
+          cardText: (paint(inset, "--muted-foreground") + 0.05) / (card + 0.05),
+          line: getComputedStyle(
+            document.querySelector('[data-slot="sidebar-inner"]'),
+          ).borderRightWidth,
+        };
+      });
+      if (
+        planes.nav >= planes.page ||
+        planes.page >= planes.hover ||
+        planes.page >= planes.selected ||
+        planes.page >= planes.popup ||
+        planes.cardText < 4.5 ||
+        planes.line !== "0px"
+      )
+        throw new Error(`dark planes ${JSON.stringify(planes)}`);
+    }
     if (appearance) {
       const cards = await page
         .locator('[data-testid^="preset-"]')
