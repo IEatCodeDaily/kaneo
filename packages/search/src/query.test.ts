@@ -91,8 +91,9 @@ describe("search query", () => {
 
   it("keeps malformed dates and unknown exclusions as plain text", () => {
     expect(
-      parseSearchQuery("updated:7d updated:<7w updated:<0d -foo:bar -updated:<7d")
-        .text,
+      parseSearchQuery(
+        "updated:7d updated:<7w updated:<0d -foo:bar -updated:<7d",
+      ).text,
     ).toBe("updated:7d updated:<7w updated:<0d -foo:bar -updated:<7d");
     expect(parseSearchQuery("label:,").text).toBe("label:,");
     expect(parseSearchQuery("-is:maybe").text).toBe("-is:maybe");

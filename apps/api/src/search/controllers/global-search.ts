@@ -14,8 +14,8 @@ import {
   notInArray,
   or,
   type SQL,
-  sql,
   type SQLWrapper,
+  sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
 import {
@@ -283,8 +283,12 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
       ? [inArray(taskTable.priority, filters.priority)]
       : []),
     ...(filters.label ?? []).map(labelCondition),
-    ...(dates.updated ? [dateCondition(taskTable.updatedAt, dates.updated)] : []),
-    ...(dates.created ? [dateCondition(taskTable.createdAt, dates.created)] : []),
+    ...(dates.updated
+      ? [dateCondition(taskTable.updatedAt, dates.updated)]
+      : []),
+    ...(dates.created
+      ? [dateCondition(taskTable.createdAt, dates.created)]
+      : []),
     // Exclusions: none of the listed values. Nullable columns keep NULL rows
     // (an unassigned ticket is not excluded by -assignee:me).
     ...(exclude.board ?? []).map((slug) => not(boardCondition(slug))),
@@ -755,7 +759,10 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
               ? [
                   or(
                     ...filters.is.map((state) =>
-                      eq(repoIssueTable.state, state === "open" ? "open" : "closed"),
+                      eq(
+                        repoIssueTable.state,
+                        state === "open" ? "open" : "closed",
+                      ),
                     ),
                   ),
                 ]
