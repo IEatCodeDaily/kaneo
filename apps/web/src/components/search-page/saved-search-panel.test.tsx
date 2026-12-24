@@ -2,6 +2,7 @@ import "@/test/no-animations";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import type { SavedSearch } from "@/fetchers/search/search-page";
 
 const { navigate, deleteSpy } = vi.hoisted(() => ({
@@ -51,6 +52,13 @@ vi.mock("@/components/search-page/save-search-form", () => ({
 
 import { SavedSearchPanel } from "./saved-search-panel";
 
+const renderPanel = () =>
+  render(
+    <SidebarProvider>
+      <SavedSearchPanel />
+    </SidebarProvider>,
+  );
+
 const mine: SavedSearch = {
   id: "s1",
   name: "My open bugs",
@@ -91,7 +99,7 @@ afterEach(() => {
 describe("SavedSearchPanel", () => {
   it("groups rows into mine, team and everyone sections; hides empty ones", () => {
     searches = [mine, teamShare, orgShare];
-    render(<SavedSearchPanel />);
+    renderPanel();
     expect(
       screen.getByText("organization:search.yourSavedSearches"),
     ).toBeInTheDocument();
@@ -108,7 +116,7 @@ describe("SavedSearchPanel", () => {
 
   it("hides sections that have no rows", () => {
     searches = [teamShare];
-    render(<SavedSearchPanel />);
+    renderPanel();
     expect(
       screen.queryByText("organization:search.yourSavedSearches"),
     ).toBeNull();
@@ -119,7 +127,7 @@ describe("SavedSearchPanel", () => {
 
   it("runs a saved search and a new search through the URL", () => {
     searches = [mine];
-    render(<SavedSearchPanel />);
+    renderPanel();
     fireEvent.click(screen.getByText("My open bugs"));
     expect(navigate).toHaveBeenCalledWith({
       to: "/dashboard/organization/$organizationSlug/search",
@@ -137,7 +145,7 @@ describe("SavedSearchPanel", () => {
   it("marks the row whose query is in the URL as active", () => {
     searches = [mine, orgShare];
     locationSearch = { q: "is:open priority:urgent" };
-    render(<SavedSearchPanel />);
+    renderPanel();
     const active = screen.getByText("Urgent everywhere").closest("button");
     const idle = screen.getByText("My open bugs").closest("button");
     expect(active).toHaveAttribute("data-active", "true");
@@ -146,7 +154,7 @@ describe("SavedSearchPanel", () => {
 
   it("shows the row menu only where canEdit is true", () => {
     searches = [mine, teamShare];
-    render(<SavedSearchPanel />);
+    renderPanel();
     const menus = screen.getAllByRole("button", {
       name: /organization:search.rowMenu/,
     });
@@ -159,7 +167,7 @@ describe("SavedSearchPanel", () => {
 
   it("deletes a private search without asking", async () => {
     searches = [mine];
-    render(<SavedSearchPanel />);
+    renderPanel();
     fireEvent.click(
       screen.getByRole("button", { name: /organization:search.rowMenu/ }),
     );
@@ -175,7 +183,7 @@ describe("SavedSearchPanel", () => {
 
   it("confirms before deleting a shared search", async () => {
     searches = [orgShare];
-    render(<SavedSearchPanel />);
+    renderPanel();
     fireEvent.click(
       screen.getByRole("button", { name: /organization:search.rowMenu/ }),
     );
@@ -198,7 +206,7 @@ describe("SavedSearchPanel", () => {
 
   it("opens the rename/share dialog from the row menu", async () => {
     searches = [mine];
-    render(<SavedSearchPanel />);
+    renderPanel();
     fireEvent.click(
       screen.getByRole("button", { name: /organization:search.rowMenu/ }),
     );

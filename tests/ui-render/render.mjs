@@ -616,7 +616,7 @@ let pages = {
   ticket: `/dashboard/${slug}/tickets/KFL-1`,
   // Search page (KFL-445): with results and chips from the query, and the
   // nothing-typed empty state. The menus open in interaction states below.
-  search: `/dashboard/organization/${slug}/search?q=${encodeURIComponent("is:open priority:high,urgent")}`,
+  search: `/dashboard/organization/${slug}/search?q=${encodeURIComponent("is:open priority:high")}`,
   "search-empty": `/dashboard/organization/${slug}/search`,
   settings: "/dashboard/settings/account/authentication",
   // Status model: Status settings grouped by type, and the Backlog page whose
@@ -2087,7 +2087,7 @@ if (pages.search) {
       [
         "search-filter-menu",
         async (page) => {
-          await page.getByRole("button", { name: "high, urgent" }).click();
+          await page.getByRole("button", { name: "high", exact: true }).click();
           await page.getByRole("menuitemcheckbox", { name: "High" }).waitFor();
         },
       ],
@@ -4937,12 +4937,21 @@ if (pages.board) {
     await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
     const fails = [];
     if (tag === "desktop") {
-      const hint = await page
+      // KFL-445: the app bar Search opens the search page; the palette keeps
+      // Ctrl/Cmd K (verified below), so the button no longer advertises it.
+      const appbarSearch = page
         .getByRole("navigation", { name: "Appbar" })
-        .getByRole("button", { name: "Search", exact: true })
-        .getAttribute("title");
-      if (!/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
+        .getByRole("button", { name: "Search", exact: true });
+      const hint = await appbarSearch.getAttribute("title");
+      if (/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
         fails.push(`appbar search shortcut ${hint}`);
+      await appbarSearch.click();
+      await page
+        .waitForURL("**/search", { timeout: 5000 })
+        .catch(() =>
+          fails.push(`appbar Search did not open the page: ${page.url()}`),
+        );
+      await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
     }
     await page.keyboard.press("/");
     const popup = page.locator('[data-slot="command-dialog-popup"]');

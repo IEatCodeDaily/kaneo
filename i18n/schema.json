@@ -12938,16 +12938,25 @@
             "dateWithin_other": {
               "type": "string"
             },
+            "dateWithin": {
+              "type": "string"
+            },
             "dateOlder_one": {
               "type": "string"
             },
             "dateOlder_other": {
               "type": "string"
             },
+            "dateOlder": {
+              "type": "string"
+            },
             "resultsCount_one": {
               "type": "string"
             },
             "resultsCount_other": {
+              "type": "string"
+            },
+            "resultsCount": {
               "type": "string"
             },
             "resultsOverflow": {
@@ -13022,10 +13031,13 @@
             "valueNone",
             "dateWithin_one",
             "dateWithin_other",
+            "dateWithin",
             "dateOlder_one",
             "dateOlder_other",
+            "dateOlder",
             "resultsCount_one",
             "resultsCount_other",
+            "resultsCount",
             "resultsOverflow",
             "bestMatch",
             "emptyTitle",
