@@ -2444,7 +2444,8 @@ input:-webkit-autofill:active {
 .dark[data-theme="graphite"] {
   --lift: 95%;
 }
-.dark :is([data-slot="sidebar-inset"], .bg-popover) {
+/* The phone drawer is a popup too, but it holds the navigation. */
+.dark :is([data-slot="sidebar-inset"], .bg-popover:not([data-mobile])) {
   --background: var(--s-field);
   --card: var(--field-card);
   --popover: var(--field-popover);
@@ -2453,6 +2454,9 @@ input:-webkit-autofill:active {
   --secondary: var(--field-secondary);
   --border: var(--field-border);
   --row-selected: var(--field-row-selected);
+  /* Cards on settings and ticket panels are painted with the sidebar colour. */
+  --sidebar: var(--field-card);
+  --sidebar-accent: var(--field-accent);
   --s-panel: var(--field-card);
   --line: var(--field-border);
   --row-hover: color-mix(in srgb, var(--foreground) 4%, var(--background));

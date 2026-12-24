@@ -5215,6 +5215,7 @@ for (const [preset, mode, tag, appearance] of [
         return {
           nav: paint(document.body, "--sidebar"),
           page: paint(inset, "--background"),
+          panel: paint(inset, "--sidebar"),
           hover: paint(inset, "--row-hover"),
           selected: paint(inset, "--row-selected"),
           popup: paint(document.body, null, "bg-popover"),
@@ -5226,6 +5227,7 @@ for (const [preset, mode, tag, appearance] of [
       });
       if (
         planes.nav >= planes.page ||
+        planes.page >= planes.panel ||
         planes.page >= planes.hover ||
         planes.page >= planes.selected ||
         planes.page >= planes.popup ||
