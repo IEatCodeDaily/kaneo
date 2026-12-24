@@ -58,9 +58,9 @@ async function seed(api) {
     slug: "KFL",
   });
   const tasks = [];
-  for (const [title, status, priority] of [
-    ["Filter housing leak on line 2", "in-progress", "high"],
-    ["QC retry policy for failed batches", "to-do", "medium"],
+  for (const [title, status, priority, assign] of [
+    ["Filter housing leak on line 2", "in-progress", "high", true],
+    ["QC retry policy for failed batches", "to-do", "medium", true],
     ["Gasket torque checklist", "in-review", "low"],
     ["Supplier audit notes", "done", "no-priority"],
     // A ticket parked in the seeded Canceled lane: exercises the closed lane.
@@ -78,8 +78,23 @@ async function seed(api) {
           : "seeded",
         status,
         priority,
+        // KFL-445: the search page draws the assignee's avatar.
+        ...(assign ? { userId: user.id } : {}),
       }),
     );
+  // KFL-445: labels on the first rows, so the search page draws label chips.
+  await post("/label", {
+    name: "bug",
+    color: "red",
+    taskId: tasks[0].id,
+    organizationId: org.id,
+  });
+  await post("/label", {
+    name: "pilot",
+    color: "teal",
+    taskId: tasks[1].id,
+    organizationId: org.id,
+  });
   const tbl = await post(`/data-table/organization/${org.id}`, {
     name: "Pilot batch log",
   });
@@ -281,11 +296,52 @@ async function seed(api) {
     permissions: { board: ["read"] },
   });
 
+  // KFL-445: saved searches for the Search side panel (one per scope). The
+  // endpoint lands with feat/search-api; until that merges the panel stays
+  // empty and the page still renders (empty sections are hidden).
+  let savedSearchesSeeded = false;
+  try {
+    await post("/saved-search", {
+      organizationId: org.id,
+      name: "My open bugs",
+      query: "is:open label:bug",
+      scope: "me",
+    });
+    await post("/saved-search", {
+      organizationId: org.id,
+      name: "Changed this week",
+      query: "updated:<7d",
+      scope: "team",
+      teamId: team.id,
+    });
+    await post("/saved-search", {
+      organizationId: org.id,
+      name: "Urgent everywhere",
+      query: "is:open priority:urgent",
+      scope: "organization",
+    });
+    savedSearchesSeeded = true;
+  } catch (error) {
+    console.log(
+      `saved-search seeding skipped (feat/search-api not merged?): ${String(error).slice(0, 120)}`,
+    );
+  }
+
   // Work: initiatives with projects, milestones, tickets and updates, so the
   // Work pages render with overdue, due, finished and unreported work in them.
   // Dates are relative to today, so the pictures mean the same on any day.
   const work = await seedWork(api, post, org, user, board);
-  return { org, board, tbl, tasks, invoices, customers, team, work };
+  return {
+    org,
+    board,
+    tbl,
+    tasks,
+    invoices,
+    customers,
+    team,
+    work,
+    savedSearchesSeeded,
+  };
 }
 
 async function seedWork(api, post, org, user, board) {
@@ -530,7 +586,16 @@ const api = await request.newContext();
 const SEED_AT = Date.now();
 const freezeClock = (ctx) =>
   ctx.clock.setFixedTime(new Date(SEED_AT + 120_000));
-const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
+const {
+  org,
+  board,
+  tbl,
+  tasks,
+  invoices,
+  customers,
+  work,
+  savedSearchesSeeded,
+} = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
 let pages = {
@@ -549,6 +614,10 @@ let pages = {
   "table-link-reciprocal": `/dashboard/organization/${slug}/table/${customers.id}`,
   // Ticket page: "Included in" lists the row whose ticket cell holds KFL-1.
   ticket: `/dashboard/${slug}/tickets/KFL-1`,
+  // Search page (KFL-445): with results and chips from the query, and the
+  // nothing-typed empty state. The menus open in interaction states below.
+  search: `/dashboard/organization/${slug}/search?q=${encodeURIComponent("is:open priority:high,urgent")}`,
+  "search-empty": `/dashboard/organization/${slug}/search`,
   settings: "/dashboard/settings/account/authentication",
   // Status model: Status settings grouped by type, and the Backlog page whose
   // sections are the board's off-board statuses.
@@ -1613,6 +1682,32 @@ for (const [theme, tag, viewport, scale] of [
     // The ticket column renders linked tickets as KEY chips, not raw ids.
     if (name === "table" && tag === "desktop" && !/\bKFL-\d+\b/.test(text))
       fails.push("ticket column rendered no KFL-n chip");
+    // Search page (KFL-445): chips from the query, a count, result rows, and
+    // the side panel's saved searches (seeded when feat/search-api is in).
+    if (name === "search") {
+      const probe = await page.evaluate(() => ({
+        chips: document.querySelectorAll('[data-testid^="filter-chip-"]')
+          .length,
+        count:
+          document.querySelector('[data-testid="search-count"]')?.textContent ??
+          "",
+        rows: document.querySelectorAll('[data-testid="search-results"] > li')
+          .length,
+        saved: document.querySelectorAll('[data-testid="saved-search-new"]')
+          .length,
+        panel: document.body.innerText.includes("Your saved searches"),
+      }));
+      if (probe.chips !== 2) fails.push(`search chips ${probe.chips}, want 2`);
+      if (!probe.count.includes("ticket"))
+        fails.push(`search count reads "${probe.count}"`);
+      if (probe.rows < 1) fails.push("search drew no result rows");
+      if (tag === "desktop" && probe.saved !== 1)
+        fails.push("Search side panel missing (New search row)");
+      if (tag === "desktop" && savedSearchesSeeded && !probe.panel)
+        fails.push("seeded saved searches missing from the side panel");
+    }
+    if (name === "search-empty" && !text.includes("Search tickets"))
+      fails.push("search empty state missing");
     if (
       name === "ticket" &&
       !(text.includes("Included in") && text.includes("PB-1042"))
@@ -1977,6 +2072,73 @@ for (const [shot, prefs, act] of [
     `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
   );
   await ctx.close();
+}
+
+// Search page menus (KFL-445): the filter value menu and the save form, in
+// dark and light on a desktop and dark on a phone. The query in `pages.search`
+// puts two chips under the box; the value menu opens on the priority one.
+if (pages.search) {
+  for (const [tag, theme, viewport] of [
+    ["desktop-dark", "dark", { width: 1440, height: 900 }],
+    ["desktop-light", "light", { width: 1440, height: 900 }],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ]) {
+    for (const [name, act] of [
+      [
+        "search-filter-menu",
+        async (page) => {
+          await page.getByRole("button", { name: "high, urgent" }).click();
+          await page.getByRole("menuitemcheckbox", { name: "High" }).waitFor();
+        },
+      ],
+      [
+        "search-save-menu",
+        async (page) => {
+          await page.getByRole("button", { name: "Save search" }).click();
+          await page.getByRole("textbox", { name: "Name" }).waitFor();
+          await page.getByRole("radio", { name: /Platform/ }).waitFor();
+        },
+      ],
+    ]) {
+      const ctx = await browser.newContext({
+        viewport,
+        deviceScaleFactor: tag === "phone" ? 2 : 1,
+        hasTouch: tag === "phone",
+        storageState: state,
+        reducedMotion: "reduce",
+        colorScheme: theme,
+      });
+      await freezeClock(ctx);
+      await ctx.addInitScript((t) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+      }, theme);
+      const page = await ctx.newPage();
+      const fails = [];
+      page.on("pageerror", (e) => fails.push(String(e)));
+      await page.goto(BASE + pages.search, { waitUntil: "networkidle" });
+      await page.waitForTimeout(1200);
+      try {
+        await act(page);
+        await page.waitForTimeout(400);
+      } catch (e) {
+        fails.push(
+          `interaction failed: ${String(e).split("\n").slice(0, 3).join(" | ")}`,
+        );
+      }
+      const shot = `${name}--${tag}.png`;
+      await page.screenshot({ path: join(OUT, shot) });
+      checks[shot] = { fails };
+      console.log(
+        `${fails.length ? "FAIL" : "ok  "} ${shot}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+      );
+      await ctx.close();
+    }
+  }
 }
 
 // Sidebar hover/active contract states (dark + light desktop): the section

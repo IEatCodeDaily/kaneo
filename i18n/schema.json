@@ -12803,77 +12803,237 @@
             "pageTitle": {
               "type": "string"
             },
-            "backToDashboard": {
-              "type": "string"
-            },
             "placeholder": {
               "type": "string"
             },
-            "hint": {
+            "boxAriaLabel": {
               "type": "string"
             },
-            "searching": {
+            "clearSearch": {
               "type": "string"
             },
-            "resultsFound_one": {
+            "saveSearch": {
               "type": "string"
             },
-            "resultsFound_other": {
+            "newSearch": {
               "type": "string"
             },
-            "noResultsTitle": {
+            "yourSavedSearches": {
               "type": "string"
             },
-            "noResultsDescription": {
+            "sharedWithEveryone": {
               "type": "string"
             },
-            "startTitle": {
+            "sharedWithTeam": {
               "type": "string"
             },
-            "startDescription": {
+            "teamFallback": {
               "type": "string"
             },
-            "quickSearchesLabel": {
+            "editSavedSearch": {
               "type": "string"
             },
-            "suggestionHighPriority": {
+            "deleteSharedTitle": {
               "type": "string"
             },
-            "suggestionBug": {
+            "deleteSharedDescription": {
               "type": "string"
             },
-            "suggestionFeature": {
+            "rowMenu": {
               "type": "string"
             },
-            "suggestionInProgress": {
+            "editItem": {
               "type": "string"
             },
-            "suggestionCompleted": {
+            "deleteItem": {
               "type": "string"
             },
-            "resultsFound": {
+            "deleteConfirm": {
+              "type": "string"
+            },
+            "cancel": {
+              "type": "string"
+            },
+            "save": {
+              "type": "string"
+            },
+            "nameLabel": {
+              "type": "string"
+            },
+            "untitled": {
+              "type": "string"
+            },
+            "scopeLabel": {
+              "type": "string"
+            },
+            "scopeMe": {
+              "type": "string"
+            },
+            "scopeEveryone": {
+              "type": "string"
+            },
+            "saveError": {
+              "type": "string"
+            },
+            "deleteError": {
+              "type": "string"
+            },
+            "filterState": {
+              "type": "string"
+            },
+            "filterStatus": {
+              "type": "string"
+            },
+            "filterAssignee": {
+              "type": "string"
+            },
+            "filterPriority": {
+              "type": "string"
+            },
+            "filterLabel": {
+              "type": "string"
+            },
+            "filterBoard": {
+              "type": "string"
+            },
+            "filterUpdated": {
+              "type": "string"
+            },
+            "filterCreated": {
+              "type": "string"
+            },
+            "filterType": {
+              "type": "string"
+            },
+            "addFilter": {
+              "type": "string"
+            },
+            "opIs": {
+              "type": "string"
+            },
+            "opIsNot": {
+              "type": "string"
+            },
+            "opIsAnyOf": {
+              "type": "string"
+            },
+            "opIn": {
+              "type": "string"
+            },
+            "opToggle": {
+              "type": "string"
+            },
+            "removeFilter": {
+              "type": "string"
+            },
+            "valueMe": {
+              "type": "string"
+            },
+            "valueNone": {
+              "type": "string"
+            },
+            "dateWithin_one": {
+              "type": "string"
+            },
+            "dateWithin_other": {
+              "type": "string"
+            },
+            "dateOlder_one": {
+              "type": "string"
+            },
+            "dateOlder_other": {
+              "type": "string"
+            },
+            "resultsCount_one": {
+              "type": "string"
+            },
+            "resultsCount_other": {
+              "type": "string"
+            },
+            "resultsOverflow": {
+              "type": "string"
+            },
+            "bestMatch": {
+              "type": "string"
+            },
+            "emptyTitle": {
+              "type": "string"
+            },
+            "emptyDescription": {
+              "type": "string"
+            },
+            "loadingLabel": {
+              "type": "string"
+            },
+            "noMatch": {
+              "type": "string"
+            },
+            "errorTitle": {
+              "type": "string"
+            },
+            "retry": {
               "type": "string"
             }
           },
           "required": [
             "pageTitle",
-            "backToDashboard",
             "placeholder",
-            "hint",
-            "searching",
-            "resultsFound_one",
-            "resultsFound_other",
-            "noResultsTitle",
-            "noResultsDescription",
-            "startTitle",
-            "startDescription",
-            "quickSearchesLabel",
-            "suggestionHighPriority",
-            "suggestionBug",
-            "suggestionFeature",
-            "suggestionInProgress",
-            "suggestionCompleted",
-            "resultsFound"
+            "boxAriaLabel",
+            "clearSearch",
+            "saveSearch",
+            "newSearch",
+            "yourSavedSearches",
+            "sharedWithEveryone",
+            "sharedWithTeam",
+            "teamFallback",
+            "editSavedSearch",
+            "deleteSharedTitle",
+            "deleteSharedDescription",
+            "rowMenu",
+            "editItem",
+            "deleteItem",
+            "deleteConfirm",
+            "cancel",
+            "save",
+            "nameLabel",
+            "untitled",
+            "scopeLabel",
+            "scopeMe",
+            "scopeEveryone",
+            "saveError",
+            "deleteError",
+            "filterState",
+            "filterStatus",
+            "filterAssignee",
+            "filterPriority",
+            "filterLabel",
+            "filterBoard",
+            "filterUpdated",
+            "filterCreated",
+            "filterType",
+            "addFilter",
+            "opIs",
+            "opIsNot",
+            "opIsAnyOf",
+            "opIn",
+            "opToggle",
+            "removeFilter",
+            "valueMe",
+            "valueNone",
+            "dateWithin_one",
+            "dateWithin_other",
+            "dateOlder_one",
+            "dateOlder_other",
+            "resultsCount_one",
+            "resultsCount_other",
+            "resultsOverflow",
+            "bestMatch",
+            "emptyTitle",
+            "emptyDescription",
+            "loadingLabel",
+            "noMatch",
+            "errorTitle",
+            "retry"
           ]
         },
         "create": {
@@ -14245,9 +14405,9 @@
             "milestoneProgress",
             "doneOn",
             "overdueDays",
-            "inDays"
-          ,
-              "noMatch"]
+            "inDays",
+            "noMatch"
+          ]
         },
         "health": {
           "type": "object",
