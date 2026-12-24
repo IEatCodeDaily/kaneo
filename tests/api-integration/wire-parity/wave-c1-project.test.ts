@@ -127,10 +127,14 @@ async function compare(
   suffix: string,
   status: number,
   body?: unknown,
+  expected?: string,
 ) {
   const hono = await request(honoFace, method, suffix, body, status);
   const effect = await request(effectFace, method, suffix, body, status);
   expect(effect, `${method} ${suffix}`).toEqual(hono);
+  if (expected !== undefined) {
+    expect(effect.text, `expected body for ${method} ${suffix}`).toBe(expected);
+  }
   return effect.text;
 }
 
@@ -275,6 +279,119 @@ async function lifecycle(face: typeof honoFace) {
   return responses;
 }
 
+// Every expected wire answer of the lifecycle replay above, in send order.
+// Ids are the send-scoped @N substitutions; "V" marks masked timestamps.
+const expectedLifecycleTranscript = [
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"wire-project","name":"Wire project","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"planned","priority":null,"leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":null,"archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null}',
+  },
+  {
+    status: 200,
+    text: '[{"id":"@4","organizationId":"@0","slug":"wire-project","name":"Wire project","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"planned","priority":null,"leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":null,"archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","progress":{"completed":0,"eligible":0,"percent":null},"health":null,"viewerPrivilege":"manage","leadTeam":null,"resources":[]}]',
+  },
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"wire-project","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null,"initiative":null,"usedSlugAlias":true}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null,"initiative":null}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@5","projectId":"@4","name":"Launch","description":null,"targetDate":null,"rank":3,"completedAt":null,"completedBy":null,"createdAt":"V","updatedAt":"V","progress":{"completed":0,"eligible":0,"percent":null}}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@5","projectId":"@4","name":"Beta","description":null,"targetDate":null,"rank":3,"completedAt":null,"completedBy":null,"createdAt":"V","updatedAt":"V","progress":{"completed":0,"eligible":0,"percent":null}}',
+  },
+  {
+    status: 200,
+    text: '[{"id":"@5","projectId":"@4","name":"Beta","description":null,"targetDate":null,"rank":3,"completedAt":null,"completedBy":null,"createdAt":"V","updatedAt":"V","progress":{"completed":0,"eligible":0,"percent":null}}]',
+  },
+  {
+    status: 200,
+    text: '{"id":"@3","boardId":"@2","boardSlug":"wire","boardName":"Integration Board","number":1,"key":"wire-1","title":"Scoped","status":"to-do","priority":"low","archivedAt":null,"startDate":null,"dueDate":null,"projectMilestoneId":null,"rank":2,"addedAt":"V","addedBy":"@1"}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@3","boardId":"@2","boardSlug":"wire","boardName":"Integration Board","number":1,"key":"wire-1","title":"Scoped","status":"to-do","priority":"low","archivedAt":null,"startDate":null,"dueDate":null,"projectMilestoneId":"@5","rank":2,"addedAt":"V","addedBy":"@1"}',
+  },
+  {
+    status: 200,
+    text: '{"tickets":[{"id":"@3","boardId":"@2","boardSlug":"wire","boardName":"Integration Board","number":1,"key":"wire-1","title":"Scoped","status":"to-do","priority":"low","archivedAt":null,"startDate":null,"dueDate":null,"projectMilestoneId":"@5","rank":2,"addedAt":"V","addedBy":"@1"}],"progress":{"completed":0,"eligible":1,"percent":0}}',
+  },
+  { status: 200, text: '{"ok":true}' },
+  {
+    status: 200,
+    text: '{"tickets":[],"progress":{"completed":0,"eligible":0,"percent":null}}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@5","projectId":"@4","name":"Beta","description":null,"targetDate":null,"rank":3,"completedAt":"V","completedBy":{"id":"@1","name":"Integration Test User"},"createdAt":"V","updatedAt":"V","progress":{"completed":0,"eligible":0,"percent":null}}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@5","projectId":"@4","name":"Beta","description":null,"targetDate":null,"rank":3,"completedAt":null,"completedBy":null,"createdAt":"V","updatedAt":"V","progress":{"completed":0,"eligible":0,"percent":null}}',
+  },
+  { status: 200, text: '{"ok":true}' },
+  { status: 200, text: "[]" },
+  {
+    status: 200,
+    text: '{"id":"@6","projectId":"@4","resourceType":"board","resourceId":"@2","relationship":"context","label":null,"note":null,"rank":1,"createdBy":"@1","createdAt":"V","resource":{"id":"@2","slug":"wire","name":"Integration Board","icon":"Folder","archivedAt":null}}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@6","projectId":"@4","resourceType":"board","resourceId":"@2","relationship":"deliverable","label":null,"note":null,"rank":0,"createdBy":"@1","createdAt":"V","resource":{"id":"@2","slug":"wire","name":"Integration Board","icon":"Folder","archivedAt":null}}',
+  },
+  {
+    status: 200,
+    text: '[{"id":"@6","projectId":"@4","resourceType":"board","resourceId":"@2","relationship":"deliverable","label":null,"note":null,"rank":0,"createdBy":"@1","createdAt":"V","resource":{"id":"@2","slug":"wire","name":"Integration Board","icon":"Folder","archivedAt":null}}]',
+  },
+  { status: 204, text: "" },
+  { status: 200, text: "[]" },
+  {
+    status: 200,
+    text: '{"id":"@7","organizationId":"@0","projectId":"@4","authorId":"@1","content":"On schedule","health":"on-track","editHistory":[],"createdAt":"V","updatedAt":"V"}',
+  },
+  {
+    status: 200,
+    text: '{"id":"@7","organizationId":"@0","projectId":"@4","authorId":"@1","content":"Delayed","health":"at-risk","editHistory":[{"userId":"@1","content":"On schedule","editedAt":"V"}],"createdAt":"V","updatedAt":"V"}',
+  },
+  {
+    status: 200,
+    text: '[{"id":"@7","organizationId":"@0","projectId":"@4","authorId":"@1","authorName":"Integration Test User","content":"Delayed","health":"at-risk","editHistory":[{"userId":"@1","content":"On schedule","editedAt":"V"}],"createdAt":"V","updatedAt":"V"}]',
+  },
+  { status: 200, text: '{"success":true}' },
+  { status: 200, text: "[]" },
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":"V","archivedBy":"@1","archivedByName":"Integration Test User","createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null}',
+  },
+  { status: 200, text: "[]" },
+  {
+    status: 200,
+    text: '[{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":"V","archivedBy":"@1","archivedByName":"Integration Test User","createdAt":"V","updatedAt":"V","createdBy":"@1","progress":{"completed":0,"eligible":0,"percent":null},"health":null,"viewerPrivilege":"manage","initiative":null,"nextMilestone":null}]',
+  },
+  {
+    status: 200,
+    text: '{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","viewerPrivilege":"manage","progress":{"completed":0,"eligible":0,"percent":null},"health":null}',
+  },
+  {
+    status: 200,
+    text: '[{"id":"@4","organizationId":"@0","slug":"renamed","name":"Updated","icon":null,"color":null,"summary":"Launch","description":null,"successCriteria":null,"status":"started","priority":"high","leadUserId":"@1","leadUserName":"Integration Test User","leadTeamId":null,"leadTeamName":null,"startDate":null,"targetDate":null,"orgPrivilege":"view","archivedAt":null,"archivedBy":null,"archivedByName":null,"createdAt":"V","updatedAt":"V","createdBy":"@1","progress":{"completed":0,"eligible":0,"percent":null},"health":null,"viewerPrivilege":"manage","initiative":null,"nextMilestone":null}]',
+  },
+];
+
 describe("API integration: F2-final wave C1 project wire parity", () => {
   beforeEach(async () => {
     await resetTestDatabase();
@@ -298,12 +415,52 @@ describe("API integration: F2-final wave C1 project wire parity", () => {
   });
   it("replays the project, milestone, ticket, resource and health update lifecycle", async () => {
     const hono = await lifecycle(honoFace);
-    expect(await lifecycle(effectFace)).toEqual(hono);
+    const effect = await lifecycle(effectFace);
+    expect(effect).toEqual(hono);
+    expect(
+      effect.map(({ status, text }) => ({ status, text })),
+      "effect transcript states every expected wire answer",
+    ).toEqual(expectedLifecycleTranscript);
   });
   it("preserves validator, missing project and typed conflict faces", async () => {
     const { id, org, data } = await seed();
-    await compare("GET", `?organizationId=${org}&organizationId=other`, 400);
-    await compare("POST", `/${id}/updates`, 400, { ...update, content: "   " });
+    await compare(
+      "GET",
+      `?organizationId=${org}&organizationId=other`,
+      400,
+      undefined,
+      `{"data":{"organizationId":["${org}","other"]},"error":[{"kind":"schema","type":"string","input":["${org}","other"],"expected":"string","received":"Array","message":"Invalid type: Expected string but received Array","path":[{"type":"object","origin":"value","input":{"organizationId":["${org}","other"]},"key":"organizationId","value":["${org}","other"]}]}],"success":false}`,
+    );
+    await compare(
+      "POST",
+      `/${id}/updates`,
+      400,
+      { ...update, content: "   " },
+      JSON.stringify({
+        data: { content: "   ", health: "on-track" },
+        error: [
+          {
+            kind: "validation",
+            type: "min_length",
+            input: "",
+            expected: ">=1",
+            received: "0",
+            message: "Invalid length: Expected >=1 but received 0",
+            requirement: 1,
+            path: [
+              {
+                type: "object",
+                origin: "value",
+                input: { content: "   ", health: "on-track" },
+                key: "content",
+                value: "   ",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
+    );
     expect(await compare("GET", "/missing", 404)).toBe("Project not found");
     expect(await compare("POST", "", 409, data)).toBe(
       "Project slug is already reserved",
@@ -328,12 +485,31 @@ describe("API integration: F2-final wave C1 project wire parity", () => {
     expect(await compare("POST", path, 404, milestone)).toBe(
       "Project not found",
     );
-    await compare("POST", `/${id}/updates`, 404, update);
+    await compare("POST", `/${id}/updates`, 404, update, "Project not found");
     await db
       .update(schema.projectTable)
       .set({ orgPrivilege: "edit" })
       .where(eq(schema.projectTable.id, id));
-    await compare("POST", path, 400, {});
+    await compare(
+      "POST",
+      path,
+      400,
+      {},
+      JSON.stringify({
+        data: {},
+        error: [
+          {
+            kind: "schema",
+            type: "object",
+            expected: '"name"',
+            received: "undefined",
+            message: 'Invalid key: Expected "name" but received undefined',
+            path: [{ type: "object", origin: "key", input: {}, key: "name" }],
+          },
+        ],
+        success: false,
+      }),
+    );
     expect(await compare("POST", path, 403, milestone)).toBe(
       "Insufficient permissions",
     );
@@ -346,8 +522,26 @@ describe("API integration: F2-final wave C1 project wire parity", () => {
       permission: JSON.stringify({ project: ["update"] }),
     });
     const path = `/${id}/tickets`;
-    await compare("POST", path, 403, { taskId: "missing" });
-    await compare("DELETE", `${path}/missing`, 403);
-    await compare("PUT", `${path}/missing`, 403, { projectMilestoneId: null });
+    await compare(
+      "POST",
+      path,
+      403,
+      { taskId: "missing" },
+      "Insufficient permissions",
+    );
+    await compare(
+      "DELETE",
+      `${path}/missing`,
+      403,
+      undefined,
+      "Insufficient permissions",
+    );
+    await compare(
+      "PUT",
+      `${path}/missing`,
+      403,
+      { projectMilestoneId: null },
+      "Insufficient permissions",
+    );
   });
 });

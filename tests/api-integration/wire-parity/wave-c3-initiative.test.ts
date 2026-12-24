@@ -79,10 +79,21 @@ async function request(
   };
 }
 
-async function compare(path: string, init: RequestInit, status: number) {
+async function compare(
+  path: string,
+  init: RequestInit,
+  status: number,
+  expected?: string,
+) {
   const hono = await request(honoFace, path, init, status);
   const effect = await request(effectFace, path, init, status);
   expect(effect, path).toEqual(hono);
+  if (expected !== undefined) {
+    expect(
+      normalize(effect.text),
+      `expected body for ${init.method} ${path}`,
+    ).toBe(expected);
+  }
   return effect.text;
 }
 
@@ -99,6 +110,7 @@ async function lifecycle(
   prefix: string,
   seed: () => Promise<Member>,
   run: (send: Send, member: Member) => Promise<void>,
+  expected: { status: number; method: string; text: string }[],
 ) {
   async function replay(face: typeof honoFace) {
     const member = await seed();
@@ -137,16 +149,22 @@ async function lifecycle(
   const hono = await replay(honoFace);
   const effect = await replay(effectFace);
   expect(effect).toEqual(hono);
+  expect(
+    effect.map(({ status, method, text }) => ({ status, method, text })),
+    "effect transcript states every expected wire answer",
+  ).toEqual(expected);
 }
 
 const seedOwner = () => createOrganizationMember({ role: "owner" });
 
 const initiativeLifecycle = (
   run: (send: Send, member: Member) => Promise<void>,
-) => lifecycle("/api/initiative", seedOwner, run);
+  expected: { status: number; method: string; text: string }[],
+) => lifecycle("/api/initiative", seedOwner, run, expected);
 
 const delegationLifecycle = (
   run: (send: Send, member: Member) => Promise<void>,
+  expected: { status: number; method: string; text: string }[],
 ) =>
   lifecycle(
     "/api/github-delegation",
@@ -156,6 +174,7 @@ const delegationLifecycle = (
       return member;
     },
     run,
+    expected,
   );
 
 const createInitiativeBody = (organizationId: string, ownerId: string) => ({
@@ -312,95 +331,173 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
   });
 
   it("covers the full initiative lifecycle across all twelve observed routes", async () => {
-    await initiativeLifecycle(async (send, owner) => {
-      const organizationId = owner.organization.id;
-      const created = await send<{ id: string; slug: string }>(
-        "POST",
-        "",
-        createInitiativeBody(organizationId, owner.user.id),
-      );
-      const id = created.id;
-      const scoped = `organizationId=${organizationId}`;
+    await initiativeLifecycle(
+      async (send, owner) => {
+        const organizationId = owner.organization.id;
+        const created = await send<{ id: string; slug: string }>(
+          "POST",
+          "",
+          createInitiativeBody(organizationId, owner.user.id),
+        );
+        const id = created.id;
+        const scoped = `organizationId=${organizationId}`;
 
-      expect(await send("GET", `?${scoped}`)).toMatchObject([
-        { id, name: "Faster customer onboarding", rollup: { total: 0 } },
-      ]);
-      expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
-        id,
-        viewerPrivilege: "manage",
-        resources: [],
-      });
-      expect(
-        await send("PATCH", `/${id}?${scoped}`, {
-          objective: "Sign in within an hour",
-          slug: "customer-onboarding",
-        }),
-      ).toMatchObject({ slug: "customer-onboarding" });
-      expect(
-        await send("GET", `/resolve/customer-onboarding?${scoped}`),
-      ).toMatchObject({ id, slug: "customer-onboarding" });
+        expect(await send("GET", `?${scoped}`)).toMatchObject([
+          { id, name: "Faster customer onboarding", rollup: { total: 0 } },
+        ]);
+        expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
+          id,
+          viewerPrivilege: "manage",
+          resources: [],
+        });
+        expect(
+          await send("PATCH", `/${id}?${scoped}`, {
+            objective: "Sign in within an hour",
+            slug: "customer-onboarding",
+          }),
+        ).toMatchObject({ slug: "customer-onboarding" });
+        expect(
+          await send("GET", `/resolve/customer-onboarding?${scoped}`),
+        ).toMatchObject({ id, slug: "customer-onboarding" });
 
-      const project = await seedProject(organizationId, owner.user.id);
-      expect(await send("GET", `/${id}/eligible-projects?${scoped}`)).toEqual([
-        { id: project.id, name: project.name },
-      ]);
-      expect(
-        await send("PUT", `/${id}/projects?${scoped}`, {
-          projectId: project.id,
-        }),
-      ).toEqual({ ok: true });
+        const project = await seedProject(organizationId, owner.user.id);
+        expect(await send("GET", `/${id}/eligible-projects?${scoped}`)).toEqual(
+          [{ id: project.id, name: project.name }],
+        );
+        expect(
+          await send("PUT", `/${id}/projects?${scoped}`, {
+            projectId: project.id,
+          }),
+        ).toEqual({ ok: true });
 
-      const update = await send<{ id: string }>(
-        "POST",
-        `/${id}/updates?${scoped}`,
-        { content: "The pilot is live.", health: "at-risk" },
-      );
-      expect(update.id).toBeTruthy();
+        const update = await send<{ id: string }>(
+          "POST",
+          `/${id}/updates?${scoped}`,
+          { content: "The pilot is live.", health: "at-risk" },
+        );
+        expect(update.id).toBeTruthy();
 
-      const { board } = await createBoardFixture({
-        organizationId,
-        slug: "wire-board",
-      });
-      const resource = await send<{ id: string }>(
-        "POST",
-        `/${id}/resources?${scoped}`,
+        const { board } = await createBoardFixture({
+          organizationId,
+          slug: "wire-board",
+        });
+        const resource = await send<{ id: string }>(
+          "POST",
+          `/${id}/resources?${scoped}`,
+          {
+            resourceType: "board",
+            resourceId: board.id,
+            relationship: "supporting",
+            note: "Primary delivery board",
+          },
+        );
+        expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
+          rollup: { total: 1, active: 1 },
+          latestUpdate: { health: "at-risk" },
+          resources: [{ id: resource.id, resourceId: board.id }],
+        });
+        expect(
+          await send("DELETE", `/${id}/resources/${resource.id}?${scoped}`),
+        ).toEqual({ ok: true });
+        expect(
+          await send("DELETE", `/${id}/projects/${project.id}?${scoped}`),
+        ).toEqual({ ok: true });
+
+        const digest = await send<{
+          attention: Array<{ id: string; reasons: string[] }>;
+        }>("GET", `/digest?${scoped}`);
+        expect(digest.attention).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id, reasons: ["at-risk"] }),
+            expect.objectContaining({ id: project.id, reasons: ["no-update"] }),
+          ]),
+        );
+
+        await send("PATCH", `/${id}?${scoped}`, { archived: true });
+        expect(await send("GET", `?${scoped}`)).toEqual([]);
+        expect(
+          await send("GET", `?${scoped}&includeArchived=true`),
+        ).toMatchObject([{ id, archivedAt: expect.any(String) }]);
+        await send("PATCH", `/${id}?${scoped}`, { archived: false });
+        expect(await send("GET", `?${scoped}`)).toMatchObject([{ id }]);
+      },
+      [
         {
-          resourceType: "board",
-          resourceId: board.id,
-          relationship: "supporting",
-          note: "Primary delivery board",
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","organizationId":"V","slug":"faster-customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V"}',
         },
-      );
-      expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
-        rollup: { total: 1, active: 1 },
-        latestUpdate: { health: "at-risk" },
-        resources: [{ id: resource.id, resourceId: board.id }],
-      });
-      expect(
-        await send("DELETE", `/${id}/resources/${resource.id}?${scoped}`),
-      ).toEqual({ ok: true });
-      expect(
-        await send("DELETE", `/${id}/projects/${project.id}?${scoped}`),
-      ).toEqual({ ok: true });
-
-      const digest = await send<{
-        attention: Array<{ id: string; reasons: string[] }>;
-      }>("GET", `/digest?${scoped}`);
-      expect(digest.attention).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id, reasons: ["at-risk"] }),
-          expect.objectContaining({ id: project.id, reasons: ["no-update"] }),
-        ]),
-      );
-
-      await send("PATCH", `/${id}?${scoped}`, { archived: true });
-      expect(await send("GET", `?${scoped}`)).toEqual([]);
-      expect(
-        await send("GET", `?${scoped}&includeArchived=true`),
-      ).toMatchObject([{ id, archivedAt: expect.any(String) }]);
-      await send("PATCH", `/${id}?${scoped}`, { archived: false });
-      expect(await send("GET", `?${scoped}`)).toMatchObject([{ id }]);
-    });
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","slug":"faster-customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":null,"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}}}]',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","slug":"faster-customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":null,"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}},"updates":[],"resources":[],"viewerPrivilege":"manage"}',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":null,"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}},"updates":[],"resources":[],"viewerPrivilege":"manage"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","name":"Wire project"}]',
+        },
+        { status: 200, method: "PUT", text: '{"ok":true}' },
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","initiativeId":"V","authorId":"V","content":"The pilot is live.","health":"at-risk","createdAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","initiativeId":"V","boardId":"V","repoId":"V","tableId":"V","relationship":"supporting","note":"Primary delivery board","createdAt":"V","createdBy":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":{"initiativeId":"V","health":"at-risk","createdAt":"V"},"projects":[{"initiativeId":"V","id":"V","name":"Wire project","slug":"wire-project","summary":"A project held by the initiative","status":"started","priority":null,"startDate":null,"targetDate":"2099-11-30","leadUserName":"Integration Test User","archivedAt":"V","viewerPrivilege":"manage","health":null,"progress":{"completed":0,"eligible":0,"percent":null},"milestones":[]}],"rollup":{"total":1,"completed":0,"active":1,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}},"updates":[{"id":"V","kind":"initiative","resourceId":"V","name":"Faster customer onboarding","slug":"customer-onboarding","content":"The pilot is live.","health":"at-risk","createdAt":"V","authorName":"Integration Test User"}],"resources":[{"id":"V","resourceId":"V","name":"Integration Board","slug":"wire-board","resourceType":"board","relationship":"supporting","note":"Primary delivery board"}],"viewerPrivilege":"manage"}',
+        },
+        { status: 200, method: "DELETE", text: '{"ok":true}' },
+        { status: 200, method: "DELETE", text: '{"ok":true}' },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"since":"V","attention":[{"id":"V","name":"Faster customer onboarding","slug":"customer-onboarding","status":"active","targetDate":"2099-12-31","kind":"initiative","reasons":["at-risk"]},{"id":"V","name":"Wire project","slug":"wire-project","status":"started","targetDate":"2099-11-30","kind":"project","reasons":["no-update"],"initiative":null}],"updates":[{"id":"V","name":"Faster customer onboarding","slug":"customer-onboarding","status":"active","targetDate":"2099-12-31","kind":"initiative","updateId":"V","health":"at-risk","createdAt":"V","content":"The pilot is live.","authorName":"Integration Test User"}]}',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V"}',
+        },
+        { status: 200, method: "GET", text: "[]" },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":{"initiativeId":"V","health":"at-risk","createdAt":"V"},"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}}}]',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":{"initiativeId":"V","health":"at-risk","createdAt":"V"},"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}}}]',
+        },
+      ],
+    );
   });
 
   it("preserves initiative validation and late body-validation ordering", async () => {
@@ -410,21 +507,29 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     const scoped = `organizationId=${organizationId}`;
     mockAuthenticatedSession(owner.user);
 
-    await compare(`/api/initiative/${initiative.id}`, json("GET"), 400);
+    await compare(
+      `/api/initiative/${initiative.id}`,
+      json("GET"),
+      400,
+      '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"organizationId\\"","received":"undefined","message":"Invalid key: Expected \\"organizationId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"organizationId"}]}],"success":false}',
+    );
     await compare(
       `/api/initiative/${initiative.id}?${scoped}`,
       json("PATCH", { name: "" }),
       400,
+      '{"data":{"name":""},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"name":""},"key":"name","value":""}]}],"success":false}',
     );
     await compare(
       `/api/initiative/${initiative.id}/projects?${scoped}`,
       json("PUT", {}),
       400,
+      '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"projectId\\"","received":"undefined","message":"Invalid key: Expected \\"projectId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"projectId"}]}],"success":false}',
     );
     await compare(
       `/api/initiative/${initiative.id}/updates?${scoped}`,
       json("POST", { content: "Update", health: "unknown" }),
       400,
+      '{"data":{"content":"Update","health":"unknown"},"error":[{"kind":"schema","type":"picklist","input":"unknown","expected":"(\\"on-track\\" | \\"at-risk\\" | \\"off-track\\")","received":"\\"unknown\\"","message":"Invalid type: Expected (\\"on-track\\" | \\"at-risk\\" | \\"off-track\\") but received \\"unknown\\"","path":[{"type":"object","origin":"value","input":{"content":"Update","health":"unknown"},"key":"health","value":"unknown"}]}],"success":false}',
     );
     await compare(
       `/api/initiative/${initiative.id}/resources?${scoped}`,
@@ -434,6 +539,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
         relationship: "adjacent",
       }),
       400,
+      '{"data":{"resourceType":"board","resourceId":"V","relationship":"adjacent"},"error":[{"kind":"schema","type":"picklist","input":"adjacent","expected":"(\\"context\\" | \\"supporting\\")","received":"\\"adjacent\\"","message":"Invalid type: Expected (\\"context\\" | \\"supporting\\") but received \\"adjacent\\"","path":[{"type":"object","origin":"value","input":{"resourceType":"board","resourceId":"V","relationship":"adjacent"},"key":"relationship","value":"adjacent"}]}],"success":false}',
     );
     const malformed = { ...json("PATCH", {}), body: "{" };
     expect(
@@ -473,6 +579,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
         successCriteria: " ",
       }),
       400,
+      '{"data":{"organizationId":"V","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":" ","ownerId":"V","status":"active","priority":"high","targetDate":"2099-12-31"},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"organizationId":"V","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":" ","ownerId":"V","status":"active","priority":"high","targetDate":"2099-12-31"},"key":"successCriteria","value":" "}]}],"success":false}',
     );
     expect(
       await compare(
@@ -513,6 +620,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       `/api/initiative/${initiative.id}/projects?${scoped}`,
       json("PUT", { projectId: "missing-project" }),
       404,
+      "Project not found",
     );
 
     await db
@@ -565,78 +673,110 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     expect(cases).toHaveLength(12);
     for (const [method, suffix, body] of cases) {
       mockAnonymousSession();
-      await compare(`/api/initiative${suffix}`, json(method, body), 401);
+      await compare(
+        `/api/initiative${suffix}`,
+        json(method, body),
+        401,
+        "Unauthorized",
+      );
       mockAuthenticatedSession(outsider.user);
-      await compare(`/api/initiative${suffix}`, json(method, body), 403);
+      await compare(
+        `/api/initiative${suffix}`,
+        json(method, body),
+        403,
+        "You don't have access to this organization",
+      );
     }
   });
 
   it("covers delegation initiate, status, refresh, and disconnect without exposing tokens", async () => {
-    await delegationLifecycle(async (send, member) => {
-      const initiate = await send("GET", "/initiate", undefined, 302);
-      expect(initiate).toBeNull();
-      const states = await db
-        .select()
-        .from(schema.githubDelegationStateTable)
-        .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
-      expect(states).toHaveLength(1);
+    await delegationLifecycle(
+      async (send, member) => {
+        const initiate = await send("GET", "/initiate", undefined, 302);
+        expect(initiate).toBeNull();
+        const states = await db
+          .select()
+          .from(schema.githubDelegationStateTable)
+          .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
+        expect(states).toHaveLength(1);
 
-      await seedGrant(member.user.id);
-      expect(await send("GET", "/status")).toMatchObject({
-        connected: true,
-        githubLogin: "octocat",
-        scope: "repo read:user",
-        accessTokenExpiresAt: "2030-01-01T00:00:00.000Z",
-        refreshTokenExpiresAt: "2030-01-01T00:00:00.000Z",
-      });
+        await seedGrant(member.user.id);
+        expect(await send("GET", "/status")).toMatchObject({
+          connected: true,
+          githubLogin: "octocat",
+          scope: "repo read:user",
+          accessTokenExpiresAt: "2030-01-01T00:00:00.000Z",
+          refreshTokenExpiresAt: "2030-01-01T00:00:00.000Z",
+        });
 
-      fetchMock.mockImplementation(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              access_token: "refreshed-access-token",
-              refresh_token: "refreshed-refresh-token",
-              expires_in: 3600,
-              refresh_token_expires_in: 15_552_000,
-              scope: "repo read:user",
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        ),
-      );
-      await send("POST", "/refresh", undefined, 204);
-      const [refreshed] = await db
-        .select()
-        .from(schema.githubUserGrantTable)
-        .where(
-          and(
-            eq(schema.githubUserGrantTable.userId, member.user.id),
-            eq(schema.githubUserGrantTable.providerId, "github-delegation"),
+        fetchMock.mockImplementation(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                access_token: "refreshed-access-token",
+                refresh_token: "refreshed-refresh-token",
+                expires_in: 3600,
+                refresh_token_expires_in: 15_552_000,
+                scope: "repo read:user",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
           ),
         );
-      expect(refreshed?.accessToken).toBe("refreshed-access-token");
-      expect(await send("GET", "/status")).toMatchObject({
-        connected: true,
-        githubLogin: "octocat",
-      });
+        await send("POST", "/refresh", undefined, 204);
+        const [refreshed] = await db
+          .select()
+          .from(schema.githubUserGrantTable)
+          .where(
+            and(
+              eq(schema.githubUserGrantTable.userId, member.user.id),
+              eq(schema.githubUserGrantTable.providerId, "github-delegation"),
+            ),
+          );
+        expect(refreshed?.accessToken).toBe("refreshed-access-token");
+        expect(await send("GET", "/status")).toMatchObject({
+          connected: true,
+          githubLogin: "octocat",
+        });
 
-      fetchMock.mockImplementation(() =>
-        Promise.resolve(new Response(null, { status: 204 })),
-      );
-      await send("DELETE", "/disconnect", undefined, 204);
-      const remaining = await db
-        .select()
-        .from(schema.githubUserGrantTable)
-        .where(eq(schema.githubUserGrantTable.userId, member.user.id));
-      expect(remaining).toEqual([]);
-      expect(await send("GET", "/status")).toEqual({
-        connected: false,
-        githubLogin: null,
-        scope: null,
-        accessTokenExpiresAt: null,
-        refreshTokenExpiresAt: null,
-      });
-    });
+        fetchMock.mockImplementation(() =>
+          Promise.resolve(new Response(null, { status: 204 })),
+        );
+        await send("DELETE", "/disconnect", undefined, 204);
+        const remaining = await db
+          .select()
+          .from(schema.githubUserGrantTable)
+          .where(eq(schema.githubUserGrantTable.userId, member.user.id));
+        expect(remaining).toEqual([]);
+        expect(await send("GET", "/status")).toEqual({
+          connected: false,
+          githubLogin: null,
+          scope: null,
+          accessTokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
+        });
+      },
+      [
+        { status: 302, method: "GET", text: "" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"connected":true,"githubLogin":"octocat","scope":"repo read:user","accessTokenExpiresAt":"V","refreshTokenExpiresAt":"V"}',
+        },
+        { status: 204, method: "POST", text: "" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"connected":true,"githubLogin":"octocat","scope":"repo read:user","accessTokenExpiresAt":"V","refreshTokenExpiresAt":"V"}',
+        },
+        { status: 204, method: "DELETE", text: "" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"connected":false,"githubLogin":null,"scope":null,"accessTokenExpiresAt":"V","refreshTokenExpiresAt":"V"}',
+        },
+      ],
+    );
   });
 
   it("replays delegation configuration and provider failure faces", async () => {
@@ -687,7 +827,12 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     expect(cases).toHaveLength(4);
     for (const [method, suffix] of cases) {
       mockAnonymousSession();
-      await compare(`/api/github-delegation${suffix}`, json(method), 401);
+      await compare(
+        `/api/github-delegation${suffix}`,
+        json(method),
+        401,
+        "Unauthorized",
+      );
     }
   });
 
