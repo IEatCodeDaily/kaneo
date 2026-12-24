@@ -35,20 +35,37 @@ vi.mock("../../apps/api/src/mcp/tools", () => ({
   registerMcpTools: vi.fn(),
 }));
 
-import {
-  beginMcpAuthorizationHandler,
-  decideMcpAuthorizationHandler,
-  exchangeMcpTokenHandler,
-  mcpHandler,
-  registerMcpClientHandler,
-} from "../../apps/api/src/mcp";
+import * as mcpModule from "../../apps/api/src/mcp";
 import {
   createAuthorizationRequest,
   getAuthorizationRequest,
 } from "../../apps/api/src/mcp/oauth";
+import { handleAppError } from "../../apps/api/src/on-error";
 
 // D1: the MCP Hono router is gone; these are the plain handlers the fetch
-// path (app-fetch.ts) dispatches to, driven directly with a Request.
+// path (app-fetch.ts) dispatches to, driven directly with a Request. The
+// handlers throw HTTPException for their OAuth failure faces; the fetch path
+// renders those through handleAppError, so each call is wrapped the same way.
+const render = async (run: () => Promise<Response>): Promise<Response> => {
+  try {
+    return await run();
+  } catch (error) {
+    return handleAppError(error);
+  }
+};
+
+const registerMcpClientHandler = (request: Request) =>
+  render(() => mcpModule.registerMcpClientHandler(request));
+const beginMcpAuthorizationHandler = (request: Request) =>
+  render(() => mcpModule.beginMcpAuthorizationHandler(request));
+const decideMcpAuthorizationHandler = (
+  request: Request,
+  params: Record<string, string>,
+) => render(() => mcpModule.decideMcpAuthorizationHandler(request, params));
+const exchangeMcpTokenHandler = (request: Request) =>
+  render(() => mcpModule.exchangeMcpTokenHandler(request));
+const mcpHandler = (request: Request) =>
+  render(() => mcpModule.mcpHandler(request));
 
 const clientUrl = process.env.KANEO_CLIENT_URL || "http://localhost:5173";
 const clientOrigin = new URL(clientUrl).origin;

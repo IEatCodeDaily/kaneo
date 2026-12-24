@@ -6,7 +6,10 @@
  * (effect/http/wire-executor.ts) is the canonical implementation.
  */
 export type Context = {
-  get: (key: string) => unknown;
+  // biome-ignore lint/suspicious/noExplicitAny: mirrors the plain `Context`
+  // of hono (its default Env), which typed every get as `any`; tightening it
+  // here would change dozens of middleware signatures at once.
+  get: (key: string) => any;
   set: (key: string, value: unknown) => void;
   req: {
     raw: Request;

@@ -60,12 +60,6 @@ const commandSchema = v.object({
   ),
 });
 
-type Variables = {
-  userId: string;
-  organizationId: string;
-  apiKey?: { id: string };
-};
-
 type ProviderConfig = {
   apiKey: string;
   baseUrl: string;
@@ -430,7 +424,7 @@ export const generateDashboardSpecEffect = Effect.fn(
 
 /** The permission gate consumed as data — never `if (yield* ...)`. */
 function permissionAllowed(
-  c: Context<{ Variables: Variables }>,
+  c: Context,
   permissions: Parameters<typeof hasOrganizationPermission>[1],
 ) {
   return Effect.promise(() =>
@@ -440,7 +434,7 @@ function permissionAllowed(
 
 export const updateOrgSettingsEffect = Effect.fn("ai.updateOrgSettings")(
   function* (
-    c: Context<{ Variables: Variables }>,
+    c: Context,
     organizationId: string,
     userId: string,
     input: SettingsUpdateInput,
@@ -482,7 +476,7 @@ export const updateOrgSettingsEffect = Effect.fn("ai.updateOrgSettings")(
 
 export const updateMemberLimitsEffect = Effect.fn("ai.updateMemberLimits")(
   function* (
-    c: Context<{ Variables: Variables }>,
+    c: Context,
     organizationId: string,
     memberId: string,
     input: { tokenLimit: number | null; characterLimit: number | null },
@@ -517,7 +511,7 @@ export const updateMemberLimitsEffect = Effect.fn("ai.updateMemberLimits")(
 );
 
 export const executeChatEffect = Effect.fn("ai.executeChat")(function* (
-  c: Context<{ Variables: Variables }>,
+  c: Context,
   organizationId: string,
   userId: string,
   message: string,
