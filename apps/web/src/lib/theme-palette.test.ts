@@ -18,9 +18,10 @@ function luminance(hex: string) {
 // Design v3 (docs/plans/2026-11-12-design-v3-implementation.md) set the light values and made the sidebar the
 // darkest surface in both themes. 2026-12-10: in dark the appbar and the sidebar share one colour (the owner,
 // after the W3 shell revert) — sidebar == background < card — and every preset keeps its own tinted surfaces.
+// 2026-12-24: the owner wants that shared colour black in mono, with the page only just above it.
 describe("Cold monochrome palette", () => {
   it("dark: one shared chrome colour for appbar and sidebar, shared ink and hairlines (mono)", () => {
-    expect(value(dark, "sidebar")).toBe("#080808");
+    expect(value(dark, "sidebar")).toBe("#000000");
     expect(value(dark, "background")).toBe("#080808");
     expect(value(dark, "card")).toBe("#101010");
     expect(value(dark, "border")).toBe("#222222");

@@ -244,7 +244,7 @@ input:-webkit-autofill:active {
   color-scheme: light;
 }
 
-/* Dark theme: the appbar and the sidebar share one dark colour (#080808); #ededed text.
+/* Dark theme: the appbar and the sidebar are black, the page sits just above them (--lift); #ededed text.
    Every preset below has its own tinted surfaces (sidebar = content < card) as well as its own primary colour. */
 .dark[data-theme="mono"],
 .dark {
@@ -281,7 +281,7 @@ input:-webkit-autofill:active {
   --chart-3: #bc9e65;
   --chart-4: #a196bc;
   --chart-5: #bf8b96;
-  --sidebar: #080808;
+  --sidebar: #000000;
   --sidebar-foreground: #8f8f8f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -2430,7 +2430,7 @@ input:-webkit-autofill:active {
  * mixed from --background are mixed again, or they would keep the old one.
  */
 .dark {
-  --lift: 94%;
+  --lift: 97%;
   --s-field: color-mix(in srgb, var(--background) var(--lift), white);
   --field-card: color-mix(in srgb, var(--card) var(--lift), white);
   --field-popover: color-mix(in srgb, var(--popover) var(--lift), white);
@@ -2439,10 +2439,6 @@ input:-webkit-autofill:active {
   --field-secondary: color-mix(in srgb, var(--secondary) var(--lift), white);
   --field-border: color-mix(in srgb, var(--border) var(--lift), white);
   --field-row-selected: color-mix(in srgb, var(--row-selected) var(--lift), white);
-}
-/* Already the lightest preset: a full step drops muted text on cards below 4.5:1. */
-.dark[data-theme="graphite"] {
-  --lift: 95%;
 }
 /* The phone drawer is a popup too, but it holds the navigation. */
 .dark :is([data-slot="sidebar-inset"], .bg-popover:not([data-mobile])) {
