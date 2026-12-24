@@ -103,6 +103,8 @@ describe("globalSearch parity", () => {
       taskNumber: 3,
       priority: "high",
       status: "to-do",
+      labels: [],
+      assignee: { id: "u1", name: "Author", image: null },
     });
     expect(
       result.results[0] as unknown as Record<string, unknown>,

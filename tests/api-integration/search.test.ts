@@ -405,6 +405,31 @@ describe("ranked global search on Postgres", () => {
     ).toEqual(expect.arrayContaining([tasks[0].id, extra.id]));
   });
 
+  it("does not call a ticket assigned to a team unassigned", async () => {
+    const { search, tasks, organization } = await fixture();
+    const [team] = await db
+      .insert(schema.teamTable)
+      .values({
+        id: "search-team",
+        name: "Platform",
+        organizationId: organization.id,
+        createdAt: new Date(),
+      })
+      .returning();
+    await db
+      .update(schema.taskTable)
+      .set({ teamId: team.id })
+      .where(eq(schema.taskTable.id, tasks[1].id));
+    const ids = async (query: string) =>
+      (await search(`${query} type:ticket`)).results.map((hit) => hit.id);
+    const none = await ids("assignee:none");
+    expect(none).toContain(tasks[2].id);
+    expect(none).not.toContain(tasks[1].id);
+    const assigned = await ids("-assignee:none");
+    expect(assigned).toContain(tasks[1].id);
+    expect(assigned).not.toContain(tasks[2].id);
+  });
+
   it("filters by relative updated/created dates", async () => {
     const { search, tasks } = await fixture();
     const fortyDaysAgo = new Date(Date.now() - 40 * 86_400_000);

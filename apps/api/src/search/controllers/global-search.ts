@@ -257,7 +257,7 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
     name === "me"
       ? eq(taskTable.userId, resolvedUserId as string)
       : name === "none"
-        ? isNull(taskTable.userId)
+        ? and(isNull(taskTable.userId), isNull(taskTable.teamId))
         : sql`exists (select 1 from "user" u where u.id = ${taskTable.userId} and lower(u.name) = ${name})`;
   const labelCondition = (name: string) =>
     sql`exists (select 1 from ${labelTable} where ${labelTable.taskId} = ${taskTable.id} and lower(${labelTable.name}) = ${name})`;
@@ -300,7 +300,7 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
       : []),
     ...(exclude.assignee ?? []).map((name) =>
       name === "none"
-        ? isNotNull(taskTable.userId)
+        ? or(isNotNull(taskTable.userId), isNotNull(taskTable.teamId))
         : name === "me"
           ? or(isNull(taskTable.userId), ne(taskTable.userId, resolvedUserId))
           : not(assigneeCondition(name)),
