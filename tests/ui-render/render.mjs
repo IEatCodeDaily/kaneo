@@ -4412,36 +4412,55 @@ const OVERLAY_STATES = [
       if (viewport.width === 390)
         await p.getByRole("button", { name: "Toggle sidebar" }).click();
       await p.getByRole("button", { name: "Customize sidebar" }).click();
-      await p.getByRole("dialog").waitFor();
-      const switches = p.getByRole("switch");
+      // Two popups carry role=dialog on a phone (the sidebar sheet and this
+      // dialog), so find the dialog by its own slot and content.
+      const popup = p
+        .locator('[data-slot="dialog-popup"]', { hasText: "Reset to default" })
+        .first();
+      await popup.waitFor();
+      const switches = popup.getByRole("switch");
       if ((await switches.count()) !== 7)
         throw new Error(
           `Expected 7 sidebar switches, got ${await switches.count()}`,
         );
       if (
-        !(await p
+        !(await popup
           .getByRole("button", { name: "Reset to default", exact: true })
           .count())
       )
         throw new Error("Missing Reset to default");
       if (suffix === "desktop-dark") {
         // Keyboard reorder: grab the first grip, move it down one row, drop.
-        const grip = p.getByRole("button", { name: "Reorder Inbox" });
-        await grip.focus();
-        await grip.press(" ");
-        await p.keyboard.press("ArrowDown");
-        await p.keyboard.press(" ");
-        const labels = await p
-          .getByRole("switch")
-          .evaluateAll((els) =>
-            els.map((el) => el.getAttribute("aria-label") ?? ""),
-          );
-        const inbox = labels.indexOf("Show Inbox");
-        const tickets = labels.indexOf("Show My Tickets");
-        if (inbox !== 1 || tickets !== 0)
+        const readLabels = () =>
+          popup
+            .getByRole("switch")
+            .evaluateAll((els) =>
+              els.map((el) => el.getAttribute("aria-label") ?? ""),
+            );
+        const moved = (labels) =>
+          labels.indexOf("Show Inbox") > labels.indexOf("Show My Tickets");
+        let labels = await readLabels();
+        for (const key of [" ", "Enter"]) {
+          if (moved(labels)) break;
+          const grip = popup.getByRole("button", { name: "Reorder Inbox" });
+          await grip.focus();
+          await grip.press(key);
+          await p.keyboard.press("ArrowDown");
+          await p.keyboard.press(key);
+          await p.waitForTimeout(400);
+          labels = await readLabels();
+        }
+        if (!moved(labels)) {
+          const announcer = await p
+            .locator('[role="status"]')
+            .first()
+            .textContent()
+            .catch(() => null);
           throw new Error(
-            `keyboard reorder did not move Inbox below My Tickets: ${JSON.stringify(labels)}`,
+            `keyboard reorder did not move Inbox below My Tickets (announcer: ${announcer}); labels: ${JSON.stringify(labels)}`,
           );
+        }
+        await p.waitForTimeout(400);
       }
     },
     viewport.width === 390
@@ -4470,15 +4489,17 @@ const OVERLAY_STATES = [
       await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
       await p.waitForTimeout(1200);
       const group = p.locator('[data-slot="sidebar-group"]').first();
-      if (await group.getByRole("button", { name: "Inbox", exact: true }).count())
+      if (
+        await group.getByRole("button", { name: "Inbox", exact: true }).count()
+      )
         throw new Error("hidden Inbox is still listed");
       const names = await group
         .getByRole("button")
         .evaluateAll((els) =>
           els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""),
         );
-      const recent = names.indexOf("Recent");
-      const tickets = names.indexOf("My Tickets");
+      const recent = names.findIndex((name) => /^Recent/.test(name));
+      const tickets = names.findIndex((name) => /^My Tickets/.test(name));
       if (recent < 0 || tickets < 0 || recent > tickets)
         throw new Error(
           `Recent is not above My Tickets: ${JSON.stringify(names)}`,

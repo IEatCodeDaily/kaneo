@@ -43,8 +43,15 @@ const layoutState = vi.hoisted(() => ({
     | { me: Array<{ key: string; hidden: boolean }> | null; teams: Record<string, Array<{ key: string; hidden: boolean }>> }
     | undefined,
 }));
+const storeState = vi.hoisted(() => ({
+  saveTeam: vi.fn(),
+  error: null as string | null,
+  clearError: vi.fn(),
+}));
 vi.mock("@/components/sidebar/use-nav-layout", () => ({
   useNavLayouts: () => layoutState.layouts,
+  useNavLayoutStore: (selector: (state: unknown) => unknown) =>
+    selector(storeState),
 }));
 vi.mock("@/components/avatar/default-avatar", () => ({
   DefaultAvatar: () => null,
@@ -162,10 +169,14 @@ describe("NavTeams", () => {
       },
     };
     show();
-    expect(links().slice(0, 2)).toEqual([
+    expect(links().slice(0, 3)).toEqual([
       "/dashboard/organization/acme/repo?team=t-1",
       "/dashboard/organization/acme/my-tasks?team=t-1",
+      "/dashboard/organization/acme?team=t-1",
     ]);
-    expect(links().some((href) => /projects/.test(href ?? ""))).toBe(false);
+    // The second team keeps the default pages.
+    expect(
+      links().slice(4, 8).some((href) => /projects/.test(href ?? "")),
+    ).toBe(true);
   });
 });
