@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MyTasksComponent } from "./my-tasks";
 
 const route = vi.hoisted(() => ({
-  search: {} as { taskId?: string; boardId?: string },
+  search: {} as { taskId?: string; boardId?: string; team?: string },
   links: [] as { to?: string; search?: unknown }[],
 }));
 
@@ -54,6 +54,7 @@ vi.mock("@/hooks/queries/task/use-infinite-my-tasks", () => ({
             number: 2,
             boardId: "board-1",
             boardName: "Board one",
+            teamId: "team-1",
             flagged: true,
             flagName: "Blocked",
             flagColor: "#ef4444",
@@ -125,6 +126,18 @@ describe("My Tickets board groups", () => {
     route.search = { taskId: "task-1", boardId: "board-1" };
     render(<MyTasksComponent />);
     expect(screen.getByTestId("ticket-drawer")).toHaveTextContent("task-1");
+  });
+
+  it("shows one team's tickets, and its links stay on that team", () => {
+    route.search = { team: "team-1" };
+    render(<MyTasksComponent />);
+    expect(screen.getByText("Flagged ticket")).toBeInTheDocument();
+    expect(screen.queryByText("Ticket one")).toBeNull();
+    expect(screen.queryByText("myTasks:relation.assigned")).toBeNull();
+    expect(route.links).toContainEqual({
+      to: ".",
+      search: { taskId: "task-2", boardId: "board-1", team: "team-1" },
+    });
   });
 
   it("collapses and expands a board", () => {

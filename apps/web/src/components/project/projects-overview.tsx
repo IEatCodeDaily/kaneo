@@ -68,7 +68,7 @@ const statusTone = (project: LedgerProject, now: Date): Tone => {
  * One dense table, grouped by initiative. A project sits in at most one
  * initiative; those with none, then the archived ones, close the table.
  */
-export function ProjectsOverview() {
+export function ProjectsOverview({ teamId }: { teamId?: string }) {
   const { t } = useTranslation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -86,7 +86,9 @@ export function ProjectsOverview() {
   });
 
   const { groups, archived, total, completed } = useMemo(() => {
-    const list = projects ?? [];
+    const list = (projects ?? []).filter(
+      (p) => !teamId || p.leadTeamId === teamId,
+    );
     const live = list.filter((p) => !p.archivedAt);
     const shown = list.filter((p) => filter === "all" || p.status === filter);
     const byInitiative = new Map<
@@ -114,7 +116,7 @@ export function ProjectsOverview() {
       total: live.length,
       completed: live.filter((p) => p.status === "completed").length,
     };
-  }, [projects, filter]);
+  }, [projects, filter, teamId]);
 
   const headerActions = canCreate ? (
     <Button

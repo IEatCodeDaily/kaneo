@@ -2,6 +2,14 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectHeader } from "./project-header";
 
+const location = vi.hoisted(() => ({
+  pathname: "/dashboard/organization/acme/projects",
+  search: {} as { team?: string },
+}));
+vi.mock("@tanstack/react-router", () => ({ useLocation: () => location }));
+vi.mock("@/hooks/queries/organization/use-my-teams", () => ({
+  useMyTeams: () => ({ data: [{ id: "t-1", name: "Platform" }] }),
+}));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => true }));
 vi.mock("@/components/common/mobile-user-fab", () => ({
   MobileUserFab: () => null,
@@ -33,6 +41,7 @@ afterEach(() => {
     configurable: true,
     value: ORIGINAL_INNER_WIDTH,
   });
+  location.search = {};
   cleanup();
 });
 
@@ -78,6 +87,20 @@ describe("ProjectHeader at 375px viewport", () => {
     );
     expect(title).toBeVisible();
     expect(title.className.split(/\s+/)).toContain("truncate");
+  });
+
+  it("names the team only when the list is narrowed to one", () => {
+    const header = (
+      <ProjectHeader title="Projects">
+        <div>content</div>
+      </ProjectHeader>
+    );
+    render(header);
+    expect(screen.queryByText("Platform")).toBeNull();
+    cleanup();
+    location.search = { team: "t-1" };
+    render(header);
+    expect(screen.getByText("Platform")).toBeVisible();
   });
 
   it("renders the header content", () => {

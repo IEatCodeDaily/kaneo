@@ -5791,10 +5791,13 @@
             "recentViewAll": {
               "type": "string"
             },
-            "soon": {
+            "workspace": {
               "type": "string"
             },
-            "comingSoon": {
+            "yourTeams": {
+              "type": "string"
+            },
+            "tickets": {
               "type": "string"
             },
             "resources": {
@@ -5845,8 +5848,9 @@
             "recentEmpty",
             "recentShowLatest",
             "recentViewAll",
-            "soon",
-            "comingSoon",
+            "workspace",
+            "yourTeams",
+            "tickets",
             "resources",
             "cycles",
             "settings",

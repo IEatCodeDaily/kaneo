@@ -43,12 +43,14 @@ import useActiveOrganization from "@/hooks/queries/organization/use-active-organ
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { formatDateMedium } from "@/lib/format";
+import { teamSearch } from "@/lib/team-search";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 export const Route = createFileRoute(
   "/_layout/_authenticated/dashboard/organization/$organizationSlug/",
 )({
   component: RouteComponent,
+  validateSearch: teamSearch,
 });
 
 function RouteComponent() {
@@ -57,8 +59,10 @@ function RouteComponent() {
   const { data: organization } = useActiveOrganization();
   const organizationId = organization?.id ?? "";
   const navigate = useNavigate();
+  const { team } = Route.useSearch();
   const { data: boards, isLoading } = useGetBoards({
     organizationId,
+    teamId: team,
   });
   const { canCreateBoards } = useOrganizationPermission();
   const canCreate = canCreateBoards();
