@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
 
@@ -34,8 +35,11 @@ import {
   USER_NAV_KEYS,
 } from "./nav-layout";
 
-const failureOf = async (run: () => Promise<unknown>) =>
-  run().then(
+const run = <A, E>(program: Effect.Effect<A, E, never>) =>
+  Effect.runPromise(program);
+
+const failureOf = async (runProgram: () => Promise<unknown>) =>
+  runProgram().then(
     () => null,
     (error: {
       status?: number;
@@ -64,42 +68,43 @@ describe("nav layout cores", () => {
         ],
       }),
     );
-    const result = await getNavLayoutsEffect("u-1", "org-1");
-    // biome-ignore lint/suspicious/noExplicitAny: fakeDb leaves the Effect services untyped in unit tests
+    const result = await run(getNavLayoutsEffect("u-1", "org-1"));
     expect(result).toEqual({
       me: items,
       teams: {
         "t-1": [{ key: "tickets", hidden: false }],
         "t-2": [{ key: "repos", hidden: true }],
       },
-    } as any);
+    });
   });
 
   it("reports no layout when nothing is saved", async () => {
     state.set(fakeDb({ selectQueue: [[], []] }));
-    const result = await getNavLayoutsEffect("u-1", "org-1");
-    // biome-ignore lint/suspicious/noExplicitAny: see above
-    expect(result).toEqual({ me: null, teams: {} } as any);
+    const result = await run(getNavLayoutsEffect("u-1", "org-1"));
+    expect(result).toEqual({ me: null, teams: {} });
   });
 
   it("saves a personal layout", async () => {
     state.set(fakeDb({ returningRows: [{ items }] }));
-    const result = await saveUserNavLayoutEffect("u-1", "org-1", items);
-    // biome-ignore lint/suspicious/noExplicitAny: see above
-    expect(result).toEqual(items as any);
+    const result = await run(
+      saveUserNavLayoutEffect("u-1", "org-1", items),
+    );
+    expect(result).toEqual(items);
   });
 
   it("deletes the personal layout on null (back to default)", async () => {
-    const result = await saveUserNavLayoutEffect("u-1", "org-1", null);
+    const result = await run(saveUserNavLayoutEffect("u-1", "org-1", null));
     expect(result).toBeNull();
   });
 
   it("refuses a team from another organization", async () => {
     state.set(fakeDb({ selectQueue: [[]] }));
     const error = await failureOf(() =>
-      saveTeamNavLayoutEffect("t-x", "org-1", [
-        { key: "tickets", hidden: false },
-      ]),
+      run(
+        saveTeamNavLayoutEffect("t-x", "org-1", [
+          { key: "tickets", hidden: false },
+        ]),
+      ),
     );
     expect(error?.status ?? error?.constructor?.status).toBe(404);
     expect(error?.message).toBe("Team not found");
@@ -113,8 +118,9 @@ describe("nav layout cores", () => {
         returningRows: [{ items: teamItems }],
       }),
     );
-    const result = await saveTeamNavLayoutEffect("t-1", "org-1", teamItems);
-    // biome-ignore lint/suspicious/noExplicitAny: see above
-    expect(result).toEqual(teamItems as any);
+    const result = await run(
+      saveTeamNavLayoutEffect("t-1", "org-1", teamItems),
+    );
+    expect(result).toEqual(teamItems);
   });
 });

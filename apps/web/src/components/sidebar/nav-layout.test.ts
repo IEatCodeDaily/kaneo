@@ -71,9 +71,10 @@ describe("applyNavLayout", () => {
   it("keeps entries the layout does not mention, in their incoming order", () => {
     // Feature switches change the concrete list per organization; the layout
     // never resurrects a page the caller removed before applying it.
-    expect(applyNavLayout([items[1]], [items[0], items[2]]).map((i) => i.key)).toEqual(
-      ["myTasks"],
-    );
+    const layout = [{ key: "inbox", hidden: false }];
+    expect(
+      applyNavLayout([items[1]], layout).map((item) => item.key),
+    ).toEqual(["myTasks"]);
   });
 
   it("is the identity for an empty layout", () => {

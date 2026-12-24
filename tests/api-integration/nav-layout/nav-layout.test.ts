@@ -32,7 +32,7 @@ async function createTeam(organizationId: string, name = "Platform") {
 async function addTeamMember(teamId: string, userId: string) {
   await db
     .insert(schema.teamMemberTable)
-    .values({ teamId, userId, createdAt: new Date() });
+    .values({ id: `team-member-${randomUUID()}`, teamId, userId, createdAt: new Date() });
 }
 
 describe("nav layout", () => {
