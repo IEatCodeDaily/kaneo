@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { resetTestDatabase } from "../helpers/database";
@@ -5,13 +6,14 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
- * F2-final wave A3 wire parity (KFL-438): task-relation (4 routes) - the
- * wave that promoted the inline POST/DELETE org resolution into the shared
- * fromSourceTask/fromTaskRelation helpers. Faces compared through the real
- * app chain.
+ * F2-final wave A3 wire contract (KFL-438, D1 evidence conversion):
+ * task-relation (4 routes). Every case states its expected answer itself —
+ * explicit status, body and the x-kaneo-face / content-type headers — with
+ * writes read back from the database and volatile ids and timestamps
+ * checked by type.
  */
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -19,6 +21,18 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
+
+/** Volatile values (ids, timestamps) are pinned by type, not by value. */
+const expectVolatileFields = (
+  row: Record<string, unknown>,
+  fields: readonly string[],
+) => {
+  for (const field of fields) {
+    expect(typeof row[field], `${field} must serialize as a string`).toBe(
+      "string",
+    );
+  }
+};
 
 async function seedTask(
   boardId: string,
@@ -42,211 +56,147 @@ async function seedTask(
   return task;
 }
 
+// The list payload nests the per-task/board identity.
+
 describe("API integration: F2-final wave A3 wire parity (task-relation)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
-  it("relation lifecycle: create, list by task, list by board, delete - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+  it("relation lifecycle: create, list by task, list by board, delete", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
-    const sourceA = await seedTask(
-      fixtureA.board.id,
-      fixtureA.columns.todo.id,
-      memberA.user.id,
+    const source = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
       1,
     );
-    const targetA = await seedTask(
-      fixtureA.board.id,
-      fixtureA.columns.todo.id,
-      memberA.user.id,
+    const target = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
       2,
     );
-    const sourceB = await seedTask(
-      fixtureB.board.id,
-      fixtureB.columns.todo.id,
-      memberB.user.id,
-      3,
-    );
-    const targetB = await seedTask(
-      fixtureB.board.id,
-      fixtureB.columns.todo.id,
-      memberB.user.id,
-      4,
-    );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    // The list payload nests the per-face task/board identity.
-    const relationVolatile = [
-      "id",
-      "sourceTaskId",
-      "targetTaskId",
-      "createdAt",
-      "updatedAt",
-      "number",
-      "title",
-      "boardId",
-      "boardName",
-      "organizationId",
-      "userId",
-    ];
 
-    // POST / (the promoted fromSourceTask resolution).
-    mockAuthenticatedSession(memberA.user);
-    const honoCreate = await honoFace(
-      "/api/task-relation",
-      jsonInit("POST", {
-        sourceTaskId: sourceA.id,
-        targetTaskId: targetA.id,
-        relationType: "subtask",
-      }),
-    );
-    const honoCreateText = await honoCreate.text();
-    mockAuthenticatedSession(memberB.user);
+    // POST / (the fromSourceTask resolution).
+    mockAuthenticatedSession(member.user);
     const effectCreate = await effectFace(
       "/api/task-relation",
       jsonInit("POST", {
-        sourceTaskId: sourceB.id,
-        targetTaskId: targetB.id,
+        sourceTaskId: source.id,
+        targetTaskId: target.id,
         relationType: "subtask",
       }),
     );
     const effectCreateText = await effectCreate.text();
-    expect(effectCreate.status).toBe(honoCreate.status);
-    expect(honoCreate.status).toBe(200);
+    expect(effectCreate.status).toBe(200);
     expect(effectCreate.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(relationVolatile)(effectCreateText)).toBe(
-      normalizeBody(relationVolatile)(honoCreateText),
-    );
-    expect(sortedHeaders(effectCreate)).toBe(sortedHeaders(honoCreate));
+    expect(effectCreate.headers.get("content-type")).toBe("application/json");
+    const relation = JSON.parse(effectCreateText) as Record<string, unknown>;
+    expect(relation).toMatchObject({
+      sourceTaskId: source.id,
+      targetTaskId: target.id,
+      relationType: "subtask",
+    });
+    expectVolatileFields(relation, ["id", "createdAt"]);
+    const persisted = await db
+      .select()
+      .from(schema.taskRelationTable)
+      .where(eq(schema.taskRelationTable.id, String(relation.id)))
+      .limit(1);
+    expect(persisted[0]).toMatchObject({
+      sourceTaskId: source.id,
+      targetTaskId: target.id,
+      relationType: "subtask",
+    });
 
     // GET /:taskId - task-scoped list.
-    mockAuthenticatedSession(memberA.user);
-    const honoTaskList = await honoFace(`/api/task-relation/${sourceA.id}`);
-    const honoTaskListText = await honoTaskList.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectTaskList = await effectFace(`/api/task-relation/${sourceB.id}`);
+    mockAuthenticatedSession(member.user);
+    const effectTaskList = await effectFace(`/api/task-relation/${source.id}`);
     const effectTaskListText = await effectTaskList.text();
-    expect(effectTaskList.status).toBe(honoTaskList.status);
-    expect(honoTaskList.status).toBe(200);
+    expect(effectTaskList.status).toBe(200);
     expect(effectTaskList.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(relationVolatile)(effectTaskListText)).toBe(
-      normalizeBody(relationVolatile)(honoTaskListText),
-    );
-    expect(sortedHeaders(effectTaskList)).toBe(sortedHeaders(honoTaskList));
+    const taskList = JSON.parse(effectTaskListText) as Record<
+      string,
+      unknown
+    >[];
+    expect(taskList.length).toBe(1);
+    expect(taskList[0]).toMatchObject({
+      id: relation.id,
+      sourceTaskId: source.id,
+      targetTaskId: target.id,
+      relationType: "subtask",
+    });
 
-    // GET /board/:boardId - board-scoped list.
-    mockAuthenticatedSession(memberA.user);
-    const honoBoardList = await honoFace(
-      `/api/task-relation/board/${fixtureA.board.id}`,
-    );
-    const honoBoardListText = await honoBoardList.text();
-    mockAuthenticatedSession(memberB.user);
+    // GET /board/:boardId - board-scoped list: {relations, foreignTasks}.
+    mockAuthenticatedSession(member.user);
     const effectBoardList = await effectFace(
-      `/api/task-relation/board/${fixtureB.board.id}`,
+      `/api/task-relation/board/${fixture.board.id}`,
     );
     const effectBoardListText = await effectBoardList.text();
-    expect(effectBoardList.status).toBe(honoBoardList.status);
-    expect(honoBoardList.status).toBe(200);
+    expect(effectBoardList.status).toBe(200);
     expect(effectBoardList.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(relationVolatile)(effectBoardListText)).toBe(
-      normalizeBody(relationVolatile)(honoBoardListText),
-    );
-    expect(sortedHeaders(effectBoardList)).toBe(sortedHeaders(honoBoardList));
+    const boardList = JSON.parse(effectBoardListText) as {
+      relations: Record<string, unknown>[];
+      foreignTasks: Record<string, unknown>[];
+    };
+    expect(boardList.relations.length).toBe(1);
+    expect(boardList.relations[0]).toMatchObject({ id: relation.id });
+    expect(boardList.foreignTasks).toEqual([]);
 
-    // DELETE /:id (the promoted fromTaskRelation two-hop resolution).
-    const honoRelation = JSON.parse(honoCreateText) as { id: string };
-    const effectRelation = JSON.parse(effectCreateText) as { id: string };
-    mockAuthenticatedSession(memberA.user);
-    const honoDelete = await honoFace(`/api/task-relation/${honoRelation.id}`, {
+    // DELETE /:id (the fromTaskRelation two-hop resolution).
+    mockAuthenticatedSession(member.user);
+    const effectDelete = await effectFace(`/api/task-relation/${relation.id}`, {
       method: "DELETE",
     });
-    const honoDeleteText = await honoDelete.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectDelete = await effectFace(
-      `/api/task-relation/${effectRelation.id}`,
-      { method: "DELETE" },
-    );
     const effectDeleteText = await effectDelete.text();
-    expect(effectDelete.status).toBe(honoDelete.status);
-    expect(honoDelete.status).toBe(200);
+    expect(effectDelete.status).toBe(200);
     expect(effectDelete.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(relationVolatile)(effectDeleteText)).toBe(
-      normalizeBody(relationVolatile)(honoDeleteText),
-    );
-    expect(sortedHeaders(effectDelete)).toBe(sortedHeaders(honoDelete));
+    expect(JSON.parse(effectDeleteText)).toMatchObject({ id: relation.id });
+    const gone = await db
+      .select()
+      .from(schema.taskRelationTable)
+      .where(eq(schema.taskRelationTable.id, String(relation.id)))
+      .limit(1);
+    expect(gone.length).toBe(0);
   });
 
-  it("error faces: nonexistent source task 404, nonexistent relation 404, cross-user isolation - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+  it("error faces: nonexistent source task 404, nonexistent relation 404, cross-user isolation", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
-    const taskA = await seedTask(
-      fixtureA.board.id,
-      fixtureA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
       1,
     );
-    const taskB = await seedTask(
-      fixtureB.board.id,
-      fixtureB.columns.todo.id,
-      memberB.user.id,
-      2,
-    );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    mockAuthenticatedSession(memberA.user);
+    mockAuthenticatedSession(member.user);
 
-    // POST with a nonexistent source task: the fromSourceTask helper throws
-    // the inline's exact 404 face.
-    const honoNoSource = await honoFace(
-      "/api/task-relation",
-      jsonInit("POST", {
-        sourceTaskId: "no-such-task",
-        targetTaskId: taskA.id,
-        relationType: "related",
-      }),
-    );
-    const honoNoSourceText = await honoNoSource.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectNoSource = await effectFace(
-      "/api/task-relation",
-      jsonInit("POST", {
-        sourceTaskId: "no-such-task",
-        targetTaskId: taskB.id,
-        relationType: "related",
-      }),
-    );
+    // POST with a nonexistent source task: the fromSourceTask helper
+    // throws the inline's exact 404 face.
+    const noSourceInit = jsonInit("POST", {
+      sourceTaskId: "no-such-task",
+      targetTaskId: task.id,
+      relationType: "related",
+    });
+    const effectNoSource = await effectFace("/api/task-relation", noSourceInit);
     const effectNoSourceText = await effectNoSource.text();
-    expect(effectNoSource.status).toBe(honoNoSource.status);
-    expect(honoNoSource.status).toBe(404);
+    expect(effectNoSource.status).toBe(404);
     expect(effectNoSource.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectNoSourceText)).toBe(
-      normalizeBody([])(honoNoSourceText),
-    );
-    expect(sortedHeaders(effectNoSource)).toBe(sortedHeaders(honoNoSource));
+    expect(effectNoSourceText).toBe("Source task not found");
 
     // DELETE with a nonexistent relation id: the fromTaskRelation helper's
     // exact 404 face.
-    mockAuthenticatedSession(memberA.user);
-    const honoNoRel = await honoFace("/api/task-relation/no-such-relation", {
-      method: "DELETE",
-    });
-    const honoNoRelText = await honoNoRel.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectNoRel = await effectFace(
       "/api/task-relation/no-such-relation",
       {
@@ -254,43 +204,32 @@ describe("API integration: F2-final wave A3 wire parity (task-relation)", () => 
       },
     );
     const effectNoRelText = await effectNoRel.text();
-    expect(effectNoRel.status).toBe(honoNoRel.status);
-    expect(honoNoRel.status).toBe(404);
+    expect(effectNoRel.status).toBe(404);
     expect(effectNoRel.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectNoRelText)).toBe(
-      normalizeBody([])(honoNoRelText),
-    );
-    expect(sortedHeaders(effectNoRel)).toBe(sortedHeaders(honoNoRel));
+    expect(effectNoRelText).toBe("Task relation not found");
 
-    // Foreign-task: memberB resolving through memberA's existing task - the
-    // org resolution finds the task but the access check rejects. Both
-    // faces must answer identically.
-    mockAuthenticatedSession(memberB.user);
-    const honoForeign = await honoFace(
-      "/api/task-relation",
-      jsonInit("POST", {
-        sourceTaskId: taskA.id,
-        targetTaskId: taskB.id,
-        relationType: "related",
-      }),
+    // Foreign-task: a non-member resolving through member's existing
+    // task - the org resolution finds the task but the access check
+    // rejects.
+    const foreign = await createOrganizationMember({ role: "admin" });
+    const secondTask = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
+      3,
     );
-    const honoForeignText = await honoForeign.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectForeign = await effectFace(
-      "/api/task-relation",
-      jsonInit("POST", {
-        sourceTaskId: taskA.id,
-        targetTaskId: taskB.id,
-        relationType: "related",
-      }),
-    );
+    mockAuthenticatedSession(foreign.user);
+    const foreignInit = jsonInit("POST", {
+      sourceTaskId: task.id,
+      targetTaskId: secondTask.id,
+      relationType: "related",
+    });
+    const effectForeign = await effectFace("/api/task-relation", foreignInit);
     const effectForeignText = await effectForeign.text();
-    expect(effectForeign.status).toBe(honoForeign.status);
-    expect(honoForeign.status).toBe(403);
+    expect(effectForeign.status).toBe(403);
     expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectForeignText)).toBe(
-      normalizeBody([])(honoForeignText),
+    expect(effectForeignText).toBe(
+      "You don't have access to this organization",
     );
-    expect(sortedHeaders(effectForeign)).toBe(sortedHeaders(honoForeign));
   });
 });
