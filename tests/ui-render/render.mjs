@@ -4451,9 +4451,9 @@ const OVERLAY_STATES = [
           instructions: [
             ...document.querySelectorAll('[id^="DndDescribedBy"]'),
           ].map((el) => el.textContent?.slice(0, 90)),
-          grabbed: [
-            ...document.querySelectorAll('[aria-grabbed="true"]'),
-          ].map((el) => el.getAttribute("aria-label")),
+          grabbed: [...document.querySelectorAll('[aria-grabbed="true"]')].map(
+            (el) => el.getAttribute("aria-label"),
+          ),
         }));
         await p.keyboard.press("ArrowDown");
         await p.waitForTimeout(150);
@@ -4473,11 +4473,9 @@ const OVERLAY_STATES = [
           if (!box) throw new Error("grip has no box");
           await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await p.mouse.down();
-          await p.mouse.move(
-            box.x + box.width / 2,
-            box.y + box.height + 40,
-            { steps: 10 },
-          );
+          await p.mouse.move(box.x + box.width / 2, box.y + box.height + 40, {
+            steps: 10,
+          });
           await p.mouse.up();
           await p.waitForTimeout(500);
           labels = await readLabels();
