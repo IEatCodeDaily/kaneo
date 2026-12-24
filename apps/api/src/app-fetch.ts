@@ -62,6 +62,7 @@ import {
   resourceGrantSpec,
   teamSpec,
 } from "./effect/http/group-specs-c5-small";
+import { navLayoutSpec } from "./effect/http/group-specs-d1-nav-layout";
 import {
   columnWireHandler,
   isCancelled,
@@ -418,6 +419,7 @@ const buildGroups = (): Group[] => {
     oidcTeamSyncSpec,
     oauthSpec,
     accountAuthenticationSpec,
+    navLayoutSpec,
     githubIntegrationSpec,
     giteaIntegrationSpec,
     telegramIntegrationSpec,

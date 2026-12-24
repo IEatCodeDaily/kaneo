@@ -85,6 +85,7 @@ import {
   resourceGrantSpec,
   teamSpec,
 } from "./effect/http/group-specs-c5-small";
+import { navLayoutSpec } from "./effect/http/group-specs-d1-nav-layout";
 import {
   columnWireHandler,
   createWireDispatchMiddleware,
@@ -554,6 +555,7 @@ export function createLegacyHonoApp(
       oidcTeamSyncSpec,
       oauthSpec,
       accountAuthenticationSpec,
+      navLayoutSpec,
       githubIntegrationSpec,
       giteaIntegrationSpec,
       telegramIntegrationSpec,

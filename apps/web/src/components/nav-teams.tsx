@@ -1,20 +1,43 @@
 import { Link } from "@tanstack/react-router";
-import { Box, CircleDot, GitBranch, SquareKanban } from "lucide-react";
+import {
+  Box,
+  CircleDot,
+  GitBranch,
+  MoreHorizontal,
+  SquareKanban,
+} from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DefaultAvatar } from "@/components/avatar/default-avatar";
+import { CustomizeSidebarDialog } from "@/components/sidebar/customize-sidebar-dialog";
+import {
+  applyNavLayout,
+  mergeNavLayout,
+  TEAM_NAV_KEYS,
+} from "@/components/sidebar/nav-layout";
 import {
   NavCaret,
   NavSection,
   useNavDisclosure,
 } from "@/components/sidebar/nav-section";
+import { useNavLayouts } from "@/components/sidebar/use-nav-layout";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/menu";
 import {
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import { useMyTeams } from "@/hooks/queries/organization/use-my-teams";
+import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import {
   SIDEBAR_ACTIVE_PILL,
   SIDEBAR_ROUTES,
@@ -32,10 +55,14 @@ function TeamItem({
   team,
   pages,
   organizationSlug,
+  isAdmin,
+  onCustomize,
 }: {
   team: { id: string; name: string };
   pages: (typeof PAGES)[number][];
   organizationSlug: string;
+  isAdmin: boolean;
+  onCustomize: () => void;
 }) {
   const { t } = useTranslation();
   const { open, toggle } = useNavDisclosure(`team:${team.id}`);
@@ -51,6 +78,36 @@ function TeamItem({
         <span className="min-w-0 truncate">{team.name}</span>
         <NavCaret open={open} />
       </SidebarMenuButton>
+      {isAdmin && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuAction
+                aria-label={t("navigation:sidebar.teamMenu", {
+                  name: team.name,
+                })}
+                showOnHover
+              />
+            }
+          >
+            <MoreHorizontal />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side={isMobile ? "bottom" : "right"}
+            align={isMobile ? "end" : "start"}
+            className="w-44 rounded-lg"
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                className="cursor-pointer text-sm"
+                onClick={onCustomize}
+              >
+                <span>{t("navigation:sidebar.customizeTeamPages")}</span>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {open && (
         <SidebarMenu className="pt-px ps-4">
           {pages.map(({ key, to, icon: Icon }) => (
@@ -86,9 +143,17 @@ export function NavTeams({ workEnabled }: { workEnabled: boolean }) {
   const { t } = useTranslation();
   const { data: organization } = useActiveOrganization();
   const { data: teams = [] } = useMyTeams(organization?.id ?? "");
+  const { isAdmin } = useOrganizationPermission();
+  const { data: layouts } = useNavLayouts(organization?.id ?? "");
+  const [customizing, setCustomizing] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   if (!organization || teams.length === 0) return null;
   const { reposEnabled } = organization as { reposEnabled?: boolean };
-  const pages = PAGES.filter(
+  // Feature switches filter first; the team's saved layout then orders and
+  // hides what is left — a switched-off page stays off.
+  const featurePages = PAGES.filter(
     ({ key }) =>
       (key !== "projects" || workEnabled) && (key !== "repos" || reposEnabled),
   );
@@ -99,11 +164,27 @@ export function NavTeams({ workEnabled }: { workEnabled: boolean }) {
           <TeamItem
             key={team.id}
             organizationSlug={organization.slug}
-            pages={pages}
+            isAdmin={isAdmin}
+            onCustomize={() => setCustomizing(team)}
+            pages={applyNavLayout(
+              featurePages,
+              mergeNavLayout(TEAM_NAV_KEYS, layouts?.teams[team.id]),
+            )}
             team={team}
           />
         ))}
       </SidebarMenu>
+      {customizing && (
+        <CustomizeSidebarDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setCustomizing(null);
+          }}
+          organizationId={organization.id}
+          groups={[{ keys: featurePages.map(({ key }) => key) }]}
+          team={customizing}
+        />
+      )}
     </NavSection>
   );
 }

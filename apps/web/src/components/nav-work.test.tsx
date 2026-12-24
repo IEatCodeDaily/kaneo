@@ -29,6 +29,17 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
   default: () => ({ data: { id: "org-1", slug: "acme", name: "Acme" } }),
 }));
+const layoutState = vi.hoisted(() => ({
+  layouts: undefined as
+    | {
+        me: Array<{ key: string; hidden: boolean }> | null;
+        teams: Record<string, Array<{ key: string; hidden: boolean }>>;
+      }
+    | undefined,
+}));
+vi.mock("@/components/sidebar/use-nav-layout", () => ({
+  useNavLayouts: () => ({ data: layoutState.layouts }),
+}));
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { NavWork } from "./nav-work";
@@ -62,6 +73,7 @@ beforeEach(() => {
     pathname: "/dashboard/organization/acme/projects",
     search: {},
   };
+  layoutState.layouts = undefined;
 });
 afterEach(cleanup);
 
@@ -82,6 +94,24 @@ describe("sidebar polish contracts", () => {
     renderWork(false);
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.getByRole("link")).toHaveTextContent("overview");
+  });
+  it("follows the saved personal layout for order and hidden pages", () => {
+    layoutState.layouts = {
+      me: [
+        { key: "digest", hidden: false },
+        { key: "projects", hidden: true },
+        { key: "overview", hidden: false },
+      ],
+      teams: {},
+    };
+    renderWork();
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+      [
+        "navigation:sidebar.digest",
+        "navigation:sidebar.overview",
+        "navigation:sidebar.initiatives",
+      ],
+    );
   });
 
   it("lights Projects, but not while the list is narrowed to a team", () => {
