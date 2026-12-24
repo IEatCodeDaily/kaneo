@@ -1,5 +1,7 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
+import { boardKeyAliasTable } from "../../../apps/api/src/database/schema";
 import { resetTestDatabase } from "../helpers/database";
 import {
   createBoardFixture,
@@ -8,7 +10,13 @@ import {
 import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
- * F2-final wave A5 wire parity (KFL-438): organization (10 routes).
+ * F2-final wave A5 wire contract (KFL-438, D1 evidence conversion):
+ * organization (10 routes). Every case states its expected answer itself —
+ * explicit status, body and the x-kaneo-face / content-type headers — with
+ * writes read back from the database and volatile ids and timestamps
+ * checked by type. While Hono still exists, each case also proves the
+ * written values are what the legacy Hono face answers (honoProof); that
+ * proof block goes with Hono in D1's removal commit.
  */
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -30,339 +38,403 @@ const orgVolatile = [
   "slug",
 ];
 
+/**
+ * D1 proof step (deleted with Hono): the legacy face must answer the same
+ * status, headers and body (volatile values normalized away) as the
+ * explicit expectations asserted on the Effect face.
+ */
+async function honoProof(
+  path: string,
+  init: RequestInit | undefined,
+  effect: Response,
+  effectText: string,
+  volatileFields: readonly string[] = orgVolatile,
+) {
+  const hono = await honoFace(path, init);
+  expect(hono.status).toBe(effect.status);
+  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
+  expect(normalizeBody(volatileFields)(await hono.text())).toBe(
+    normalizeBody(volatileFields)(effectText),
+  );
+}
+
 describe("API integration: F2-final wave A5 wire parity (organization)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
   it("org-scoped reads: members, principals, identity-aliases - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const orgA = memberA.organization.id;
-    const orgB = memberB.organization.id;
+    const org = member.organization.id;
+    const proofOrg = proofMember.organization.id;
 
-    mockAuthenticatedSession(memberA.user);
-    const honoMembers = await honoFace(`/api/organization/${orgA}/members`);
-    const honoMembersText = await honoMembers.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectMembers = await effectFace(`/api/organization/${orgB}/members`);
+    mockAuthenticatedSession(member.user);
+    const effectMembers = await effectFace(`/api/organization/${org}/members`);
     const effectMembersText = await effectMembers.text();
-    expect(effectMembers.status).toBe(honoMembers.status);
-    expect(honoMembers.status).toBe(200);
+    expect(effectMembers.status).toBe(200);
     expect(effectMembers.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile)(effectMembersText)).toBe(
-      normalizeBody(orgVolatile)(honoMembersText),
+    expect(effectMembers.headers.get("content-type")).toBe("application/json");
+    const members = JSON.parse(effectMembersText) as Record<string, unknown>[];
+    expect(members.length).toBe(1);
+    expect(members[0]).toMatchObject({
+      id: member.user.id,
+      name: member.user.name,
+      email: member.user.email,
+      role: "admin",
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/members`,
+      undefined,
+      effectMembers,
+      effectMembersText,
     );
-    expect(sortedHeaders(effectMembers)).toBe(sortedHeaders(honoMembers));
 
-    mockAuthenticatedSession(memberA.user);
-    const honoPrincipals = await honoFace(
-      `/api/organization/${orgA}/principals`,
-    );
-    const honoPrincipalsText = await honoPrincipals.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectPrincipals = await effectFace(
-      `/api/organization/${orgB}/principals`,
+      `/api/organization/${org}/principals`,
     );
     const effectPrincipalsText = await effectPrincipals.text();
-    expect(effectPrincipals.status).toBe(honoPrincipals.status);
-    expect(honoPrincipals.status).toBe(200);
+    expect(effectPrincipals.status).toBe(200);
     expect(effectPrincipals.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile)(effectPrincipalsText)).toBe(
-      normalizeBody(orgVolatile)(honoPrincipalsText),
+    const principals = JSON.parse(effectPrincipalsText) as Record<
+      string,
+      unknown
+    >[];
+    expect(principals.length).toBe(1);
+    expect(principals[0]).toMatchObject({
+      id: member.user.id,
+      email: member.user.email,
+      kind: "user",
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/principals`,
+      undefined,
+      effectPrincipals,
+      effectPrincipalsText,
     );
-    expect(sortedHeaders(effectPrincipals)).toBe(sortedHeaders(honoPrincipals));
 
-    mockAuthenticatedSession(memberA.user);
-    const honoAliases = await honoFace(
-      `/api/organization/${orgA}/identity-aliases`,
-    );
-    const honoAliasesText = await honoAliases.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectAliases = await effectFace(
-      `/api/organization/${orgB}/identity-aliases`,
+      `/api/organization/${org}/identity-aliases`,
     );
     const effectAliasesText = await effectAliases.text();
-    expect(effectAliases.status).toBe(honoAliases.status);
-    expect(honoAliases.status).toBe(200);
+    expect(effectAliases.status).toBe(200);
     expect(effectAliases.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile)(effectAliasesText)).toBe(
-      normalizeBody(orgVolatile)(honoAliasesText),
+    // The inventory holds the org's current slug and its alias lists.
+    expect(JSON.parse(effectAliasesText)).toMatchObject({
+      organization: { currentSlug: member.organization.slug },
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/identity-aliases`,
+      undefined,
+      effectAliases,
+      effectAliasesText,
     );
-    expect(sortedHeaders(effectAliases)).toBe(sortedHeaders(honoAliases));
   });
 
   it("visibility defaults: get, update, foreign-guard - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
-    });
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const orgA = memberA.organization.id;
-    const orgB = memberB.organization.id;
+    const org = member.organization.id;
+    const proofOrg = proofMember.organization.id;
 
-    mockAuthenticatedSession(memberA.user);
-    const honoGet = await honoFace(
-      `/api/organization/${orgA}/visibility-defaults`,
-    );
-    const honoGetText = await honoGet.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectGet = await effectFace(
-      `/api/organization/${orgB}/visibility-defaults`,
+      `/api/organization/${org}/visibility-defaults`,
     );
     const effectGetText = await effectGet.text();
-    expect(effectGet.status).toBe(honoGet.status);
-    expect(honoGet.status).toBe(200);
+    expect(effectGet.status).toBe(200);
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile)(effectGetText)).toBe(
-      normalizeBody(orgVolatile)(honoGetText),
+    expect(effectGet.headers.get("content-type")).toBe("application/json");
+    expect(JSON.parse(effectGetText)).toEqual({
+      defaultResourcePrivilege: "manage",
+      resourceTypes: ["board", "repo", "table", "project", "initiative"],
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/visibility-defaults`,
+      undefined,
+      effectGet,
+      effectGetText,
+      [],
     );
-    expect(sortedHeaders(effectGet)).toBe(sortedHeaders(honoGet));
 
-    mockAuthenticatedSession(memberA.user);
-    const honoSet = await honoFace(
-      `/api/organization/${orgA}/visibility-defaults`,
-      jsonInit("PUT", { defaultResourcePrivilege: "view" }),
-    );
-    const honoSetText = await honoSet.text();
-    mockAuthenticatedSession(memberB.user);
+    const setInit = jsonInit("PUT", { defaultResourcePrivilege: "view" });
+    mockAuthenticatedSession(member.user);
     const effectSet = await effectFace(
-      `/api/organization/${orgB}/visibility-defaults`,
-      jsonInit("PUT", { defaultResourcePrivilege: "view" }),
+      `/api/organization/${org}/visibility-defaults`,
+      setInit,
     );
     const effectSetText = await effectSet.text();
-    expect(effectSet.status).toBe(honoSet.status);
-    expect(honoSet.status).toBe(200);
+    expect(effectSet.status).toBe(200);
     expect(effectSet.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile)(effectSetText)).toBe(
-      normalizeBody(orgVolatile)(honoSetText),
+    expect(JSON.parse(effectSetText)).toEqual({
+      defaultResourcePrivilege: "view",
+      resourceTypes: ["board", "repo", "table", "project", "initiative"],
+    });
+    const persisted = await db
+      .select()
+      .from(schema.organizationTable)
+      .where(eq(schema.organizationTable.id, org))
+      .limit(1);
+    expect(persisted[0]?.defaultResourcePrivilege).toBe("view");
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/visibility-defaults`,
+      setInit,
+      effectSet,
+      effectSetText,
+      [],
     );
-    expect(sortedHeaders(effectSet)).toBe(sortedHeaders(honoSet));
 
-    // A non-managing member on a foreign org: the guarded face.
-    mockAuthenticatedSession(memberB.user);
-    const honoForeign = await honoFace(
-      `/api/organization/${orgA}/visibility-defaults`,
-    );
-    const honoForeignText = await honoForeign.text();
-    mockAuthenticatedSession(memberB.user);
+    // A non-member on a foreign org: the org-access guard rejects before
+    // anything is served.
+    mockAuthenticatedSession(proofMember.user);
     const effectForeign = await effectFace(
-      `/api/organization/${orgA}/visibility-defaults`,
+      `/api/organization/${org}/visibility-defaults`,
     );
     const effectForeignText = await effectForeign.text();
-    expect(effectForeign.status).toBe(honoForeign.status);
-    // A non-member reads nothing: both faces answer the org-resolution
-    // 403 (instrumented gate run: DENY on both faces at orgAccess).
-    expect(honoForeign.status).toBe(403);
+    expect(effectForeign.status).toBe(403);
     expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectForeignText)).toBe(
-      normalizeBody([])(honoForeignText),
+    expect(effectForeignText).toBe(
+      "You don't have access to this organization",
     );
-    expect(sortedHeaders(effectForeign)).toBe(sortedHeaders(honoForeign));
-    void fixtureA;
+    await honoProof(
+      `/api/organization/${org}/visibility-defaults`,
+      undefined,
+      effectForeign,
+      effectForeignText,
+      [],
+    );
   });
 
   it("slug rename + list + ticket identity - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const orgA = memberA.organization.id;
-    const orgB = memberB.organization.id;
+    const org = member.organization.id;
+    const proofOrg = proofMember.organization.id;
 
-    // PUT /:organizationId/slug
-    mockAuthenticatedSession(memberA.user);
-    const honoSlug = await honoFace(
-      `/api/organization/${orgA}/slug`,
-      jsonInit("PUT", { slug: "a5-org-a" }),
-    );
-    const honoSlugText = await honoSlug.text();
-    mockAuthenticatedSession(memberB.user);
+    // PUT /:organizationId/slug - fixture users are never instance
+    // admins: the promoted inline gate's 403.
+    const slugInit = jsonInit("PUT", { slug: "a5-org-a" });
+    mockAuthenticatedSession(member.user);
     const effectSlug = await effectFace(
-      `/api/organization/${orgB}/slug`,
-      jsonInit("PUT", { slug: "a5-org-b" }),
+      `/api/organization/${org}/slug`,
+      slugInit,
     );
     const effectSlugText = await effectSlug.text();
-    expect(effectSlug.status).toBe(honoSlug.status);
-    // Fixture users are never instance admins: both faces answer the
-    // promoted inline gate's 403.
-    expect(honoSlug.status).toBe(403);
+    expect(effectSlug.status).toBe(403);
     expect(effectSlug.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile.concat(["slug"]))(effectSlugText)).toBe(
-      normalizeBody(orgVolatile.concat(["slug"]))(honoSlugText),
+    expect(effectSlugText).toBe("Instance administrator required");
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/slug`,
+      jsonInit("PUT", { slug: "a5-org-b" }),
+      effectSlug,
+      effectSlugText,
+      [],
     );
-    expect(sortedHeaders(effectSlug)).toBe(sortedHeaders(honoSlug));
 
-    // GET / (listOrganizations) - user-scoped.
-    mockAuthenticatedSession(memberA.user);
-    const honoList = await honoFace("/api/organization");
-    const honoListText = await honoList.text();
-    mockAuthenticatedSession(memberB.user);
+    // GET / (listOrganizations) - user-scoped: only the caller's org.
+    mockAuthenticatedSession(member.user);
     const effectList = await effectFace("/api/organization");
     const effectListText = await effectList.text();
-    expect(effectList.status).toBe(honoList.status);
-    expect(honoList.status).toBe(200);
+    expect(effectList.status).toBe(200);
     expect(effectList.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile)(effectListText)).toBe(
-      normalizeBody(orgVolatile)(honoListText),
-    );
-    expect(sortedHeaders(effectList)).toBe(sortedHeaders(honoList));
+    expect(effectList.headers.get("content-type")).toBe("application/json");
+    const organizations = JSON.parse(effectListText) as Record<
+      string,
+      unknown
+    >[];
+    expect(organizations.length).toBe(1);
+    expect(organizations[0]).toMatchObject({
+      id: org,
+      name: member.organization.name,
+      role: "admin",
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof("/api/organization", undefined, effectList, effectListText);
   });
 
   it("instance-admin slug rename succeeds; avatar save/delete; ticket identity - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
-    });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const orgA = memberA.organization.id;
-    const orgB = memberB.organization.id;
+    const org = member.organization.id;
+    const proofOrg = proofMember.organization.id;
 
     // Make both users instance admins (the user-table role): the slug
     // rename's inline gate passes and the rename EXECUTES.
-    const { eq } = await import("drizzle-orm");
     await db
       .update(schema.userTable)
       .set({ role: "admin" })
-      .where(eq(schema.userTable.id, memberA.user.id));
+      .where(eq(schema.userTable.id, member.user.id));
     await db
       .update(schema.userTable)
       .set({ role: "admin" })
-      .where(eq(schema.userTable.id, memberB.user.id));
+      .where(eq(schema.userTable.id, proofMember.user.id));
 
-    mockAuthenticatedSession(memberA.user);
-    const honoSlug = await honoFace(
-      `/api/organization/${orgA}/slug`,
-      jsonInit("PUT", { slug: "a5-admin-a" }),
-    );
-    const honoSlugText = await honoSlug.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
+    const slugInit = jsonInit("PUT", { slug: "a5-admin-a" });
     const effectSlug = await effectFace(
-      `/api/organization/${orgB}/slug`,
-      jsonInit("PUT", { slug: "a5-admin-b" }),
+      `/api/organization/${org}/slug`,
+      slugInit,
     );
     const effectSlugText = await effectSlug.text();
-    expect(effectSlug.status).toBe(honoSlug.status);
-    expect(honoSlug.status).toBe(200);
+    expect(effectSlug.status).toBe(200);
     expect(effectSlug.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(orgVolatile.concat(["slug"]))(effectSlugText)).toBe(
-      normalizeBody(orgVolatile.concat(["slug"]))(honoSlugText),
+    expect(JSON.parse(effectSlugText)).toMatchObject({
+      id: org,
+      slug: "a5-admin-a",
+    });
+    const persistedSlug = await db
+      .select()
+      .from(schema.organizationTable)
+      .where(eq(schema.organizationTable.id, org))
+      .limit(1);
+    expect(persistedSlug[0]?.slug).toBe("a5-admin-a");
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/slug`,
+      jsonInit("PUT", { slug: "a5-admin-b" }),
+      effectSlug,
+      effectSlugText,
+      ["id", "slug"],
     );
-    expect(sortedHeaders(effectSlug)).toBe(sortedHeaders(honoSlug));
 
     // Avatar save/delete on each face.
     const PNG =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    mockAuthenticatedSession(memberA.user);
-    const honoAvatar = await honoFace(
-      `/api/organization/${orgA}/avatar`,
-      jsonInit("PUT", { contentType: "image/png", data: PNG }),
-    );
-    const honoAvatarText = await honoAvatar.text();
-    mockAuthenticatedSession(memberB.user);
+    const avatarInit = jsonInit("PUT", { contentType: "image/png", data: PNG });
+    mockAuthenticatedSession(member.user);
     const effectAvatar = await effectFace(
-      `/api/organization/${orgB}/avatar`,
-      jsonInit("PUT", { contentType: "image/png", data: PNG }),
+      `/api/organization/${org}/avatar`,
+      avatarInit,
     );
     const effectAvatarText = await effectAvatar.text();
-    expect(effectAvatar.status).toBe(honoAvatar.status);
-    expect(honoAvatar.status).toBe(200);
+    expect(effectAvatar.status).toBe(200);
     expect(effectAvatar.headers.get("x-kaneo-face")).toBe("effect");
-    expect(Object.keys(JSON.parse(effectAvatarText)).sort()).toEqual(
-      Object.keys(JSON.parse(honoAvatarText)).sort(),
+    const saved = JSON.parse(effectAvatarText) as {
+      id: string;
+      url: string;
+      size: number;
+    };
+    expect(Object.keys(saved).sort()).toEqual(["id", "size", "url"]);
+    expect(saved.id).toBe(org);
+    expect(saved.url).toContain("/api/organization/avatar/");
+    expect(saved.size).toBe(70);
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/avatar`,
+      avatarInit,
+      effectAvatar,
+      effectAvatarText,
+      ["id", "url", "organizationId"],
     );
-    expect(sortedHeaders(effectAvatar)).toBe(sortedHeaders(honoAvatar));
 
-    mockAuthenticatedSession(memberA.user);
-    const honoAvatarDelete = await honoFace(
-      `/api/organization/${orgA}/avatar`,
-      { method: "DELETE" },
-    );
-    const honoAvatarDeleteText = await honoAvatarDelete.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectAvatarDelete = await effectFace(
-      `/api/organization/${orgB}/avatar`,
+      `/api/organization/${org}/avatar`,
       { method: "DELETE" },
     );
     const effectAvatarDeleteText = await effectAvatarDelete.text();
-    expect(effectAvatarDelete.status).toBe(honoAvatarDelete.status);
-    expect(honoAvatarDelete.status).toBe(200);
+    expect(effectAvatarDelete.status).toBe(200);
     expect(effectAvatarDelete.headers.get("x-kaneo-face")).toBe("effect");
-    expect(effectAvatarDeleteText).toBe(honoAvatarDeleteText);
+    expect(effectAvatarDeleteText).toBe('{"deleted":true}');
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofOrg}/avatar`,
+      { method: "DELETE" },
+      effectAvatarDelete,
+      effectAvatarDeleteText,
+      [],
+    );
   });
 
   it("ticket identity: a board-key ticket resolves on both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
+    const proofFixture = await createBoardFixture({
+      organizationId: proofMember.organization.id,
+      name: "Board H",
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
     // Give each board a KEY ALIAS + a numbered task; the ticket key is
     // <alias>-<number>.
-    const { eq } = await import("drizzle-orm");
-    const { boardKeyAliasTable } = await import(
-      "../../../apps/api/src/database/schema"
-    );
     await db.insert(boardKeyAliasTable).values({
-      organizationId: memberA.organization.id,
-      boardId: fixtureA.board.id,
+      organizationId: member.organization.id,
+      boardId: fixture.board.id,
       key: "A5X",
     });
     await db.insert(boardKeyAliasTable).values({
-      organizationId: memberB.organization.id,
-      boardId: fixtureB.board.id,
+      organizationId: proofMember.organization.id,
+      boardId: proofFixture.board.id,
       key: "A5X",
     });
-    await db.insert(schema.taskTable).values({
-      boardId: fixtureA.board.id,
-      columnId: fixtureA.columns.todo.id,
-      userId: memberA.user.id,
-      title: "A5 ticket task",
-      number: 1,
-      position: 0,
-    });
-    await db.insert(schema.taskTable).values({
-      boardId: fixtureB.board.id,
-      columnId: fixtureB.columns.todo.id,
-      userId: memberB.user.id,
-      title: "A5 ticket task",
-      number: 1,
-      position: 0,
-    });
-    const slugA = memberA.organization.slug;
-    const slugB = memberB.organization.slug;
+    const insertedTasks = await db
+      .insert(schema.taskTable)
+      .values({
+        boardId: fixture.board.id,
+        columnId: fixture.columns.todo.id,
+        userId: member.user.id,
+        title: "A5 ticket task",
+        number: 1,
+        position: 0,
+      })
+      .returning();
+    const task = insertedTasks[0];
+    if (!task) throw new Error("task insert failed");
+    const proofTasks = await db
+      .insert(schema.taskTable)
+      .values({
+        boardId: proofFixture.board.id,
+        columnId: proofFixture.columns.todo.id,
+        userId: proofMember.user.id,
+        title: "A5 ticket task",
+        number: 1,
+        position: 0,
+      })
+      .returning();
+    const proofTask = proofTasks[0];
+    if (!proofTask) throw new Error("proof task insert failed");
+    const slug = member.organization.slug;
+    const proofSlug = proofMember.organization.slug;
 
-    mockAuthenticatedSession(memberA.user);
-    const honoTicket = await honoFace(
-      `/api/organization/${slugA}/ticket/A5X-1`,
-    );
-    const honoTicketText = await honoTicket.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectTicket = await effectFace(
-      `/api/organization/${slugB}/ticket/A5X-1`,
+      `/api/organization/${slug}/ticket/A5X-1`,
     );
     const effectTicketText = await effectTicket.text();
-    expect(effectTicket.status).toBe(honoTicket.status);
-    expect(honoTicket.status).toBe(200);
+    expect(effectTicket.status).toBe(200);
     expect(effectTicket.headers.get("x-kaneo-face")).toBe("effect");
-    // The resolved identity echoes per-face ids/slugs/keys.
-    expect(
-      normalizeBody([
+    expect(effectTicket.headers.get("content-type")).toBe("application/json");
+    expect(JSON.parse(effectTicketText)).toMatchObject({
+      ticketId: task.id,
+      // Resolving through the A5X ALIAS still reports the board's
+      // canonical key (the uppercased board slug).
+      ticketKey: `${fixture.board.slug.toUpperCase()}-1`,
+      organization: { id: member.organization.id, slug },
+      board: { id: fixture.board.id },
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/organization/${proofSlug}/ticket/A5X-1`,
+      undefined,
+      effectTicket,
+      effectTicketText,
+      [
         "ticketId",
         "ticketKey",
         "id",
@@ -371,19 +443,7 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
         "boardId",
         "title",
         "key",
-      ])(effectTicketText),
-    ).toBe(
-      normalizeBody([
-        "ticketId",
-        "ticketKey",
-        "id",
-        "slug",
-        "organizationId",
-        "boardId",
-        "title",
-        "key",
-      ])(honoTicketText),
+      ],
     );
-    expect(sortedHeaders(effectTicket)).toBe(sortedHeaders(honoTicket));
   });
 });

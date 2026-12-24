@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
+import { taskFollowerTable } from "../../../apps/api/src/database/schema";
 import { resetTestDatabase } from "../helpers/database";
 import {
   createBoardFixture,
@@ -9,11 +11,14 @@ import {
 import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
 
 /**
- * F2-final wave A6 wire parity (KFL-438): task (28 routes). Every route
- * from the hono face is driven through the real app chain on BOTH faces —
- * the marker assertion is the guard against fall-through degeneration.
- * Mutating routes use per-face disjoint seeds; reads may share shape but
- * keep independent fixtures for uniformity.
+ * F2-final wave A6 wire contract (KFL-438, D1 evidence conversion): task
+ * (28 routes). Every case states its expected answer itself — explicit
+ * status, body and the x-kaneo-face / content-type headers — with writes
+ * read back from the database and volatile ids and timestamps checked by
+ * type. The marker assertion is the guard against fall-through
+ * degeneration. While Hono still exists, each case also proves the written
+ * values are what the legacy Hono face answers (honoProof); that proof
+ * block goes with Hono in D1's removal commit.
  */
 
 const VOLATILE = [
@@ -50,35 +55,39 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const firstDiff = (a: string, b: string): string => {
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) {
-    if (a[i] !== b[i]) {
-      const lo = Math.max(0, i - 60);
-      return `at ${i}\n  effect: ...${a.slice(lo, i + 60)}...\n  hono:   ...${b.slice(lo, i + 60)}...`;
-    }
-  }
-  return a === b ? "equal" : `length ${a.length} vs ${b.length}`;
-};
-
-const compare = (
-  label: string,
-  honoStatus: number,
-  effectStatus: number,
-  honoText: string,
+/**
+ * D1 proof step (deleted with Hono): the legacy face must answer the same
+ * status, headers and body (volatile values normalized away) as the
+ * explicit expectations asserted on the Effect face. Returns the legacy
+ * answer so a case can chain a follow-up proof call off it.
+ */
+async function honoProof(
+  path: string,
+  init: RequestInit | undefined,
+  effect: Response,
   effectText: string,
-  effectMarker: string | null,
-  expectedStatus = 200,
+  volatileFields: readonly string[] = VOLATILE,
+): Promise<{ status: number; text: string }> {
+  const hono = await honoFace(path, init);
+  const honoText = await hono.text();
+  expect(hono.status, `status vs legacy for ${path}`).toBe(effect.status);
+  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
+  expect(normalizeBody(volatileFields)(honoText)).toBe(
+    normalizeBody(volatileFields)(effectText),
+  );
+  return { status: hono.status, text: honoText };
+}
+
+/** Volatile values (ids, timestamps) are pinned by type, not by value. */
+const expectVolatileFields = (
+  row: Record<string, unknown>,
+  fields: readonly string[],
 ) => {
-  expect(effectStatus, `status for ${label}`).toBe(honoStatus);
-  expect(honoStatus, `expected ${label}`).toBe(expectedStatus);
-  expect(effectMarker, `marker for ${label}`).toBe("effect");
-  const effectNormalized = normalizeBody(VOLATILE)(effectText);
-  const honoNormalized = normalizeBody(VOLATILE)(honoText);
-  expect(
-    effectNormalized,
-    `body for ${label} differs ${firstDiff(effectNormalized, honoNormalized)}`,
-  ).toBe(honoNormalized);
+  for (const field of fields) {
+    expect(typeof row[field], `${field} must serialize as a string`).toBe(
+      "string",
+    );
+  }
 };
 
 const seedTask = async (
@@ -111,99 +120,111 @@ const seedTask = async (
   return row;
 };
 
+const readTask = async (id: string) => {
+  const rows = await db
+    .select()
+    .from(schema.taskTable)
+    .where(eq(schema.taskTable.id, id))
+    .limit(1);
+  return rows[0];
+};
+
 describe("API integration: F2-final wave A6 wire parity (task)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
   it("creates a task and mutates every field route - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const proofBoard = await createBoardFixture({
+      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
-    mockAuthenticatedSession(memberA.user);
-    const honoCreate = await honoFace(
-      `/api/task/${boardA.board.id}`,
-      jsonInit("POST", {
-        title: "Created task",
-        description: "Created description",
-        priority: "low",
-        status: "to-do",
-        startDate: "2030-01-01T00:00:00.000Z",
-        dueDate: "2030-02-01T00:00:00.000Z",
-      }),
-    );
-    const honoCreateText = await honoCreate.text();
-    const honoTask = JSON.parse(honoCreateText) as { id: string };
-
-    mockAuthenticatedSession(memberB.user);
+    const createInit = {
+      title: "Created task",
+      description: "Created description",
+      priority: "low",
+      status: "to-do",
+      startDate: "2030-01-01T00:00:00.000Z",
+      dueDate: "2030-02-01T00:00:00.000Z",
+    };
+    mockAuthenticatedSession(member.user);
     const effectCreate = await effectFace(
-      `/api/task/${boardB.board.id}`,
-      jsonInit("POST", {
-        title: "Created task",
-        description: "Created description",
-        priority: "low",
-        status: "to-do",
-        startDate: "2030-01-01T00:00:00.000Z",
-        dueDate: "2030-02-01T00:00:00.000Z",
-      }),
+      `/api/task/${board.board.id}`,
+      jsonInit("POST", createInit),
     );
     const effectCreateText = await effectCreate.text();
-    const effectTask = JSON.parse(effectCreateText) as { id: string };
-    compare(
-      "create",
-      honoCreate.status,
-      effectCreate.status,
-      honoCreateText,
+    expect(effectCreate.status).toBe(200);
+    expect(effectCreate.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectCreate.headers.get("content-type")).toBe("application/json");
+    const task = JSON.parse(effectCreateText) as Record<string, unknown>;
+    expect(task).toMatchObject({
+      boardId: board.board.id,
+      title: "Created task",
+      description: "Created description",
+      priority: "low",
+      status: "to-do",
+      startDate: "2030-01-01T00:00:00.000Z",
+      dueDate: "2030-02-01T00:00:00.000Z",
+    });
+    expectVolatileFields(task, ["id", "createdAt", "updatedAt"]);
+    const persisted = await readTask(String(task.id));
+    expect(persisted).toMatchObject({
+      title: "Created task",
+      description: "Created description",
+      priority: "low",
+      status: "to-do",
+    });
+    mockAuthenticatedSession(proofMember.user);
+    const proofCreate = await honoProof(
+      `/api/task/${proofBoard.board.id}`,
+      jsonInit("POST", createInit),
+      effectCreate,
       effectCreateText,
-      effectCreate.headers.get("x-kaneo-face"),
     );
-    expect(sortedHeaders(effectCreate)).toBe(sortedHeaders(honoCreate));
+    const proofTaskId = (JSON.parse(proofCreate.text) as { id: string }).id;
 
-    // Full update (PUT /:id).
-    mockAuthenticatedSession(memberA.user);
-    const honoUpdate = await honoFace(
-      `/api/task/${honoTask.id}`,
+    // Full update (PUT /:id) - boardId and position are required inputs.
+    const updateInit = (boardId: string) =>
       jsonInit("PUT", {
         title: "Updated task",
         description: "Updated description",
         priority: "high",
         status: "in-progress",
-        boardId: boardA.board.id,
+        boardId,
         position: 3,
         startDate: "2030-01-05T00:00:00.000Z",
         dueDate: "2030-03-01T00:00:00.000Z",
-      }),
-    );
-    const honoUpdateText = await honoUpdate.text();
-    mockAuthenticatedSession(memberB.user);
+      });
+    mockAuthenticatedSession(member.user);
     const effectUpdate = await effectFace(
-      `/api/task/${effectTask.id}`,
-      jsonInit("PUT", {
-        title: "Updated task",
-        description: "Updated description",
-        priority: "high",
-        status: "in-progress",
-        boardId: boardB.board.id,
-        position: 3,
-        startDate: "2030-01-05T00:00:00.000Z",
-        dueDate: "2030-03-01T00:00:00.000Z",
-      }),
+      `/api/task/${task.id}`,
+      updateInit(board.board.id),
     );
     const effectUpdateText = await effectUpdate.text();
-    compare(
-      "update",
-      honoUpdate.status,
-      effectUpdate.status,
-      honoUpdateText,
+    expect(effectUpdate.status).toBe(200);
+    expect(effectUpdate.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectUpdateText)).toMatchObject({
+      id: task.id,
+      title: "Updated task",
+      description: "Updated description",
+      priority: "high",
+      status: "in-progress",
+      position: 3,
+      startDate: "2030-01-05T00:00:00.000Z",
+      dueDate: "2030-03-01T00:00:00.000Z",
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/${proofTaskId}`,
+      updateInit(proofBoard.board.id),
+      effectUpdate,
       effectUpdateText,
-      effectUpdate.headers.get("x-kaneo-face"),
     );
 
     // Field routes: status, priority, title, description.
@@ -211,1031 +232,1006 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       label: string;
       path: (id: string) => string;
       body: unknown;
+      expected: Record<string, unknown>;
     }> = [
       {
         label: "status",
         path: (id) => `/api/task/status/${id}`,
         body: { status: "done" },
+        expected: { status: "done" },
       },
       {
         label: "priority",
         path: (id) => `/api/task/priority/${id}`,
         body: { priority: "urgent" },
+        expected: { priority: "urgent" },
       },
       {
         label: "title",
         path: (id) => `/api/task/title/${id}`,
         body: { title: "Renamed task" },
+        expected: { title: "Renamed task" },
       },
       {
         label: "description",
         path: (id) => `/api/task/description/${id}`,
         body: { description: "New description" },
+        expected: { description: "New description" },
       },
     ];
     for (const field of fieldCases) {
-      mockAuthenticatedSession(memberA.user);
-      const honoRes = await honoFace(
-        field.path(honoTask.id),
-        jsonInit("PUT", field.body),
-      );
-      const honoResText = await honoRes.text();
-      mockAuthenticatedSession(memberB.user);
+      mockAuthenticatedSession(member.user);
       const effectRes = await effectFace(
-        field.path(effectTask.id),
+        field.path(String(task.id)),
         jsonInit("PUT", field.body),
       );
       const effectResText = await effectRes.text();
-      compare(
-        field.label,
-        honoRes.status,
-        effectRes.status,
-        honoResText,
+      expect(effectRes.status, `field route ${field.label}`).toBe(200);
+      expect(effectRes.headers.get("x-kaneo-face")).toBe("effect");
+      expect(JSON.parse(effectResText)).toMatchObject({
+        id: task.id,
+        ...field.expected,
+      });
+      mockAuthenticatedSession(proofMember.user);
+      await honoProof(
+        field.path(proofTaskId),
+        jsonInit("PUT", field.body),
+        effectRes,
         effectResText,
-        effectRes.headers.get("x-kaneo-face"),
       );
     }
+    const finalRow = await readTask(String(task.id));
+    expect(finalRow).toMatchObject({
+      status: "done",
+      priority: "urgent",
+      title: "Renamed task",
+      description: "New description",
+    });
   });
 
   it("due-date, assignee, archived, and following mutations - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const proofBoard = await createBoardFixture({
+      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const taskA = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
     );
-    const taskB = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
+    const proofTask = await seedTask(
+      proofBoard.board.id,
+      proofBoard.columns.todo.id,
+      proofMember.user.id,
     );
 
     const cases: Array<{
       label: string;
       method: string;
       path: (id: string) => string;
-      body?: unknown;
+      body: (userId: string) => unknown;
+      expected?: Record<string, unknown>;
+      readback?: () => Promise<void>;
+      proofReadback?: () => Promise<void>;
     }> = [
       {
         label: "due-date set",
         method: "PUT",
         path: (id) => `/api/task/due-date/${id}`,
-        body: { dueDate: "2031-06-15T00:00:00.000Z" },
+        body: () => ({ dueDate: "2031-06-15T00:00:00.000Z" }),
+        expected: { dueDate: "2031-06-15T00:00:00.000Z" },
+        readback: async () => {
+          expect((await readTask(task.id))?.dueDate?.toISOString()).toBe(
+            "2031-06-15T00:00:00.000Z",
+          );
+        },
       },
       {
         label: "due-date empty string clears",
         method: "PUT",
         path: (id) => `/api/task/due-date/${id}`,
-        body: { dueDate: "" },
+        body: () => ({ dueDate: "" }),
+        expected: { dueDate: null },
+        readback: async () => {
+          expect((await readTask(task.id))?.dueDate).toBeNull();
+        },
       },
       {
         label: "due-date absent clears",
         method: "PUT",
         path: (id) => `/api/task/due-date/${id}`,
-        body: {},
+        body: () => ({}),
+        expected: { dueDate: null },
+        readback: async () => {
+          expect((await readTask(task.id))?.dueDate).toBeNull();
+        },
       },
       {
         label: "assignee user",
         method: "PUT",
         path: (id) => `/api/task/assignee/${id}`,
-        body: { userId: "replaced-by-test" },
+        body: (userId) => ({ userId }),
+        expected: { userId: member.user.id },
+        readback: async () => {
+          expect((await readTask(task.id))?.userId).toBe(member.user.id);
+        },
       },
       {
         label: "assignee empty string unassigns",
         method: "PUT",
         path: (id) => `/api/task/assignee/${id}`,
-        body: { userId: "" },
+        body: () => ({ userId: "" }),
+        expected: { userId: null },
+        readback: async () => {
+          expect((await readTask(task.id))?.userId).toBeNull();
+        },
       },
       {
         label: "archive",
         method: "PUT",
         path: (id) => `/api/task/archived/${id}`,
-        body: { archived: true },
+        body: () => ({ archived: true }),
+        readback: async () => {
+          expect((await readTask(task.id))?.archivedAt).not.toBeNull();
+        },
       },
       {
         label: "unarchive",
         method: "PUT",
         path: (id) => `/api/task/archived/${id}`,
-        body: { archived: false },
+        body: () => ({ archived: false }),
+        readback: async () => {
+          expect((await readTask(task.id))?.archivedAt).toBeNull();
+        },
       },
       {
         label: "follow",
         method: "PUT",
         path: (id) => `/api/task/following/${id}`,
-        body: { following: true },
+        body: () => ({ following: true }),
+        readback: async () => {
+          const followers = await db
+            .select()
+            .from(taskFollowerTable)
+            .where(eq(taskFollowerTable.taskId, task.id))
+            .limit(1);
+          expect(followers[0]?.userId).toBe(member.user.id);
+        },
       },
       {
         label: "unfollow",
         method: "PUT",
         path: (id) => `/api/task/following/${id}`,
-        body: { following: false },
+        body: () => ({ following: false }),
+        readback: async () => {
+          const followers = await db
+            .select()
+            .from(taskFollowerTable)
+            .where(eq(taskFollowerTable.taskId, task.id))
+            .limit(1);
+          expect(followers.length).toBe(0);
+        },
       },
     ];
 
     for (const testCase of cases) {
-      const body =
-        testCase.label === "assignee user"
-          ? { userId: memberA.user.id }
-          : testCase.label === "assignee empty string unassigns"
-            ? { userId: "" }
-            : testCase.body;
-      mockAuthenticatedSession(memberA.user);
-      const honoRes = await honoFace(
-        testCase.path(taskA.id),
-        jsonInit(testCase.method, body),
-      );
-      const honoResText = await honoRes.text();
-      const effectBody =
-        testCase.label === "assignee user" ? { userId: memberB.user.id } : body;
-      mockAuthenticatedSession(memberB.user);
+      mockAuthenticatedSession(member.user);
       const effectRes = await effectFace(
-        testCase.path(taskB.id),
-        jsonInit(testCase.method, effectBody),
+        testCase.path(task.id),
+        jsonInit(testCase.method, testCase.body(member.user.id)),
       );
       const effectResText = await effectRes.text();
-      compare(
-        testCase.label,
-        honoRes.status,
-        effectRes.status,
-        honoResText,
+      expect(effectRes.status, `mutation ${testCase.label}`).toBe(200);
+      expect(effectRes.headers.get("x-kaneo-face")).toBe("effect");
+      if (testCase.expected) {
+        expect(JSON.parse(effectResText), testCase.label).toMatchObject({
+          id: task.id,
+          ...testCase.expected,
+        });
+      }
+      await testCase.readback?.();
+      mockAuthenticatedSession(proofMember.user);
+      await honoProof(
+        testCase.path(proofTask.id),
+        jsonInit(testCase.method, testCase.body(proofMember.user.id)),
+        effectRes,
         effectResText,
-        effectRes.headers.get("x-kaneo-face"),
       );
     }
   });
 
   it("read paths: get, list with filters, my-tasks, parent-candidates, export, trash lists, repo-links, following - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-    });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const taskA1 = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const task1 = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
       { title: "First task", number: 1 },
     );
-    await seedTask(boardA.board.id, boardA.columns.done.id, memberA.user.id, {
+    await seedTask(board.board.id, board.columns.done.id, member.user.id, {
       title: "Second task",
       status: "done",
       priority: "high",
       number: 2,
     });
-    const taskB1 = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
-      { title: "First task", number: 1 },
-    );
-    await seedTask(boardB.board.id, boardB.columns.done.id, memberB.user.id, {
-      title: "Second task",
-      status: "done",
-      priority: "high",
-      number: 2,
-    });
+    const org = member.organization.id;
 
-    const orgA = memberA.organization.id;
-    const orgB = memberB.organization.id;
-
-    mockAuthenticatedSession(memberA.user);
-    const honoGet = await honoFace(`/api/task/${taskA1.id}`);
-    const honoGetText = await honoGet.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectGet = await effectFace(`/api/task/${taskB1.id}`);
+    mockAuthenticatedSession(member.user);
+    const effectGet = await effectFace(`/api/task/${task1.id}`);
     const effectGetText = await effectGet.text();
-    compare(
-      "get",
-      honoGet.status,
-      effectGet.status,
-      honoGetText,
+    expect(effectGet.status).toBe(200);
+    expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectGet.headers.get("content-type")).toBe("application/json");
+    expect(JSON.parse(effectGetText)).toMatchObject({
+      id: task1.id,
+      boardId: board.board.id,
+      title: "First task",
+      status: "to-do",
+      priority: "low",
+    });
+    await honoProof(
+      `/api/task/${task1.id}`,
+      undefined,
+      effectGet,
       effectGetText,
-      effectGet.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoList = await honoFace(
-      `/api/task/tasks/${boardA.board.id}?priority=low&sortBy=number&sortOrder=asc&limit=10`,
-    );
-    const honoListText = await honoList.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectList = await effectFace(
-      `/api/task/tasks/${boardB.board.id}?priority=low&sortBy=number&sortOrder=asc&limit=10`,
-    );
+    const listPath = `/api/task/tasks/${board.board.id}?priority=low&sortBy=number&sortOrder=asc&limit=10`;
+    const effectList = await effectFace(listPath);
     const effectListText = await effectList.text();
-    compare(
-      "list filtered",
-      honoList.status,
-      effectList.status,
-      honoListText,
-      effectListText,
-      effectList.headers.get("x-kaneo-face"),
-    );
+    expect(effectList.status).toBe(200);
+    expect(effectList.headers.get("x-kaneo-face")).toBe("effect");
+    const boardPayload = (
+      JSON.parse(effectListText) as {
+        data: {
+          id: string;
+          name: string;
+          columns: { tasks: { title: string }[] }[];
+        };
+      }
+    ).data;
+    expect(boardPayload.id).toBe(board.board.id);
+    expect(boardPayload.name).toBe(board.board.name);
+    const titles = boardPayload.columns
+      .flatMap((column) => column.tasks)
+      .map((row) => row.title);
+    expect(titles).toContain("First task");
+    expect(titles).not.toContain("Second task");
+    await honoProof(listPath, undefined, effectList, effectListText);
 
-    mockAuthenticatedSession(memberA.user);
-    const honoMy = await honoFace(
-      `/api/task/my-tasks?relation=assigned&organizationId=${orgA}&limit=5&offset=0`,
-    );
-    const honoMyText = await honoMy.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectMy = await effectFace(
-      `/api/task/my-tasks?relation=assigned&organizationId=${orgB}&limit=5&offset=0`,
-    );
+    const myPath = `/api/task/my-tasks?relation=assigned&organizationId=${org}&limit=5&offset=0`;
+    const effectMy = await effectFace(myPath);
     const effectMyText = await effectMy.text();
-    compare(
-      "my-tasks",
-      honoMy.status,
-      effectMy.status,
-      honoMyText,
-      effectMyText,
-      effectMy.headers.get("x-kaneo-face"),
-    );
+    expect(effectMy.status).toBe(200);
+    expect(effectMy.headers.get("x-kaneo-face")).toBe("effect");
+    const myTasks = JSON.parse(effectMyText) as { id: string }[];
+    expect(myTasks.length).toBe(1);
+    expect(myTasks[0]?.id).toBe(task1.id);
+    await honoProof(myPath, undefined, effectMy, effectMyText);
 
-    mockAuthenticatedSession(memberA.user);
-    const honoCandidates = await honoFace(
-      `/api/task/parent-candidates/${orgA}`,
-    );
-    const honoCandidatesText = await honoCandidates.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectCandidates = await effectFace(
-      `/api/task/parent-candidates/${orgB}`,
-    );
+    const candidatesPath = `/api/task/parent-candidates/${org}`;
+    const effectCandidates = await effectFace(candidatesPath);
     const effectCandidatesText = await effectCandidates.text();
-    compare(
-      "parent-candidates",
-      honoCandidates.status,
-      effectCandidates.status,
-      honoCandidatesText,
+    expect(effectCandidates.status).toBe(200);
+    expect(effectCandidates.headers.get("x-kaneo-face")).toBe("effect");
+    const candidates = JSON.parse(effectCandidatesText) as {
+      title: string;
+    }[];
+    expect(candidates.map((row) => row.title).sort()).toEqual([
+      "First task",
+      "Second task",
+    ]);
+    await honoProof(
+      candidatesPath,
+      undefined,
+      effectCandidates,
       effectCandidatesText,
-      effectCandidates.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoExport = await honoFace(`/api/task/export/${boardA.board.id}`);
-    const honoExportText = await honoExport.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectExport = await effectFace(
-      `/api/task/export/${boardB.board.id}`,
-    );
+    const exportPath = `/api/task/export/${board.board.id}`;
+    const effectExport = await effectFace(exportPath);
     const effectExportText = await effectExport.text();
-    compare(
-      "export",
-      honoExport.status,
-      effectExport.status,
-      honoExportText,
-      effectExportText,
-      effectExport.headers.get("x-kaneo-face"),
-    );
+    expect(effectExport.status).toBe(200);
+    expect(effectExport.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectExport.headers.get("content-type")).toBe("application/json");
+    const exported = JSON.parse(effectExportText) as {
+      board: { name: string; exportedAt: string };
+      tasks: { title: string }[];
+    };
+    expect(exported.board.name).toBe(board.board.name);
+    expect(typeof exported.board.exportedAt).toBe("string");
+    expect(exported.tasks.map((row) => row.title).sort()).toEqual([
+      "First task",
+      "Second task",
+    ]);
+    await honoProof(exportPath, undefined, effectExport, effectExportText, [
+      ...VOLATILE,
+      "exportedAt",
+    ]);
 
-    mockAuthenticatedSession(memberA.user);
-    const honoTrashBoard = await honoFace(
-      `/api/task/trash/board/${boardA.board.id}`,
-    );
-    const honoTrashBoardText = await honoTrashBoard.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectTrashBoard = await effectFace(
-      `/api/task/trash/board/${boardB.board.id}`,
-    );
+    const trashBoardPath = `/api/task/trash/board/${board.board.id}`;
+    const effectTrashBoard = await effectFace(trashBoardPath);
     const effectTrashBoardText = await effectTrashBoard.text();
-    compare(
-      "trash board list",
-      honoTrashBoard.status,
-      effectTrashBoard.status,
-      honoTrashBoardText,
+    expect(effectTrashBoard.status).toBe(200);
+    expect(effectTrashBoard.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectTrashBoardText).toBe("[]");
+    await honoProof(
+      trashBoardPath,
+      undefined,
+      effectTrashBoard,
       effectTrashBoardText,
-      effectTrashBoard.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoTrashOrg = await honoFace(`/api/task/trash/organization/${orgA}`);
-    const honoTrashOrgText = await honoTrashOrg.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectTrashOrg = await effectFace(
-      `/api/task/trash/organization/${orgB}`,
-    );
+    const trashOrgPath = `/api/task/trash/organization/${org}`;
+    const effectTrashOrg = await effectFace(trashOrgPath);
     const effectTrashOrgText = await effectTrashOrg.text();
-    compare(
-      "trash organization list",
-      honoTrashOrg.status,
-      effectTrashOrg.status,
-      honoTrashOrgText,
+    expect(effectTrashOrg.status).toBe(200);
+    expect(effectTrashOrg.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectTrashOrgText).toBe("[]");
+    await honoProof(
+      trashOrgPath,
+      undefined,
+      effectTrashOrg,
       effectTrashOrgText,
-      effectTrashOrg.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoLinks = await honoFace(`/api/task/${taskA1.id}/repo-links`);
-    const honoLinksText = await honoLinks.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectLinks = await effectFace(`/api/task/${taskB1.id}/repo-links`);
+    const linksPath = `/api/task/${task1.id}/repo-links`;
+    const effectLinks = await effectFace(linksPath);
     const effectLinksText = await effectLinks.text();
-    compare(
-      "repo-links",
-      honoLinks.status,
-      effectLinks.status,
-      honoLinksText,
-      effectLinksText,
-      effectLinks.headers.get("x-kaneo-face"),
-    );
+    expect(effectLinks.status).toBe(200);
+    expect(effectLinks.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectLinksText).toBe("[]");
+    await honoProof(linksPath, undefined, effectLinks, effectLinksText);
 
-    mockAuthenticatedSession(memberA.user);
-    const honoFollowing = await honoFace(`/api/task/following/${taskA1.id}`);
-    const honoFollowingText = await honoFollowing.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectFollowing = await effectFace(
-      `/api/task/following/${taskB1.id}`,
-    );
+    const followingPath = `/api/task/following/${task1.id}`;
+    const effectFollowing = await effectFace(followingPath);
     const effectFollowingText = await effectFollowing.text();
-    compare(
-      "following get",
-      honoFollowing.status,
-      effectFollowing.status,
-      honoFollowingText,
+    expect(effectFollowing.status).toBe(200);
+    expect(effectFollowing.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectFollowingText).toBe('{"following":false}');
+    await honoProof(
+      followingPath,
+      undefined,
+      effectFollowing,
       effectFollowingText,
-      effectFollowing.headers.get("x-kaneo-face"),
     );
-    expect(honoFollowingText).toBe('{"following":false}');
   });
 
   it("move, reorder, import - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA1 = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Source A",
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const source = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Source E",
     });
-    const boardA2 = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Target A",
+    const target = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Target E",
     });
-    const boardB1 = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Source A",
+    const proofSource = await createBoardFixture({
+      organizationId: proofMember.organization.id,
+      name: "Source H",
     });
-    const boardB2 = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Target A",
+    const proofTarget = await createBoardFixture({
+      organizationId: proofMember.organization.id,
+      name: "Target H",
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const taskA = await seedTask(
-      boardA1.board.id,
-      boardA1.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      source.board.id,
+      source.columns.todo.id,
+      member.user.id,
     );
-    const taskB = await seedTask(
-      boardB1.board.id,
-      boardB1.columns.todo.id,
-      memberB.user.id,
+    const proofTask = await seedTask(
+      proofSource.board.id,
+      proofSource.columns.todo.id,
+      proofMember.user.id,
     );
 
     // Reorder + import run while the task is still on the source board;
     // the move runs LAST (the reorder core rejects tasks on other boards).
-    mockAuthenticatedSession(memberA.user);
-    const honoReorder = await honoFace(
-      `/api/task/reorder/${boardA1.board.id}`,
+    const reorderInit = (taskId: string) =>
       jsonInit("PATCH", {
-        tasks: [{ id: taskA.id, position: 7, status: "to-do" }],
-      }),
-    );
-    const honoReorderText = await honoReorder.text();
-    mockAuthenticatedSession(memberB.user);
+        tasks: [{ id: taskId, position: 7, status: "to-do" }],
+      });
+    mockAuthenticatedSession(member.user);
     const effectReorder = await effectFace(
-      `/api/task/reorder/${boardB1.board.id}`,
-      jsonInit("PATCH", {
-        tasks: [{ id: taskB.id, position: 7, status: "to-do" }],
-      }),
+      `/api/task/reorder/${source.board.id}`,
+      reorderInit(task.id),
     );
     const effectReorderText = await effectReorder.text();
-    compare(
-      "reorder",
-      honoReorder.status,
-      effectReorder.status,
-      honoReorderText,
+    expect(effectReorder.status).toBe(200);
+    expect(effectReorder.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectReorderText)).toMatchObject({
+      success: true,
+      updatedCount: 1,
+    });
+    expect((await readTask(task.id))?.position).toBe(7);
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/reorder/${proofSource.board.id}`,
+      reorderInit(proofTask.id),
+      effectReorder,
       effectReorderText,
-      effectReorder.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoImport = await honoFace(
-      `/api/task/import/${boardA1.board.id}`,
-      jsonInit("POST", {
-        tasks: [
-          {
-            title: "Imported one",
-            description: "Imported description",
-            status: "to-do",
-            priority: "low",
-          },
-        ],
-      }),
-    );
-    const honoImportText = await honoImport.text();
-    mockAuthenticatedSession(memberB.user);
+    const importInit = jsonInit("POST", {
+      tasks: [
+        {
+          title: "Imported one",
+          description: "Imported description",
+          status: "to-do",
+          priority: "low",
+        },
+      ],
+    });
+    mockAuthenticatedSession(member.user);
     const effectImport = await effectFace(
-      `/api/task/import/${boardB1.board.id}`,
-      jsonInit("POST", {
-        tasks: [
-          {
-            title: "Imported one",
-            description: "Imported description",
-            status: "to-do",
-            priority: "low",
-          },
-        ],
-      }),
+      `/api/task/import/${source.board.id}`,
+      importInit,
     );
     const effectImportText = await effectImport.text();
-    compare(
-      "import",
-      honoImport.status,
-      effectImport.status,
-      honoImportText,
-      effectImportText,
-      effectImport.headers.get("x-kaneo-face"),
+    expect(effectImport.status).toBe(200);
+    expect(effectImport.headers.get("x-kaneo-face")).toBe("effect");
+    const imported = await db
+      .select()
+      .from(schema.taskTable)
+      .where(eq(schema.taskTable.title, "Imported one"))
+      .limit(1);
+    expect(imported[0]).toMatchObject({
+      boardId: source.board.id,
+      description: "Imported description",
+      priority: "low",
+    });
+    mockAuthenticatedSession(proofMember.user);
+    // Proof for the import: status + headers only. The body embeds
+    // per-face ids and number sequences too deep to normalize honestly;
+    // the persisted row above carries the real assertion.
+    const proofImport = await honoFace(
+      `/api/task/import/${proofSource.board.id}`,
+      importInit,
     );
+    expect(proofImport.status).toBe(effectImport.status);
+    expect(sortedHeaders(proofImport)).toBe(sortedHeaders(effectImport));
 
     // Move runs last: the task is on the source board until now.
-    mockAuthenticatedSession(memberA.user);
-    const honoMove = await honoFace(
-      `/api/task/move/${taskA.id}`,
-      jsonInit("PUT", {
-        destinationBoardId: boardA2.board.id,
-        destinationStatus: "to-do",
-      }),
-    );
-    const honoMoveText = await honoMove.text();
-    mockAuthenticatedSession(memberB.user);
+    const moveInit = (destinationBoardId: string) =>
+      jsonInit("PUT", { destinationBoardId, destinationStatus: "to-do" });
+    mockAuthenticatedSession(member.user);
     const effectMove = await effectFace(
-      `/api/task/move/${taskB.id}`,
-      jsonInit("PUT", {
-        destinationBoardId: boardB2.board.id,
-        destinationStatus: "to-do",
-      }),
+      `/api/task/move/${task.id}`,
+      moveInit(target.board.id),
     );
     const effectMoveText = await effectMove.text();
-    compare(
-      "move",
-      honoMove.status,
-      effectMove.status,
-      honoMoveText,
+    expect(effectMove.status).toBe(200);
+    expect(effectMove.headers.get("x-kaneo-face")).toBe("effect");
+    // The move answer wraps the moved task row.
+    expect(JSON.parse(effectMoveText).task).toMatchObject({
+      id: task.id,
+      boardId: target.board.id,
+      status: "to-do",
+    });
+    expect((await readTask(task.id))?.boardId).toBe(target.board.id);
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/move/${proofTask.id}`,
+      moveInit(proofTarget.board.id),
+      effectMove,
       effectMoveText,
-      effectMove.headers.get("x-kaneo-face"),
     );
   });
 
   it("trash lifecycle: soft delete, trash lists show it, restore, permanent delete - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const proofBoard = await createBoardFixture({
+      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     // Two tasks per face: one stays in trash for the permanent delete, the
     // other comes back out for the restore.
-    const taskA1 = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const purgeTask = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
       { title: "Purge me" },
     );
-    const taskA2 = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const restoreTask = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
       { title: "Restore me", number: 2 },
     );
-    const taskB1 = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
+    const proofPurge = await seedTask(
+      proofBoard.board.id,
+      proofBoard.columns.todo.id,
+      proofMember.user.id,
       { title: "Purge me" },
     );
-    const taskB2 = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
+    const proofRestore = await seedTask(
+      proofBoard.board.id,
+      proofBoard.columns.todo.id,
+      proofMember.user.id,
       { title: "Restore me", number: 2 },
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoDelete = await honoFace(`/api/task/${taskA1.id}`, {
-      method: "DELETE",
-    });
-    const honoDeleteText = await honoDelete.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectDelete = await effectFace(`/api/task/${taskB1.id}`, {
+    mockAuthenticatedSession(member.user);
+    const effectDelete = await effectFace(`/api/task/${purgeTask.id}`, {
       method: "DELETE",
     });
     const effectDeleteText = await effectDelete.text();
-    compare(
-      "soft delete",
-      honoDelete.status,
-      effectDelete.status,
-      honoDeleteText,
+    expect(effectDelete.status).toBe(200);
+    expect(effectDelete.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectDeleteText)).toMatchObject({ id: purgeTask.id });
+    expect((await readTask(purgeTask.id))?.deletedAt).not.toBeNull();
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/${proofPurge.id}`,
+      { method: "DELETE" },
+      effectDelete,
       effectDeleteText,
-      effectDelete.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoDelete2 = await honoFace(`/api/task/${taskA2.id}`, {
+    mockAuthenticatedSession(member.user);
+    const effectDelete2 = await effectFace(`/api/task/${restoreTask.id}`, {
       method: "DELETE",
     });
-    await honoDelete2.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectDelete2 = await effectFace(`/api/task/${taskB2.id}`, {
-      method: "DELETE",
-    });
-    await effectDelete2.text();
+    expect(effectDelete2.status).toBe(200);
+    mockAuthenticatedSession(proofMember.user);
+    await effectFace(`/api/task/${proofRestore.id}`, { method: "DELETE" });
 
-    mockAuthenticatedSession(memberA.user);
-    const honoTrashList = await honoFace(
-      `/api/task/trash/board/${boardA.board.id}`,
-    );
-    const honoTrashListText = await honoTrashList.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectTrashList = await effectFace(
-      `/api/task/trash/board/${boardB.board.id}`,
+      `/api/task/trash/board/${board.board.id}`,
     );
     const effectTrashListText = await effectTrashList.text();
-    compare(
-      "trash list after delete",
-      honoTrashList.status,
-      effectTrashList.status,
-      honoTrashListText,
+    expect(effectTrashList.status).toBe(200);
+    expect(effectTrashList.headers.get("x-kaneo-face")).toBe("effect");
+    const trashed = JSON.parse(effectTrashListText) as { id: string }[];
+    expect(trashed.length).toBe(2);
+    expect(trashed.map((row) => row.id).sort()).toEqual(
+      [purgeTask.id, restoreTask.id].sort(),
+    );
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/trash/board/${proofBoard.board.id}`,
+      undefined,
+      effectTrashList,
       effectTrashListText,
-      effectTrashList.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoRestore = await honoFace(
-      `/api/task/trash/${taskA2.id}/restore`,
-      jsonInit("POST", {}),
-    );
-    const honoRestoreText = await honoRestore.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectRestore = await effectFace(
-      `/api/task/trash/${taskB2.id}/restore`,
+      `/api/task/trash/${restoreTask.id}/restore`,
       jsonInit("POST", {}),
     );
     const effectRestoreText = await effectRestore.text();
-    compare(
-      "restore",
-      honoRestore.status,
-      effectRestore.status,
-      honoRestoreText,
+    expect(effectRestore.status).toBe(200);
+    expect(effectRestore.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectRestoreText)).toMatchObject({ id: restoreTask.id });
+    expect((await readTask(restoreTask.id))?.deletedAt).toBeNull();
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/trash/${proofRestore.id}/restore`,
+      jsonInit("POST", {}),
+      effectRestore,
       effectRestoreText,
-      effectRestore.headers.get("x-kaneo-face"),
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoPurge = await honoFace(`/api/task/trash/${taskA1.id}`, {
-      method: "DELETE",
-    });
-    const honoPurgeText = await honoPurge.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectPurge = await effectFace(`/api/task/trash/${taskB1.id}`, {
+    mockAuthenticatedSession(member.user);
+    const effectPurge = await effectFace(`/api/task/trash/${purgeTask.id}`, {
       method: "DELETE",
     });
     const effectPurgeText = await effectPurge.text();
-    compare(
-      "permanent delete",
-      honoPurge.status,
-      effectPurge.status,
-      honoPurgeText,
+    expect(effectPurge.status).toBe(200);
+    expect(effectPurge.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectPurgeText)).toMatchObject({ id: purgeTask.id });
+    expect(effectPurgeText).toContain('"deletedAt"');
+    const rows = await db
+      .select()
+      .from(schema.taskTable)
+      .where(eq(schema.taskTable.id, purgeTask.id))
+      .limit(1);
+    expect(rows.length).toBe(0);
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/trash/${proofPurge.id}`,
+      { method: "DELETE" },
+      effectPurge,
       effectPurgeText,
-      effectPurge.headers.get("x-kaneo-face"),
     );
-    expect(honoPurgeText).toContain('"deletedAt"');
   });
 
-  it("image upload: presign 503 face without storage, finalize insert + wrong-key 400 - both faces", async () => {
+  it("image upload: presign, finalize insert + wrong-key 400 - both faces", async () => {
     process.env.S3_ENDPOINT = "https://storage.example.test";
     process.env.S3_BUCKET = "test-bucket";
     process.env.S3_ACCESS_KEY_ID = "test-access-key";
     process.env.S3_SECRET_ACCESS_KEY = "test-secret-key";
     delete process.env.S3_KEY_PREFIX;
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const proofBoard = await createBoardFixture({
+      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const taskA = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
     );
-    const taskB = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
+    const proofTask = await seedTask(
+      proofBoard.board.id,
+      proofBoard.columns.todo.id,
+      proofMember.user.id,
     );
 
-    // presign: storage client is unconfigured (endpoint unreachable) on the
-    // test host; pin the observed shared face, whatever it is.
-    mockAuthenticatedSession(memberA.user);
-    const honoPresign = await honoFace(
-      `/api/task/image-upload/${taskA.id}`,
-      jsonInit("PUT", {
-        filename: "shot.png",
-        contentType: "image/png",
-        size: 1024,
-        surface: "description",
-      }),
-    );
-    const honoPresignText = await honoPresign.text();
-    mockAuthenticatedSession(memberB.user);
+    // presign: the storage client never round-trips in the test env, so
+    // the face is the locally-built presign payload.
+    const presignInit = jsonInit("PUT", {
+      filename: "shot.png",
+      contentType: "image/png",
+      size: 1024,
+      surface: "description",
+    });
+    mockAuthenticatedSession(member.user);
     const effectPresign = await effectFace(
-      `/api/task/image-upload/${taskB.id}`,
-      jsonInit("PUT", {
-        filename: "shot.png",
-        contentType: "image/png",
-        size: 1024,
-        surface: "description",
-      }),
+      `/api/task/image-upload/${task.id}`,
+      presignInit,
     );
     const effectPresignText = await effectPresign.text();
-    // key/url embed per-call timestamps + random ids: mask them for the
-    // byte compare (the wrong-key 400 and finalize/asset checks below pin
-    // the security-relevant key context).
-    const storageVolatile = (body: string) =>
-      normalizeBody([...VOLATILE, "key", "uploadUrl", "url"])(body);
-    expect(effectPresign.status).toBe(honoPresign.status);
-    expect(honoPresign.status).toBe(200);
+    expect(effectPresign.status).toBe(200);
     expect(effectPresign.headers.get("x-kaneo-face")).toBe("effect");
-    expect(storageVolatile(effectPresignText)).toBe(
-      storageVolatile(honoPresignText),
+    const presigned = JSON.parse(effectPresignText) as {
+      key: string;
+      uploadUrl: string;
+    };
+    expect(typeof presigned.key).toBe("string");
+    expect(typeof presigned.uploadUrl).toBe("string");
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/image-upload/${proofTask.id}`,
+      presignInit,
+      effectPresign,
+      effectPresignText,
+      [...VOLATILE, "key", "uploadUrl", "url"],
     );
 
-    // finalize: key must embed the task context. Wrong key -> 400 both faces.
-    mockAuthenticatedSession(memberA.user);
-    const honoBadKey = await honoFace(
-      `/api/task/image-upload/${taskA.id}/finalize`,
-      jsonInit("POST", {
-        key: "totally/wrong/path/image.png",
-        filename: "shot.png",
-        contentType: "image/png",
-        size: 1024,
-        surface: "description",
-      }),
-    );
-    const honoBadKeyText = await honoBadKey.text();
-    mockAuthenticatedSession(memberB.user);
+    // finalize: key must embed the task context. Wrong key -> 400.
+    const badKeyInit = jsonInit("POST", {
+      key: "totally/wrong/path/image.png",
+      filename: "shot.png",
+      contentType: "image/png",
+      size: 1024,
+      surface: "description",
+    });
+    mockAuthenticatedSession(member.user);
     const effectBadKey = await effectFace(
-      `/api/task/image-upload/${taskB.id}/finalize`,
-      jsonInit("POST", {
-        key: "totally/wrong/path/image.png",
-        filename: "shot.png",
-        contentType: "image/png",
-        size: 1024,
-        surface: "description",
-      }),
+      `/api/task/image-upload/${task.id}/finalize`,
+      badKeyInit,
     );
     const effectBadKeyText = await effectBadKey.text();
-    compare(
-      "finalize wrong key",
-      honoBadKey.status,
-      effectBadKey.status,
-      honoBadKeyText,
-      effectBadKeyText,
-      effectBadKey.headers.get("x-kaneo-face"),
-      400,
+    expect(effectBadKey.status).toBe(400);
+    expect(effectBadKey.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectBadKeyText).toBe(
+      "Image upload key does not match the task context.",
     );
-    expect(honoBadKey.status).toBe(400);
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/image-upload/${proofTask.id}/finalize`,
+      badKeyInit,
+      effectBadKey,
+      effectBadKeyText,
+    );
 
     // finalize success: inserts the asset, returns {id, url}.
-    const keyA = `organization/${memberA.organization.id}/board/${boardA.board.id}/task/${taskA.id}/descriptions/final.png`;
-    const keyB = `organization/${memberB.organization.id}/board/${boardB.board.id}/task/${taskB.id}/descriptions/final.png`;
-    mockAuthenticatedSession(memberA.user);
-    const honoFinalize = await honoFace(
-      `/api/task/image-upload/${taskA.id}/finalize`,
+    const key = `organization/${member.organization.id}/board/${board.board.id}/task/${task.id}/descriptions/final.png`;
+    const proofKey = `organization/${proofMember.organization.id}/board/${proofBoard.board.id}/task/${proofTask.id}/descriptions/final.png`;
+    const finalizeInit = (k: string) =>
       jsonInit("POST", {
-        key: keyA,
+        key: k,
         filename: "final.png",
         contentType: "image/png",
         size: 2048,
         surface: "description",
-      }),
-    );
-    const honoFinalizeText = await honoFinalize.text();
-    mockAuthenticatedSession(memberB.user);
+      });
+    mockAuthenticatedSession(member.user);
     const effectFinalize = await effectFace(
-      `/api/task/image-upload/${taskB.id}/finalize`,
-      jsonInit("POST", {
-        key: keyB,
-        filename: "final.png",
-        contentType: "image/png",
-        size: 2048,
-        surface: "description",
-      }),
+      `/api/task/image-upload/${task.id}/finalize`,
+      finalizeInit(key),
     );
     const effectFinalizeText = await effectFinalize.text();
-    // The url embeds the asset id and the request origin (identical here);
-    // normalize the asset id itself plus the per-call storage key.
-    const finalizeVolatile = (body: string) =>
-      normalizeBody([...VOLATILE, "key", "url"])(body);
-    expect(effectFinalize.status).toBe(honoFinalize.status);
-    expect(honoFinalize.status).toBe(200);
+    expect(effectFinalize.status).toBe(200);
     expect(effectFinalize.headers.get("x-kaneo-face")).toBe("effect");
-    expect(finalizeVolatile(effectFinalizeText)).toBe(
-      finalizeVolatile(honoFinalizeText),
+    const finalized = JSON.parse(effectFinalizeText) as {
+      id: string;
+      url: string;
+    };
+    expect(typeof finalized.id).toBe("string");
+    expect(finalized.url).toContain("/asset/");
+    const asset = await db
+      .select()
+      .from(schema.assetTable)
+      .where(eq(schema.assetTable.id, finalized.id))
+      .limit(1);
+    expect(asset[0]).toMatchObject({
+      id: finalized.id,
+      createdBy: member.user.id,
+      objectKey: key,
+      filename: "final.png",
+      size: 2048,
+    });
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      `/api/task/image-upload/${proofTask.id}/finalize`,
+      finalizeInit(proofKey),
+      effectFinalize,
+      effectFinalizeText,
+      [...VOLATILE, "key", "url"],
     );
-    expect(honoFinalizeText).toContain("/asset/");
   });
 
   it("bulk: updateStatus + archive without value + guards - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const proofMember = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const proofBoard = await createBoardFixture({
+      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession, mockAnonymousSession } = await import(
       "../helpers/auth"
     );
-    const taskA = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
     );
-    const taskB = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
+    const proofTask = await seedTask(
+      proofBoard.board.id,
+      proofBoard.columns.todo.id,
+      proofMember.user.id,
     );
 
-    mockAuthenticatedSession(memberA.user);
-    const honoBulk = await honoFace(
-      "/api/task/bulk",
-      jsonInit("PATCH", {
-        taskIds: [taskA.id],
-        operation: "updateStatus",
-        value: "done",
-      }),
-    );
-    const honoBulkText = await honoBulk.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectBulk = await effectFace(
       "/api/task/bulk",
       jsonInit("PATCH", {
-        taskIds: [taskB.id],
+        taskIds: [task.id],
         operation: "updateStatus",
         value: "done",
       }),
     );
     const effectBulkText = await effectBulk.text();
-    compare(
-      "bulk updateStatus",
-      honoBulk.status,
-      effectBulk.status,
-      honoBulkText,
-      effectBulkText,
-      effectBulk.headers.get("x-kaneo-face"),
-    );
-    expect(JSON.parse(honoBulkText)).toMatchObject({
+    expect(effectBulk.status).toBe(200);
+    expect(effectBulk.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectBulkText)).toMatchObject({
       success: true,
       updatedCount: 1,
     });
-
-    mockAuthenticatedSession(memberA.user);
-    const honoArchive = await honoFace(
+    expect((await readTask(task.id))?.status).toBe("done");
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
       "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [taskA.id], operation: "archive" }),
+      jsonInit("PATCH", {
+        taskIds: [proofTask.id],
+        operation: "updateStatus",
+        value: "done",
+      }),
+      effectBulk,
+      effectBulkText,
     );
-    const honoArchiveText = await honoArchive.text();
-    mockAuthenticatedSession(memberB.user);
+
+    mockAuthenticatedSession(member.user);
     const effectArchive = await effectFace(
       "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [taskB.id], operation: "archive" }),
+      jsonInit("PATCH", { taskIds: [task.id], operation: "archive" }),
     );
     const effectArchiveText = await effectArchive.text();
-    compare(
-      "bulk archive without value",
-      honoArchive.status,
-      effectArchive.status,
-      honoArchiveText,
+    expect(effectArchive.status).toBe(200);
+    expect(effectArchive.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectArchiveText)).toMatchObject({ success: true });
+    expect((await readTask(task.id))?.archivedAt).not.toBeNull();
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
+      "/api/task/bulk",
+      jsonInit("PATCH", { taskIds: [proofTask.id], operation: "archive" }),
+      effectArchive,
       effectArchiveText,
-      effectArchive.headers.get("x-kaneo-face"),
     );
 
     // value-required guard: updateAssignee without a value is 400.
-    mockAuthenticatedSession(memberA.user);
-    const honoGuard = await honoFace(
-      "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [taskA.id], operation: "updateAssignee" }),
-    );
-    const honoGuardText = await honoGuard.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectGuard = await effectFace(
       "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [taskB.id], operation: "updateAssignee" }),
+      jsonInit("PATCH", { taskIds: [task.id], operation: "updateAssignee" }),
     );
     const effectGuardText = await effectGuard.text();
-    compare(
-      "bulk value guard",
-      honoGuard.status,
-      effectGuard.status,
-      honoGuardText,
-      effectGuardText,
-      effectGuard.headers.get("x-kaneo-face"),
-      400,
-    );
-    expect(honoGuard.status).toBe(400);
-    expect(honoGuardText).toContain("Value is required");
-
-    // anonymous bulk is 401 on both faces.
-    mockAnonymousSession();
-    const honoAnon = await honoFace(
+    expect(effectGuard.status).toBe(400);
+    expect(effectGuard.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectGuardText).toContain("Value is required");
+    mockAuthenticatedSession(proofMember.user);
+    await honoProof(
       "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [taskA.id], operation: "delete" }),
+      jsonInit("PATCH", {
+        taskIds: [proofTask.id],
+        operation: "updateAssignee",
+      }),
+      effectGuard,
+      effectGuardText,
     );
-    const honoAnonText = await honoAnon.text();
+
+    // anonymous bulk is 401.
+    mockAnonymousSession();
     const effectAnon = await effectFace(
       "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [taskB.id], operation: "delete" }),
+      jsonInit("PATCH", { taskIds: [task.id], operation: "delete" }),
     );
     const effectAnonText = await effectAnon.text();
-    compare(
-      "bulk anonymous",
-      honoAnon.status,
-      effectAnon.status,
-      honoAnonText,
+    expect(effectAnon.status).toBe(401);
+    expect(effectAnon.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectAnonText).toBe("Unauthorized");
+    await honoProof(
+      "/api/task/bulk",
+      jsonInit("PATCH", { taskIds: [proofTask.id], operation: "delete" }),
+      effectAnon,
       effectAnonText,
-      effectAnon.headers.get("x-kaneo-face"),
-      401,
     );
   });
 
   it("failure faces: 403 outsider, validation 400, malformed JSON, org-resolution 400, unknown task via query fallback - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const boardA = await createBoardFixture({
-      organizationId: memberA.organization.id,
+    const member = await createOrganizationMember({ role: "admin" });
+    const foreign = await createOrganizationMember({ role: "admin" });
+    const board = await createBoardFixture({
+      organizationId: member.organization.id,
     });
-    const boardB = await createBoardFixture({
-      organizationId: memberB.organization.id,
+    const foreignBoard = await createBoardFixture({
+      organizationId: foreign.organization.id,
     });
     const { mockAuthenticatedSession, mockAnonymousSession } = await import(
       "../helpers/auth"
     );
-    const taskA = await seedTask(
-      boardA.board.id,
-      boardA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      board.board.id,
+      board.columns.todo.id,
+      member.user.id,
     );
-    const taskB = await seedTask(
-      boardB.board.id,
-      boardB.columns.todo.id,
-      memberB.user.id,
+    const foreignTask = await seedTask(
+      foreignBoard.board.id,
+      foreignBoard.columns.todo.id,
+      foreign.user.id,
     );
 
-    // Outsider: memberB against A's task on the hono face, memberA against
-    // B's task on the effect face - symmetric foreign requests.
-    mockAuthenticatedSession(memberB.user);
-    const honoForeign = await honoFace(`/api/task/${taskA.id}`);
-    const honoForeignText = await honoForeign.text();
-    mockAuthenticatedSession(memberA.user);
-    const effectForeign = await effectFace(`/api/task/${taskB.id}`);
+    // Outsider: member against the foreign org's task.
+    mockAuthenticatedSession(member.user);
+    const effectForeign = await effectFace(`/api/task/${foreignTask.id}`);
     const effectForeignText = await effectForeign.text();
-    compare(
-      "foreign task read",
-      honoForeign.status,
-      effectForeign.status,
-      honoForeignText,
+    expect(effectForeign.status).toBe(403);
+    expect(effectForeign.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectForeignText).toBe(
+      "You don't have access to this organization",
+    );
+    mockAuthenticatedSession(foreign.user);
+    await honoProof(
+      `/api/task/${task.id}`,
+      undefined,
+      effectForeign,
       effectForeignText,
-      effectForeign.headers.get("x-kaneo-face"),
-      403,
     );
 
     // Validation face: missing title on create.
-    mockAuthenticatedSession(memberA.user);
-    const honoValidation = await honoFace(
-      `/api/task/${boardA.board.id}`,
-      jsonInit("POST", { description: "no title", priority: "low" }),
-    );
-    const honoValidationText = await honoValidation.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
+    const validationInit = jsonInit("POST", {
+      description: "no title",
+      priority: "low",
+    });
     const effectValidation = await effectFace(
-      `/api/task/${boardB.board.id}`,
-      jsonInit("POST", { description: "no title", priority: "low" }),
+      `/api/task/${board.board.id}`,
+      validationInit,
     );
     const effectValidationText = await effectValidation.text();
-    compare(
-      "create validation",
-      honoValidation.status,
-      effectValidation.status,
-      honoValidationText,
+    expect(effectValidation.status).toBe(400);
+    expect(effectValidation.headers.get("x-kaneo-face")).toBe("effect");
+    expect(JSON.parse(effectValidationText)).toMatchObject({ success: false });
+    mockAuthenticatedSession(foreign.user);
+    await honoProof(
+      `/api/task/${foreignBoard.board.id}`,
+      validationInit,
+      effectValidation,
       effectValidationText,
-      effectValidation.headers.get("x-kaneo-face"),
-      400,
     );
-    expect(honoValidationText).toContain('"success":false');
 
     // Malformed JSON face.
-    mockAuthenticatedSession(memberA.user);
-    const honoMalformed = await honoFace(`/api/task/${boardA.board.id}`, {
+    mockAuthenticatedSession(member.user);
+    const malformedInit = {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{oops",
-    });
-    const honoMalformedText = await honoMalformed.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectMalformed = await effectFace(`/api/task/${boardB.board.id}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{oops",
-    });
-    const effectMalformedText = await effectMalformed.text();
-    compare(
-      "malformed json",
-      honoMalformed.status,
-      effectMalformed.status,
-      honoMalformedText,
-      effectMalformedText,
-      effectMalformed.headers.get("x-kaneo-face"),
-      400,
+    };
+    const effectMalformed = await effectFace(
+      `/api/task/${board.board.id}`,
+      malformedInit,
     );
-    expect(honoMalformedText).toContain("Malformed JSON");
+    const effectMalformedText = await effectMalformed.text();
+    expect(effectMalformed.status).toBe(400);
+    expect(effectMalformed.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectMalformedText).toBe("Malformed JSON in request body");
+    mockAuthenticatedSession(foreign.user);
+    await honoProof(
+      `/api/task/${foreignBoard.board.id}`,
+      malformedInit,
+      effectMalformed,
+      effectMalformedText,
+    );
 
     // Org-resolution face: unknown board id.
-    mockAuthenticatedSession(memberA.user);
-    const honoUnknownBoard = await honoFace(`/api/task/tasks/${randomUUID()}`);
-    const honoUnknownBoardText = await honoUnknownBoard.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectUnknownBoard = await effectFace(
       `/api/task/tasks/${randomUUID()}`,
     );
     const effectUnknownBoardText = await effectUnknownBoard.text();
-    compare(
-      "unknown board",
-      honoUnknownBoard.status,
-      effectUnknownBoard.status,
-      honoUnknownBoardText,
+    expect(effectUnknownBoard.status).toBe(400);
+    expect(effectUnknownBoard.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectUnknownBoardText).toBe(
+      "Organization ID could not be determined",
+    );
+    mockAuthenticatedSession(foreign.user);
+    await honoProof(
+      `/api/task/tasks/${randomUUID()}`,
+      undefined,
+      effectUnknownBoard,
       effectUnknownBoardText,
-      effectUnknownBoard.headers.get("x-kaneo-face"),
-      400,
     );
 
     // Query fallback: unknown task id + valid organizationId query reaches
-    // the core's 404 on both faces (behavioral pin of the fromTask fallback).
-    mockAuthenticatedSession(memberA.user);
-    const honoFallback = await honoFace(
-      `/api/task/${randomUUID()}?organizationId=${memberA.organization.id}`,
-    );
-    const honoFallbackText = await honoFallback.text();
-    mockAuthenticatedSession(memberB.user);
+    // the core's 404 (the fromTask fallback).
+    mockAuthenticatedSession(member.user);
     const effectFallback = await effectFace(
-      `/api/task/${randomUUID()}?organizationId=${memberB.organization.id}`,
+      `/api/task/${randomUUID()}?organizationId=${member.organization.id}`,
     );
     const effectFallbackText = await effectFallback.text();
-    compare(
-      "unknown task via query fallback",
-      honoFallback.status,
-      effectFallback.status,
-      honoFallbackText,
+    expect(effectFallback.status).toBe(404);
+    expect(effectFallback.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectFallbackText).toBe("Resource not found");
+    mockAuthenticatedSession(foreign.user);
+    await honoProof(
+      `/api/task/${randomUUID()}?organizationId=${foreign.organization.id}`,
+      undefined,
+      effectFallback,
       effectFallbackText,
-      effectFallback.headers.get("x-kaneo-face"),
-      404,
     );
 
-    // Anonymous read is 401 on both faces.
+    // Anonymous read is 401.
     mockAnonymousSession();
-    const honoAnon = await honoFace(`/api/task/${taskA.id}`);
-    const honoAnonText = await honoAnon.text();
-    const effectAnon = await effectFace(`/api/task/${taskB.id}`);
+    const effectAnon = await effectFace(`/api/task/${task.id}`);
     const effectAnonText = await effectAnon.text();
-    compare(
-      "anonymous read",
-      honoAnon.status,
-      effectAnon.status,
-      honoAnonText,
+    expect(effectAnon.status).toBe(401);
+    expect(effectAnon.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectAnonText).toBe("Unauthorized");
+    await honoProof(
+      `/api/task/${foreignTask.id}`,
+      undefined,
+      effectAnon,
       effectAnonText,
-      effectAnon.headers.get("x-kaneo-face"),
-      401,
     );
   });
 
-  it("mount: unknown shapes fall through to the hono face with no marker", async () => {
+  it("mount: unknown shapes are the 404 miss face with no marker", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
@@ -1244,46 +1240,46 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
 
     // Group root has no route.
     mockAuthenticatedSession(member.user);
-    const honoRoot = await honoFace("/api/task");
-    const honoRootText = await honoRoot.text();
-    mockAuthenticatedSession(member.user);
     const effectRoot = await effectFace("/api/task");
     const effectRootText = await effectRoot.text();
-    expect(effectRoot.status).toBe(honoRoot.status);
+    expect(effectRoot.status).toBe(404);
     expect(effectRoot.headers.get("x-kaneo-face")).toBeNull();
-    expect(effectRootText).toBe(honoRootText);
-
-    // Adversarial ;junk suffix: the effect matcher must reject it, hono
-    // keeps its raw-path face; an UNSAFE method proves no bypass (the
-    // dispatcher would answer an unmarked 500 if the path leaked).
-    mockAuthenticatedSession(member.user);
-    const honoSneaky = await honoFace(
-      `/api/task/${board.board.id};junk`,
-      jsonInit("POST", {
-        title: "Sneaky",
-        description: "Sneaky",
-        priority: "low",
-        status: "to-do",
-      }),
+    expect(effectRootText).toBe("404 Not Found");
+    expect(effectRoot.headers.get("content-type")).toBe(
+      "text/plain; charset=UTF-8",
     );
-    const honoSneakyText = await honoSneaky.text();
-    mockAuthenticatedSession(member.user);
+    // Removed with Hono: the legacy face answers the same miss.
+    const honoRoot = await honoFace("/api/task");
+    expect(honoRoot.status).toBe(effectRoot.status);
+    expect(await honoRoot.text()).toBe(effectRootText);
+
+    // Adversarial ;junk suffix: the effect matcher must reject it; an
+    // UNSAFE method proves no bypass (the dispatcher would answer an
+    // unmarked 500 if the path leaked).
+    const sneakyInit = jsonInit("POST", {
+      title: "Sneaky",
+      description: "Sneaky",
+      priority: "low",
+      status: "to-do",
+    });
     const effectSneaky = await effectFace(
       `/api/task/${board.board.id};junk`,
-      jsonInit("POST", {
-        title: "Sneaky",
-        description: "Sneaky",
-        priority: "low",
-        status: "to-do",
-      }),
+      sneakyInit,
     );
     const effectSneakyText = await effectSneaky.text();
     // Difference 3 (C1b): `;` ids are routing misses on the fetch path; the
     // Hono face keeps its organization-guard 400. Neither writes anything.
-    expect(honoSneaky.status).toBe(400);
-    expect(honoSneakyText).toBe("Organization ID could not be determined");
     expect(effectSneaky.status).toBe(404);
     expect(effectSneakyText).toBe("404 Not Found");
     expect(effectSneaky.headers.get("x-kaneo-face")).toBeNull();
+    // Removed with Hono: the legacy difference.
+    const honoSneaky = await honoFace(
+      `/api/task/${board.board.id};junk`,
+      sneakyInit,
+    );
+    expect(honoSneaky.status).toBe(400);
+    expect(await honoSneaky.text()).toBe(
+      "Organization ID could not be determined",
+    );
   });
 });
