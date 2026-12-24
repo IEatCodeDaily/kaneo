@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
-import { createLegacyHonoApp } from "../../apps/api/src/legacy-hono-app";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -17,53 +16,10 @@ import {
  * of the contract (happy, 401, 403, 404-typed, validation-400,
  * org-resolution-400, the org-guard missing-row 400). Writes are read back
  * from the database; volatile ids and timestamps are checked by type.
- * While Hono still exists, each case also proves the written values are
- * what the legacy Hono face answers (honoProof); that proof block goes with
- * Hono in D1's removal commit.
  */
-
-const honoFace = (path: string, init?: RequestInit) =>
-  createLegacyHonoApp({ effectWireFaces: false }).app.request(path, init);
 
 const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);
-
-const sortedHeaders = (response: Response): string =>
-  [...response.headers.entries()]
-    .filter(([key]) => key !== "x-kaneo-face")
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => `${key}: ${value}`)
-    .join("\n");
-
-const normalizeBody =
-  (fields: readonly string[]) =>
-  (body: string): string => {
-    let out = body;
-    for (const field of fields) {
-      out = out.replace(new RegExp(`"${field}":"[^"]*"`), `"${field}":"V"`);
-    }
-    return out;
-  };
-
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = [],
-) {
-  const hono = await honoFace(path, init);
-  expect(hono.status).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(await hono.text())).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-}
 
 type LabelRow = {
   id: string;
@@ -86,12 +42,6 @@ const expectVolatileFields = (
     );
   }
 };
-
-const jsonInit = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
 
 async function createTask(memberId: string, boardId: string, columnId: string) {
   const inserted = await db
@@ -122,17 +72,17 @@ async function seedLabel(organizationId: string, name = "bug", color = "#f00") {
   return row;
 }
 
-describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
+describe("API integration: label wire parity (Effect HttpApi)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
-  it("create: member gets the created row on both faces", async () => {
+  it("create: member gets the created row", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
-    // Independent names per face: a same-name second insert would resolve
-    // through create's existing-row fallback and mask the create wire
-    // (review SF3). Each row is asserted persisted.
+    // A distinctive name: a same-name second insert would resolve through
+    // create's existing-row fallback and mask the create wire (review SF3).
+    // The row is asserted persisted.
     const initFor = (name: string): RequestInit => ({
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -160,19 +110,6 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     });
     expect(persistedEffect).toMatchObject({
       name: "Bug-effect",
-      color: "#ef4444",
-      organizationId: member.organization.id,
-    });
-    await honoProof("/api/label", initFor("Bug-hono"), effect, effectText, [
-      "id",
-      "createdAt",
-      "updatedAt",
-      "name",
-    ]);
-    const persistedHono = await db.query.labelTable.findFirst({
-      where: eq(schema.labelTable.name, "Bug-hono"),
-    });
-    expect(persistedHono).toMatchObject({
       color: "#ef4444",
       organizationId: member.organization.id,
     });
@@ -206,7 +143,7 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     );
   });
 
-  it("create: unauthenticated is 401 Unauthorized on both faces", async () => {
+  it("create: unauthenticated is 401 Unauthorized", async () => {
     mockAnonymousSession();
     const init = {
       method: "POST",
@@ -222,10 +159,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(401);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Unauthorized");
-    await honoProof("/api/label", init, effect, effectText);
   });
 
-  it("create: outsider is 403 on both faces", async () => {
+  it("create: outsider is 403", async () => {
     const member = await createOrganizationMember();
     const insertedOutsiders = await db
       .insert(schema.userTable)
@@ -253,10 +189,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(403);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("You don't have access to this organization");
-    await honoProof("/api/label", init, effect, effectText);
   });
 
-  it("create: invalid body is the validation-400 JSON on both faces", async () => {
+  it("create: invalid body is the validation-400 JSON", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const init = {
@@ -270,10 +205,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effect.headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(effectText)).toMatchObject({ success: false });
-    await honoProof("/api/label", init, effect, effectText);
   });
 
-  it("create: malformed JSON body is the malformed-400 text on both faces", async () => {
+  it("create: malformed JSON body is the malformed-400 text", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const init = {
@@ -286,10 +220,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Malformed JSON in request body");
-    await honoProof("/api/label", init, effect, effectText);
   });
 
-  it("create: unknown taskId is the typed 404 Task not found on both faces", async () => {
+  it("create: unknown taskId is the typed 404 Task not found", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const init = {
@@ -307,10 +240,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(404);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Task not found");
-    await honoProof("/api/label", init, effect, effectText);
   });
 
-  it("get by id: happy row matches on both faces", async () => {
+  it("get by id: happy row matches", async () => {
     const member = await createOrganizationMember();
     const label = await seedLabel(member.organization.id, "parity", "#123456");
     mockAuthenticatedSession(member.user);
@@ -328,25 +260,23 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       taskId: null,
     });
     expectVolatileFields(row, ["createdAt", "updatedAt"]);
-    await honoProof(`/api/label/${label.id}`, undefined, effect, effectText);
   });
 
-  it("get by id: missing row is the org-guard 400 on both faces", async () => {
+  it("get by id: missing row is the org-guard 400", async () => {
     const member = await createOrganizationMember();
     await seedLabel(member.organization.id);
     mockAuthenticatedSession(member.user);
     // The current contract: orgAccess guards /:id BEFORE the core runs, so
-    // an unresolvable label id is the org-resolution 400 on both faces (the
+    // an unresolvable label id is the org-resolution 400 (the
     // core-level empty-200 seam stays pinned in platform-parity.test.ts).
     const effect = await effectFace("/api/label/no-such-label");
     const effectText = await effect.text();
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Organization ID could not be determined");
-    await honoProof("/api/label/no-such-label", undefined, effect, effectText);
   });
 
-  it("list by organization matches on both faces", async () => {
+  it("list by organization matches", async () => {
     const member = await createOrganizationMember();
     await seedLabel(member.organization.id, "one", "#111111");
     await seedLabel(member.organization.id, "two", "#222222");
@@ -365,15 +295,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     for (const row of rows) {
       expectVolatileFields(row, ["id", "createdAt", "updatedAt"]);
     }
-    await honoProof(
-      `/api/label/organization/${member.organization.id}`,
-      undefined,
-      effect,
-      effectText,
-    );
   });
 
-  it("list by task matches on both faces", async () => {
+  it("list by task matches", async () => {
     const member = await createOrganizationMember();
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -400,15 +324,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       taskId: task.id,
     });
     expectVolatileFields(rows[0] ?? {}, ["createdAt", "updatedAt"]);
-    await honoProof(
-      `/api/label/task/${task.id}`,
-      undefined,
-      effect,
-      effectText,
-    );
   });
 
-  it("list by unknown task is the org-resolution 400 on both faces", async () => {
+  it("list by unknown task is the org-resolution 400", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const effect = await effectFace("/api/label/task/no-such-task");
@@ -416,15 +334,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Organization ID could not be determined");
-    await honoProof(
-      "/api/label/task/no-such-task",
-      undefined,
-      effect,
-      effectText,
-    );
   });
 
-  it("update: happy matches on both faces", async () => {
+  it("update: happy matches", async () => {
     const member = await createOrganizationMember();
     const label = await seedLabel(member.organization.id, "before", "#000");
     mockAuthenticatedSession(member.user);
@@ -450,24 +362,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.labelTable.id, label.id),
     });
     expect(persisted).toMatchObject({ name: "after", color: "#fff" });
-    // The Hono proof updates its own row with its own target name (a
-    // second write of the SAME name would hit the org+name unique slot the
-    // effect write just took).
-    const proofLabel = await seedLabel(
-      member.organization.id,
-      "before-h",
-      "#000",
-    );
-    await honoProof(
-      `/api/label/${proofLabel.id}`,
-      jsonInit("PUT", { name: "after-h", color: "#fff" }),
-      effect,
-      effectText,
-      ["id", "createdAt", "updatedAt", "name"],
-    );
   });
 
-  it("update: invalid body is the validation-400 JSON on both faces", async () => {
+  it("update: invalid body is the validation-400 JSON", async () => {
     const member = await createOrganizationMember();
     const label = await seedLabel(member.organization.id);
     mockAuthenticatedSession(member.user);
@@ -481,18 +378,12 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectText)).toMatchObject({ success: false });
-    await honoProof(`/api/label/${label.id}`, init, effect, effectText);
   });
 
-  it("delete: happy matches on both faces", async () => {
+  it("delete: happy matches", async () => {
     const member = await createOrganizationMember();
     // Independent seeds: the first face's delete destroys the row the
     // second face would target, so each face deletes its own row.
-    const proofSeed = await seedLabel(
-      member.organization.id,
-      "doomed-h",
-      "#666",
-    );
     const seed = await seedLabel(member.organization.id, "doomed-e", "#666");
     mockAuthenticatedSession(member.user);
     const effect = await effectFace(`/api/label/${seed.id}`, {
@@ -513,23 +404,15 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.labelTable.id, seed.id),
     });
     expect(gone).toBeUndefined();
-    await honoProof(
-      `/api/label/${proofSeed.id}`,
-      { method: "DELETE" },
-      effect,
-      effectText,
-      ["id", "createdAt", "updatedAt", "name"],
-    );
   });
 
-  it("attach to task: happy matches on both faces", async () => {
+  it("attach to task: happy matches", async () => {
     const member = await createOrganizationMember();
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
     });
     const task = await createTask(member.user.id, board.id, columns.todo.id);
     const label = await seedLabel(member.organization.id);
-    const proofLabel = await seedLabel(member.organization.id, "hook-proof");
     mockAuthenticatedSession(member.user);
     const init = {
       method: "PUT",
@@ -547,16 +430,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.labelTable.id, label.id),
     });
     expect(persisted?.taskId).toBe(task.id);
-    await honoProof(
-      `/api/label/${proofLabel.id}/task`,
-      init,
-      effect,
-      effectText,
-      ["id", "createdAt", "updatedAt", "name"],
-    );
   });
 
-  it("attach to task: unknown label is the org-resolution 400 on both faces", async () => {
+  it("attach to task: unknown label is the org-resolution 400", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const init = {
@@ -569,10 +445,9 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Organization ID could not be determined");
-    await honoProof("/api/label/no-such-label/task", init, effect, effectText);
   });
 
-  it("detach from task: happy matches on both faces", async () => {
+  it("detach from task: happy matches", async () => {
     const member = await createOrganizationMember();
     const { board, columns } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -581,15 +456,6 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
     // Independent seeds: detaching twice would leave the second face
     // observing already-mutated state (the detach core 400s when the label
     // is no longer attached).
-    const proofSeed = await seedLabel(
-      member.organization.id,
-      "hooked-h",
-      "#345",
-    );
-    await db
-      .update(schema.labelTable)
-      .set({ taskId: task.id })
-      .where(eq(schema.labelTable.id, proofSeed.id));
     const seed = await seedLabel(member.organization.id, "hooked-e", "#345");
     await db
       .update(schema.labelTable)
@@ -609,12 +475,5 @@ describe("API integration: label wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.labelTable.id, seed.id),
     });
     expect(persisted?.taskId).toBeNull();
-    await honoProof(
-      `/api/label/${proofSeed.id}/task`,
-      { method: "DELETE" },
-      effect,
-      effectText,
-      ["id", "createdAt", "updatedAt", "name"],
-    );
   });
 });

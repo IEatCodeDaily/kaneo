@@ -6,7 +6,7 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
  * F2-final wave A3b wire contract (KFL-438, D1 evidence conversion):
@@ -14,9 +14,7 @@ import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
  * explicit status, body and the x-kaneo-face / content-type headers — with
  * writes read back from the database and volatile ids and timestamps
  * checked by type. The Date-coercion faces (startTime/endTime string ->
- * Date) are pinned by the happy paths. While Hono still exists, each case
- * also proves the written values are what the legacy Hono face answers
- * (honoProof); that proof block goes with Hono in D1's removal commit.
+ * Date) are pinned by the happy paths.
  */
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -24,29 +22,6 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
-
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face. Returns the legacy
- * answer so a case can chain a follow-up proof call off it.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = [],
-): Promise<{ status: number; text: string }> {
-  const hono = await honoFace(path, init);
-  const honoText = await hono.text();
-  expect(hono.status).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(honoText)).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-  return { status: hono.status, text: honoText };
-}
 
 /** Volatile values (ids, timestamps) are pinned by type, not by value. */
 const expectVolatileFields = (
@@ -82,35 +57,22 @@ async function seedTask(
   return task;
 }
 
-const entryVolatile = ["id", "taskId", "userId", "createdAt", "updatedAt"];
-
 describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
-  it("lifecycle: create with Date coercion, list by task, get one, update - both faces", async () => {
+  it("lifecycle: create with Date coercion, list by task, get one, update", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: proofMember.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
       fixture.columns.todo.id,
       member.user.id,
       1,
-    );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      proofMember.user.id,
-      2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
@@ -148,15 +110,6 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(persisted[0]?.startTime?.toISOString()).toBe(
       "2026-12-19T09:00:00.000Z",
     );
-    mockAuthenticatedSession(proofMember.user);
-    const proofCreate = await honoProof(
-      "/api/time-entry",
-      jsonInit("POST", { taskId: proofTask.id, ...createBody }),
-      effectCreate,
-      effectCreateText,
-      entryVolatile,
-    );
-    const proofEntry = JSON.parse(proofCreate.text) as { id: string };
 
     // GET /task/:taskId - the task-scoped list.
     mockAuthenticatedSession(member.user);
@@ -167,14 +120,6 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     const list = JSON.parse(effectListText) as Record<string, unknown>[];
     expect(list.length).toBe(1);
     expect(list[0]).toMatchObject({ id: entry.id, taskId: task.id });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/time-entry/task/${proofTask.id}`,
-      undefined,
-      effectList,
-      effectListText,
-      entryVolatile,
-    );
 
     // GET /:id - the single-entry fetch.
     mockAuthenticatedSession(member.user);
@@ -187,14 +132,6 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
       taskId: task.id,
       startTime: "2026-12-19T09:00:00.000Z",
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/time-entry/${proofEntry.id}`,
-      undefined,
-      effectGet,
-      effectGetText,
-      entryVolatile,
-    );
 
     // PUT /:id - the update core rejects the 13:00 start against the
     // persisted 11:30 end: the same 400 face.
@@ -213,37 +150,19 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectUpdateText).toBe(
       "Start time cannot be after end time. Please adjust the time range.",
     );
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/time-entry/${proofEntry.id}`,
-      updateInit,
-      effectUpdate,
-      effectUpdateText,
-    );
   });
 
-  it("error faces: validation 400, nonexistent-entry org-resolution 400, foreign-task 403 - both faces", async () => {
+  it("error faces: validation 400, nonexistent-entry org-resolution 400, foreign-task 403", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: proofMember.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
       fixture.columns.todo.id,
       member.user.id,
       1,
-    );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      proofMember.user.id,
-      2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
@@ -257,14 +176,6 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectInvalid.status).toBe(400);
     expect(effectInvalid.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectInvalidText)).toMatchObject({ success: false });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      "/api/time-entry",
-      jsonInit("POST", { taskId: proofTask.id }),
-      effectInvalid,
-      effectInvalidText,
-      ["taskId"],
-    );
 
     // GET /:id for a nonexistent entry is the org-resolution 400 (the
     // lookup degrades to null before the core ever runs).
@@ -274,16 +185,10 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectMissing.status).toBe(400);
     expect(effectMissing.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectMissingText).toBe("Organization ID could not be determined");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      "/api/time-entry/no-such-entry",
-      undefined,
-      effectMissing,
-      effectMissingText,
-    );
 
-    // Foreign-task create: proofMember against member's task.
-    mockAuthenticatedSession(proofMember.user);
+    // Foreign-task create: a non-member against member's task.
+    const foreign = await createOrganizationMember({ role: "admin" });
+    mockAuthenticatedSession(foreign.user);
     const foreignInit = jsonInit("POST", {
       taskId: task.id,
       startTime: "2026-12-19T09:00:00.000Z",
@@ -295,18 +200,12 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectForeignText).toBe(
       "You don't have access to this organization",
     );
-    await honoProof(
-      "/api/time-entry",
-      foreignInit,
-      effectForeign,
-      effectForeignText,
-    );
 
-    // endTime:"" must mean ABSENT (the hono truthiness conversion), not an
-    // Invalid Date - the empty coercion pin.
-    mockAuthenticatedSession(proofMember.user);
+    // endTime:"" must mean ABSENT, not an Invalid Date - the empty
+    // coercion pin.
+    mockAuthenticatedSession(member.user);
     const emptyInit = jsonInit("POST", {
-      taskId: proofTask.id,
+      taskId: task.id,
       startTime: "2026-12-19T09:00:00.000Z",
       endTime: "",
     });
@@ -315,15 +214,7 @@ describe("API integration: F2-final wave A3b wire parity (time-entry)", () => {
     expect(effectEmpty.status).toBe(200);
     expect(effectEmpty.headers.get("x-kaneo-face")).toBe("effect");
     const emptyEntry = JSON.parse(effectEmptyText) as Record<string, unknown>;
-    expect(emptyEntry).toMatchObject({ taskId: proofTask.id });
     expect(emptyEntry.startTime).toBe("2026-12-19T09:00:00.000Z");
     expect(emptyEntry.endTime).toBeNull();
-    await honoProof(
-      "/api/time-entry",
-      emptyInit,
-      effectEmpty,
-      effectEmptyText,
-      entryVolatile,
-    );
   });
 });

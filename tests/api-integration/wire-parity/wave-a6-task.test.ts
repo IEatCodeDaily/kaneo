@@ -8,7 +8,7 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
  * F2-final wave A6 wire contract (KFL-438, D1 evidence conversion): task
@@ -16,67 +16,14 @@ import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
  * status, body and the x-kaneo-face / content-type headers — with writes
  * read back from the database and volatile ids and timestamps checked by
  * type. The marker assertion is the guard against fall-through
- * degeneration. While Hono still exists, each case also proves the written
- * values are what the legacy Hono face answers (honoProof); that proof
- * block goes with Hono in D1's removal commit.
+ * degeneration.
  */
-
-const VOLATILE = [
-  "id",
-  "boardId",
-  "columnId",
-  "userId",
-  "teamId",
-  "organizationId",
-  "createdAt",
-  "updatedAt",
-  "deletedAt",
-  "taskId",
-  "assigneeId",
-  "editedAt",
-  "archivedAt",
-  "archivedBy",
-  "trashedAt",
-  "deletedBy",
-  "restoredAt",
-  "sourceProjectId",
-  "sourceBoardId",
-  "destinationBoardId",
-  "slug",
-  "boardSlug",
-  "detailVersion",
-  "importedAt",
-  "exportedAt",
-] as const;
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
-
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face. Returns the legacy
- * answer so a case can chain a follow-up proof call off it.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = VOLATILE,
-): Promise<{ status: number; text: string }> {
-  const hono = await honoFace(path, init);
-  const honoText = await hono.text();
-  expect(hono.status, `status vs legacy for ${path}`).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(honoText)).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-  return { status: hono.status, text: honoText };
-}
 
 /** Volatile values (ids, timestamps) are pinned by type, not by value. */
 const expectVolatileFields = (
@@ -134,14 +81,10 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     await resetTestDatabase();
   });
 
-  it("creates a task and mutates every field route - both faces", async () => {
+  it("creates a task and mutates every field route", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
-    });
-    const proofBoard = await createBoardFixture({
-      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
@@ -180,14 +123,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       priority: "low",
       status: "to-do",
     });
-    mockAuthenticatedSession(proofMember.user);
-    const proofCreate = await honoProof(
-      `/api/task/${proofBoard.board.id}`,
-      jsonInit("POST", createInit),
-      effectCreate,
-      effectCreateText,
-    );
-    const proofTaskId = (JSON.parse(proofCreate.text) as { id: string }).id;
 
     // Full update (PUT /:id) - boardId and position are required inputs.
     const updateInit = (boardId: string) =>
@@ -219,13 +154,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       startDate: "2030-01-05T00:00:00.000Z",
       dueDate: "2030-03-01T00:00:00.000Z",
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/${proofTaskId}`,
-      updateInit(proofBoard.board.id),
-      effectUpdate,
-      effectUpdateText,
-    );
 
     // Field routes: status, priority, title, description.
     const fieldCases: Array<{
@@ -272,13 +200,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
         id: task.id,
         ...field.expected,
       });
-      mockAuthenticatedSession(proofMember.user);
-      await honoProof(
-        field.path(proofTaskId),
-        jsonInit("PUT", field.body),
-        effectRes,
-        effectResText,
-      );
     }
     const finalRow = await readTask(String(task.id));
     expect(finalRow).toMatchObject({
@@ -289,25 +210,16 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     });
   });
 
-  it("due-date, assignee, archived, and following mutations - both faces", async () => {
+  it("due-date, assignee, archived, and following mutations", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
-    });
-    const proofBoard = await createBoardFixture({
-      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const task = await seedTask(
       board.board.id,
       board.columns.todo.id,
       member.user.id,
-    );
-    const proofTask = await seedTask(
-      proofBoard.board.id,
-      proofBoard.columns.todo.id,
-      proofMember.user.id,
     );
 
     const cases: Array<{
@@ -317,7 +229,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       body: (userId: string) => unknown;
       expected?: Record<string, unknown>;
       readback?: () => Promise<void>;
-      proofReadback?: () => Promise<void>;
     }> = [
       {
         label: "due-date set",
@@ -435,17 +346,10 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
         });
       }
       await testCase.readback?.();
-      mockAuthenticatedSession(proofMember.user);
-      await honoProof(
-        testCase.path(proofTask.id),
-        jsonInit(testCase.method, testCase.body(proofMember.user.id)),
-        effectRes,
-        effectResText,
-      );
     }
   });
 
-  it("read paths: get, list with filters, my-tasks, parent-candidates, export, trash lists, repo-links, following - both faces", async () => {
+  it("read paths: get, list with filters, my-tasks, parent-candidates, export, trash lists, repo-links, following", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
@@ -478,12 +382,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       status: "to-do",
       priority: "low",
     });
-    await honoProof(
-      `/api/task/${task1.id}`,
-      undefined,
-      effectGet,
-      effectGetText,
-    );
 
     const listPath = `/api/task/tasks/${board.board.id}?priority=low&sortBy=number&sortOrder=asc&limit=10`;
     const effectList = await effectFace(listPath);
@@ -506,7 +404,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       .map((row) => row.title);
     expect(titles).toContain("First task");
     expect(titles).not.toContain("Second task");
-    await honoProof(listPath, undefined, effectList, effectListText);
 
     const myPath = `/api/task/my-tasks?relation=assigned&organizationId=${org}&limit=5&offset=0`;
     const effectMy = await effectFace(myPath);
@@ -516,7 +413,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     const myTasks = JSON.parse(effectMyText) as { id: string }[];
     expect(myTasks.length).toBe(1);
     expect(myTasks[0]?.id).toBe(task1.id);
-    await honoProof(myPath, undefined, effectMy, effectMyText);
 
     const candidatesPath = `/api/task/parent-candidates/${org}`;
     const effectCandidates = await effectFace(candidatesPath);
@@ -530,12 +426,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       "First task",
       "Second task",
     ]);
-    await honoProof(
-      candidatesPath,
-      undefined,
-      effectCandidates,
-      effectCandidatesText,
-    );
 
     const exportPath = `/api/task/export/${board.board.id}`;
     const effectExport = await effectFace(exportPath);
@@ -553,10 +443,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       "First task",
       "Second task",
     ]);
-    await honoProof(exportPath, undefined, effectExport, effectExportText, [
-      ...VOLATILE,
-      "exportedAt",
-    ]);
 
     const trashBoardPath = `/api/task/trash/board/${board.board.id}`;
     const effectTrashBoard = await effectFace(trashBoardPath);
@@ -564,12 +450,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectTrashBoard.status).toBe(200);
     expect(effectTrashBoard.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectTrashBoardText).toBe("[]");
-    await honoProof(
-      trashBoardPath,
-      undefined,
-      effectTrashBoard,
-      effectTrashBoardText,
-    );
 
     const trashOrgPath = `/api/task/trash/organization/${org}`;
     const effectTrashOrg = await effectFace(trashOrgPath);
@@ -577,12 +457,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectTrashOrg.status).toBe(200);
     expect(effectTrashOrg.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectTrashOrgText).toBe("[]");
-    await honoProof(
-      trashOrgPath,
-      undefined,
-      effectTrashOrg,
-      effectTrashOrgText,
-    );
 
     const linksPath = `/api/task/${task1.id}/repo-links`;
     const effectLinks = await effectFace(linksPath);
@@ -590,7 +464,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectLinks.status).toBe(200);
     expect(effectLinks.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectLinksText).toBe("[]");
-    await honoProof(linksPath, undefined, effectLinks, effectLinksText);
 
     const followingPath = `/api/task/following/${task1.id}`;
     const effectFollowing = await effectFace(followingPath);
@@ -598,17 +471,10 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectFollowing.status).toBe(200);
     expect(effectFollowing.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectFollowingText).toBe('{"following":false}');
-    await honoProof(
-      followingPath,
-      undefined,
-      effectFollowing,
-      effectFollowingText,
-    );
   });
 
-  it("move, reorder, import - both faces", async () => {
+  it("move, reorder, import", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const source = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Source E",
@@ -617,24 +483,11 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       organizationId: member.organization.id,
       name: "Target E",
     });
-    const proofSource = await createBoardFixture({
-      organizationId: proofMember.organization.id,
-      name: "Source H",
-    });
-    const proofTarget = await createBoardFixture({
-      organizationId: proofMember.organization.id,
-      name: "Target H",
-    });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const task = await seedTask(
       source.board.id,
       source.columns.todo.id,
       member.user.id,
-    );
-    const proofTask = await seedTask(
-      proofSource.board.id,
-      proofSource.columns.todo.id,
-      proofMember.user.id,
     );
 
     // Reorder + import run while the task is still on the source board;
@@ -656,13 +509,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       updatedCount: 1,
     });
     expect((await readTask(task.id))?.position).toBe(7);
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/reorder/${proofSource.board.id}`,
-      reorderInit(proofTask.id),
-      effectReorder,
-      effectReorderText,
-    );
 
     const importInit = jsonInit("POST", {
       tasks: [
@@ -679,7 +525,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       `/api/task/import/${source.board.id}`,
       importInit,
     );
-    const effectImportText = await effectImport.text();
     expect(effectImport.status).toBe(200);
     expect(effectImport.headers.get("x-kaneo-face")).toBe("effect");
     const imported = await db
@@ -692,17 +537,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       description: "Imported description",
       priority: "low",
     });
-    mockAuthenticatedSession(proofMember.user);
-    // Proof for the import: status + headers only. The body embeds
-    // per-face ids and number sequences too deep to normalize honestly;
-    // the persisted row above carries the real assertion.
-    const proofImport = await honoFace(
-      `/api/task/import/${proofSource.board.id}`,
-      importInit,
-    );
-    expect(proofImport.status).toBe(effectImport.status);
-    expect(sortedHeaders(proofImport)).toBe(sortedHeaders(effectImport));
-
     // Move runs last: the task is on the source board until now.
     const moveInit = (destinationBoardId: string) =>
       jsonInit("PUT", { destinationBoardId, destinationStatus: "to-do" });
@@ -721,26 +555,15 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       status: "to-do",
     });
     expect((await readTask(task.id))?.boardId).toBe(target.board.id);
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/move/${proofTask.id}`,
-      moveInit(proofTarget.board.id),
-      effectMove,
-      effectMoveText,
-    );
   });
 
-  it("trash lifecycle: soft delete, trash lists show it, restore, permanent delete - both faces", async () => {
+  it("trash lifecycle: soft delete, trash lists show it, restore, permanent delete", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
     });
-    const proofBoard = await createBoardFixture({
-      organizationId: proofMember.organization.id,
-    });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    // Two tasks per face: one stays in trash for the permanent delete, the
+    // Two tasks: one stays in trash for the permanent delete, the
     // other comes back out for the restore.
     const purgeTask = await seedTask(
       board.board.id,
@@ -754,18 +577,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       member.user.id,
       { title: "Restore me", number: 2 },
     );
-    const proofPurge = await seedTask(
-      proofBoard.board.id,
-      proofBoard.columns.todo.id,
-      proofMember.user.id,
-      { title: "Purge me" },
-    );
-    const proofRestore = await seedTask(
-      proofBoard.board.id,
-      proofBoard.columns.todo.id,
-      proofMember.user.id,
-      { title: "Restore me", number: 2 },
-    );
 
     mockAuthenticatedSession(member.user);
     const effectDelete = await effectFace(`/api/task/${purgeTask.id}`, {
@@ -776,21 +587,12 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectDelete.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectDeleteText)).toMatchObject({ id: purgeTask.id });
     expect((await readTask(purgeTask.id))?.deletedAt).not.toBeNull();
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/${proofPurge.id}`,
-      { method: "DELETE" },
-      effectDelete,
-      effectDeleteText,
-    );
 
     mockAuthenticatedSession(member.user);
     const effectDelete2 = await effectFace(`/api/task/${restoreTask.id}`, {
       method: "DELETE",
     });
     expect(effectDelete2.status).toBe(200);
-    mockAuthenticatedSession(proofMember.user);
-    await effectFace(`/api/task/${proofRestore.id}`, { method: "DELETE" });
 
     mockAuthenticatedSession(member.user);
     const effectTrashList = await effectFace(
@@ -804,13 +606,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(trashed.map((row) => row.id).sort()).toEqual(
       [purgeTask.id, restoreTask.id].sort(),
     );
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/trash/board/${proofBoard.board.id}`,
-      undefined,
-      effectTrashList,
-      effectTrashListText,
-    );
 
     mockAuthenticatedSession(member.user);
     const effectRestore = await effectFace(
@@ -822,13 +617,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectRestore.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectRestoreText)).toMatchObject({ id: restoreTask.id });
     expect((await readTask(restoreTask.id))?.deletedAt).toBeNull();
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/trash/${proofRestore.id}/restore`,
-      jsonInit("POST", {}),
-      effectRestore,
-      effectRestoreText,
-    );
 
     mockAuthenticatedSession(member.user);
     const effectPurge = await effectFace(`/api/task/trash/${purgeTask.id}`, {
@@ -845,39 +633,23 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       .where(eq(schema.taskTable.id, purgeTask.id))
       .limit(1);
     expect(rows.length).toBe(0);
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/trash/${proofPurge.id}`,
-      { method: "DELETE" },
-      effectPurge,
-      effectPurgeText,
-    );
   });
 
-  it("image upload: presign, finalize insert + wrong-key 400 - both faces", async () => {
+  it("image upload: presign, finalize insert + wrong-key 400", async () => {
     process.env.S3_ENDPOINT = "https://storage.example.test";
     process.env.S3_BUCKET = "test-bucket";
     process.env.S3_ACCESS_KEY_ID = "test-access-key";
     process.env.S3_SECRET_ACCESS_KEY = "test-secret-key";
     delete process.env.S3_KEY_PREFIX;
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
-    });
-    const proofBoard = await createBoardFixture({
-      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const task = await seedTask(
       board.board.id,
       board.columns.todo.id,
       member.user.id,
-    );
-    const proofTask = await seedTask(
-      proofBoard.board.id,
-      proofBoard.columns.todo.id,
-      proofMember.user.id,
     );
 
     // presign: the storage client never round-trips in the test env, so
@@ -902,14 +674,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     };
     expect(typeof presigned.key).toBe("string");
     expect(typeof presigned.uploadUrl).toBe("string");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/image-upload/${proofTask.id}`,
-      presignInit,
-      effectPresign,
-      effectPresignText,
-      [...VOLATILE, "key", "uploadUrl", "url"],
-    );
 
     // finalize: key must embed the task context. Wrong key -> 400.
     const badKeyInit = jsonInit("POST", {
@@ -930,17 +694,9 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectBadKeyText).toBe(
       "Image upload key does not match the task context.",
     );
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/image-upload/${proofTask.id}/finalize`,
-      badKeyInit,
-      effectBadKey,
-      effectBadKeyText,
-    );
 
     // finalize success: inserts the asset, returns {id, url}.
     const key = `organization/${member.organization.id}/board/${board.board.id}/task/${task.id}/descriptions/final.png`;
-    const proofKey = `organization/${proofMember.organization.id}/board/${proofBoard.board.id}/task/${proofTask.id}/descriptions/final.png`;
     const finalizeInit = (k: string) =>
       jsonInit("POST", {
         key: k,
@@ -975,24 +731,12 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       filename: "final.png",
       size: 2048,
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task/image-upload/${proofTask.id}/finalize`,
-      finalizeInit(proofKey),
-      effectFinalize,
-      effectFinalizeText,
-      [...VOLATILE, "key", "url"],
-    );
   });
 
-  it("bulk: updateStatus + archive without value + guards - both faces", async () => {
+  it("bulk: updateStatus + archive without value + guards", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
       organizationId: member.organization.id,
-    });
-    const proofBoard = await createBoardFixture({
-      organizationId: proofMember.organization.id,
     });
     const { mockAuthenticatedSession, mockAnonymousSession } = await import(
       "../helpers/auth"
@@ -1001,11 +745,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       board.board.id,
       board.columns.todo.id,
       member.user.id,
-    );
-    const proofTask = await seedTask(
-      proofBoard.board.id,
-      proofBoard.columns.todo.id,
-      proofMember.user.id,
     );
 
     mockAuthenticatedSession(member.user);
@@ -1025,17 +764,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       updatedCount: 1,
     });
     expect((await readTask(task.id))?.status).toBe("done");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      "/api/task/bulk",
-      jsonInit("PATCH", {
-        taskIds: [proofTask.id],
-        operation: "updateStatus",
-        value: "done",
-      }),
-      effectBulk,
-      effectBulkText,
-    );
 
     mockAuthenticatedSession(member.user);
     const effectArchive = await effectFace(
@@ -1047,13 +775,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectArchive.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectArchiveText)).toMatchObject({ success: true });
     expect((await readTask(task.id))?.archivedAt).not.toBeNull();
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [proofTask.id], operation: "archive" }),
-      effectArchive,
-      effectArchiveText,
-    );
 
     // value-required guard: updateAssignee without a value is 400.
     mockAuthenticatedSession(member.user);
@@ -1065,16 +786,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectGuard.status).toBe(400);
     expect(effectGuard.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectGuardText).toContain("Value is required");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      "/api/task/bulk",
-      jsonInit("PATCH", {
-        taskIds: [proofTask.id],
-        operation: "updateAssignee",
-      }),
-      effectGuard,
-      effectGuardText,
-    );
 
     // anonymous bulk is 401.
     mockAnonymousSession();
@@ -1086,15 +797,9 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectAnon.status).toBe(401);
     expect(effectAnon.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectAnonText).toBe("Unauthorized");
-    await honoProof(
-      "/api/task/bulk",
-      jsonInit("PATCH", { taskIds: [proofTask.id], operation: "delete" }),
-      effectAnon,
-      effectAnonText,
-    );
   });
 
-  it("failure faces: 403 outsider, validation 400, malformed JSON, org-resolution 400, unknown task via query fallback - both faces", async () => {
+  it("failure faces: 403 outsider, validation 400, malformed JSON, org-resolution 400, unknown task via query fallback", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const foreign = await createOrganizationMember({ role: "admin" });
     const board = await createBoardFixture({
@@ -1126,13 +831,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectForeignText).toBe(
       "You don't have access to this organization",
     );
-    mockAuthenticatedSession(foreign.user);
-    await honoProof(
-      `/api/task/${task.id}`,
-      undefined,
-      effectForeign,
-      effectForeignText,
-    );
 
     // Validation face: missing title on create.
     mockAuthenticatedSession(member.user);
@@ -1148,13 +846,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectValidation.status).toBe(400);
     expect(effectValidation.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectValidationText)).toMatchObject({ success: false });
-    mockAuthenticatedSession(foreign.user);
-    await honoProof(
-      `/api/task/${foreignBoard.board.id}`,
-      validationInit,
-      effectValidation,
-      effectValidationText,
-    );
 
     // Malformed JSON face.
     mockAuthenticatedSession(member.user);
@@ -1171,13 +862,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectMalformed.status).toBe(400);
     expect(effectMalformed.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectMalformedText).toBe("Malformed JSON in request body");
-    mockAuthenticatedSession(foreign.user);
-    await honoProof(
-      `/api/task/${foreignBoard.board.id}`,
-      malformedInit,
-      effectMalformed,
-      effectMalformedText,
-    );
 
     // Org-resolution face: unknown board id.
     mockAuthenticatedSession(member.user);
@@ -1190,13 +874,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectUnknownBoardText).toBe(
       "Organization ID could not be determined",
     );
-    mockAuthenticatedSession(foreign.user);
-    await honoProof(
-      `/api/task/tasks/${randomUUID()}`,
-      undefined,
-      effectUnknownBoard,
-      effectUnknownBoardText,
-    );
 
     // Query fallback: unknown task id + valid organizationId query reaches
     // the core's 404 (the fromTask fallback).
@@ -1208,13 +885,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectFallback.status).toBe(404);
     expect(effectFallback.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectFallbackText).toBe("Resource not found");
-    mockAuthenticatedSession(foreign.user);
-    await honoProof(
-      `/api/task/${randomUUID()}?organizationId=${foreign.organization.id}`,
-      undefined,
-      effectFallback,
-      effectFallbackText,
-    );
 
     // Anonymous read is 401.
     mockAnonymousSession();
@@ -1223,12 +893,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectAnon.status).toBe(401);
     expect(effectAnon.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectAnonText).toBe("Unauthorized");
-    await honoProof(
-      `/api/task/${foreignTask.id}`,
-      undefined,
-      effectAnon,
-      effectAnonText,
-    );
   });
 
   it("mount: unknown shapes are the 404 miss face with no marker", async () => {
@@ -1248,10 +912,6 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
     expect(effectRoot.headers.get("content-type")).toBe(
       "text/plain; charset=UTF-8",
     );
-    // Removed with Hono: the legacy face answers the same miss.
-    const honoRoot = await honoFace("/api/task");
-    expect(honoRoot.status).toBe(effectRoot.status);
-    expect(await honoRoot.text()).toBe(effectRootText);
 
     // Adversarial ;junk suffix: the effect matcher must reject it; an
     // UNSAFE method proves no bypass (the dispatcher would answer an
@@ -1267,19 +927,10 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       sneakyInit,
     );
     const effectSneakyText = await effectSneaky.text();
-    // Difference 3 (C1b): `;` ids are routing misses on the fetch path; the
-    // Hono face keeps its organization-guard 400. Neither writes anything.
+    // Difference 3 (C1b): `;` ids are routing misses on the fetch path.
+    // Neither writes anything.
     expect(effectSneaky.status).toBe(404);
     expect(effectSneakyText).toBe("404 Not Found");
     expect(effectSneaky.headers.get("x-kaneo-face")).toBeNull();
-    // Removed with Hono: the legacy difference.
-    const honoSneaky = await honoFace(
-      `/api/task/${board.board.id};junk`,
-      sneakyInit,
-    );
-    expect(honoSneaky.status).toBe(400);
-    expect(await honoSneaky.text()).toBe(
-      "Organization ID could not be determined",
-    );
   });
 });

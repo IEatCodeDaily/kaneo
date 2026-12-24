@@ -7,16 +7,14 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
  * F2-final wave A5 wire contract (KFL-438, D1 evidence conversion):
  * organization (10 routes). Every case states its expected answer itself —
  * explicit status, body and the x-kaneo-face / content-type headers — with
  * writes read back from the database and volatile ids and timestamps
- * checked by type. While Hono still exists, each case also proves the
- * written values are what the legacy Hono face answers (honoProof); that
- * proof block goes with Hono in D1's removal commit.
+ * checked by type.
  */
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -25,50 +23,15 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const orgVolatile = [
-  "id",
-  "organizationId",
-  "createdAt",
-  "updatedAt",
-  "email",
-  "userId",
-  "name",
-  "currentSlug",
-  "organizationSlug",
-  "slug",
-];
-
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = orgVolatile,
-) {
-  const hono = await honoFace(path, init);
-  expect(hono.status).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(await hono.text())).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-}
-
 describe("API integration: F2-final wave A5 wire parity (organization)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
-  it("org-scoped reads: members, principals, identity-aliases - both faces", async () => {
+  it("org-scoped reads: members, principals, identity-aliases", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const org = member.organization.id;
-    const proofOrg = proofMember.organization.id;
 
     mockAuthenticatedSession(member.user);
     const effectMembers = await effectFace(`/api/organization/${org}/members`);
@@ -84,13 +47,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       email: member.user.email,
       role: "admin",
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/members`,
-      undefined,
-      effectMembers,
-      effectMembersText,
-    );
 
     mockAuthenticatedSession(member.user);
     const effectPrincipals = await effectFace(
@@ -109,13 +65,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       email: member.user.email,
       kind: "user",
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/principals`,
-      undefined,
-      effectPrincipals,
-      effectPrincipalsText,
-    );
 
     mockAuthenticatedSession(member.user);
     const effectAliases = await effectFace(
@@ -128,21 +77,12 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     expect(JSON.parse(effectAliasesText)).toMatchObject({
       organization: { currentSlug: member.organization.slug },
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/identity-aliases`,
-      undefined,
-      effectAliases,
-      effectAliasesText,
-    );
   });
 
-  it("visibility defaults: get, update, foreign-guard - both faces", async () => {
+  it("visibility defaults: get, update, foreign-guard", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const org = member.organization.id;
-    const proofOrg = proofMember.organization.id;
 
     mockAuthenticatedSession(member.user);
     const effectGet = await effectFace(
@@ -156,14 +96,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       defaultResourcePrivilege: "manage",
       resourceTypes: ["board", "repo", "table", "project", "initiative"],
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/visibility-defaults`,
-      undefined,
-      effectGet,
-      effectGetText,
-      [],
-    );
 
     const setInit = jsonInit("PUT", { defaultResourcePrivilege: "view" });
     mockAuthenticatedSession(member.user);
@@ -184,18 +116,11 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       .where(eq(schema.organizationTable.id, org))
       .limit(1);
     expect(persisted[0]?.defaultResourcePrivilege).toBe("view");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/visibility-defaults`,
-      setInit,
-      effectSet,
-      effectSetText,
-      [],
-    );
 
     // A non-member on a foreign org: the org-access guard rejects before
     // anything is served.
-    mockAuthenticatedSession(proofMember.user);
+    const foreign = await createOrganizationMember({ role: "admin" });
+    mockAuthenticatedSession(foreign.user);
     const effectForeign = await effectFace(
       `/api/organization/${org}/visibility-defaults`,
     );
@@ -205,21 +130,12 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     expect(effectForeignText).toBe(
       "You don't have access to this organization",
     );
-    await honoProof(
-      `/api/organization/${org}/visibility-defaults`,
-      undefined,
-      effectForeign,
-      effectForeignText,
-      [],
-    );
   });
 
-  it("slug rename + list + ticket identity - both faces", async () => {
+  it("slug rename + list + ticket identity", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const org = member.organization.id;
-    const proofOrg = proofMember.organization.id;
 
     // PUT /:organizationId/slug - fixture users are never instance
     // admins: the promoted inline gate's 403.
@@ -233,14 +149,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     expect(effectSlug.status).toBe(403);
     expect(effectSlug.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectSlugText).toBe("Instance administrator required");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/slug`,
-      jsonInit("PUT", { slug: "a5-org-b" }),
-      effectSlug,
-      effectSlugText,
-      [],
-    );
 
     // GET / (listOrganizations) - user-scoped: only the caller's org.
     mockAuthenticatedSession(member.user);
@@ -259,16 +167,12 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       name: member.organization.name,
       role: "admin",
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof("/api/organization", undefined, effectList, effectListText);
   });
 
-  it("instance-admin slug rename succeeds; avatar save/delete; ticket identity - both faces", async () => {
+  it("instance-admin slug rename succeeds; avatar save/delete; ticket identity", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     const org = member.organization.id;
-    const proofOrg = proofMember.organization.id;
 
     // Make both users instance admins (the user-table role): the slug
     // rename's inline gate passes and the rename EXECUTES.
@@ -276,10 +180,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       .update(schema.userTable)
       .set({ role: "admin" })
       .where(eq(schema.userTable.id, member.user.id));
-    await db
-      .update(schema.userTable)
-      .set({ role: "admin" })
-      .where(eq(schema.userTable.id, proofMember.user.id));
 
     mockAuthenticatedSession(member.user);
     const slugInit = jsonInit("PUT", { slug: "a5-admin-a" });
@@ -300,14 +200,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       .where(eq(schema.organizationTable.id, org))
       .limit(1);
     expect(persistedSlug[0]?.slug).toBe("a5-admin-a");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/slug`,
-      jsonInit("PUT", { slug: "a5-admin-b" }),
-      effectSlug,
-      effectSlugText,
-      ["id", "slug"],
-    );
 
     // Avatar save/delete on each face.
     const PNG =
@@ -330,14 +222,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     expect(saved.id).toBe(org);
     expect(saved.url).toContain("/api/organization/avatar/");
     expect(saved.size).toBe(70);
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/avatar`,
-      avatarInit,
-      effectAvatar,
-      effectAvatarText,
-      ["id", "url", "organizationId"],
-    );
 
     mockAuthenticatedSession(member.user);
     const effectAvatarDelete = await effectFace(
@@ -348,26 +232,13 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     expect(effectAvatarDelete.status).toBe(200);
     expect(effectAvatarDelete.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectAvatarDeleteText).toBe('{"deleted":true}');
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofOrg}/avatar`,
-      { method: "DELETE" },
-      effectAvatarDelete,
-      effectAvatarDeleteText,
-      [],
-    );
   });
 
-  it("ticket identity: a board-key ticket resolves on both faces", async () => {
+  it("ticket identity: a board-key ticket resolves", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: proofMember.organization.id,
-      name: "Board H",
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
@@ -376,11 +247,6 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
     await db.insert(boardKeyAliasTable).values({
       organizationId: member.organization.id,
       boardId: fixture.board.id,
-      key: "A5X",
-    });
-    await db.insert(boardKeyAliasTable).values({
-      organizationId: proofMember.organization.id,
-      boardId: proofFixture.board.id,
       key: "A5X",
     });
     const insertedTasks = await db
@@ -396,21 +262,7 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       .returning();
     const task = insertedTasks[0];
     if (!task) throw new Error("task insert failed");
-    const proofTasks = await db
-      .insert(schema.taskTable)
-      .values({
-        boardId: proofFixture.board.id,
-        columnId: proofFixture.columns.todo.id,
-        userId: proofMember.user.id,
-        title: "A5 ticket task",
-        number: 1,
-        position: 0,
-      })
-      .returning();
-    const proofTask = proofTasks[0];
-    if (!proofTask) throw new Error("proof task insert failed");
     const slug = member.organization.slug;
-    const proofSlug = proofMember.organization.slug;
 
     mockAuthenticatedSession(member.user);
     const effectTicket = await effectFace(
@@ -428,22 +280,5 @@ describe("API integration: F2-final wave A5 wire parity (organization)", () => {
       organization: { id: member.organization.id, slug },
       board: { id: fixture.board.id },
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/organization/${proofSlug}/ticket/A5X-1`,
-      undefined,
-      effectTicket,
-      effectTicketText,
-      [
-        "ticketId",
-        "ticketKey",
-        "id",
-        "slug",
-        "organizationId",
-        "boardId",
-        "title",
-        "key",
-      ],
-    );
   });
 });

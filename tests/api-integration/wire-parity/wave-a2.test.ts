@@ -7,17 +7,14 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
  * F2-final wave A2 wire contract (KFL-438, D1 evidence conversion):
  * task-template, external-link, search. Every case states its expected
  * answer itself — explicit status, body and the x-kaneo-face /
  * content-type headers — with writes read back from the database and
- * volatile ids and timestamps checked by type. While Hono still exists,
- * each case also proves the written values are what the legacy Hono face
- * answers (honoProof); that proof block goes with Hono in D1's removal
- * commit. The querySchema replay (search) and the taskId-by-query DELETE
+ * volatile ids and timestamps checked by type. The querySchema replay (search) and the taskId-by-query DELETE
  * are the executor surfaces under test.
  */
 
@@ -49,29 +46,6 @@ const seedTask = async (
   return task;
 };
 
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face. Returns the legacy
- * answer so a case can chain a follow-up proof call off it.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = [],
-): Promise<{ status: number; text: string }> {
-  const hono = await honoFace(path, init);
-  const honoText = await hono.text();
-  expect(hono.status).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(honoText)).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-  return { status: hono.status, text: honoText };
-}
-
 /** Volatile values (ids, timestamps) are pinned by type, not by value. */
 const expectVolatileFields = (
   row: Record<string, unknown>,
@@ -89,14 +63,11 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     await resetTestDatabase();
   });
 
-  it("task-template: GET empty, POST create, GET non-empty - both faces", async () => {
-    // Per-face ORGANIZATIONS: task_template has unique(organizationId, name),
-    // so a same-org second create is a raw DatabaseError 500 - both faces
-    // compare two first-creates in two orgs instead.
+  it("task-template: GET empty, POST create, GET non-empty", async () => {
+    // task_template has unique(organizationId, name), so this case makes
+    // exactly one first-create in its own organization.
     const member = await createOrganizationMember({ role: "admin" });
-    const proofMember = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    const templateVolatile = ["id", "organizationId", "createdAt", "updatedAt"];
 
     mockAuthenticatedSession(member.user);
     const effectGet0 = await effectFace(
@@ -107,13 +78,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     expect(effectGet0.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectGet0.headers.get("content-type")).toBe("application/json");
     expect(effectGet0Text).toBe("[]");
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task-template/organization/${proofMember.organization.id}`,
-      undefined,
-      effectGet0,
-      effectGet0Text,
-    );
 
     const body = {
       name: "Bug report",
@@ -160,15 +124,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       organizationId: member.organization.id,
       name: "Bug report",
     });
-    mockAuthenticatedSession(proofMember.user);
-    const proofPost = await honoProof(
-      `/api/task-template/organization/${proofMember.organization.id}`,
-      jsonInit("POST", body),
-      effectPost,
-      effectPostText,
-      templateVolatile,
-    );
-    const proofTemplate = JSON.parse(proofPost.text) as { id: string };
 
     // GET non-empty: each face lists its own org's single template.
     mockAuthenticatedSession(member.user);
@@ -183,14 +138,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       id: template.id,
       name: "Bug report",
     });
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task-template/organization/${proofMember.organization.id}`,
-      undefined,
-      effectGet1,
-      effectGet1Text,
-      templateVolatile,
-    );
 
     // DELETE the created template
     mockAuthenticatedSession(member.user);
@@ -208,17 +155,9 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       .where(eq(taskTemplateTable.id, template.id))
       .limit(1);
     expect(gone.length).toBe(0);
-    mockAuthenticatedSession(proofMember.user);
-    await honoProof(
-      `/api/task-template/organization/${proofMember.organization.id}/${proofTemplate.id}`,
-      { method: "DELETE" },
-      effectDel,
-      effectDelText,
-      templateVolatile,
-    );
   });
 
-  it("task-template: unauthenticated is 401 and invalid body is 400 on both faces", async () => {
+  it("task-template: unauthenticated is 401 and invalid body is 400", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const { mockAnonymousSession } = await import("../helpers/auth");
     mockAnonymousSession();
@@ -231,12 +170,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     expect(effect.status).toBe(401);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Unauthorized");
-    await honoProof(
-      `/api/task-template/organization/${member.organization.id}`,
-      init,
-      effect,
-      effectText,
-    );
 
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -251,23 +184,13 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     expect(effect400.headers.get("x-kaneo-face")).toBe("effect");
     expect(effect400.headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(effect400Text)).toMatchObject({ success: false });
-    await honoProof(
-      `/api/task-template/organization/${member.organization.id}`,
-      badInit,
-      effect400,
-      effect400Text,
-    );
   });
 
-  it("external-link: list empty, create, delete (taskId by query) - both faces", async () => {
+  it("external-link: list empty, create, delete (taskId by query)", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
@@ -275,27 +198,14 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       member.user.id,
       1,
     );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      member.user.id,
-      2,
-    );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
-    const linkVolatile = ["id", "taskId", "createdAt", "updatedAt"];
 
     const effectList0 = await effectFace(`/api/external-link/task/${task.id}`);
     const effectList0Text = await effectList0.text();
     expect(effectList0.status).toBe(200);
     expect(effectList0.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectList0Text).toBe("[]");
-    await honoProof(
-      `/api/external-link/task/${proofTask.id}`,
-      undefined,
-      effectList0,
-      effectList0Text,
-    );
 
     const createBody = {
       url: "https://example.com/issue/42",
@@ -330,14 +240,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       taskId: task.id,
       url: "https://example.com/issue/42",
     });
-    const proofPost = await honoProof(
-      "/api/external-link",
-      jsonInit("POST", { ...createBody, taskId: proofTask.id }),
-      effectPost,
-      effectPostText,
-      linkVolatile,
-    );
-    const proofLink = JSON.parse(proofPost.text) as { id: string };
 
     // DELETE with taskId in the query string (the route documents this)
     const effectDel = await effectFace(
@@ -352,16 +254,9 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       where: eq(schema.externalLinkTable.id, link.id),
     });
     expect(gone).toBeUndefined();
-    await honoProof(
-      `/api/external-link/${proofLink.id}?taskId=${proofTask.id}`,
-      { method: "DELETE" },
-      effectDel,
-      effectDelText,
-      linkVolatile,
-    );
   });
 
-  it("search: missing q is the validation-400; valid query matches on both faces", async () => {
+  it("search: missing q is the validation-400; valid query matches", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -373,12 +268,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     expect(effect400.headers.get("x-kaneo-face")).toBe("effect");
     expect(effect400.headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(effect400Text)).toMatchObject({ success: false });
-    await honoProof(
-      "/api/search?organizationId=nope",
-      undefined,
-      effect400,
-      effect400Text,
-    );
 
     // Valid query: no task in the fresh org matches "wave".
     const effectPath = `/api/search?q=wave&organizationId=${member.organization.id}&limit=10`;
@@ -392,30 +281,19 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       totalCount: 0,
       searchQuery: "wave",
     });
-    await honoProof(effectPath, undefined, effect, effectText);
   });
 
-  it("external-link: adversarial url/taskId validation matches on both faces", async () => {
+  it("external-link: adversarial url/taskId validation matches", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
       fixture.columns.todo.id,
       member.user.id,
       3,
-    );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      member.user.id,
-      4,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -437,14 +315,6 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       expect(effect.status, `effect face for ${bad.title}`).toBe(400);
       expect(effect.headers.get("x-kaneo-face")).toBe("effect");
       expect(JSON.parse(effectText)).toMatchObject({ success: false });
-      // the failure payload echoes the raw input incl. the per-face taskId
-      await honoProof(
-        "/api/external-link",
-        jsonInit("POST", { ...bad, taskId: proofTask.id }),
-        effect,
-        effectText,
-        ["taskId"],
-      );
     }
 
     // DELETE without taskId: the query validator must 400 (not an
@@ -456,15 +326,9 @@ describe("API integration: F2-final wave A2 wire parity", () => {
     expect(effectDel.status).toBe(400);
     expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
     expect(JSON.parse(effectDelText)).toMatchObject({ success: false });
-    await honoProof(
-      "/api/external-link/some-id",
-      { method: "DELETE" },
-      effectDel,
-      effectDelText,
-    );
   });
 
-  it("search: limit defaults to the validator's 20 on both faces", async () => {
+  it("search: limit defaults to the validator's 20", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -478,6 +342,5 @@ describe("API integration: F2-final wave A2 wire parity", () => {
       totalCount: 0,
       searchQuery: "limit-default",
     });
-    await honoProof(path, undefined, effect, effectText);
   });
 });

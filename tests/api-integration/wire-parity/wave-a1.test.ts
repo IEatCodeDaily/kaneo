@@ -7,16 +7,14 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
  * F2-final wave A1 wire contract (KFL-438, D1 evidence conversion):
  * workflow-rule, milestone, comment. Every case states its expected answer
  * itself — explicit status, body and the x-kaneo-face / content-type
  * headers — with writes read back from the database and volatile ids and
- * timestamps checked by type. While Hono still exists, each case also
- * proves the written values are what the legacy Hono face answers
- * (honoProof); that proof block goes with Hono in D1's removal commit.
+ * timestamps checked by type.
  */
 
 const seedTask = async (
@@ -47,29 +45,6 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face. Returns the legacy
- * answer so a case can chain a follow-up proof call off it.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = [],
-): Promise<{ status: number; text: string }> {
-  const hono = await honoFace(path, init);
-  const honoText = await hono.text();
-  expect(hono.status).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(honoText)).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-  return { status: hono.status, text: honoText };
-}
-
 /** Volatile values (ids, timestamps) are pinned by type, not by value. */
 const expectVolatileFields = (
   row: Record<string, unknown>,
@@ -87,7 +62,7 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     await resetTestDatabase();
   });
 
-  it("workflow-rule: GET list, PUT upsert, DELETE - both faces", async () => {
+  it("workflow-rule: GET list, PUT upsert, DELETE", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -102,21 +77,11 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectGet.headers.get("content-type")).toBe("application/json");
     expect(effectGetText).toBe("[]");
-    await honoProof(
-      `/api/workflow-rule/${board.id}`,
-      undefined,
-      effectGet,
-      effectGetText,
-    );
 
-    // PUT upsert (independent boards per face)
+    // PUT upsert on a fresh board
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const putBody = (f: Awaited<ReturnType<typeof createBoardFixture>>) => ({
       integrationType: "slack",
@@ -155,16 +120,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       integrationType: "slack",
       eventType: "task_moved",
     });
-    // The Hono proof upserts its own fresh row (same create path, its own
-    // board), and its id feeds the proof DELETE below.
-    const proofPut = await honoProof(
-      `/api/workflow-rule/${proofFixture.board.id}`,
-      jsonInit("PUT", putBody(proofFixture)),
-      effectPut,
-      effectPutText,
-      ["id", "boardId", "columnId", "createdAt", "updatedAt"],
-    );
-    const proofRule = JSON.parse(proofPut.text) as { id: string };
 
     // DELETE the created rule
     const effectDel = await effectFace(`/api/workflow-rule/${rule.id}`, {
@@ -178,16 +133,9 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       where: eq(schema.workflowRuleTable.id, rule.id),
     });
     expect(gone).toBeUndefined();
-    await honoProof(
-      `/api/workflow-rule/${proofRule.id}`,
-      { method: "DELETE" },
-      effectDel,
-      effectDelText,
-      ["id", "boardId", "columnId", "createdAt", "updatedAt"],
-    );
   });
 
-  it("milestone: GET list, POST 410 inline face, GET unknown - both faces", async () => {
+  it("milestone: GET list, POST 410 inline face, GET unknown", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -201,12 +149,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectGet.headers.get("content-type")).toBe("application/json");
     expect(effectGetText).toBe("[]");
-    await honoProof(
-      `/api/milestone/board/${board.id}`,
-      undefined,
-      effectGet,
-      effectGetText,
-    );
 
     const effectPost = await effectFace(
       `/api/milestone/board/${board.id}`,
@@ -219,47 +161,25 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(JSON.parse(effectPostText)).toEqual({
       error: "Create milestones in a Project.",
     });
-    await honoProof(
-      `/api/milestone/board/${board.id}`,
-      jsonInit("POST", { name: "Nope" }),
-      effectPost,
-      effectPostText,
-    );
 
     const effect404 = await effectFace(`/api/milestone/board/${board.id}/nope`);
     const effect404Text = await effect404.text();
     expect(effect404.status).toBe(404);
     expect(effect404.headers.get("x-kaneo-face")).toBe("effect");
     expect(effect404Text).toBe("Milestone not found");
-    await honoProof(
-      `/api/milestone/board/${board.id}/nope`,
-      undefined,
-      effect404,
-      effect404Text,
-    );
   });
 
-  it("milestone: assign to task matches on both faces (independent tasks)", async () => {
+  it("milestone: assign to task returns the updated task row", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
       fixture.columns.todo.id,
       member.user.id,
       1,
-    );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      member.user.id,
-      2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -283,45 +203,19 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       where: eq(schema.taskTable.id, task.id),
     });
     expect(persisted?.milestoneId).toBeNull();
-    await honoProof(
-      `/api/milestone/board/${proofFixture.board.id}/task/${proofTask.id}`,
-      jsonInit("PUT", { milestoneId: null }),
-      effect,
-      effectText,
-      [
-        "id",
-        "boardId",
-        "columnId",
-        "createdAt",
-        "updatedAt",
-        "startDate",
-        "dueDate",
-        "number",
-      ],
-    );
   });
 
-  it("comment: GET empty, POST, PUT, DELETE match on both faces (independent tasks)", async () => {
+  it("comment: GET empty, POST, PUT, DELETE", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
       fixture.columns.todo.id,
       member.user.id,
       1,
-    );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      member.user.id,
-      2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -332,12 +226,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effectGet.status).toBe(200);
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectGetText).toBe("[]");
-    await honoProof(
-      `/api/comment/${proofTask.id}`,
-      undefined,
-      effectGet,
-      effectGetText,
-    );
 
     // POST create
     const effectPost = await effectFace(
@@ -371,16 +259,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       userId: member.user.id,
       content: "Wave A1 comment",
     });
-    // The proof face's comment is created by the proof POST on its own
-    // task (mirrors the Effect flow); its id feeds the PUT/DELETE proofs.
-    const proofPost = await honoProof(
-      `/api/comment/${proofTask.id}`,
-      jsonInit("POST", { content: "Wave A1 comment" }),
-      effectPost,
-      effectPostText,
-      ["id", "taskId", "createdAt", "updatedAt", "editedAt"],
-    );
-    const proofComment = JSON.parse(proofPost.text) as { id: string };
 
     // PUT update (own comment)
     const effectPut = await effectFace(
@@ -398,13 +276,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       where: eq(schema.activityTable.id, comment.id),
     });
     expect(persistedEdit?.content).toBe("Edited");
-    await honoProof(
-      `/api/comment/${proofComment.id}`,
-      jsonInit("PUT", { content: "Edited" }),
-      effectPut,
-      effectPutText,
-      ["id", "taskId", "createdAt", "updatedAt", "editedAt"],
-    );
 
     // DELETE (own comment)
     const effectDel = await effectFace(`/api/comment/${comment.id}`, {
@@ -418,13 +289,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       where: eq(schema.activityTable.id, comment.id),
     });
     expect(gone).toBeUndefined();
-    await honoProof(
-      `/api/comment/${proofComment.id}`,
-      { method: "DELETE" },
-      effectDel,
-      effectDelText,
-      ["id", "taskId", "createdAt", "updatedAt", "editedAt"],
-    );
   });
 
   it("milestone: unauthenticated POST gets the 401 middleware face, not the 410 literal", async () => {
@@ -440,12 +304,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effect.status).toBe(401);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Unauthorized");
-    await honoProof(
-      `/api/milestone/board/${board.id}`,
-      init,
-      effect,
-      effectText,
-    );
   });
 
   it("wave A1: unknown shapes are the 404 miss face with no marker", async () => {
@@ -466,15 +324,11 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     );
   });
 
-  it("milestone: update and delete match on both faces (independent milestones)", async () => {
+  it("milestone: update and delete", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const seedMilestone = async (
       f: Awaited<ReturnType<typeof createBoardFixture>>,
@@ -494,7 +348,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       return milestone;
     };
     const milestone = await seedMilestone(fixture);
-    const proofMilestone = await seedMilestone(proofFixture);
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
 
@@ -534,13 +387,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       status: "active",
       position: 3,
     });
-    await honoProof(
-      `/api/milestone/board/${proofFixture.board.id}/${proofMilestone.id}`,
-      updateInit,
-      effect,
-      effectText,
-      ["id", "boardId", "createdAt", "updatedAt"],
-    );
 
     // DELETE
     const effectDel = await effectFace(
@@ -557,13 +403,6 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       .where(eq(milestoneTable.id, milestone.id))
       .limit(1);
     expect(gone.length).toBe(0);
-    await honoProof(
-      `/api/milestone/board/${proofFixture.board.id}/${proofMilestone.id}`,
-      { method: "DELETE" },
-      effectDel,
-      effectDelText,
-      ["id", "boardId", "createdAt", "updatedAt"],
-    );
   });
 
   it("router parity: ';'-suffixed and over-long ids are routing misses on the fetch path", async () => {
@@ -580,18 +419,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
     const app = (await import("../../../apps/api/src/index")).createApp().app;
-    // A ';' in the id would be delimiter-split by the effect router (serving
-    // <task> where hono sees <task>;junk); the matcher's [^/;] guard keeps
-    // it off the Effect face - no marker, the fetch path's own 404.
+    // A ';' in the id would be delimiter-split by the effect router; the
+    // matcher's [^/;] guard keeps it off the Effect face - no marker, the
+    // fetch path's own 404.
     const sneaky = await app.request(`/api/comment/${task.id};junk`);
     expect(sneaky.headers.get("x-kaneo-face")).toBeNull();
     expect(sneaky.status).toBe(404);
     expect(await sneaky.text()).toBe("404 Not Found");
-    // Difference 3 (C1b): the Hono face keeps its organization-guard 400.
-    // Removed with Hono.
-    const sneakyHono = await honoFace(`/api/comment/${task.id};junk`);
-    expect(sneakyHono.headers.get("x-kaneo-face")).toBeNull();
-    expect(sneakyHono.status).toBe(400);
     // A 101-char id would trip the effect router's param limit pre-auth.
     const longId = "x".repeat(101);
     // DELETE (unsafe): if the matcher let it through, the dispatcher would
@@ -602,36 +436,19 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(long.headers.get("x-kaneo-face")).toBeNull();
     expect(long.status).toBe(404);
     expect(await long.text()).toBe("404 Not Found");
-    // Difference 3 (C1b): the Hono face keeps its organization-guard 400.
-    // Removed with Hono.
-    const longHono = await honoFace(`/api/comment/${longId}`, {
-      method: "DELETE",
-    });
-    expect(longHono.headers.get("x-kaneo-face")).toBeNull();
-    expect(longHono.status).toBe(400);
   });
 
-  it("comment: malformed JSON is the malformed-400 text on both sides", async () => {
+  it("comment: malformed JSON is the malformed-400 text", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
       fixture.columns.todo.id,
       member.user.id,
       1,
-    );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      member.user.id,
-      2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -645,18 +462,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Malformed JSON in request body");
-    await honoProof(`/api/comment/${proofTask.id}`, init, effect, effectText);
   });
 
-  it("workflow-rule: invalid body is the same validation-400 on both sides", async () => {
+  it("workflow-rule: invalid body is the validation-400 JSON", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
@@ -674,23 +486,13 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effect.headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(effectText)).toMatchObject({ success: false });
-    await honoProof(
-      `/api/workflow-rule/${proofFixture.board.id}`,
-      init,
-      effect,
-      effectText,
-    );
   });
 
-  it("comment: read-after-write GET pins list serialization on both faces", async () => {
+  it("comment: read-after-write GET pins list serialization", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const task = await seedTask(
       fixture.board.id,
@@ -698,20 +500,12 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       member.user.id,
       1,
     );
-    const proofTask = await seedTask(
-      proofFixture.board.id,
-      proofFixture.columns.todo.id,
-      member.user.id,
-      2,
-    );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
     mockAuthenticatedSession(member.user);
     const init = jsonInit("POST", { content: "list serialization probe" });
     const post = await effectFace(`/api/comment/${task.id}`, init);
     expect(post.status).toBe(200);
     expect(post.headers.get("x-kaneo-face")).toBe("effect");
-    const postProof = await effectFace(`/api/comment/${proofTask.id}`, init);
-    expect(postProof.status).toBe(200);
     const effect = await effectFace(`/api/comment/${task.id}`);
     const effectText = await effect.text();
     expect(effect.status).toBe(200);
@@ -728,12 +522,5 @@ describe("API integration: F2-final wave A1 wire parity", () => {
       content: "list serialization probe",
     });
     expectVolatileFields(rows[0] ?? {}, ["id", "createdAt", "updatedAt"]);
-    await honoProof(
-      `/api/comment/${proofTask.id}`,
-      undefined,
-      effect,
-      effectText,
-      ["id", "taskId", "createdAt", "updatedAt"],
-    );
   });
 });

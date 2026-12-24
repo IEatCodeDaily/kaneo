@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
-import { createLegacyHonoApp } from "../../apps/api/src/legacy-hono-app";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -15,56 +14,11 @@ import {
  * face of /api/column/* states every expected answer itself — explicit
  * status, body and the x-kaneo-face / content-type headers. Writes are
  * read back from the database; volatile ids and timestamps are checked by
- * type. While Hono still exists, each case also proves the written values
- * are what the legacy Hono face answers (honoProof); that proof block goes
- * with Hono in D1's removal commit.
+ * type.
  */
-
-const honoFace = (path: string, init?: RequestInit) =>
-  createLegacyHonoApp({ effectWireFaces: false }).app.request(path, init);
 
 const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);
-
-const sortedHeaders = (response: Response): string =>
-  [...response.headers.entries()]
-    .filter(([key]) => key !== "x-kaneo-face")
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => `${key}: ${value}`)
-    .join("\n");
-
-const normalizeBody =
-  (fields: readonly string[]) =>
-  (body: string): string => {
-    let out = body;
-    for (const field of fields) {
-      out = out.replace(
-        new RegExp(`"${field}":[^,\\}]*`, "g"),
-        `"${field}":"V"`,
-      );
-    }
-    return out;
-  };
-
-/**
- * D1 proof step (deleted with Hono): the legacy face must answer the same
- * status, headers and body (volatile values normalized away) as the
- * explicit expectations asserted on the Effect face.
- */
-async function honoProof(
-  path: string,
-  init: RequestInit | undefined,
-  effect: Response,
-  effectText: string,
-  volatileFields: readonly string[] = [],
-) {
-  const hono = await honoFace(path, init);
-  expect(hono.status).toBe(effect.status);
-  expect(sortedHeaders(hono)).toBe(sortedHeaders(effect));
-  expect(normalizeBody(volatileFields)(await hono.text())).toBe(
-    normalizeBody(volatileFields)(effectText),
-  );
-}
 
 type ColumnRow = {
   id: string;
@@ -90,12 +44,12 @@ const expectVolatileFields = (
   }
 };
 
-describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
+describe("API integration: column wire parity (Effect HttpApi)", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
-  it("get columns: happy list matches on both faces", async () => {
+  it("get columns: happy list matches", async () => {
     const member = await createOrganizationMember();
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -125,10 +79,9 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       expect(column.boardId).toBe(board.id);
       expectVolatileFields(column, ["id", "createdAt", "updatedAt"]);
     }
-    await honoProof(`/api/column/${board.id}`, undefined, effect, effectText);
   });
 
-  it("get columns: unauthenticated is 401 Unauthorized on both faces", async () => {
+  it("get columns: unauthenticated is 401 Unauthorized", async () => {
     const member = await createOrganizationMember();
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -139,20 +92,15 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(401);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Unauthorized");
-    await honoProof(`/api/column/${board.id}`, undefined, effect, effectText);
   });
 
-  it("create: member gets the created column on both faces", async () => {
+  it("create: member gets the created column", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    // Independent boards: slug uniqueness is per board, so both faces can
-    // create the same-named column without one masking the other.
+    // The board owns its slug namespace, so the same name can be created
+    // freely.
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     mockAuthenticatedSession(member.user);
     const init = {
@@ -188,16 +136,9 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       color: "#8b5cf6",
       boardId: fixture.board.id,
     });
-    await honoProof(
-      `/api/column/${proofFixture.board.id}`,
-      init,
-      effect,
-      effectText,
-      ["id", "boardId", "createdAt", "updatedAt"],
-    );
   });
 
-  it("create: outsider is 403 on both faces", async () => {
+  it("create: outsider is 403", async () => {
     const member = await createOrganizationMember();
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -224,10 +165,9 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(403);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("You don't have access to this organization");
-    await honoProof(`/api/column/${board.id}`, init, effect, effectText);
   });
 
-  it("create: invalid body is the validation-400 JSON on both faces", async () => {
+  it("create: invalid body is the validation-400 JSON", async () => {
     const member = await createOrganizationMember();
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -244,10 +184,9 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effect.headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(effectText)).toMatchObject({ success: false });
-    await honoProof(`/api/column/${board.id}`, init, effect, effectText);
   });
 
-  it("create: malformed JSON body is the malformed-400 text on both faces", async () => {
+  it("create: malformed JSON body is the malformed-400 text", async () => {
     const member = await createOrganizationMember();
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -263,10 +202,9 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Malformed JSON in request body");
-    await honoProof(`/api/column/${board.id}`, init, effect, effectText);
   });
 
-  it("get columns: unknown board is the org-resolution 400 on both faces", async () => {
+  it("get columns: unknown board is the org-resolution 400", async () => {
     const member = await createOrganizationMember();
     mockAuthenticatedSession(member.user);
     const effect = await effectFace("/api/column/no-such-board");
@@ -274,20 +212,15 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(400);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Organization ID could not be determined");
-    await honoProof("/api/column/no-such-board", undefined, effect, effectText);
   });
 
-  it("update: happy matches on both faces", async () => {
+  it("update: happy matches", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    // Independent boards per face: a same-target second write would be
-    // idempotent and could mask a dropped field.
+    // A fresh board: a same-target second write would be idempotent and
+    // could mask a dropped field.
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     mockAuthenticatedSession(member.user);
     const init = {
@@ -314,25 +247,14 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.columnTable.id, fixture.columns.todo.id),
     });
     expect(persisted).toMatchObject({ name: "Renamed", showOnBoard: false });
-    await honoProof(
-      `/api/column/${proofFixture.columns.todo.id}`,
-      init,
-      effect,
-      effectText,
-      ["id", "boardId", "createdAt", "updatedAt"],
-    );
   });
 
-  it("reorder: happy matches on both faces", async () => {
+  it("reorder: happy matches", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    // Independent boards per face (same rationale as update).
+    // A fresh board (same rationale as update).
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     mockAuthenticatedSession(member.user);
     const payload = (f: Awaited<ReturnType<typeof createBoardFixture>>) => ({
@@ -363,26 +285,14 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.columnTable.id, fixture.columns.inReview.id),
     });
     expect(inReview?.position).toBe(1);
-    await honoProof(
-      `/api/column/reorder/${proofFixture.board.id}`,
-      payload(proofFixture),
-      effect,
-      effectText,
-      ["id", "boardId", "createdAt", "updatedAt"],
-    );
   });
 
-  it("delete: happy matches on both faces", async () => {
+  it("delete: happy matches", async () => {
     const member = await createOrganizationMember({ role: "admin" });
-    // Independent boards per face: the first face's delete destroys the
-    // column the second face would target.
+    // A fresh board: the delete destroys the column this case created.
     const board = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofBoard = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     mockAuthenticatedSession(member.user);
     const freshInit = {
@@ -398,14 +308,8 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       `/api/column/${board.board.id}`,
       freshInit,
     );
-    const proofCreated = await effectFace(
-      `/api/column/${proofBoard.board.id}`,
-      freshInit,
-    );
     expect(created.status).toBe(200);
-    expect(proofCreated.status).toBe(200);
     const fresh = (await created.json()) as { id: string };
-    const proofFresh = (await proofCreated.json()) as { id: string };
     const effect = await effectFace(`/api/column/${fresh.id}`, {
       method: "DELETE",
     });
@@ -423,13 +327,6 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       where: eq(schema.columnTable.id, fresh.id),
     });
     expect(gone).toBeUndefined();
-    await honoProof(
-      `/api/column/${proofFresh.id}`,
-      { method: "DELETE" },
-      effect,
-      effectText,
-      ["id", "boardId", "createdAt", "updatedAt"],
-    );
   });
 
   it("mount: declared column routes are served by the Effect face", async () => {
@@ -461,7 +358,7 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     );
   });
 
-  it("create: slug conflict is the same 409 face on both sides", async () => {
+  it("create: slug conflict is the 409 face", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -487,18 +384,13 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effectText).toBe(
       'A status with slug "review" already exists in this board',
     );
-    await honoProof(`/api/column/${board.id}`, init, effect, effectText);
   });
 
-  it("delete: a column holding tasks is the same 409 face on both sides", async () => {
+  it("delete: a column holding tasks is the 409 face", async () => {
     const member = await createOrganizationMember({ role: "admin" });
     const fixture = await createBoardFixture({
       organizationId: member.organization.id,
       name: "Board E",
-    });
-    const proofFixture = await createBoardFixture({
-      organizationId: member.organization.id,
-      name: "Board H",
     });
     const seedTask = async (
       f: Awaited<ReturnType<typeof createBoardFixture>>,
@@ -518,7 +410,6 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
       if (!task) throw new Error("task insert failed");
     };
     await seedTask(fixture);
-    await seedTask(proofFixture);
     mockAuthenticatedSession(member.user);
     const effect = await effectFace(`/api/column/${fixture.columns.todo.id}`, {
       method: "DELETE",
@@ -531,15 +422,9 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effectText).toBe(
       '"To Do" is the board\'s only unstarted status. Add another unstarted status first.',
     );
-    await honoProof(
-      `/api/column/${proofFixture.columns.todo.id}`,
-      { method: "DELETE" },
-      effect,
-      effectText,
-    );
   });
 
-  it("board privilege: view-only grant sees GET but not POST, identically on both faces", async () => {
+  it("board privilege: view-only grant sees GET but not POST", async () => {
     const member = await createOrganizationMember(); // role "member": no org-wide board access
     const { board } = await createBoardFixture({
       organizationId: member.organization.id,
@@ -564,12 +449,6 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
     const rows = JSON.parse(effectGetText) as ColumnRow[];
     expect(rows.length).toBe(8);
-    await honoProof(
-      `/api/column/${board.id}`,
-      undefined,
-      effectGet,
-      effectGetText,
-    );
     // POST requires "edit": view-only is the 404 "Board not found" face
     // (the c.req.method branch the F2a round-2 fix repaired; pinned
     // end-to-end).
@@ -586,6 +465,5 @@ describe("API integration: column wire parity (Hono vs Effect HttpApi)", () => {
     expect(effect.status).toBe(404);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
     expect(effectText).toBe("Board not found");
-    await honoProof(`/api/column/${board.id}`, init, effect, effectText);
   });
 });
