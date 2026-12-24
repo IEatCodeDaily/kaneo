@@ -85,7 +85,9 @@ function PopoverPopup({
           tooltipStyle &&
             "w-fit text-balance rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
           className,
-          isMobile && "rounded-b-none rounded-t-lg border-x-0 border-b-0",
+          // A caller's width is for the desktop popup; the sheet spans the phone.
+          isMobile &&
+            "w-full! max-w-none! rounded-b-none rounded-t-lg border-x-0 border-b-0",
         )}
         data-slot="popover-popup"
       >

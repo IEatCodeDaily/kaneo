@@ -584,7 +584,7 @@ let pages = {
   // Search page (KFL-445): with results and chips from the query, and the
   // nothing-typed empty state. The menus open in interaction states below.
   search: `/dashboard/organization/${slug}/search?q=${encodeURIComponent("is:open priority:high")}`,
-  "search-empty": `/dashboard/organization/${slug}/search`,
+  "search-blank": `/dashboard/organization/${slug}/search`,
   settings: "/dashboard/settings/account/authentication",
   // Status model: Status settings grouped by type, and the Backlog page whose
   // sections are the board's off-board statuses.
@@ -1673,7 +1673,7 @@ for (const [theme, tag, viewport, scale] of [
       if (tag === "desktop" && !probe.panel)
         fails.push("seeded saved searches missing from the side panel");
     }
-    if (name === "search-empty" && !text.includes("Search tickets"))
+    if (name === "search-blank" && !text.includes("Search tickets"))
       fails.push("search empty state missing");
     if (
       name === "ticket" &&
@@ -2074,6 +2074,13 @@ if (pages.search) {
           await page.getByRole("button", { name: "Save search" }).click();
           await page.getByRole("textbox", { name: "Name" }).waitFor();
           await page.getByRole("radio", { name: /Platform/ }).waitFor();
+          if (!tag.startsWith("phone")) return;
+          await page.waitForTimeout(400);
+          const sheet = await page
+            .locator('[data-slot="popover-popup"]:visible')
+            .boundingBox();
+          if (sheet?.width !== viewport.width)
+            throw new Error(`phone sheet is ${sheet?.width}px wide`);
         },
       ],
       [
