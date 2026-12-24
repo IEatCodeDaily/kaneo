@@ -187,7 +187,7 @@
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/$repoId/pulls.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/$repoId/pulls/$number.tsx": 2,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/repo/$repoId/releases.tsx": 1,
-		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/search.tsx": 5,
+		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/search.tsx": 3,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/table/$tableId.tsx": 1,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/organization/$organizationSlug/trash.tsx": 2,
 		"apps/web/src/routes/_layout/_authenticated/dashboard/settings/account/information.tsx": 4,

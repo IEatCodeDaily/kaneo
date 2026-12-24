@@ -58,9 +58,9 @@ async function seed(api) {
     slug: "KFL",
   });
   const tasks = [];
-  for (const [title, status, priority] of [
-    ["Filter housing leak on line 2", "in-progress", "high"],
-    ["QC retry policy for failed batches", "to-do", "medium"],
+  for (const [title, status, priority, assign] of [
+    ["Filter housing leak on line 2", "in-progress", "high", true],
+    ["QC retry policy for failed batches", "to-do", "medium", true],
     ["Gasket torque checklist", "in-review", "low"],
     ["Supplier audit notes", "done", "no-priority"],
     // A ticket parked in the seeded Canceled lane: exercises the closed lane.
@@ -78,8 +78,23 @@ async function seed(api) {
           : "seeded",
         status,
         priority,
+        // KFL-445: the search page draws the assignee's avatar.
+        ...(assign ? { userId: user.id } : {}),
       }),
     );
+  // KFL-445: labels on the first rows, so the search page draws label chips.
+  await post("/label", {
+    name: "bug",
+    color: "red",
+    taskId: tasks[0].id,
+    organizationId: org.id,
+  });
+  await post("/label", {
+    name: "pilot",
+    color: "teal",
+    taskId: tasks[1].id,
+    organizationId: org.id,
+  });
   const tbl = await post(`/data-table/organization/${org.id}`, {
     name: "Pilot batch log",
   });
@@ -280,6 +295,23 @@ async function seed(api) {
     name: "Release bot",
     permissions: { board: ["read"] },
   });
+
+  // KFL-445: saved searches for the Search side panel, one per scope.
+  for (const saved of [
+    { name: "My open bugs", query: "is:open label:bug", scope: "me" },
+    {
+      name: "Changed this week",
+      query: "updated:<7d",
+      scope: "team",
+      teamId: team.id,
+    },
+    {
+      name: "Urgent everywhere",
+      query: "is:open priority:urgent",
+      scope: "organization",
+    },
+  ])
+    await post("/saved-search", { organizationId: org.id, ...saved });
 
   // Work: initiatives with projects, milestones, tickets and updates, so the
   // Work pages render with overdue, due, finished and unreported work in them.
@@ -549,6 +581,10 @@ let pages = {
   "table-link-reciprocal": `/dashboard/organization/${slug}/table/${customers.id}`,
   // Ticket page: "Included in" lists the row whose ticket cell holds KFL-1.
   ticket: `/dashboard/${slug}/tickets/KFL-1`,
+  // Search page (KFL-445): with results and chips from the query, and the
+  // nothing-typed empty state. The menus open in interaction states below.
+  search: `/dashboard/organization/${slug}/search?q=${encodeURIComponent("is:open priority:high")}`,
+  "search-blank": `/dashboard/organization/${slug}/search`,
   settings: "/dashboard/settings/account/authentication",
   // Status model: Status settings grouped by type, and the Backlog page whose
   // sections are the board's off-board statuses.
@@ -1613,6 +1649,32 @@ for (const [theme, tag, viewport, scale] of [
     // The ticket column renders linked tickets as KEY chips, not raw ids.
     if (name === "table" && tag === "desktop" && !/\bKFL-\d+\b/.test(text))
       fails.push("ticket column rendered no KFL-n chip");
+    // Search page (KFL-445): chips from the query, a count, result rows, and
+    // the side panel's saved searches.
+    if (name === "search") {
+      const probe = await page.evaluate(() => ({
+        chips: document.querySelectorAll('[data-testid^="filter-chip-"]')
+          .length,
+        count:
+          document.querySelector('[data-testid="search-count"]')?.textContent ??
+          "",
+        rows: document.querySelectorAll('[data-testid="search-results"] > li')
+          .length,
+        saved: document.querySelectorAll('[data-testid="saved-search-new"]')
+          .length,
+        panel: document.body.innerText.includes("Your saved searches"),
+      }));
+      if (probe.chips !== 2) fails.push(`search chips ${probe.chips}, want 2`);
+      if (!probe.count.includes("ticket"))
+        fails.push(`search count reads "${probe.count}"`);
+      if (probe.rows < 1) fails.push("search drew no result rows");
+      if (tag === "desktop" && probe.saved !== 1)
+        fails.push("Search side panel missing (New search row)");
+      if (tag === "desktop" && !probe.panel)
+        fails.push("seeded saved searches missing from the side panel");
+    }
+    if (name === "search-blank" && !text.includes("Search tickets"))
+      fails.push("search empty state missing");
     if (
       name === "ticket" &&
       !(text.includes("Included in") && text.includes("PB-1042"))
@@ -1977,6 +2039,115 @@ for (const [shot, prefs, act] of [
     `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
   );
   await ctx.close();
+}
+
+// Search page menus (KFL-445): the filter value menu and the save form, in
+// dark and light on a desktop and dark on a phone. The query in `pages.search`
+// puts two chips under the box; the value menu opens on the priority one.
+if (pages.search) {
+  const expectQuery = async (page, want) => {
+    const got = new URL(page.url()).searchParams.get("q");
+    if (got !== want) throw new Error(`URL holds "${got}", want "${want}"`);
+  };
+  for (const [tag, theme, viewport] of [
+    ["desktop-dark", "dark", { width: 1440, height: 900 }],
+    ["desktop-light", "light", { width: 1440, height: 900 }],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ]) {
+    for (const [name, act] of [
+      [
+        "search-filter-menu",
+        async (page) => {
+          await page.getByRole("button", { name: "high", exact: true }).click();
+          // The edit must outlive the typing delay, with the menu still open.
+          await page.getByRole("menuitemcheckbox", { name: "Urgent" }).click();
+          await page.waitForTimeout(800);
+          await expectQuery(page, "is:open priority:high,urgent");
+          await page
+            .getByRole("menuitemcheckbox", { name: "Urgent", checked: true })
+            .waitFor();
+        },
+      ],
+      [
+        "search-save-menu",
+        async (page) => {
+          await page.getByRole("button", { name: "Save search" }).click();
+          await page.getByRole("textbox", { name: "Name" }).waitFor();
+          await page.getByRole("radio", { name: /Platform/ }).waitFor();
+          if (!tag.startsWith("phone")) return;
+          await page.waitForTimeout(400);
+          const sheet = await page
+            .locator('[data-slot="popover-popup"]:visible')
+            .boundingBox();
+          if (sheet?.width !== viewport.width)
+            throw new Error(`phone sheet is ${sheet?.width}px wide`);
+        },
+      ],
+      [
+        // Type a query, save it for yourself, open another saved search.
+        "search-saved",
+        async (page) => {
+          const query = `is:open -label:${tag}`;
+          await page.getByRole("textbox", { name: "Search query" }).fill(query);
+          await page.waitForTimeout(800);
+          await expectQuery(page, query);
+          await page.getByRole("button", { name: "Save search" }).click();
+          await page.getByRole("textbox", { name: "Name" }).fill(`Not ${tag}`);
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await page
+            .getByRole("button", { name: "Save search" })
+            .waitFor({ state: "detached" });
+          if (tag.startsWith("phone")) return;
+          await page
+            .getByRole("button", { name: `Not ${tag}`, exact: true })
+            .waitFor();
+          await page
+            .getByRole("button", { name: "My open bugs", exact: true })
+            .click();
+          await page.waitForTimeout(800);
+          await expectQuery(page, "is:open label:bug");
+        },
+      ],
+    ]) {
+      const ctx = await browser.newContext({
+        viewport,
+        deviceScaleFactor: tag.startsWith("phone") ? 2 : 1,
+        hasTouch: tag.startsWith("phone"),
+        storageState: state,
+        reducedMotion: "reduce",
+        colorScheme: theme,
+      });
+      await freezeClock(ctx);
+      await ctx.addInitScript((t) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+      }, theme);
+      const page = await ctx.newPage();
+      const fails = [];
+      page.on("pageerror", (e) => fails.push(String(e)));
+      await page.goto(BASE + pages.search, { waitUntil: "networkidle" });
+      await page.waitForTimeout(1200);
+      try {
+        await act(page);
+        await page.waitForTimeout(400);
+      } catch (e) {
+        fails.push(
+          `interaction failed: ${String(e).split("\n").slice(0, 3).join(" | ")}`,
+        );
+      }
+      const shot = `${name}--${tag}.png`;
+      await page.screenshot({ path: join(OUT, shot) });
+      checks[shot] = { fails };
+      console.log(
+        `${fails.length ? "FAIL" : "ok  "} ${shot}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+      );
+      await ctx.close();
+    }
+  }
 }
 
 // Sidebar hover/active contract states (dark + light desktop): the section
@@ -4919,12 +5090,21 @@ if (pages.board) {
     await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
     const fails = [];
     if (tag === "desktop") {
-      const hint = await page
+      // KFL-445: the app bar Search opens the search page; the palette keeps
+      // Ctrl/Cmd K (verified below), so the button no longer advertises it.
+      const appbarSearch = page
         .getByRole("navigation", { name: "Appbar" })
-        .getByRole("button", { name: "Search", exact: true })
-        .getAttribute("title");
-      if (!/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
+        .getByRole("button", { name: "Search", exact: true });
+      const hint = await appbarSearch.getAttribute("title");
+      if (/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
         fails.push(`appbar search shortcut ${hint}`);
+      await appbarSearch.click();
+      await page
+        .waitForURL("**/search?*", { timeout: 5000 })
+        .catch(() =>
+          fails.push(`appbar Search did not open the page: ${page.url()}`),
+        );
+      await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
     }
     await page.keyboard.press("/");
     const popup = page.locator('[data-slot="command-dialog-popup"]');

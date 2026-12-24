@@ -13,6 +13,7 @@ import { NavTables } from "@/components/nav-tables";
 import { NavTeams } from "@/components/nav-teams";
 import { NavWork } from "@/components/nav-work";
 import { OrgTeamSelector } from "@/components/org-team-selector";
+import { SavedSearchPanel } from "@/components/search-page/saved-search-panel";
 import CreateOrganizationModal from "@/components/shared/modals/create-organization-modal";
 import { CustomizeSidebarButton } from "@/components/sidebar/customize-sidebar-dialog";
 import { Button } from "@/components/ui/button";
@@ -27,10 +28,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { shortcuts } from "@/constants/shortcuts";
 import useGetUnreadNotificationCount from "@/hooks/queries/notification/use-get-unread-notification-count";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
-import {
-  getModifierKeyText,
-  useRegisterShortcuts,
-} from "@/hooks/use-keyboard-shortcuts";
+import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useRememberCurrentView } from "@/hooks/use-remembered-view";
 import {
   SIDEBAR_ACTIVE_PILL,
@@ -39,9 +37,8 @@ import {
 } from "@/hooks/use-sidebar-active";
 import { useUserWebSocket } from "@/hooks/use-user-websocket";
 import { cn } from "@/lib/cn";
-import { useCommandPaletteStore } from "@/store/command-palette";
 
-type SidebarPanel = "home" | "resources";
+type SidebarPanel = "home" | "resources" | "search";
 
 const HOME_ROUTES = [
   SIDEBAR_ROUTES.home,
@@ -97,12 +94,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const navigate = useNavigate();
   const { isActive, team } = useSidebarActive();
   const { data: unread } = useGetUnreadNotificationCount();
-  const openPalette = useCommandPaletteStore((store) => store.setOpen);
+  // The search page owns its own side panel (saved searches, KFL-445); the
+  // app bar's Search icon opens the page, Ctrl/Cmd K keeps the palette.
+  const searchActive = organization
+    ? isActive(SIDEBAR_ROUTES.search, {
+        organizationSlug: organization.slug,
+      })
+    : false;
   // The panel follows the page; pages that belong to neither (a ticket,
   // settings) keep the last one. A list narrowed to a team was opened from
   // that team, under Home.
-  const routePanel: SidebarPanel | null =
-    team || HOME_ROUTES.some((route) => isActive(route))
+  const routePanel: SidebarPanel | null = searchActive
+    ? "search"
+    : team || HOME_ROUTES.some((route) => isActive(route))
       ? "home"
       : RESOURCE_ROUTES.some((route) => isActive(route)) ||
           isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true })
@@ -133,7 +137,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         ? "resources"
         : "home");
     setPanel(next);
-    sessionStorage.setItem(panelStorageKey, next);
+    // "search" is route-derived only: leaving the page must not restore it.
+    if (next !== "search") sessionStorage.setItem(panelStorageKey, next);
   }, [panelStorageKey, routePanel]);
   const selectPanel = (next: SidebarPanel) => {
     setPanel(next);
@@ -189,8 +194,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </AppbarButton>
           <AppbarButton
             label={t("navigation:commandPalette.search")}
-            hint={`${getModifierKeyText()} K`}
-            onClick={() => openPalette(true)}
+            data-active={searchActive}
+            onClick={() => {
+              if (organization)
+                navigate({
+                  to: `/dashboard/organization/${organization.slug}/search`,
+                });
+            }}
           >
             <Search />
           </AppbarButton>
@@ -223,9 +233,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           data-testid="sidebar-header"
         >
           <h2 className="min-w-0 flex-1 truncate px-2 font-semibold text-foreground text-sm">
-            {panel === "home"
-              ? t("home:title")
-              : t("navigation:sidebar.resources")}
+            {panel === "search"
+              ? t("organization:search.pageTitle")
+              : panel === "home"
+                ? t("home:title")
+                : t("navigation:sidebar.resources")}
           </h2>
           {panel === "home" && (
             <CustomizeSidebarButton workEnabled={workEnabled} />
@@ -236,7 +248,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       {/* Groups sit 16px apart: far more than the 1px between rows, so the
           grouping reads as structure. */}
       <SidebarContent className="gap-4 overflow-y-auto py-1">
-        {panel === "home" ? (
+        {panel === "search" ? (
+          <SavedSearchPanel />
+        ) : panel === "home" ? (
           <>
             <NavMain />
             <NavWork workEnabled={workEnabled} />

@@ -19,19 +19,20 @@ let organization = {
 let pathname = "/dashboard/organization/acme/home";
 let search: { team?: string } = {};
 let unread = 0;
-const { navigate, openPalette } = vi.hoisted(() => ({
+const { navigate } = vi.hoisted(() => ({
   navigate: vi.fn(),
-  openPalette: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) =>
       key === "home:title"
         ? "Home"
-        : key
-            .split(".")
-            .at(-1)
-            ?.replace(/^./, (c) => c.toUpperCase()),
+        : key === "organization:search.pageTitle"
+          ? "Search"
+          : key
+              .split(".")
+              .at(-1)
+              ?.replace(/^./, (c) => c.toUpperCase()),
   }),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -56,11 +57,6 @@ vi.mock(
   "@/hooks/queries/notification/use-get-unread-notification-count",
   () => ({ default: () => ({ data: { count: unread } }) }),
 );
-vi.mock("@/store/command-palette", () => ({
-  useCommandPaletteStore: (
-    select: (store: { setOpen: typeof openPalette }) => unknown,
-  ) => select({ setOpen: openPalette }),
-}));
 vi.mock("@/components/create-ticket-button", () => ({
   CreateTicketButton: () => <button type="button">Create ticket</button>,
 }));
@@ -89,6 +85,9 @@ vi.mock("@/components/nav-tables", () => ({
 }));
 vi.mock("@/components/nav-dashboards", () => ({
   NavDashboards: () => <div data-testid="nav-dashboards" />,
+}));
+vi.mock("@/components/search-page/saved-search-panel", () => ({
+  SavedSearchPanel: () => <div data-testid="saved-search-panel" />,
 }));
 vi.mock("@/components/org-team-selector", () => ({
   OrgTeamSelector: (props: { open?: boolean }) => (
@@ -157,7 +156,6 @@ afterEach(() => {
   search = {};
   unread = 0;
   navigate.mockClear();
-  openPalette.mockClear();
   organization = {
     id: "org-1",
     slug: "acme",
@@ -214,11 +212,25 @@ describe("AppSidebar appbar and panels", () => {
     // Customize is about the Home list only.
     expect(header.querySelectorAll("button")).toHaveLength(1);
   });
-  it("opens the search palette from the Appbar without leaving the panel", () => {
+  it("opens the search page from the Appbar (Ctrl/Cmd K keeps the palette)", () => {
     render(<AppSidebar />);
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(openPalette).toHaveBeenCalledWith(true);
-    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/dashboard/organization/acme/search",
+    });
+  });
+  it("shows the Search panel on the search route without storing it", () => {
+    pathname = "/dashboard/organization/acme/search";
+    render(<AppSidebar />);
+    expect(screen.getByTestId("saved-search-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("nav-main")).toBeNull();
+    expect(screen.getByRole("banner")).toHaveTextContent("Search");
+    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+    // Route-derived only: the stored preference decides after leaving.
+    expect(sessionStorage.getItem("kaneo:sidebar-mode:org-1")).toBeNull();
   });
   it("switches panels: Home goes home, Resources only swaps the list", () => {
     render(<AppSidebar />);
