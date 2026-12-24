@@ -4420,9 +4420,10 @@ const OVERLAY_STATES = [
         .first();
       await popup.waitFor();
       const switches = popup.getByRole("switch");
-      if ((await switches.count()) !== 7)
+      // The seeded organization has no Work pages, so they are not offered.
+      if ((await switches.count()) !== 4)
         throw new Error(
-          `Expected 7 sidebar switches, got ${await switches.count()}`,
+          `Expected 4 sidebar switches, got ${await switches.count()}`,
         );
       if (
         !(await popup
@@ -4460,44 +4461,35 @@ const OVERLAY_STATES = [
       await grip.focus();
       await grip.press(" ");
       await p.waitForTimeout(200);
-      // Dump the mid-drag state: proves whether dnd-kit picked the item up.
-      const duringDrag = await p.evaluate(() => ({
-        liveRegions: [...document.querySelectorAll("[aria-live]")]
-          .map((el) => el.textContent?.trim())
-          .filter(Boolean),
-        grabbed: [...document.querySelectorAll('[aria-grabbed="true"]')].map(
-          (el) => el.getAttribute("aria-label"),
-        ),
-      }));
       await p.keyboard.press("ArrowDown");
       await p.waitForTimeout(200);
       await p.keyboard.press(" ");
       await p.waitForTimeout(500);
-      let labels = await readLabels();
-      if (!moved(labels)) {
-        console.log(
-          "KEYBOARD-REORDER-DUMP",
-          JSON.stringify(duringDrag),
-          JSON.stringify(labels),
-        );
-        // Pointer drag on the same grip: the primary reorder interaction.
-        const box = await grip.boundingBox();
-        if (!box) throw new Error("grip has no box");
-        await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await p.mouse.down();
-        await p.mouse.move(box.x + box.width / 2, box.y + box.height + 40, {
-          steps: 10,
-        });
-        await p.mouse.up();
-        await p.waitForTimeout(500);
-        labels = await readLabels();
-      }
+      const labels = await readLabels();
       if (!moved(labels))
         throw new Error(
-          `neither keyboard nor pointer reorder moved Inbox below My Tickets (mid-drag: ${JSON.stringify(duringDrag)}); labels: ${JSON.stringify(labels)}`,
+          `the keyboard did not move Inbox below My Tickets: ${JSON.stringify(labels)}`,
         );
     },
     {},
+  ],
+  [
+    "home-customize-team--desktop-dark",
+    "dark",
+    DESKTOP,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      const menu = p.getByRole("button", { name: "Platform options" });
+      await menu.focus();
+      await menu.press("Enter");
+      await p.getByRole("menuitem", { name: "Customize team pages" }).click();
+      await p
+        .locator('[data-slot="dialog-popup"]', { hasText: "Reset to default" })
+        .first()
+        .waitFor();
+    },
+    { ...GUTTER, footer_inset: 16, width: 400, header_h: 44, footer_h: 52 },
   ],
   [
     "home-sidebar-custom--desktop-dark",

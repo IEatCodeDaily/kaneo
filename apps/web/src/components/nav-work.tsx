@@ -37,8 +37,8 @@ export function NavWork({ workEnabled }: { workEnabled: boolean }) {
   // The same personal layout covers these pages: saved order and hidden
   // flags apply, but a feature switch stays off whatever the layout says
   // (the filter runs before the layout).
-  const layouts = useNavLayouts(organization?.id);
-  const layout = mergeNavLayout(HOME_NAV_KEYS, layouts?.me ?? null);
+  const { data: layouts } = useNavLayouts(organization?.id ?? "");
+  const layout = mergeNavLayout(HOME_NAV_KEYS, layouts?.me);
   if (!organization) return null;
   const params = { organizationSlug: organization.slug };
   return (

@@ -46,15 +46,9 @@ const layoutState = vi.hoisted(() => ({
       }
     | undefined,
 }));
-const storeState = vi.hoisted(() => ({
-  saveTeam: vi.fn(),
-  error: null as string | null,
-  clearError: vi.fn(),
-}));
 vi.mock("@/components/sidebar/use-nav-layout", () => ({
-  useNavLayouts: () => layoutState.layouts,
-  useNavLayoutStore: (selector: (state: unknown) => unknown) =>
-    selector(storeState),
+  useNavLayouts: () => ({ data: layoutState.layouts }),
+  useSaveNavLayout: () => ({ mutate: vi.fn(), isError: false }),
 }));
 vi.mock("@/components/avatar/default-avatar", () => ({
   DefaultAvatar: () => null,

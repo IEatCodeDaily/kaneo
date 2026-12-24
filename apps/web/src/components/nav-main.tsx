@@ -5,21 +5,18 @@ import {
   CircleCheck,
   Clock,
   Inbox,
-  SlidersHorizontal,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import InboxUnreadBadge from "@/components/inbox-unread-badge";
 import MyTasksCountBadge from "@/components/my-tasks-count-badge";
 import { RecentPagesDialog } from "@/components/recent-pages-dialog";
-import { CustomizeSidebarDialog } from "@/components/sidebar/customize-sidebar-dialog";
 import {
   applyNavLayout,
   HOME_NAV_KEYS,
   mergeNavLayout,
 } from "@/components/sidebar/nav-layout";
 import { useNavLayouts } from "@/components/sidebar/use-nav-layout";
-import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -58,7 +55,6 @@ export function NavMain() {
   const recentOpen = useUserPreferencesStore((state) => state.recentOpen);
   const setRecentOpen = useUserPreferencesStore((state) => state.setRecentOpen);
   const [viewAllOpen, setViewAllOpen] = useState(false);
-  const [customizeOpen, setCustomizeOpen] = useState(false);
   const recentPages = useUserPreferencesStore((state) => state.recentPages);
   const recentPageLimit = useUserPreferencesStore(
     (state) => state.recentPageLimit,
@@ -68,8 +64,8 @@ export function NavMain() {
   );
   // The saved layout orders and hides the personal rows (and the workspace
   // pages below); nothing saved yet is the plain default order.
-  const layouts = useNavLayouts(organization?.id);
-  const layout = mergeNavLayout(HOME_NAV_KEYS, layouts?.me ?? null);
+  const { data: layouts } = useNavLayouts(organization?.id ?? "");
+  const layout = mergeNavLayout(HOME_NAV_KEYS, layouts?.me);
   if (!organization) return null;
   const orgParams = { organizationSlug: organization.slug };
   const inboxUrl = `/dashboard/organization/${organization.slug}/inbox`;
@@ -213,28 +209,11 @@ export function NavMain() {
   return (
     <SidebarGroup className="px-2 py-0">
       <SidebarGroupContent>
-        <div className="mb-1 flex justify-end group-data-[collapsible=icon]:hidden">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("navigation:sidebar.customizeSidebar")}
-            title={t("navigation:sidebar.customizeSidebar")}
-            onClick={() => setCustomizeOpen(true)}
-          >
-            <SlidersHorizontal className="size-3.5" />
-          </Button>
-        </div>
         <SidebarMenu>
           {rows.map((row) => row.node)}
           <RecentPagesDialog open={viewAllOpen} onOpenChange={setViewAllOpen} />
         </SidebarMenu>
       </SidebarGroupContent>
-      <CustomizeSidebarDialog
-        open={customizeOpen}
-        onOpenChange={setCustomizeOpen}
-        scope={{ kind: "me" }}
-        organizationId={organization.id}
-      />
     </SidebarGroup>
   );
 }

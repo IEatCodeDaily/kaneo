@@ -144,7 +144,7 @@ export function NavTeams({ workEnabled }: { workEnabled: boolean }) {
   const { data: organization } = useActiveOrganization();
   const { data: teams = [] } = useMyTeams(organization?.id ?? "");
   const { isAdmin } = useOrganizationPermission();
-  const layouts = useNavLayouts(organization?.id);
+  const { data: layouts } = useNavLayouts(organization?.id ?? "");
   const [customizing, setCustomizing] = useState<{
     id: string;
     name: string;
@@ -168,24 +168,21 @@ export function NavTeams({ workEnabled }: { workEnabled: boolean }) {
             onCustomize={() => setCustomizing(team)}
             pages={applyNavLayout(
               featurePages,
-              mergeNavLayout(TEAM_NAV_KEYS, layouts?.teams?.[team.id] ?? null),
+              mergeNavLayout(TEAM_NAV_KEYS, layouts?.teams[team.id]),
             )}
             team={team}
           />
         ))}
       </SidebarMenu>
-      {customizing && organization && (
+      {customizing && (
         <CustomizeSidebarDialog
           open
           onOpenChange={(next) => {
             if (!next) setCustomizing(null);
           }}
-          scope={{
-            kind: "team",
-            teamId: customizing.id,
-            teamName: customizing.name,
-          }}
           organizationId={organization.id}
+          groups={[{ keys: featurePages.map(({ key }) => key) }]}
+          team={customizing}
         />
       )}
     </NavSection>

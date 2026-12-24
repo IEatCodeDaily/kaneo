@@ -38,7 +38,7 @@ const layoutState = vi.hoisted(() => ({
     | undefined,
 }));
 vi.mock("@/components/sidebar/use-nav-layout", () => ({
-  useNavLayouts: () => layoutState.layouts,
+  useNavLayouts: () => ({ data: layoutState.layouts }),
 }));
 
 import { SidebarProvider } from "@/components/ui/sidebar";

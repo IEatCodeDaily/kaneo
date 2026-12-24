@@ -4,6 +4,7 @@ import {
   HOME_NAV_KEYS,
   mergeNavLayout,
   type NavItem,
+  reorderNavLayout,
 } from "./nav-layout";
 
 describe("mergeNavLayout", () => {
@@ -45,6 +46,31 @@ describe("mergeNavLayout", () => {
       { key: "inbox", hidden: false },
       { key: "myTasks", hidden: false },
       { key: "newPage", hidden: false },
+    ]);
+    // ... in its own place, not at the end.
+    expect(
+      mergeNavLayout(
+        ["first", "inbox", "newPage", "recent"],
+        [
+          { key: "recent", hidden: false },
+          { key: "inbox", hidden: true },
+        ],
+      ).map((item) => item.key),
+    ).toEqual(["first", "recent", "inbox", "newPage"]);
+  });
+});
+
+describe("reorderNavLayout", () => {
+  it("moves only the given keys, and keeps their hidden flags", () => {
+    const layout: NavItem[] = [
+      { key: "inbox", hidden: false },
+      { key: "off", hidden: true },
+      { key: "recent", hidden: true },
+    ];
+    expect(reorderNavLayout(layout, ["recent", "inbox"])).toEqual([
+      { key: "recent", hidden: true },
+      { key: "off", hidden: true },
+      { key: "inbox", hidden: false },
     ]);
   });
 });

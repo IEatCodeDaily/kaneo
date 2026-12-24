@@ -18,8 +18,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
-import { useEffect } from "react";
+import { GripVertical, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,32 +30,37 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import { cn } from "@/lib/cn";
 import {
   HOME_NAV_KEYS,
   mergeNavLayout,
   NAV_ITEM_META,
   type NavItem,
+  PERSONAL_NAV_KEYS,
+  reorderNavLayout,
   TEAM_NAV_KEYS,
+  WORKSPACE_NAV_KEYS,
 } from "./nav-layout";
-import { useNavLayoutStore, useNavLayouts } from "./use-nav-layout";
+import { useNavLayouts, useSaveNavLayout } from "./use-nav-layout";
 
 /**
- * The Customize Home dialog (KFL-444), after Circle's customize window: one
- * list, drag (or arrow keys on the grip) to reorder, a switch to hide. Every
- * change saves immediately and shows at once; a failed save rolls the list
- * back and says so.
+ * The Customize Home dialog (KFL-444), after Circle's customize window: drag
+ * (or arrow keys on the grip) to reorder, a switch to hide. The rows are
+ * grouped like the sidebar, and only pages the organization has are listed.
+ * Every change saves immediately.
  */
 
-export type CustomizeScope =
-  | { kind: "me" }
-  | { kind: "team"; teamId: string; teamName: string };
+type Group = { label?: string; keys: readonly string[] };
+type Team = { id: string; name: string };
 
 function SortableRow({
   item,
+  disabled,
   onToggle,
 }: {
   item: NavItem;
+  disabled: boolean;
   onToggle: (key: string, hidden: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -67,7 +72,7 @@ function SortableRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: item.key });
+  } = useSortable({ id: item.key, disabled });
   if (!meta) return null;
   const label = t(meta.labelKey);
   const Icon = meta.icon;
@@ -84,6 +89,7 @@ function SortableRow({
       <Button
         variant="ghost"
         size="icon-sm"
+        disabled={disabled}
         aria-label={t("navigation:sidebar.reorderItem", { name: label })}
         className="shrink-0 cursor-grab touch-none text-muted-foreground"
         {...attributes}
@@ -105,6 +111,7 @@ function SortableRow({
       </span>
       <Switch
         checked={!item.hidden}
+        disabled={disabled}
         onCheckedChange={(visible) => onToggle(item.key, !visible)}
         aria-label={t("navigation:sidebar.showItem", { name: label })}
       />
@@ -112,114 +119,166 @@ function SortableRow({
   );
 }
 
-export function CustomizeSidebarDialog({
-  open,
-  onOpenChange,
-  scope,
+function CustomizeList({
   organizationId,
+  groups,
+  team,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  scope: CustomizeScope;
   organizationId: string;
+  groups: Group[];
+  team?: Team;
 }) {
   const { t } = useTranslation();
-  const layouts = useNavLayouts(open ? organizationId : undefined);
-  const saveMe = useNavLayoutStore((state) => state.saveMe);
-  const saveTeam = useNavLayoutStore((state) => state.saveTeam);
-  const error = useNavLayoutStore((state) => state.error);
-  const clearError = useNavLayoutStore((state) => state.clearError);
-
-  const defaultKeys = scope.kind === "me" ? HOME_NAV_KEYS : TEAM_NAV_KEYS;
-  const saved =
-    scope.kind === "me"
-      ? layouts?.me
-      : (layouts?.teams?.[scope.teamId] ?? null);
-  const items = mergeNavLayout(defaultKeys, saved);
-
-  const save = (next: NavItem[]) => {
-    if (scope.kind === "me") {
-      void saveMe(organizationId, next);
-    } else {
-      void saveTeam(organizationId, scope.teamId, next);
-    }
-  };
+  const { data: layouts, isError } = useNavLayouts(organizationId);
+  const save = useSaveNavLayout(organizationId, team?.id);
+  const layout = mergeNavLayout(
+    team ? TEAM_NAV_KEYS : HOME_NAV_KEYS,
+    team ? layouts?.teams[team.id] : layouts?.me,
+  );
+  // Until the saved layout is here, a change would overwrite it with defaults.
+  const disabled = !layouts;
   const toggle = (key: string, hidden: boolean) =>
-    save(items.map((item) => (item.key === key ? { ...item, hidden } : item)));
-  const dragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    const from = items.findIndex((item) => item.key === active.id);
-    const to = items.findIndex((item) => item.key === over.id);
-    if (from >= 0 && to >= 0) save(arrayMove(items, from, to));
-  };
-  const reset = () => {
-    if (scope.kind === "me") {
-      void saveMe(organizationId, null);
-    } else {
-      void saveTeam(organizationId, scope.teamId, null);
-    }
-  };
-
-  const title =
-    scope.kind === "me"
-      ? t("navigation:sidebar.customizeSidebar")
-      : t("navigation:sidebar.customizeTeamPages");
-  const note =
-    scope.kind === "me"
-      ? t("navigation:sidebar.customizePersonalNote")
-      : t("navigation:sidebar.customizeTeamNote", { team: scope.teamName });
-
-  useEffect(() => {
-    if (open) clearError();
-  }, [open, clearError]);
-
+    save.mutate(
+      layout.map((item) => (item.key === key ? { ...item, hidden } : item)),
+    );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        clearError();
-        onOpenChange(next);
-      }}
-    >
+    <>
+      <p className="text-xs text-muted-foreground">
+        {team
+          ? t("navigation:sidebar.customizeTeamNote", { team: team.name })
+          : t("navigation:sidebar.customizePersonalNote")}
+      </p>
+      {(save.isError || (isError && disabled)) && (
+        <p role="alert" className="text-xs text-destructive">
+          {disabled
+            ? t("navigation:sidebar.loadFailed")
+            : t("navigation:sidebar.saveFailed")}
+        </p>
+      )}
+      {groups.map(({ label, keys }) => {
+        const items = layout.filter((item) => keys.includes(item.key));
+        const order = items.map((item) => item.key);
+        const dragEnd = ({ active, over }: DragEndEvent) => {
+          if (!over || active.id === over.id) return;
+          const next = arrayMove(
+            order,
+            order.indexOf(String(active.id)),
+            order.indexOf(String(over.id)),
+          );
+          save.mutate(reorderNavLayout(layout, next));
+        };
+        return (
+          <DndContext
+            key={keys[0]}
+            sensors={sensors}
+            modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+            onDragEnd={dragEnd}
+          >
+            {label && (
+              <p className="mt-3 mb-1 text-xs text-muted-foreground">{label}</p>
+            )}
+            <SortableContext
+              items={order}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-1">
+                {items.map((item) => (
+                  <SortableRow
+                    key={item.key}
+                    item={item}
+                    disabled={disabled}
+                    onToggle={toggle}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        );
+      })}
+      <DialogFooter>
+        <Button
+          variant="outline"
+          disabled={disabled}
+          onClick={() => save.mutate(null)}
+        >
+          {t("navigation:sidebar.resetToDefault")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function CustomizeSidebarDialog({
+  open,
+  onOpenChange,
+  ...list
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  organizationId: string;
+  groups: Group[];
+  team?: Team;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>
+            {list.team
+              ? t("navigation:sidebar.customizeTeamPages")
+              : t("navigation:sidebar.customizeSidebar")}
+          </DialogTitle>
         </DialogHeader>
-        <p className="text-xs text-muted-foreground">{note}</p>
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {t("navigation:sidebar.saveFailed")}
-          </p>
-        )}
-        <DndContext
-          sensors={sensors}
-          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-          onDragEnd={dragEnd}
-        >
-          <SortableContext
-            items={items.map((item) => item.key)}
-            strategy={verticalListSortingStrategy}
-          >
-            <div className="space-y-1">
-              {items.map((item) => (
-                <SortableRow key={item.key} item={item} onToggle={toggle} />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
-        <DialogFooter>
-          <Button variant="outline" onClick={reset}>
-            {t("navigation:sidebar.resetToDefault")}
-          </Button>
-        </DialogFooter>
+        <CustomizeList {...list} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The Home header's button for the caller's own sidebar. */
+export function CustomizeSidebarButton({
+  workEnabled,
+}: {
+  workEnabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const { data: organization } = useActiveOrganization();
+  const [open, setOpen] = useState(false);
+  if (!organization) return null;
+  const label = t("navigation:sidebar.customizeSidebar");
+  return (
+    <>
+      <Button
+        aria-label={label}
+        className="shrink-0"
+        onClick={() => setOpen(true)}
+        size="icon-sm"
+        title={label}
+        variant="ghost"
+      >
+        <SlidersHorizontal />
+      </Button>
+      <CustomizeSidebarDialog
+        open={open}
+        onOpenChange={setOpen}
+        organizationId={organization.id}
+        groups={[
+          { keys: PERSONAL_NAV_KEYS },
+          {
+            label: t("navigation:sidebar.workspace"),
+            keys: WORKSPACE_NAV_KEYS.filter(
+              (key) => workEnabled || key === "overview",
+            ),
+          },
+        ]}
+      />
+    </>
   );
 }

@@ -22,16 +22,15 @@ import { getApiUrl } from "@/fetchers/get-api-url";
 
 export type NavItem = { key: string; hidden: boolean };
 
-/** Default Home sidebar order: the personal rows, then the workspace pages. */
-export const HOME_NAV_KEYS = [
-  "inbox",
-  "myTasks",
-  "recent",
+/** The Home sidebar has two groups; a row can move inside its own group only. */
+export const PERSONAL_NAV_KEYS = ["inbox", "myTasks", "recent"] as const;
+export const WORKSPACE_NAV_KEYS = [
   "overview",
   "initiatives",
   "projects",
   "digest",
 ] as const;
+export const HOME_NAV_KEYS = [...PERSONAL_NAV_KEYS, ...WORKSPACE_NAV_KEYS];
 
 /** The pages under one team. */
 export const TEAM_NAV_KEYS = [
@@ -65,8 +64,8 @@ export const NAV_ITEM_META: Record<
 
 /**
  * Saved order first; unknown keys (removed pages) and duplicates are ignored;
- * keys missing from the saved list join afterwards in their default order —
- * so a page the app adds later always appears, and never hides by accident.
+ * a key missing from the saved list goes right after the one it follows by
+ * default, so a page the app adds later appears in its own place.
  * `null` (nothing saved) is the plain default order.
  */
 export function mergeNavLayout(
@@ -81,10 +80,29 @@ export function mergeNavLayout(
     seen.add(item.key);
     merged.push({ key: item.key, hidden: item.hidden === true });
   }
-  for (const key of defaultKeys) {
-    if (!seen.has(key)) merged.push({ key, hidden: false });
-  }
+  defaultKeys.forEach((key, index) => {
+    if (seen.has(key)) return;
+    const before = merged.findIndex(
+      (item) => item.key === defaultKeys[index - 1],
+    );
+    merged.splice(before + 1, 0, { key, hidden: false });
+  });
   return merged;
+}
+
+/**
+ * Give `order` the places its own keys already hold; every other item stays
+ * where it is. The dialog reorders only the rows it shows, so pages that are
+ * switched off right now keep their saved place.
+ */
+export function reorderNavLayout(
+  layout: readonly NavItem[],
+  order: readonly string[],
+): NavItem[] {
+  const moved = order.flatMap((key) => layout.filter((i) => i.key === key));
+  return layout.map((item) =>
+    order.includes(item.key) ? (moved.shift() ?? item) : item,
+  );
 }
 
 /**

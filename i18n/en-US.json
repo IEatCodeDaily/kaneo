@@ -1428,7 +1428,8 @@
 			"customizeTeamPages": "Customize team pages",
 			"customizePersonalNote": "Only changes your own sidebar.",
 			"customizeTeamNote": "What everyone in {{team}} sees under the team's name. Only admins can change it.",
-			"saveFailed": "Could not save your sidebar layout.",
+			"saveFailed": "Could not save. Your last change was undone.",
+			"loadFailed": "Could not load the saved layout. Close this and try again.",
 			"resetToDefault": "Reset to default",
 			"reorderItem": "Reorder {{name}}",
 			"teamMenu": "{{name}} options"

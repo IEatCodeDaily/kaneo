@@ -102,10 +102,7 @@ const layoutState = vi.hoisted(() => ({
     | undefined,
 }));
 vi.mock("@/components/sidebar/use-nav-layout", () => ({
-  useNavLayouts: () => layoutState.layouts,
-}));
-vi.mock("@/components/sidebar/customize-sidebar-dialog", () => ({
-  CustomizeSidebarDialog: () => null,
+  useNavLayouts: () => ({ data: layoutState.layouts }),
 }));
 vi.mock("@/lib/recent-page", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/recent-page")>()),

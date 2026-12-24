@@ -5842,6 +5842,9 @@
             "saveFailed": {
               "type": "string"
             },
+            "loadFailed": {
+              "type": "string"
+            },
             "resetToDefault": {
               "type": "string"
             },
@@ -5889,6 +5892,7 @@
             "customizePersonalNote",
             "customizeTeamNote",
             "saveFailed",
+            "loadFailed",
             "resetToDefault",
             "reorderItem",
             "teamMenu"

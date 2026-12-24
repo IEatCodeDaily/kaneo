@@ -1,148 +1,56 @@
-import { useEffect } from "react";
-import { create } from "zustand";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getNavLayouts,
   type NavItem,
+  type NavLayouts,
   saveMyNavLayout,
   saveTeamNavLayout,
 } from "./nav-layout";
 
+/** The saved sidebar layouts of one organization: mine and my teams'. */
+export function useNavLayouts(organizationId: string) {
+  return useQuery({
+    queryKey: ["nav-layout", organizationId],
+    enabled: Boolean(organizationId),
+    queryFn: () => getNavLayouts(organizationId),
+  });
+}
+
 /**
- * The sidebar's saved layouts, shared by the nav groups and the customize
- * dialog (KFL-444). The store is the optimistic-update seam: a change shows
- * at once, and rolls back with an error message when the server refuses it.
+ * Save my layout, or a team's when `teamId` is given; null is the default. A
+ * change shows at once and goes back if the server refuses it. The `scope`
+ * sends quick changes one after the other, so the last one wins.
  */
-
-type OrgLayouts = { me: NavItem[] | null; teams: Record<string, NavItem[]> };
-
-const EMPTY: OrgLayouts = { me: null, teams: {} };
-
-type NavLayoutState = {
-  byOrganization: Record<string, OrgLayouts>;
-  /** "loading" blocks a second fetch for the same organization. */
-  status: Record<string, "loading" | "ready">;
-  error: string | null;
-  ensureLoaded: (organizationId: string) => void;
-  saveMe: (organizationId: string, items: NavItem[] | null) => Promise<boolean>;
-  saveTeam: (
-    organizationId: string,
-    teamId: string,
-    items: NavItem[] | null,
-  ) => Promise<boolean>;
-  clearError: () => void;
-};
-
-export const useNavLayoutStore = create<NavLayoutState>((set, get) => ({
-  byOrganization: {},
-  status: {},
-  error: null,
-  ensureLoaded: (organizationId) => {
-    if (!organizationId || get().status[organizationId]) return;
-    set((state) => ({
-      status: { ...state.status, [organizationId]: "loading" },
-    }));
-    // A failed load leaves no status entry, so the next mount retries; the
-    // sidebar meanwhile renders the default order.
-    getNavLayouts(organizationId)
-      .then((layouts) =>
-        set((state) => ({
-          byOrganization: {
-            ...state.byOrganization,
-            [organizationId]: { me: layouts.me, teams: layouts.teams },
-          },
-          status: { ...state.status, [organizationId]: "ready" },
-        })),
-      )
-      .catch(() => {
-        set((state) => {
-          const { [organizationId]: _dropped, ...status } = state.status;
-          return { status };
-        });
-      });
-  },
-  saveMe: async (organizationId, items) => {
-    const previous = get().byOrganization[organizationId] ?? EMPTY;
-    set((state) => ({
-      byOrganization: {
-        ...state.byOrganization,
-        [organizationId]: { ...previous, me: items },
-      },
-      error: null,
-    }));
-    try {
-      const saved = await saveMyNavLayout(organizationId, items);
-      set((state) => ({
-        byOrganization: {
-          ...state.byOrganization,
-          [organizationId]: {
-            ...(state.byOrganization[organizationId] ?? EMPTY),
-            me: saved ?? items,
-          },
-        },
-      }));
-      return true;
-    } catch {
-      // ponytail: rollback restores this write's snapshot; a second change
-      // racing a failing save can clobber it — per-user row, accepted.
-      set((state) => ({
-        byOrganization: {
-          ...state.byOrganization,
-          [organizationId]: previous,
-        },
-        error: "save-failed",
-      }));
-      return false;
-    }
-  },
-  saveTeam: async (organizationId, teamId, items) => {
-    const previous = get().byOrganization[organizationId] ?? EMPTY;
-    set((state) => ({
-      byOrganization: {
-        ...state.byOrganization,
-        [organizationId]: {
-          ...previous,
-          teams: { ...previous.teams, [teamId]: items ?? [] },
-        },
-      },
-      error: null,
-    }));
-    try {
-      const saved = await saveTeamNavLayout(organizationId, teamId, items);
-      set((state) => ({
-        byOrganization: {
-          ...state.byOrganization,
-          [organizationId]: {
-            ...(state.byOrganization[organizationId] ?? EMPTY),
-            teams: {
-              ...(state.byOrganization[organizationId] ?? EMPTY).teams,
-              [teamId]: saved ?? [],
-            },
-          },
-        },
-      }));
-      return true;
-    } catch {
-      set((state) => ({
-        byOrganization: {
-          ...state.byOrganization,
-          [organizationId]: previous,
-        },
-        error: "save-failed",
-      }));
-      return false;
-    }
-  },
-  clearError: () => set({ error: null }),
-}));
-
-/** The saved layouts for one organization, loading them once on first use. */
-export function useNavLayouts(organizationId: string | undefined) {
-  const layouts = useNavLayoutStore(
-    (state) => state.byOrganization[organizationId ?? ""],
-  );
-  const ensureLoaded = useNavLayoutStore((state) => state.ensureLoaded);
-  useEffect(() => {
-    ensureLoaded(organizationId ?? "");
-  }, [ensureLoaded, organizationId]);
-  return layouts;
+export function useSaveNavLayout(organizationId: string, teamId?: string) {
+  const queryClient = useQueryClient();
+  const queryKey = ["nav-layout", organizationId];
+  return useMutation({
+    mutationKey: queryKey,
+    scope: { id: queryKey.join(":") },
+    mutationFn: (items: NavItem[] | null) =>
+      teamId
+        ? saveTeamNavLayout(organizationId, teamId, items)
+        : saveMyNavLayout(organizationId, items),
+    onMutate: async (items) => {
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData<NavLayouts>(queryKey);
+      queryClient.setQueryData<NavLayouts>(
+        queryKey,
+        (now) =>
+          now &&
+          (teamId
+            ? { ...now, teams: { ...now.teams, [teamId]: items ?? [] } }
+            : { ...now, me: items }),
+      );
+      return { previous };
+    },
+    onError: (_error, _items, context) => {
+      queryClient.setQueryData(queryKey, context?.previous);
+    },
+    onSettled: () => {
+      // Only after the last queued change: an earlier answer is already old.
+      if (queryClient.isMutating({ mutationKey: queryKey }) === 1)
+        return queryClient.invalidateQueries({ queryKey });
+    },
+  });
 }
