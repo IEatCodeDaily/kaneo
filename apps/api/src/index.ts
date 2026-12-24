@@ -32,9 +32,9 @@ import { registerRepoSyncBroadcast } from "./ws/repo-sync-broadcast";
 import { websocket } from "./ws/upgrade";
 
 /*
-  C1b: createApp returns the plain fetch path (app-fetch.ts); the Hono
-  composition stays in legacy-hono-app.ts for the tests that pin it. Production
-  serves through Bun with ws/upgrade.ts's socket face.
+  C1b: createApp returns the plain fetch path (app-fetch.ts). Since D1 the
+  old Hono composition is deleted; production serves through Bun with
+  ws/upgrade.ts's socket face.
 */
 export function createApp() {
   const fetch = createFetch();
@@ -46,7 +46,6 @@ export function createApp() {
     },
   };
 }
-export type { AppType } from "./legacy-hono-app";
 
 const createdApp = createApp();
 const { app } = createdApp;

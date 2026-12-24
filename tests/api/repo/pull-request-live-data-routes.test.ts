@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../../apps/api/src/repo/repo-organization-access", () => ({
   repoOrganizationAccess:
-    () => async (_context: unknown, next: () => Promise<void>) =>
-      next(),
+    () => async (_context: unknown, proceed: () => Promise<void>) =>
+      proceed(),
 }));
 vi.mock(
   "../../../apps/api/src/repo/controllers/get-repo-pull-request-files",
@@ -46,7 +46,27 @@ vi.mock(
   }),
 );
 
-import repo from "../../../apps/api/src/repo";
+// The wire face authenticates through the shared helper; a unit test has no
+// session, so it stamps the caller directly.
+vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
+  authenticateApiRequest: async (
+    c: { set: (key: string, value: unknown) => void },
+  ) => {
+    c.set("user", null);
+    c.set("session", null);
+    c.set("userId", "user-1");
+  },
+}));
+
+import { repoSpec } from "../../../apps/api/src/effect/http/group-specs-c2-repo";
+import { registerFactoryGroup } from "../../../apps/api/src/effect/http/serve";
+
+// D1: the repo router is gone; these routes are served by the group's Effect
+// wire face (the same face app-fetch.ts dispatches to).
+const repoFace = registerFactoryGroup(repoSpec);
+
+const pullRequests = (path: string) =>
+  repoFace.serve(new Request(`http://localhost/api/repo${path}`));
 
 describe("pull request live-data routes", () => {
   it.each([
@@ -73,7 +93,7 @@ describe("pull request live-data routes", () => {
   ])(
     "routes /%s with normalized numeric parameters",
     async (suffix, controller, body) => {
-      const response = await repo.request(`/repo-1/pull-requests/7/${suffix}`);
+      const response = await pullRequests(`/repo-1/pull-requests/7/${suffix}`);
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual(body);
@@ -83,7 +103,7 @@ describe("pull request live-data routes", () => {
 
   it("rejects an invalid pull request number before invoking a controller", async () => {
     mocks.files.mockClear();
-    const response = await repo.request("/repo-1/pull-requests/0/files");
+    const response = await pullRequests("/repo-1/pull-requests/0/files");
 
     expect(response.status).toBe(400);
     expect(mocks.files).not.toHaveBeenCalled();

@@ -2,11 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
-import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { schema } from "../database";
 import { Database } from "../database/service";
-import { runRoute } from "../effect/route";
 import { MAX_AVATAR_BYTES } from "../user/avatar";
 import deleteAvatar from "../user/controllers/delete-avatar";
 import saveAvatar from "../user/controllers/save-avatar";
@@ -429,93 +427,3 @@ function invalidAvatarMessage(cause: unknown): string {
     ? cause.message
     : "Invalid avatar upload";
 }
-
-const agent = new Hono<{ Variables: { userId: string } }>();
-
-agent.get("/", async (c) => {
-  const organizationId = c.req.query("organizationId") ?? "";
-  return runRoute(
-    Effect.gen(function* () {
-      const agents = yield* listAgentsEffect(organizationId, c.get("userId"));
-      return c.json(agents);
-    }),
-  );
-});
-
-agent.post("/", async (c) => {
-  const body = await c.req.json<Record<string, unknown>>();
-  return runRoute(
-    Effect.gen(function* () {
-      const created = yield* createAgentEffect({
-        userId: c.get("userId"),
-        organizationId:
-          typeof body.organizationId === "string" ? body.organizationId : "",
-        name: typeof body.name === "string" ? body.name.trim() : "",
-        permissions: body.permissions,
-      });
-      return c.json(created, 201);
-    }),
-  );
-});
-
-/** Issue a new token; any previous token for this agent stops working. */
-agent.post("/:id/token", async (c) =>
-  runRoute(
-    Effect.gen(function* () {
-      const result = yield* rotateAgentTokenEffect(
-        c.req.param("id"),
-        c.get("userId"),
-      );
-      return c.json(result, 201);
-    }),
-  ),
-);
-
-/** Remove the agent entirely: its tokens, then the user (membership cascades). */
-agent.delete("/:id", async (c) =>
-  runRoute(
-    Effect.gen(function* () {
-      const result = yield* deleteAgentEffect(
-        c.req.param("id"),
-        c.get("userId"),
-      );
-      return c.json(result);
-    }),
-  ),
-);
-
-/**
- * Store the agent's avatar (base64 PNG/JPEG/WebP, up to 512KB). The agent is a
- * non-interactive user, so an organization admin sets its picture on its
- * behalf; `user.image` is updated in the same request so every principal view
- * (assignee pickers, comments, member lists) picks it up.
- */
-agent.put("/:id/avatar", async (c) => {
-  const body = await c.req.json<Record<string, unknown>>();
-  return runRoute(
-    Effect.gen(function* () {
-      const avatar = yield* saveAgentAvatarEffect({
-        agentId: c.req.param("id"),
-        userId: c.get("userId"),
-        contentType:
-          typeof body.contentType === "string" ? body.contentType : "",
-        data: typeof body.data === "string" ? body.data : "",
-      });
-      return c.json(avatar);
-    }),
-  );
-});
-
-agent.delete("/:id/avatar", async (c) =>
-  runRoute(
-    Effect.gen(function* () {
-      const result = yield* deleteAgentAvatarEffect({
-        agentId: c.req.param("id"),
-        userId: c.get("userId"),
-      });
-      return c.json(result);
-    }),
-  ),
-);
-
-export default agent;

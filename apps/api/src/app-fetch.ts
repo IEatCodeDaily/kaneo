@@ -41,6 +41,7 @@ import {
   telegramIntegrationSpec,
 } from "./effect/http/group-specs-b1-integrations";
 import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
+import { checkedHandler } from "./effect/http/contract-guard";
 import { projectSpec } from "./effect/http/group-specs-c1-project";
 import { repoSpec } from "./effect/http/group-specs-c2-repo";
 import {
@@ -100,7 +101,10 @@ import { getPublicTicketEmbedHandler } from "./task/controllers/get-public-ticke
 import { getTeamAvatarHandler } from "./team/controllers/get-team-avatar";
 import { getUserAvatarHandler } from "./user/controllers/get-avatar";
 import { authenticateRequest } from "./utils/authenticate-api-request";
-import { isBlockedCrossSiteRequest } from "./utils/cross-site-cookie-guard";
+import {
+  isBlockedCrossSiteRequest,
+  trustedOriginsOf,
+} from "./utils/cross-site-cookie-guard";
 import {
   teamsLinkPreviewHandler,
   teamsMessagesHandler,
@@ -109,9 +113,9 @@ import {
 import { upgradeSocket } from "./ws/upgrade";
 
 /*
-  The plain fetch path that serves the Stellarc API since C1b. The Hono app
-  (legacy-hono-app.ts) stays for the tests that compare the two, and goes
-  after a clean soak.
+  The plain fetch path that serves the Stellarc API since C1b. The Hono app it
+  replaced is gone (D1); the wire-parity suites and the frozen OpenAPI document
+  are the record of what it answered.
 
   Every answer here is meant to be byte-identical to the Hono app today:
   - CORS runs first on every request and answers preflights before the
@@ -275,7 +279,11 @@ export const edgeRoutes = (): EdgeRoute[] => {
     edge("GET", "/api/health", () => healthHandler()),
     edge("GET", "/api/instance/status", () => getInstanceStatusHandler()),
     edge("GET", "/api/public-board/:id", async (_request, params) =>
-      wireJson(await getPublicBoardHandler(params)),
+      wireJson(
+        await checkedHandler<"GET", "/public-board/:id">()(
+          getPublicBoardHandler,
+        )(params),
+      ),
     ),
     edge("GET", "/api/public-ticket-embed/:id", (_request, params) =>
       getPublicTicketEmbedHandler(params),
@@ -315,7 +323,11 @@ export const edgeRoutes = (): EdgeRoute[] => {
       handleGiteaWebhookRoute(request),
     ),
     edge("GET", "/api/invitation/public/:id", async (_request, params) =>
-      wireJson(await getInvitationDetailsHandler(params)),
+      wireJson(
+        await checkedHandler<"GET", "/invitation/public/:id">()(
+          getInvitationDetailsHandler,
+        )(params),
+      ),
     ),
     edge("GET", "/api/auth/get-session", (request) =>
       getSessionHandler(request),
@@ -332,7 +344,9 @@ export const edgeRoutes = (): EdgeRoute[] => {
     edge("GET", "/api/organization/avatar/:organizationId", (request, params) =>
       getOrganizationAvatarHandler(request, params),
     ),
-    edge("GET", "/api/config", () => wireJson(getConfig())),
+    edge("GET", "/api/config", () =>
+      wireJson(checkedHandler<"GET", "/config">()(getConfig)()),
+    ),
     edge("GET", "/api/openapi", async () => wireJson(await openApiDocument())),
     edge("GET", "/api/auth/device", (request) => authDeviceHandler(request)),
     edge("POST", "/api/auth/*", (request) => authWildcardHandler(request)),
@@ -531,13 +545,7 @@ export const createFetch = (
 ): Dispatch => {
   const cors = corsPolicyFromEnv();
   const guardOrigins = crossSiteCookies
-    ? trustedOrigins.flatMap((url) => {
-        try {
-          return [new URL(url).origin];
-        } catch {
-          return [];
-        }
-      })
+    ? trustedOriginsOf(trustedOrigins)
     : [];
   return async (request, server) => {
     if (request.method === "OPTIONS") return cors.preflight(request);

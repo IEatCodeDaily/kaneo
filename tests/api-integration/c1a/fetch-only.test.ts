@@ -23,7 +23,7 @@ import {
   ensureTestDatabaseMigrated,
   resetTestDatabase,
 } from "../helpers/database";
-import { fetchFace, honoFace } from "../helpers/faces";
+import { fetchFace } from "../helpers/faces";
 import {
   createBoardFixture,
   createOrganizationMember,
@@ -156,23 +156,20 @@ describe("API integration: C1a pins (new path only)", () => {
     const member = await createOrganizationMember();
     const face = fetchFace();
 
-    // Difference 4: Hono decodes the path, so /api/%68ealth was /api/health.
+    // Difference 4: the raw path is matched, so /api/%68ealth is not
+    // /api/health (Hono decoded it; that face is gone).
     mockAnonymousSession();
     expect((await face("/api/%68ealth")).status).toBe(401);
     mockAuthenticatedSession(member.user);
     expect((await face("/api/%68ealth")).status).toBe(404);
-    expect((await honoFace()("/api/%68ealth")).status).toBe(200);
 
     // Unchanged where a parameter route matches the raw path too: the group's
-    // own router decodes it, on both faces.
-    for (const each of [face, honoFace()]) {
-      expect((await each("/api/invitation/%70ending")).status).toBe(200);
-    }
+    // own router decodes it.
+    expect((await face("/api/invitation/%70ending")).status).toBe(200);
 
-    // Difference 5: /api/%6dcp/unknown no longer skips authentication.
+    // Difference 5: /api/%6dcp/unknown does not skip authentication.
     mockAnonymousSession();
     expect((await face("/api/%6dcp/unknown")).status).toBe(401);
-    expect((await honoFace()("/api/%6dcp/unknown")).status).toBe(404);
   });
 
   it("a refused socket never reaches server.upgrade", async () => {

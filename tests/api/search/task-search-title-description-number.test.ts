@@ -84,38 +84,47 @@ vi.mock("../../../apps/api/src/database", async () => {
 });
 
 // Org scoping has its own tests; stub it so the search controller is reached.
-vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => {
-  const pass =
+vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => ({
+  organizationAccessMiddleware:
     () =>
     async (
       c: { set: (key: string, value: unknown) => void },
-      next: () => Promise<void>,
+      proceed: () => Promise<void>,
     ) => {
       c.set("organizationId", "org-1");
       c.set("userId", "user-1");
-      return next();
-    };
-
-  return {
-    organizationAccess: {
-      fromQuery: pass,
-      fromBody: pass,
-      fromBoard: pass,
-      fromParam: pass,
+      return proceed();
     },
-  };
-});
+}));
 
-import search from "../../../apps/api/src/search";
+// The wire face authenticates through the shared helper; a unit test has no
+// session, so it stamps the caller directly.
+vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
+  authenticateApiRequest: async (
+    c: { set: (key: string, value: unknown) => void },
+  ) => {
+    c.set("user", null);
+    c.set("session", null);
+    c.set("userId", "user-1");
+  },
+}));
+
+import { searchSpec } from "../../../apps/api/src/effect/http/group-specs-a2";
+import { registerFactoryGroup } from "../../../apps/api/src/effect/http/serve";
+
+// D1: the search router is gone; the route is served by the group's Effect
+// wire face (the same face app-fetch.ts dispatches to).
+const searchFace = registerFactoryGroup(searchSpec);
 
 const dialect = new PgDialect();
 
 const runSearch = (q: string) =>
-  search.request(
-    // `limit` is sent explicitly: the route's valibot pipe coerces a string,
-    // so relying on the schema default makes the request fail validation.
-    `/?q=${encodeURIComponent(q)}&type=tasks&organizationId=org-1&limit=20`,
-    { method: "GET" },
+  searchFace.serve(
+    new Request(
+      // `limit` is sent explicitly: the route's valibot pipe coerces a string,
+      // so relying on the schema default makes the request fail validation.
+      `http://localhost/api/search?q=${encodeURIComponent(q)}&type=tasks&organizationId=org-1&limit=20`,
+    ),
   );
 
 // Compiles the last captured WHERE clause with the real Postgres dialect, so the

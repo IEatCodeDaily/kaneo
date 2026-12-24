@@ -9,6 +9,21 @@ vi.mock("../../../apps/api/src/utils/is-instance-admin", () => ({
   isInstanceAdmin: vi.fn().mockResolvedValue(false),
 }));
 
+// The wire face authenticates through the shared helper; a unit test has no
+// session, so it stamps the x-test-user header as the authenticated user.
+vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
+  authenticateApiRequest: async (
+    c: {
+      set: (key: string, value: unknown) => void;
+      req: { header: (name: string) => string | undefined };
+    },
+  ) => {
+    c.set("user", null);
+    c.set("session", null);
+    c.set("userId", c.req.header("x-test-user") ?? "user-1");
+  },
+}));
+
 vi.mock("../../../apps/api/src/database", async () => {
   const schema = await import("../../../apps/api/src/database/schema");
   const rowsFor = (table: unknown) => {
@@ -36,36 +51,26 @@ vi.mock("../../../apps/api/src/database", async () => {
   return { default: db, db, schema };
 });
 
-vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => {
-  const pass =
+vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => ({
+  organizationAccessMiddleware:
     () =>
     async (
       c: {
         set: (key: string, value: unknown) => void;
         req: { header: (name: string) => string | undefined };
       },
-      next: () => Promise<void>,
+      proceed: () => Promise<void>,
     ) => {
       c.set("organizationId", "org-1");
-      c.set("userId", c.req.header("x-test-user") ?? "user-1");
       if (c.req.header("x-test-scoped-key")) {
         c.set("apiKey", {
           metadata: { type: "service" },
           permissions: { project: [] },
         });
       }
-      return next();
-    };
-  return {
-    organizationAccess: {
-      fromQuery: pass,
-      fromBody: pass,
-      fromBoard: pass,
-      fromParam: pass,
-      fromProject: pass,
+      return proceed();
     },
-  };
-});
+}));
 
 vi.mock(
   "../../../apps/api/src/project/controllers/list-project-sidebar",
@@ -82,15 +87,22 @@ vi.mock(
 );
 
 import { Effect } from "effect";
-import project from "../../../apps/api/src/project";
+import { projectSpec } from "../../../apps/api/src/effect/http/group-specs-c1-project";
+import { registerFactoryGroup } from "../../../apps/api/src/effect/http/serve";
+
+// D1: the project router is gone; these routes are served by the group's
+// Effect wire face (the same face app-fetch.ts dispatches to).
+const projectFace = registerFactoryGroup(projectSpec);
 
 const requestSidebar = (scopedKey = false) =>
-  project.request("/sidebar?organizationId=org-1", {
-    headers: {
-      "x-test-user": "user-1",
-      ...(scopedKey ? { "x-test-scoped-key": "1" } : {}),
-    },
-  });
+  projectFace.serve(
+    new Request("http://localhost/api/project/sidebar?organizationId=org-1", {
+      headers: {
+        "x-test-user": "user-1",
+        ...(scopedKey ? { "x-test-scoped-key": "1" } : {}),
+      },
+    }),
+  );
 
 describe("GET /project/sidebar authorization", () => {
   beforeEach(() => {

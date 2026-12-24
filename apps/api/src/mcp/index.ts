@@ -2,15 +2,6 @@ import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Effect } from "effect";
-import { Hono } from "hono";
-import {
-  describeRoute,
-  type HandlerUniqueProperty,
-  resolver,
-  uniqueSymbol,
-  validator,
-} from "hono-openapi";
-import type * as v from "valibot";
 import { auth } from "../auth";
 import {
   validateJsonBody,
@@ -29,14 +20,10 @@ import {
 } from "./controllers/oauth-consent";
 import { exchangeCode } from "./oauth";
 import {
-  authorizationDecisionResponseSchema,
   authorizationDecisionSchema,
   authorizationQuerySchema,
   authorizationRequestParamSchema,
-  authorizationRequestResponseSchema,
-  clientRegistrationResponseSchema,
   clientRegistrationSchema,
-  oauthErrorSchema,
 } from "./schemas";
 import { registerMcpTools } from "./tools";
 
@@ -126,30 +113,6 @@ export const validateBearerTokenEffect = Effect.fn("mcp.validateBearerToken")(
 /** Promise boundary consumed by the /mcp handler below. */
 export const validateBearerToken = (req: Request) =>
   Effect.runPromise(validateBearerTokenEffect(req));
-
-/**
- * hono-openapi's route metadata for a validator, without its runtime check.
- * The plain handlers below validate their own input (validateParams,
- * validateQuery, validateJsonBody); Hono's json validator would consume the
- * request body before the handler could read it. /openapi is generated from
- * these entries, so the schema stays attached exactly as before.
- */
-const documented = <T extends "json" | "query" | "param">(
-  target: T,
-  schema: v.GenericSchema,
-) => {
-  // validator() attaches the metadata at runtime but its declared return type
-  // (plain MiddlewareHandler) hides the symbol, so read it through a cast.
-  const validated = validator(target, schema) as unknown as {
-    [uniqueSymbol]: HandlerUniqueProperty;
-  };
-  const passthrough = async (_c: unknown, next: () => Promise<void>) => {
-    await next();
-  };
-  return Object.assign(passthrough, {
-    [uniqueSymbol]: validated[uniqueSymbol],
-  });
-};
 
 export async function registerMcpClientHandler(
   request: Request,
@@ -325,167 +288,4 @@ export function oauthAuthorizationServerHandler(
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
     });
-}
-
-const mcp = new Hono();
-
-mcp.post(
-  "/mcp/register",
-  describeRoute({
-    operationId: "registerMcpOAuthClient",
-    tags: ["MCP"],
-    description: "Register a public OAuth client for the MCP endpoint",
-    security: [],
-    responses: {
-      200: {
-        description: "Registered OAuth client",
-        content: {
-          "application/json": {
-            schema: resolver(clientRegistrationResponseSchema),
-          },
-        },
-      },
-      400: {
-        description: "Invalid client metadata",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-    },
-  }),
-  documented("json", clientRegistrationSchema),
-  (c) => registerMcpClientHandler(c.req.raw),
-);
-
-mcp.get(
-  "/mcp/authorize",
-  describeRoute({
-    operationId: "authorizeMcpOAuthClient",
-    tags: ["MCP"],
-    description: "Start an explicit MCP OAuth consent request",
-    security: [],
-    responses: {
-      302: { description: "Redirect to the Stellarc consent page" },
-      400: {
-        description: "Invalid authorization request",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-    },
-  }),
-  documented("query", authorizationQuerySchema),
-  (c) => beginMcpAuthorizationHandler(c.req.raw),
-);
-
-mcp.get(
-  "/mcp/authorize/request/:requestId",
-  describeRoute({
-    operationId: "getMcpAuthorizationRequest",
-    tags: ["MCP"],
-    description: "Get display details for an MCP OAuth consent request",
-    security: [],
-    responses: {
-      200: {
-        description: "Authorization request details",
-        content: {
-          "application/json": {
-            schema: resolver(authorizationRequestResponseSchema),
-          },
-        },
-      },
-      400: {
-        description: "Invalid OAuth client",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-      404: {
-        description: "Unknown or expired authorization request",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-    },
-  }),
-  documented("param", authorizationRequestParamSchema),
-  (c) => getMcpAuthorizationRequestHandler(c.req.param()),
-);
-
-mcp.post(
-  "/mcp/authorize/request/:requestId",
-  describeRoute({
-    operationId: "decideMcpAuthorizationRequest",
-    tags: ["MCP"],
-    description: "Approve or deny an MCP OAuth consent request",
-    responses: {
-      200: {
-        description: "OAuth client redirect",
-        content: {
-          "application/json": {
-            schema: resolver(authorizationDecisionResponseSchema),
-          },
-        },
-      },
-      400: {
-        description: "Invalid request or OAuth client",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-      401: {
-        description: "Authentication required",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-      403: {
-        description: "Untrusted request origin",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-      404: {
-        description: "Unknown or expired authorization request",
-        content: {
-          "application/json": { schema: resolver(oauthErrorSchema) },
-        },
-      },
-    },
-  }),
-  documented("param", authorizationRequestParamSchema),
-  documented("json", authorizationDecisionSchema),
-  (c) => decideMcpAuthorizationHandler(c.req.raw, c.req.param()),
-);
-
-mcp.post("/mcp/token", (c) => exchangeMcpTokenHandler(c.req.raw));
-
-mcp.get(
-  "/.well-known/oauth-protected-resource/api/mcp",
-  oauthProtectedResourceHandler(apiUrl),
-);
-
-mcp.get(
-  "/.well-known/oauth-authorization-server/api",
-  oauthAuthorizationServerHandler(apiUrl),
-);
-
-mcp.all("/mcp", (c) => mcpHandler(c.req.raw));
-
-export default mcp;
-
-export function mcpWellKnownRoutes(baseUrl: string) {
-  const wellKnown = new Hono();
-
-  wellKnown.get(
-    "/.well-known/oauth-protected-resource/api/mcp",
-    oauthProtectedResourceHandler(baseUrl),
-  );
-
-  wellKnown.get(
-    "/.well-known/oauth-authorization-server/api",
-    oauthAuthorizationServerHandler(baseUrl),
-  );
-
-  return wellKnown;
 }
