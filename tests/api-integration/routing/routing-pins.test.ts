@@ -108,8 +108,10 @@ describe("routing pins: misses, methods, ids, HEAD (K10)", () => {
     expect(left).toEqual([{ id }]);
   });
 
-  // The `;` cases would reach the real board if the id were cut there. The
-  // overlong ones are unsafe methods only: a GET answers 400 for any unknown id.
+  // Difference 3 (C1b): an id containing `;` or longer than 100 characters no
+  // longer reaches the organization guard's 400; it is a routing miss, so it
+  // answers 401 anonymous and 404 `404 Not Found` signed in. The row stays:
+  // the suffix must still never cut the id into the real one.
   it("a board id is never cut at `;`, and an overlong one is refused", async () => {
     const { id } = board.board;
     const long = "a".repeat(101);
@@ -130,13 +132,19 @@ describe("routing pins: misses, methods, ids, HEAD (K10)", () => {
     for (const [path, init] of cases) {
       const response = await app.request(path, init);
       const name = `${init.method} ${path}`;
-      expect.soft(response.status, name).toBe(400);
-      expect
-        .soft(await text(response), name)
-        .toBe("Organization ID could not be determined");
+      expect.soft(response.status, name).toBe(404);
+      expect.soft(await text(response), name).toBe("404 Not Found");
+    }
+    mockAnonymousSession();
+    for (const [path, init] of cases) {
+      const response = await app.request(path, init);
+      const name = `anonymous ${init.method} ${path}`;
+      expect.soft(response.status, name).toBe(401);
+      expect.soft(await text(response), name).toBe("Unauthorized");
     }
 
     // The same calls work with the plain id.
+    mockAuthenticatedSession(owner.user);
     const read = await app.request(`/api/board/${id}`);
     expect(read.status).toBe(200);
     expect(((await read.json()) as Json).name).toBe(board.board.name);

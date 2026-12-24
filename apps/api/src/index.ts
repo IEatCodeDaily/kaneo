@@ -9,12 +9,12 @@ import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Cause, Effect, Exit } from "effect";
+import { createFetch } from "./app-fetch";
 import { reconcile as reconcileDataTables } from "./data-table/store";
 import { getDatabase } from "./database";
 import { prepareDatabaseStartup } from "./database/prepare-database-startup";
 import { waitForDatabase } from "./database/wait-for-database";
 import { drainEventHandlers, shutdownEventBus } from "./events";
-import { createLegacyHonoApp } from "./legacy-hono-app";
 import { startMapleMetrics } from "./maple-metrics";
 import { migrateColumns } from "./migrations/column-migration";
 import { initializePlugins } from "./plugins";
@@ -27,16 +27,25 @@ import { migrateOrganizationUserEmail } from "./utils/migrate-organization-user-
 import { migrateSessionColumn } from "./utils/migrate-session-column";
 import { seedDefaultOrganizationRoles } from "./utils/seed-default-organization-roles";
 import { initializeWebSocketAdapter, shutdownWebSocketAdapter } from "./ws";
-import { websocket } from "./ws/bun-adapter";
 import { registerProjectSyncBroadcast } from "./ws/project-sync-broadcast";
 import { registerRepoSyncBroadcast } from "./ws/repo-sync-broadcast";
+import { websocket } from "./ws/upgrade";
 
 /*
-  C1a: createApp still returns the Hono composition (legacy-hono-app.ts);
-  the plain fetch path (app-fetch.ts) lands beside it, unused in production
-  until the C1b switch. createServer keeps serving Hono's fetch as well.
+  C1b: createApp returns the plain fetch path (app-fetch.ts); the Hono
+  composition stays in legacy-hono-app.ts for the tests that pin it. Production
+  serves through Bun with ws/upgrade.ts's socket face.
 */
-export const createApp = createLegacyHonoApp;
+export function createApp() {
+  const fetch = createFetch();
+  return {
+    app: {
+      fetch,
+      request: (input: string | URL, init?: RequestInit) =>
+        fetch(new Request(new URL(input, "http://localhost"), init)),
+    },
+  };
+}
 export type { AppType } from "./legacy-hono-app";
 
 const createdApp = createApp();
