@@ -41,6 +41,7 @@ import {
   telegramIntegrationSpec,
 } from "./effect/http/group-specs-b1-integrations";
 import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
+import { navLayoutSpec } from "./effect/http/group-specs-d1-nav-layout";
 import { projectSpec } from "./effect/http/group-specs-c1-project";
 import { repoSpec } from "./effect/http/group-specs-c2-repo";
 import {
@@ -418,6 +419,7 @@ const buildGroups = (): Group[] => {
     oidcTeamSyncSpec,
     oauthSpec,
     accountAuthenticationSpec,
+    navLayoutSpec,
     githubIntegrationSpec,
     giteaIntegrationSpec,
     telegramIntegrationSpec,
