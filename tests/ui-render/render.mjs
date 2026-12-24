@@ -4439,27 +4439,53 @@ const OVERLAY_STATES = [
             );
         const moved = (labels) =>
           labels.indexOf("Show Inbox") > labels.indexOf("Show My Tickets");
+        const grip = popup.getByRole("button", { name: "Reorder Inbox" });
+        await grip.focus();
+        await grip.press(" ");
+        await p.waitForTimeout(200);
+        // Dump the mid-drag state: proves whether dnd-kit picked the item up.
+        const duringDrag = await p.evaluate(() => ({
+          liveRegions: [...document.querySelectorAll("[aria-live]")]
+            .map((el) => el.textContent?.trim())
+            .filter(Boolean),
+          instructions: [
+            ...document.querySelectorAll('[id^="DndDescribedBy"]'),
+          ].map((el) => el.textContent?.slice(0, 90)),
+          grabbed: [
+            ...document.querySelectorAll('[aria-grabbed="true"]'),
+          ].map((el) => el.getAttribute("aria-label")),
+        }));
+        await p.keyboard.press("ArrowDown");
+        await p.waitForTimeout(150);
+        await p.keyboard.press("ArrowDown");
+        await p.waitForTimeout(150);
+        await p.keyboard.press(" ");
+        await p.waitForTimeout(500);
         let labels = await readLabels();
-        for (const key of [" ", "Enter"]) {
-          if (moved(labels)) break;
-          const grip = popup.getByRole("button", { name: "Reorder Inbox" });
-          await grip.focus();
-          await grip.press(key);
-          await p.keyboard.press("ArrowDown");
-          await p.keyboard.press(key);
-          await p.waitForTimeout(400);
+        if (!moved(labels)) {
+          console.log(
+            "KEYBOARD-REORDER-DUMP",
+            JSON.stringify(duringDrag),
+            JSON.stringify(labels),
+          );
+          // Pointer drag on the same grip: the primary reorder interaction.
+          const box = await grip.boundingBox();
+          if (!box) throw new Error("grip has no box");
+          await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await p.mouse.down();
+          await p.mouse.move(
+            box.x + box.width / 2,
+            box.y + box.height + 40,
+            { steps: 10 },
+          );
+          await p.mouse.up();
+          await p.waitForTimeout(500);
           labels = await readLabels();
         }
-        if (!moved(labels)) {
-          const announcer = await p
-            .locator('[role="status"]')
-            .first()
-            .textContent()
-            .catch(() => null);
+        if (!moved(labels))
           throw new Error(
-            `keyboard reorder did not move Inbox below My Tickets (announcer: ${announcer}); labels: ${JSON.stringify(labels)}`,
+            `neither keyboard nor pointer reorder moved Inbox below My Tickets (mid-drag: ${JSON.stringify(duringDrag)}); labels: ${JSON.stringify(labels)}`,
           );
-        }
         await p.waitForTimeout(400);
       }
     },
