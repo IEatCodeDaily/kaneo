@@ -5826,6 +5826,30 @@
             },
             "hideFromSidebar": {
               "type": "string"
+            },
+            "customizeSidebar": {
+              "type": "string"
+            },
+            "customizeTeamPages": {
+              "type": "string"
+            },
+            "customizePersonalNote": {
+              "type": "string"
+            },
+            "customizeTeamNote": {
+              "type": "string"
+            },
+            "saveFailed": {
+              "type": "string"
+            },
+            "resetToDefault": {
+              "type": "string"
+            },
+            "reorderItem": {
+              "type": "string"
+            },
+            "teamMenu": {
+              "type": "string"
             }
           },
           "required": [
@@ -5859,7 +5883,15 @@
             "views",
             "alpha",
             "moreProjects",
-            "hideFromSidebar"
+            "hideFromSidebar",
+            "customizeSidebar",
+            "customizeTeamPages",
+            "customizePersonalNote",
+            "customizeTeamNote",
+            "saveFailed",
+            "resetToDefault",
+            "reorderItem",
+            "teamMenu"
           ]
         },
         "userMenu": {

@@ -4392,6 +4392,100 @@ const OVERLAY_STATES = [
       header_h: 44,
     },
   ],
+  // KFL-444 Customize Home: the dialog on a Home page, and a sidebar whose
+  // saved layout hides one row and swaps two. The dialog rides the overlay
+  // states (want pins the 400px size-sm geometry); the plain sidebar state
+  // wants no overlay geometry, so its want is empty and only the interaction
+  // assertions + the screenshot matter.
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `home-customize--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      // On a phone the sidebar lives in its sheet; open it first.
+      if (viewport.width === 390)
+        await p.getByRole("button", { name: "Toggle sidebar" }).click();
+      await p.getByRole("button", { name: "Customize sidebar" }).click();
+      await p.getByRole("dialog").waitFor();
+      const switches = p.getByRole("switch");
+      if ((await switches.count()) !== 7)
+        throw new Error(
+          `Expected 7 sidebar switches, got ${await switches.count()}`,
+        );
+      if (
+        !(await p
+          .getByRole("button", { name: "Reset to default", exact: true })
+          .count())
+      )
+        throw new Error("Missing Reset to default");
+      if (suffix === "desktop-dark") {
+        // Keyboard reorder: grab the first grip, move it down one row, drop.
+        const grip = p.getByRole("button", { name: "Reorder Inbox" });
+        await grip.focus();
+        await grip.press(" ");
+        await p.keyboard.press("ArrowDown");
+        await p.keyboard.press(" ");
+        const labels = await p
+          .getByRole("switch")
+          .evaluateAll((els) =>
+            els.map((el) => el.getAttribute("aria-label") ?? ""),
+          );
+        const inbox = labels.indexOf("Show Inbox");
+        const tickets = labels.indexOf("Show My Tickets");
+        if (inbox !== 1 || tickets !== 0)
+          throw new Error(
+            `keyboard reorder did not move Inbox below My Tickets: ${JSON.stringify(labels)}`,
+          );
+      }
+    },
+    viewport.width === 390
+      ? { ...GUTTER, footer_inset: 16, width: 390 }
+      : { ...GUTTER, footer_inset: 16, width: 400, header_h: 44, footer_h: 52 },
+  ]),
+  [
+    "home-sidebar-custom--desktop-dark",
+    "dark",
+    DESKTOP,
+    async (p) => {
+      // Saved layout: Inbox hidden, Recent and My Tickets swapped.
+      const saved = await api.put(`${BASE}/api/nav-layout/me`, {
+        data: {
+          organizationId: org.id,
+          items: [
+            { key: "recent", hidden: false },
+            { key: "myTasks", hidden: false },
+            { key: "inbox", hidden: true },
+          ],
+        },
+        headers: { Origin: BASE },
+      });
+      if (!saved.ok())
+        throw new Error(`save nav layout: ${saved.status()} ${await saved.text()}`);
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      const group = p.locator('[data-slot="sidebar-group"]').first();
+      if (await group.getByRole("button", { name: "Inbox", exact: true }).count())
+        throw new Error("hidden Inbox is still listed");
+      const names = await group
+        .getByRole("button")
+        .evaluateAll((els) =>
+          els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""),
+        );
+      const recent = names.indexOf("Recent");
+      const tickets = names.indexOf("My Tickets");
+      if (recent < 0 || tickets < 0 || recent > tickets)
+        throw new Error(
+          `Recent is not above My Tickets: ${JSON.stringify(names)}`,
+        );
+    },
+    {},
+  ],
 ];
 if (pages.table) {
   for (const [name, theme, viewport, open, want] of OVERLAY_STATES) {

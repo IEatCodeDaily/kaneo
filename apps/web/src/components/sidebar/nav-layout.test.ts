@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyNavLayout,
+  HOME_NAV_KEYS,
+  mergeNavLayout,
+  type NavItem,
+} from "./nav-layout";
+
+describe("mergeNavLayout", () => {
+  it("returns the plain default order when nothing is saved", () => {
+    expect(mergeNavLayout(HOME_NAV_KEYS, null)).toEqual(
+      HOME_NAV_KEYS.map((key) => ({ key, hidden: false })),
+    );
+  });
+
+  it("keeps the saved order and hidden flags", () => {
+    const saved: NavItem[] = [
+      { key: "recent", hidden: false },
+      { key: "inbox", hidden: true },
+      { key: "myTasks", hidden: false },
+    ];
+    expect(mergeNavLayout(["inbox", "myTasks", "recent"], saved)).toEqual([
+      { key: "recent", hidden: false },
+      { key: "inbox", hidden: true },
+      { key: "myTasks", hidden: false },
+    ]);
+  });
+
+  it("ignores unknown keys and duplicate entries", () => {
+    const saved: NavItem[] = [
+      { key: "gone-page", hidden: false },
+      { key: "inbox", hidden: true },
+      { key: "inbox", hidden: false },
+    ];
+    expect(mergeNavLayout(["inbox", "myTasks"], saved)).toEqual([
+      { key: "inbox", hidden: true },
+      { key: "myTasks", hidden: false },
+    ]);
+  });
+
+  it("adds keys missing from the saved layout in their default place", () => {
+    // A page added after this layout was saved must show up, not hidden.
+    const saved: NavItem[] = [{ key: "inbox", hidden: false }];
+    expect(mergeNavLayout(["inbox", "myTasks", "newPage"], saved)).toEqual([
+      { key: "inbox", hidden: false },
+      { key: "myTasks", hidden: false },
+      { key: "newPage", hidden: false },
+    ]);
+  });
+});
+
+describe("applyNavLayout", () => {
+  const items = [
+    { key: "inbox", label: "Inbox" },
+    { key: "myTasks", label: "My Tickets" },
+    { key: "recent", label: "Recent" },
+  ];
+
+  it("reorders and drops hidden items", () => {
+    const layout: NavItem[] = [
+      { key: "recent", hidden: false },
+      { key: "inbox", hidden: true },
+      { key: "myTasks", hidden: false },
+    ];
+    expect(applyNavLayout(items, layout).map((item) => item.key)).toEqual([
+      "recent",
+      "myTasks",
+    ]);
+  });
+
+  it("keeps entries the layout does not mention, in their incoming order", () => {
+    // Feature switches change the concrete list per organization; the layout
+    // never resurrects a page the caller removed before applying it.
+    expect(applyNavLayout([items[1]], [items[0], items[2]]).map((i) => i.key)).toEqual(
+      ["myTasks"],
+    );
+  });
+
+  it("is the identity for an empty layout", () => {
+    expect(applyNavLayout(items, [])).toEqual(items);
+  });
+});

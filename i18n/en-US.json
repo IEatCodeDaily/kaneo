@@ -1423,7 +1423,15 @@
 			"views": "Views",
 			"alpha": "Alpha",
 			"moreProjects": "More Projects",
-			"hideFromSidebar": "Hide from sidebar"
+			"hideFromSidebar": "Hide from sidebar",
+			"customizeSidebar": "Customize sidebar",
+			"customizeTeamPages": "Customize team pages",
+			"customizePersonalNote": "Only changes your own sidebar.",
+			"customizeTeamNote": "What everyone in {{team}} sees under the team's name. Only admins can change it.",
+			"saveFailed": "Could not save your sidebar layout.",
+			"resetToDefault": "Reset to default",
+			"reorderItem": "Reorder {{name}}",
+			"teamMenu": "{{name}} options"
 		},
 		"userMenu": {
 			"themeLight": "Light",
