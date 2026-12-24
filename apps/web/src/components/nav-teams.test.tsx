@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   teams: [] as { id: string; name: string }[],
   reposEnabled: true,
+  isAdmin: false,
   location: { pathname: "/", search: {} as { team?: string } },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -37,8 +38,23 @@ vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
 vi.mock("@/hooks/queries/organization/use-my-teams", () => ({
   useMyTeams: () => ({ data: state.teams }),
 }));
+const layoutState = vi.hoisted(() => ({
+  layouts: undefined as
+    | {
+        me: Array<{ key: string; hidden: boolean }> | null;
+        teams: Record<string, Array<{ key: string; hidden: boolean }>>;
+      }
+    | undefined,
+}));
+vi.mock("@/components/sidebar/use-nav-layout", () => ({
+  useNavLayouts: () => ({ data: layoutState.layouts }),
+  useSaveNavLayout: () => ({ mutate: vi.fn(), isError: false }),
+}));
 vi.mock("@/components/avatar/default-avatar", () => ({
   DefaultAvatar: () => null,
+}));
+vi.mock("@/hooks/use-organization-permission", () => ({
+  useOrganizationPermission: () => ({ isAdmin: state.isAdmin }),
 }));
 
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -60,6 +76,8 @@ beforeEach(() => {
     { id: "t-2", name: "Platform" },
   ];
   state.reposEnabled = true;
+  state.isAdmin = false;
+  layoutState.layouts = undefined;
   state.location = {
     pathname: "/dashboard/organization/acme/home",
     search: {},
@@ -118,5 +136,44 @@ describe("NavTeams", () => {
     state.teams = [];
     show();
     expect(screen.queryByText("yourTeams")).toBeNull();
+  });
+  it("offers admins the team's Customize dialog from its menu", async () => {
+    state.isAdmin = true;
+    show();
+    const menus = screen.getAllByRole("button", { name: "teamMenu" });
+    expect(menus).toHaveLength(2);
+    fireEvent.click(menus[0]);
+    fireEvent.click(await screen.findByText("customizeTeamPages"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("customizeTeamPages");
+    expect(dialog).toHaveTextContent("resetToDefault");
+  });
+  it("hides the team menu from non-admins", () => {
+    show();
+    expect(screen.queryByRole("button", { name: "teamMenu" })).toBeNull();
+  });
+  it("orders and hides a team's pages by its saved layout", () => {
+    layoutState.layouts = {
+      me: null,
+      teams: {
+        "t-1": [
+          { key: "repos", hidden: false },
+          { key: "tickets", hidden: false },
+          { key: "projects", hidden: true },
+        ],
+      },
+    };
+    show();
+    expect(links().slice(0, 3)).toEqual([
+      "/dashboard/organization/acme/repo?team=t-1",
+      "/dashboard/organization/acme/my-tasks?team=t-1",
+      "/dashboard/organization/acme?team=t-1",
+    ]);
+    // The second team keeps the default pages.
+    expect(
+      links()
+        .slice(4, 8)
+        .some((href) => /projects/.test(href ?? "")),
+    ).toBe(true);
   });
 });

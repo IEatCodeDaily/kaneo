@@ -93,6 +93,17 @@ vi.mock("@/components/ui/context-menu", () => ({
 vi.mock("@/components/recent-pages-dialog", () => ({
   RecentPagesDialog: () => null,
 }));
+const layoutState = vi.hoisted(() => ({
+  layouts: undefined as
+    | {
+        me: Array<{ key: string; hidden: boolean }> | null;
+        teams: Record<string, Array<{ key: string; hidden: boolean }>>;
+      }
+    | undefined,
+}));
+vi.mock("@/components/sidebar/use-nav-layout", () => ({
+  useNavLayouts: () => ({ data: layoutState.layouts }),
+}));
 vi.mock("@/lib/recent-page", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/recent-page")>()),
 }));
@@ -163,6 +174,7 @@ afterEach(() => {
   setRecentOpen.mockClear();
   cleanup();
   navigate.mockClear();
+  layoutState.layouts = undefined;
 });
 mockRecentPages = [
   {
@@ -200,6 +212,30 @@ describe("NavMain compact personal group", () => {
       screen.getByRole("button", { name: /Delivery/ }),
     ).toBeInTheDocument();
   });
+  it("applies the saved personal layout: order and hidden rows", () => {
+    layoutState.layouts = {
+      me: [
+        { key: "recent", hidden: false },
+        { key: "inbox", hidden: true },
+        { key: "myTasks", hidden: false },
+      ],
+      teams: {},
+    };
+    render(<NavMain />);
+    expect(
+      screen.queryByRole("button", { name: "navigation:sidebar.inbox" }),
+    ).toBeNull();
+    const labels = screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"));
+    expect(labels.indexOf("navigation:sidebar.recent")).toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(labels.indexOf("navigation:sidebar.myTasks")).toBeGreaterThan(
+      labels.indexOf("navigation:sidebar.recent"),
+    );
+  });
+
   it("separates the count and chevron columns", () => {
     render(<NavMain />);
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
