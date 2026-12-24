@@ -1,6 +1,6 @@
 import type { Effect } from "effect";
-import type { Context } from "hono";
-import { HTTPException } from "hono/http-exception";
+import type { Context } from "../../context";
+import { HTTPException } from "../../http-exception";
 import type * as v from "valibot";
 import { eventContext } from "../../events";
 import { handleAppError } from "../../on-error";

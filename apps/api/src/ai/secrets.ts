@@ -5,7 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import { Data, Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 
 export class AiSecretError extends Data.TaggedError("AiSecretError")<{
   readonly message: string;

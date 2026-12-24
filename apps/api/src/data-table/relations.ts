@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import type db from "../database";
 import {
   dataTableActivityTable,

@@ -1,5 +1,5 @@
 import { Data, Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import { describe, expect, it } from "vitest";
 import { runRoute, toHttpException } from "./route";
 

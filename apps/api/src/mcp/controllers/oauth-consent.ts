@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../../http-exception";
 import type * as v from "valibot";
 import { auth } from "../../auth";
 import { publishEvent } from "../../events";

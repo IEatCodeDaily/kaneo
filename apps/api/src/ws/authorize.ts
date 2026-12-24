@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import db, { schema } from "../database";
 import { getQueryParam } from "../effect/http/wire";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";

@@ -1,4 +1,3 @@
-import type { WSContext } from "hono/ws";
 import { publishEvent, subscribeToEvent } from "../src/events";
 import { startServer } from "../src/index";
 import { addConnection, broadcastToBoard } from "../src/ws";
@@ -46,7 +45,7 @@ process.prependOnceListener(signal, () => {
           console.log("fixture:pending-broadcast-delivered");
         }
       },
-    } as WSContext,
+    },
     "test-user",
     "test-initiator",
   );

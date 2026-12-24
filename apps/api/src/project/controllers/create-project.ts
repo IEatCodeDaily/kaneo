@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../../http-exception";
 import { projectSlugAliasTable, projectTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";

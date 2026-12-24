@@ -11,9 +11,11 @@ Effect version: **4.2.1** (pinned). Effect 4 renamed `Context.Tag` →
 
 - **Effect owns**: services and business logic, the error model, data-access
   flow, scheduling/jobs, config values with failure modes, and the test style.
-- **Stays framework**: Hono (routes — Effect runs inside handlers), Drizzle
+- **Stays framework**: the plain fetch dispatcher (`app-fetch.ts`, serving
+  the Effect HttpApi group faces and the edge handlers), Drizzle
   (SQL — wrapped in Effect, see `database/service.ts`), Better Auth + its
-  plugins tree, Sentry, the Bun runtime.
+  plugins tree, Sentry, the Bun runtime. The Hono app the groups were
+  migrated out of was deleted in D1 (KFL-438).
 - **Streaming carve-out (F1 review round)**: the notification shape route
   (`notification/controllers/get-shape.ts`) is a long-poll Electric wire —
   a held request whose control flow (reset-vs-ok) is a discriminated result,
@@ -368,15 +370,15 @@ catch-warn).
 | `task/index.ts` | 2 | bulk-ops handler's defensive 401 duplicate of upstream middleware guarantees + value-required request-shape guard ahead of the migrated `bulkUpdateTasksEffect` core (asset-upload faces moved to the promoted wave-A6 controllers) | final sweep (this section) |
 | `task/controllers/create-task-image-upload.ts`, `task/controllers/finalize-task-image-upload.ts` | 6 | asset-upload request/finalize faces (400 validation, 404 task context, 503 storage, 400 key-context) verbatim-moved out of the hono face by the wave-A6 code-motion promotion — both faces replay the same controllers | F2-final wave A6 |
 | `effect/http/group-specs-a5-org.ts` | 2 | the slug route's inline instance-admin gate (403 "Instance administrator required") replayed at the spec site, as A6's bulk guards | F2-final wave A5 (sanctioned spec-site class) |
-| `effect/http/group-specs-a6-task.ts` | 2 | the bulk guards replayed at the spec site (the hono face keeps its inline originals; each face runs its own copy of one shared logic, pinned by the parity suite) | F2-final wave A6 (sanctioned spec-site class, as A5's instance-admin gate) |
-| `effect/http/group-specs-b2-data-table.ts` | 1 | the table-privilege 404 masking face ("Data table not found") replayed at the spec site inside the shared requireTablePrivilege helper — the hono face keeps its `tablePrivilege()` middleware original | F2-final wave B2 (sanctioned spec-site class) |
+| `effect/http/group-specs-a6-task.ts` | 2 | the bulk guards replayed at the spec site (the hono face kept its inline originals (that face was deleted in D1); each face runs its own copy of one shared logic, pinned by the parity suite) | F2-final wave A6 (sanctioned spec-site class, as A5's instance-admin gate) |
+| `effect/http/group-specs-b2-data-table.ts` | 1 | the table-privilege 404 masking face ("Data table not found") replayed at the spec site inside the shared requireTablePrivilege helper — the hono face kept its `tablePrivilege()` middleware original (deleted in D1) | F2-final wave B2 (sanctioned spec-site class) |
 | `effect/http/group-specs-c4-notification.ts` | 2 | param-validation 400 replay (:46); GitHub-configuration 503 replay (:316) | F2-final wave C4 (sanctioned spec-site class) |
 | `effect/http/group-specs-c5-small.ts` | 4 | validator/gate replay helpers in the C5 spec (HTTPException, pattern 4) | F2-final wave C5 (sanctioned spec-site class) |
 | `effect/http/group-specs-c2-repo.ts` | 1 | the param-validation replay throw carrying the byte-exact standard-validator failure body at the spec site | F2-final wave C2 (sanctioned spec-site class) |
 | `effect/http/group-specs-c1-project.ts` | 1 | the milestone-membership 404 masking face ("Project not found") replayed at the spec site inside the shared milestone privilege probe | F2-final wave C1 (sanctioned spec-site class) |
-| `effect/http/group-specs-c3-initiative.ts` | 2 | the probe-position late-validator replays: the malformed-JSON 400 and the standard-validator failure body (byte-exact) thrown at the probe position — the hono faces keep their inline validator originals | F2-final wave C3 (sanctioned spec-site class) |
-| `github-delegation/controllers/wire.ts` | 1 | the `configuredClient` 503 face copied verbatim into the shared wire core — the hono face keeps its inline original (zero-diff), pinned by the parity suite | F2-final wave C3 (sanctioned promoted-core class) |
-| `effect/http/group-specs-b1-integrations.ts` | 1 | telegram create's inline `validateTelegramConfig` -> 400 replay at the spec site (the hono face keeps its inline original; pinned by the parity suite's validation case) | F2-final wave B1 (sanctioned spec-site class) |
+| `effect/http/group-specs-c3-initiative.ts` | 2 | the probe-position late-validator replays: the malformed-JSON 400 and the standard-validator failure body (byte-exact) thrown at the probe position — the hono faces kept their inline validator originals (deleted in D1) | F2-final wave C3 (sanctioned spec-site class) |
+| `github-delegation/controllers/wire.ts` | 1 | the `configuredClient` 503 face copied verbatim into the shared wire core — the hono face kept its inline original (zero-diff; deleted in D1), pinned by the parity suite | F2-final wave C3 (sanctioned promoted-core class) |
+| `effect/http/group-specs-b1-integrations.ts` | 1 | telegram create's inline `validateTelegramConfig` -> 400 replay at the spec site (the hono face kept its inline original; pinned by the parity suite's validation case) | F2-final wave B1 (sanctioned spec-site class) |
 | `project/index.ts`, `repo/repo-organization-access.ts`, `task-relation/index.ts` | 10 | inline `(c, next)` guard middleware resolving org context for the downstream permission middleware — the Hono contract layer permission middleware consumes | final sweep (this section) |
 | `project/controllers/create-project.ts`, `project/controllers/milestone-fields.ts`, `task/validate-task-fields.ts` | 8 | pure sync validators, each with its Effect twin (pattern 4 — twins consumed by the migrated cores) | conventions rule 4 |
 | `repo/services/sync-gitea-repo.ts` | 1 | plain fetch-pagination helper whose throw is the error channel of `syncOnceEffect`'s `Effect.tryPromise` — typed face by construction | final sweep (this section) |

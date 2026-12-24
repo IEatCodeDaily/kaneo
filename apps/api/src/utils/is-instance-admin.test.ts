@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { Context } from "hono";
+import type { Context } from "../context";
 import { describe, expect, it } from "vitest";
 import { databaseLayerMock } from "../database/service";
 import { fakeDb } from "../effect/test";

@@ -1,4 +1,4 @@
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runRoute } from "../effect/route";
 import { fakeDb } from "../effect/test";

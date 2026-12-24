@@ -69,7 +69,7 @@ bun run --filter @kaneo/web lint
 ```
 kaneo/
 ├── apps/
-│   ├── api/          # Backend API (Hono/Bun/PostgreSQL)
+│   ├── api/          # Backend API (Bun/PostgreSQL, Effect HttpApi)
 │   ├── web/          # Frontend app (React/Vite/TanStack)
 │   └── docs/         # Documentation site (Mintlify)
 ├── packages/
@@ -82,11 +82,11 @@ kaneo/
 ### Technology Stack
 
 **Backend (API)**
-- Framework: Hono (lightweight web framework)
+- Serving: a plain fetch dispatcher (app-fetch.ts) over Effect HttpApi group faces
 - Database: PostgreSQL with Drizzle ORM
 - Authentication: Better Auth
 - Validation: Valibot (Zod is also present, used by Better Auth and some schemas)
-- API Documentation: OpenAPI (hono-openapi)
+- API Documentation: OpenAPI (frozen document: apps/api/src/openapi/kaneo-paths.json)
 - IDs: CUID2 (via @paralleldrive/cuid2)
 
 **Frontend (Web)**
@@ -124,7 +124,7 @@ kaneo/
 
 **Authentication Flow**
 - Better Auth handles authentication
-- User context available in Hono via `c.get("userId")`, `c.get("user")`, `c.get("session")`
+- User context available via the request context (`apps/api/src/context.ts`): `c.get("userId")`, `c.get("user")`, `c.get("session")`
 - API keys supported via Bearer token
 - Frontend uses Better Auth client from `@/lib/auth-client`
 
@@ -239,26 +239,25 @@ See `ENVIRONMENT_SETUP.md` for detailed configuration and troubleshooting.
 
 ### Backend Route Example
 ```typescript
-// apps/api/src/{feature}/index.ts
-import { Hono } from "hono";
-import { describeRoute, validator } from "hono-openapi";
-import * as v from "valibot";
-import getItem from "./controllers/get-item";
+// apps/api/src/effect/http/group-specs-{feature}.ts — every group route is an
+// Effect endpoint spec; app-fetch.ts dispatches to the face built from it.
+import { checked } from "./contract-guard";
+import type { GroupSpec } from "./group-factory";
+import getItemEffect from "../../{feature}/controllers/get-item";
 
-const feature = new Hono<{ Variables: { userId: string } }>()
-  .get("/:id",
-    describeRoute({
-      operationId: "getItem",
-      tags: ["Feature"],
-      description: "Get item by ID"
+export const featureSpec: GroupSpec = {
+  id: "feature",
+  prefix: "/api/feature",
+  endpoints: [
+    checked<"GET", "/feature/:id">()({
+      id: "getItem",
+      method: "GET",
+      path: "/:id",
+      orgSources: [{ type: "param", key: "id" }],
+      core: ({ params }) => getItemEffect(params.id ?? ""),
     }),
-    validator("param", v.object({ id: v.string() })),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const item = await getItem(id);
-      return c.json(item);
-    }
-  );
+  ],
+};
 ```
 
 ### Frontend Query Hook Example

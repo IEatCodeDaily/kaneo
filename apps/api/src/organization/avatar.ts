@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import * as v from "valibot";
 import { schema } from "../database";
 import { Database } from "../database/service";

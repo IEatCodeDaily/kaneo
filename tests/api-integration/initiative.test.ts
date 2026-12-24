@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { WSContext } from "hono/ws";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { subscribeToEvent } from "../../apps/api/src/events";
@@ -111,10 +110,8 @@ describe("Initiatives and Work Digest", () => {
         .from(schema.organizationMemberTable)
         .where(eq(schema.organizationMemberTable.userId, user.id));
       const send = vi.fn();
-      const connection = addUserConnection(
-        user.id,
-        new WSContext({ send, close: () => {}, readyState: 1 }),
-      );
+      // D2: a send-only socket fake — the hub only ever calls send() (ws/index.ts).
+      const connection = addUserConnection(user.id, { send });
       try {
         const response = await app.request(`/api/auth/organization/${action}`, {
           method: "POST",

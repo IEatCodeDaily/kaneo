@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../../http-exception";
 import * as v from "valibot";
 import { publishEvent } from "../../events";
 import { listIdentityAliasesEffect } from "../../identity/list-identity-aliases";

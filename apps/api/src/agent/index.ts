@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import { schema } from "../database";
 import { Database } from "../database/service";
 import { MAX_AVATAR_BYTES } from "../user/avatar";

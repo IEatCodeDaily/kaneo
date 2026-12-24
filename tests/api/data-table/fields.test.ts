@@ -1,4 +1,4 @@
-import type { HTTPException } from "hono/http-exception";
+import type { HTTPException } from "../../../apps/api/src/http-exception";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {

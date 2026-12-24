@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { Data, Effect } from "effect";
-import type { Context } from "hono";
+import type { Context } from "../context";
 import { boardTable, dataTableTable, taskTable } from "../database/schema";
 import { Database } from "../database/service";
 import { requireResourcePrivilege } from "../resource-access";

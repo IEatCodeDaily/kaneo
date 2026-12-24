@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import * as v from "valibot";
 import db, { schema } from "../database";
 import { validateParams } from "../effect/http/wire";

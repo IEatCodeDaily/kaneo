@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
 import { Database } from "../database/service";

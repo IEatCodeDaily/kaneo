@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import type { Context } from "hono";
+import type { Context } from "../context";
 import * as v from "valibot";
 import { BoardNotFoundError } from "../board/errors";
 import { panelSchema } from "../data-table";

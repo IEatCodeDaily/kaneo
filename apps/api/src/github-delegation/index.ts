@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import { auth } from "../auth";
 import db from "../database";
 import {
@@ -17,11 +17,9 @@ import {
   DelegationUnauthorizedError,
 } from "./errors";
 
-const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const GITHUB_API_URL = "https://api.github.com";
 const PROVIDER_ID = "github-delegation";
-const STATE_TTL_MS = 10 * 60 * 1000;
 // Refresh this far ahead of expiry so a token can't lapse mid-request.
 const TOKEN_REFRESH_SKEW_MS = 5 * 60 * 1000;
 

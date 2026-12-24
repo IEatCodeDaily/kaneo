@@ -1,7 +1,7 @@
 import { type BuiltInRoleName, builtInRoles } from "@kaneo/permissions";
 import { and, eq } from "drizzle-orm";
-import type { Context, Next } from "hono";
-import { HTTPException } from "hono/http-exception";
+import type { Context, Next } from "../context";
+import { HTTPException } from "../http-exception";
 import db, { schema } from "../database";
 import { isInstanceAdmin } from "./is-instance-admin";
 

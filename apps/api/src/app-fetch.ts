@@ -1,4 +1,4 @@
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "http-exception";
 import { crossSiteCookies, trustedOrigins } from "./auth";
 import { getPublicBoardHandler } from "./board/controllers/get-public-board";
 import { getConfig } from "./config";

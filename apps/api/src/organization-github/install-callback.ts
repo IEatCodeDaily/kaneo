@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 import { auth } from "../auth";
 import { organizationGithubInstallationTable } from "../database/schema";
 import { Database } from "../database/service";

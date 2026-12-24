@@ -186,7 +186,7 @@ t("projects:greeting", { name: userName });
 ```
 kaneo/
 ├── apps/
-│   ├── api/          # Backend API (Bun/Hono)
+│   ├── api/          # Backend API (Bun/Effect HttpApi)
 │   ├── docs/         # Documentation site (Mintlify)
 │   └── web/          # Frontend app (React/Vite)
 ├── packages/         # Shared code and configs

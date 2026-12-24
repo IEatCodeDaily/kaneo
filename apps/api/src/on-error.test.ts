@@ -1,4 +1,4 @@
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "http-exception";
 import { describe, expect, it, vi } from "vitest";
 import { handleAppError } from "./on-error";
 
