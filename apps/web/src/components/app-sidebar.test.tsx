@@ -60,6 +60,9 @@ vi.mock(
 vi.mock("@/components/create-ticket-button", () => ({
   CreateTicketButton: () => <button type="button">Create ticket</button>,
 }));
+vi.mock("@/components/sidebar/customize-sidebar-dialog", () => ({
+  CustomizeSidebarButton: () => <button type="button">Customize</button>,
+}));
 vi.mock("@/components/nav-main", () => ({
   NavMain: () => <div data-testid="nav-main" />,
 }));
@@ -203,9 +206,11 @@ describe("AppSidebar appbar and panels", () => {
       screen.getByRole("button", { name: "Create ticket" }),
     );
     // Collapsing is a drag or the shortcut; the header has no button for it.
-    expect(header.querySelectorAll("button")).toHaveLength(1);
+    expect(header.querySelectorAll("button")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Resources" }));
     expect(header).toHaveTextContent("Resources");
+    // Customize is about the Home list only.
+    expect(header.querySelectorAll("button")).toHaveLength(1);
   });
   it("opens the search page from the Appbar (Ctrl/Cmd K keeps the palette)", () => {
     render(<AppSidebar />);

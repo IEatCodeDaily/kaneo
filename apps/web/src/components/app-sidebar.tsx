@@ -15,6 +15,7 @@ import { NavWork } from "@/components/nav-work";
 import { OrgTeamSelector } from "@/components/org-team-selector";
 import { SavedSearchPanel } from "@/components/search-page/saved-search-panel";
 import CreateOrganizationModal from "@/components/shared/modals/create-organization-modal";
+import { CustomizeSidebarButton } from "@/components/sidebar/customize-sidebar-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -238,6 +239,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 ? t("home:title")
                 : t("navigation:sidebar.resources")}
           </h2>
+          {panel === "home" && (
+            <CustomizeSidebarButton workEnabled={workEnabled} />
+          )}
           <CreateTicketButton />
         </div>
       </SidebarHeader>

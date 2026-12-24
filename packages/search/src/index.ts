@@ -1,6 +1,8 @@
 export {
+  formatSearchToken,
   parseSearchQuery,
   SEARCH_FILTERS,
+  type SearchDateRange,
   type SearchFilter,
 } from "./query.js";
 export {
