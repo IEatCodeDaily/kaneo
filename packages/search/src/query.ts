@@ -51,7 +51,7 @@ export function formatSearchToken(
 /** Comma-separated values, each optionally quoted: a,"b c",d. */
 function splitValues(raw: string) {
   return (raw.match(/(?:[^,"']+|"[^"]*"|'[^']*')+/g) ?? []).map((part) =>
-    part.replace(/^([\"'])(.*)\1$/, "$2"),
+    part.replace(/^(["'])(.*)\1$/, "$2"),
   );
 }
 

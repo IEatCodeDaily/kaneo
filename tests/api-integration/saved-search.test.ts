@@ -115,9 +115,9 @@ describe("API integration: saved searches", () => {
     expect(ownList.searches.map((search) => search.id)).toEqual([item.id]);
 
     mockAuthenticatedSession(other);
-    const adminList = (await (
-      await list(creator.organization.id)
-    ).json()) as { searches: SavedSearchItem[] };
+    const adminList = (await (await list(creator.organization.id)).json()) as {
+      searches: SavedSearchItem[];
+    };
     expect(adminList.searches).toEqual([]);
     // Cannot see -> 404 on change and delete, even for an admin.
     expect((await patch(item.id, { name: "hijack" })).status).toBe(404);
@@ -143,18 +143,18 @@ describe("API integration: saved searches", () => {
     const item = (await created.json()) as SavedSearchItem;
 
     mockAuthenticatedSession(member);
-    const memberList = (await (
-      await list(creator.organization.id)
-    ).json()) as { searches: SavedSearchItem[] };
+    const memberList = (await (await list(creator.organization.id)).json()) as {
+      searches: SavedSearchItem[];
+    };
     expect(memberList.searches).toHaveLength(1);
     expect(memberList.searches[0]?.canEdit).toBe(false);
     expect((await patch(item.id, { name: "nope" })).status).toBe(403);
     expect((await del(item.id)).status).toBe(403);
 
     mockAuthenticatedSession(admin);
-    const adminList = (await (
-      await list(creator.organization.id)
-    ).json()) as { searches: SavedSearchItem[] };
+    const adminList = (await (await list(creator.organization.id)).json()) as {
+      searches: SavedSearchItem[];
+    };
     expect(adminList.searches[0]?.canEdit).toBe(true);
     const renamed = await patch(item.id, { name: "Admin rename" });
     expect(renamed.status).toBe(200);
@@ -203,9 +203,9 @@ describe("API integration: saved searches", () => {
     expect(item.teamId).toBe(team.id);
 
     mockAuthenticatedSession(teammate);
-    const teamList = (await (
-      await list(creator.organization.id)
-    ).json()) as { searches: SavedSearchItem[] };
+    const teamList = (await (await list(creator.organization.id)).json()) as {
+      searches: SavedSearchItem[];
+    };
     expect(teamList.searches.map((search) => search.id)).toEqual([item.id]);
     expect(teamList.searches[0]?.canEdit).toBe(false);
 
@@ -218,9 +218,9 @@ describe("API integration: saved searches", () => {
 
     // Admins see and edit team searches of any team.
     mockAuthenticatedSession(admin);
-    const adminList = (await (
-      await list(creator.organization.id)
-    ).json()) as { searches: SavedSearchItem[] };
+    const adminList = (await (await list(creator.organization.id)).json()) as {
+      searches: SavedSearchItem[];
+    };
     expect(adminList.searches.map((search) => search.id)).toEqual([item.id]);
     expect(adminList.searches[0]?.canEdit).toBe(true);
 
@@ -249,9 +249,9 @@ describe("API integration: saved searches", () => {
       query: "is:open",
     };
     expect((await post({ ...base, scope: "team" })).status).toBe(400);
-    expect(
-      (await post({ ...base, scope: "me", teamId: team.id })).status,
-    ).toBe(400);
+    expect((await post({ ...base, scope: "me", teamId: team.id })).status).toBe(
+      400,
+    );
     expect(
       (
         await post({
@@ -262,9 +262,7 @@ describe("API integration: saved searches", () => {
       ).status,
     ).toBe(400);
     expect(
-      (
-        await post({ ...base, scope: "team", teamId: foreignTeam.id })
-      ).status,
+      (await post({ ...base, scope: "team", teamId: foreignTeam.id })).status,
     ).toBe(400);
     expect((await post({ ...base, scope: "everyone" })).status).toBe(400);
     expect((await post({ ...base, scope: "me", name: "" })).status).toBe(400);
@@ -339,15 +337,15 @@ describe("API integration: saved searches", () => {
 
     // The account goes: memberships and rows on the user cascade, the
     // shared saved searches stay with a NULL creator.
-    await db.delete(schema.userTable).where(eq(schema.userTable.id, creator.user.id));
+    await db
+      .delete(schema.userTable)
+      .where(eq(schema.userTable.id, creator.user.id));
 
     mockAuthenticatedSession(admin);
-    const adminList = (await (
-      await list(creator.organization.id)
-    ).json()) as { searches: SavedSearchItem[] };
-    expect(adminList.searches.map((search) => search.id)).toEqual([
-      shared.id,
-    ]);
+    const adminList = (await (await list(creator.organization.id)).json()) as {
+      searches: SavedSearchItem[];
+    };
+    expect(adminList.searches.map((search) => search.id)).toEqual([shared.id]);
     expect(adminList.searches[0]?.createdBy).toBeNull();
     expect(adminList.searches[0]?.canEdit).toBe(true);
     // The orphaned me row is unreachable for everyone.

@@ -401,9 +401,7 @@ describe("ranked global search on Postgres", () => {
     expect(notMe).not.toContain(tasks[0].id);
     expect(notMe).toEqual(expect.arrayContaining([tasks[1].id, tasks[2].id]));
     expect(
-      (await search("-assignee:none type:ticket")).results.map(
-        (hit) => hit.id,
-      ),
+      (await search("-assignee:none type:ticket")).results.map((hit) => hit.id),
     ).toEqual(expect.arrayContaining([tasks[0].id, extra.id]));
   });
 

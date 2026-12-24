@@ -47,7 +47,6 @@ import {
   githubDelegationSpec,
   initiativeSpec,
 } from "./effect/http/group-specs-c3-initiative";
-import { savedSearchSpec } from "./effect/http/group-specs-d1-saved-search";
 import {
   notificationPreferencesSpec,
   notificationSpec,
@@ -63,6 +62,7 @@ import {
   resourceGrantSpec,
   teamSpec,
 } from "./effect/http/group-specs-c5-small";
+import { savedSearchSpec } from "./effect/http/group-specs-d1-saved-search";
 import {
   columnWireHandler,
   isCancelled,
