@@ -419,9 +419,7 @@ describe("ranked global search on Postgres", () => {
     ).toEqual(expect.arrayContaining([tasks[1].id, tasks[3].id]));
     expect(
       (await search("updated:<7d type:ticket")).results.map((hit) => hit.id),
-    ).toEqual(
-      expect.arrayContaining([tasks[1].id, tasks[2].id, tasks[3].id]),
-    );
+    ).toEqual(expect.arrayContaining([tasks[1].id, tasks[2].id, tasks[3].id]));
     expect(
       (await search("updated:>30d type:ticket")).results.map((hit) => hit.id),
     ).toEqual([tasks[0].id]);

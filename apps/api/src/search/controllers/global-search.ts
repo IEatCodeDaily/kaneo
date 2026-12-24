@@ -13,7 +13,9 @@ import {
   not,
   notInArray,
   or,
+  type SQL,
   sql,
+  type SQLWrapper,
 } from "drizzle-orm";
 import { Effect } from "effect";
 import {
@@ -260,7 +262,7 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
   const labelCondition = (name: string) =>
     sql`exists (select 1 from ${labelTable} where ${labelTable.taskId} = ${taskTable.id} and lower(${labelTable.name}) = ${name})`;
   const dateCondition = (
-    column: typeof taskTable.updatedAt,
+    column: SQLWrapper,
     range: { op: "<" | ">"; days: number },
   ) => {
     const cutoff = new Date(Date.now() - range.days * 86_400_000);
@@ -287,9 +289,11 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
     // (an unassigned ticket is not excluded by -assignee:me).
     ...(exclude.board ?? []).map((slug) => not(boardCondition(slug))),
     ...(exclude.status?.length
-      ? [not(or(...exclude.status.map(statusCondition)))]
+      ? [not(or(...exclude.status.map(statusCondition)) as SQL)]
       : []),
-    ...(exclude.is?.length ? [not(or(...exclude.is.map(isCondition)))] : []),
+    ...(exclude.is?.length
+      ? [not(or(...exclude.is.map(isCondition)) as SQL)]
+      : []),
     ...(exclude.assignee ?? []).map((name) =>
       name === "none"
         ? isNotNull(taskTable.userId)
