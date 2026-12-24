@@ -86,6 +86,7 @@ import {
   teamSpec,
 } from "./effect/http/group-specs-c5-small";
 import { navLayoutSpec } from "./effect/http/group-specs-d1-nav-layout";
+import { savedSearchSpec } from "./effect/http/group-specs-d1-saved-search";
 import {
   columnWireHandler,
   createWireDispatchMiddleware,
@@ -530,6 +531,7 @@ export function createLegacyHonoApp(
       taskTemplateSpec,
       externalLinkSpec,
       searchSpec,
+      savedSearchSpec,
       flagSpec,
       activitySpec,
       taskRelationSpec,

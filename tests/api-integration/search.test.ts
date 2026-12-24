@@ -332,4 +332,185 @@ describe("ranked global search on Postgres", () => {
       ).results,
     ).toEqual([]);
   });
+
+  it("reads comma lists as any-of and keeps two uses of label as both", async () => {
+    const { search, tasks, organization } = await fixture();
+    await db.insert(schema.labelTable).values({
+      taskId: tasks[0].id,
+      name: "site",
+      color: "blue",
+      organizationId: organization.id,
+    });
+    // A scalar field is single-valued: two spellings of the filter ask for
+    // any of the values (AND would match nothing at all).
+    expect(
+      (await search("priority:urgent,high type:ticket")).results.map(
+        (hit) => hit.id,
+      ),
+    ).toEqual([tasks[0].id]);
+    // Labels are multi-valued: label:a,b and label:a label:b both mean a
+    // ticket carrying every one of them, as two uses always have.
+    for (const query of ["label:bug,site", "label:bug label:site"]) {
+      expect(
+        (await search(`${query} type:ticket`)).results.map((hit) => hit.id),
+        query,
+      ).toEqual([tasks[0].id]);
+    }
+    expect(
+      (await search("label:bug type:ticket")).results.map((hit) => hit.id),
+    ).toEqual([tasks[0].id]);
+  });
+
+  it("excludes with a leading minus, several values meaning none of these", async () => {
+    const { search, tasks, user, organization } = await fixture();
+    const [extra] = await db
+      .insert(schema.taskTable)
+      .values({
+        boardId: tasks[1].boardId,
+        number: 130,
+        title: "Triage queue",
+        status: "to-do",
+        priority: "medium",
+        userId: user.id,
+      })
+      .returning();
+    await db.insert(schema.labelTable).values({
+      taskId: extra.id,
+      name: "site",
+      color: "blue",
+      organizationId: organization.id,
+    });
+    expect(
+      (await search("-label:bug type:ticket")).results.map((hit) => hit.id),
+    ).toEqual(expect.arrayContaining([tasks[1].id, tasks[2].id, tasks[3].id]));
+    expect(
+      (await search("-label:bug type:ticket")).results.map((hit) => hit.id),
+    ).not.toContain(tasks[0].id);
+    // None of these: excludes the high AND the medium priority tickets.
+    expect(
+      new Set(
+        (await search("-priority:high,medium type:ticket")).results.map(
+          (hit) => hit.id,
+        ),
+      ),
+    ).toEqual(new Set([tasks[1].id, tasks[2].id, tasks[3].id]));
+    // -assignee:me keeps unassigned tickets; -assignee:none keeps assigned.
+    const notMe = (await search("-assignee:me type:ticket")).results.map(
+      (hit) => hit.id,
+    );
+    expect(notMe).not.toContain(tasks[0].id);
+    expect(notMe).toEqual(expect.arrayContaining([tasks[1].id, tasks[2].id]));
+    expect(
+      (await search("-assignee:none type:ticket")).results.map((hit) => hit.id),
+    ).toEqual(expect.arrayContaining([tasks[0].id, extra.id]));
+  });
+
+  it("does not call a ticket assigned to a team unassigned", async () => {
+    const { search, tasks, organization } = await fixture();
+    const [team] = await db
+      .insert(schema.teamTable)
+      .values({
+        id: "search-team",
+        name: "Platform",
+        organizationId: organization.id,
+        createdAt: new Date(),
+      })
+      .returning();
+    await db
+      .update(schema.taskTable)
+      .set({ teamId: team.id })
+      .where(eq(schema.taskTable.id, tasks[1].id));
+    const ids = async (query: string) =>
+      (await search(`${query} type:ticket`)).results.map((hit) => hit.id);
+    const none = await ids("assignee:none");
+    expect(none).toContain(tasks[2].id);
+    expect(none).not.toContain(tasks[1].id);
+    const assigned = await ids("-assignee:none");
+    expect(assigned).toContain(tasks[1].id);
+    expect(assigned).not.toContain(tasks[2].id);
+  });
+
+  it("filters by relative updated/created dates", async () => {
+    const { search, tasks } = await fixture();
+    const fortyDaysAgo = new Date(Date.now() - 40 * 86_400_000);
+    await db.execute(
+      sql`update "task" set "updated_at" = ${fortyDaysAgo} where "id" = ${tasks[0].id}`,
+    );
+    // tasks[0] (2026-01-01) and tasks[2] (2026-01-03) are old; the rest is now.
+    expect(
+      (await search("created:<30d type:ticket")).results.map((hit) => hit.id),
+    ).toEqual(expect.arrayContaining([tasks[1].id, tasks[3].id]));
+    expect(
+      (await search("updated:<7d type:ticket")).results.map((hit) => hit.id),
+    ).toEqual(expect.arrayContaining([tasks[1].id, tasks[2].id, tasks[3].id]));
+    expect(
+      (await search("updated:>30d type:ticket")).results.map((hit) => hit.id),
+    ).toEqual([tasks[0].id]);
+  });
+
+  it("returns labels and the assignee on ticket results", async () => {
+    const { search, tasks, user } = await fixture();
+    const hits = (await search("type:ticket")).results;
+    const first = hits.find((hit) => hit.id === tasks[0].id);
+    expect(first?.labels).toEqual([{ name: "bug", color: "red" }]);
+    expect(first?.assignee).toEqual({
+      id: user.id,
+      name: "Ayu Saraswati",
+      image: null,
+    });
+    const unassigned = hits.find((hit) => hit.id === tasks[1].id);
+    expect(unassigned?.labels).toEqual([]);
+    expect(unassigned?.assignee).toBeNull();
+    // Non-ticket results carry neither field.
+    const boards = (await search("type:board")).results;
+    expect(boards[0]?.labels).toBeUndefined();
+    expect(boards[0]?.assignee).toBeUndefined();
+  });
+
+  it("leaks nothing about an inaccessible board through the new filters or totalCount", async () => {
+    const { search, organization, user } = await fixture();
+    const { board: hidden } = await createBoardFixture({
+      organizationId: organization.id,
+      slug: "SECRET",
+    });
+    await db
+      .update(schema.boardTable)
+      .set({ orgPrivilege: "none" })
+      .where(eq(schema.boardTable.id, hidden.id));
+    const [secret] = await db
+      .insert(schema.taskTable)
+      .values({
+        boardId: hidden.id,
+        number: 999,
+        title: "Hidden urgent",
+        status: "to-do",
+        priority: "high",
+        userId: user.id,
+      })
+      .returning();
+    await db.insert(schema.labelTable).values({
+      taskId: secret.id,
+      name: "secretlabel",
+      color: "red",
+      organizationId: organization.id,
+    });
+    for (const query of [
+      // every new filter shape against the hidden ticket's own attributes
+      "priority:urgent,high type:ticket",
+      "-label:bug type:ticket",
+      "label:secretlabel type:ticket",
+      "-label:secretlabel type:ticket",
+      "updated:<7d type:ticket",
+      "created:<30d type:ticket",
+      "assignee:me type:ticket",
+      "-assignee:none type:ticket",
+    ]) {
+      const { results, totalCount } = await search(query);
+      expect(
+        results.some((hit) => hit.id === secret.id),
+        query,
+      ).toBe(false);
+      expect(totalCount, query).toBe(results.length);
+    }
+  });
 });

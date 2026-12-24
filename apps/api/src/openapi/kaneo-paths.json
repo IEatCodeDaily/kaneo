@@ -24690,6 +24690,50 @@
 													},
 													"url": {
 														"type": "string"
+													},
+													"labels": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"name": {
+																	"type": "string"
+																},
+																"color": {
+																	"type": "string"
+																}
+															},
+															"required": ["name", "color"]
+														}
+													},
+													"assignee": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"id": {
+																		"type": "string"
+																	},
+																	"name": {
+																		"type": "string"
+																	},
+																	"image": {
+																		"anyOf": [
+																			{
+																				"type": "string"
+																			},
+																			{
+																				"type": "null"
+																			}
+																		]
+																	}
+																},
+																"required": ["id", "name", "image"]
+															},
+															{
+																"type": "null"
+															}
+														]
 													}
 												},
 												"required": [

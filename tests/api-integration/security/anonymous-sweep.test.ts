@@ -160,7 +160,7 @@ describe("anonymous sweep: Effect groups and explicit edge routes", () => {
     expect(
       new Set(expected).size,
       "Endpoints were added or removed. Check that each new one needs a sign-in, then update this number.",
-    ).toBe(350);
+    ).toBe(354);
     const swept: string[] = [];
     const leaked: string[] = [];
     for (const route of expected) {
