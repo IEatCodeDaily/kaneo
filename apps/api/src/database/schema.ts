@@ -2755,3 +2755,50 @@ export const projectUpdateTable = pgTable(
     ),
   ],
 );
+
+/*
+  KFL-445 saved searches. A row belongs to its organization (and, for
+  team scope, to that team): both cascade. A deleted creator keeps shared
+  rows (SET NULL); scope `me` rows become unreachable, which is intended.
+  The scope/team invariant is enforced here, not only in the app.
+*/
+export const savedSearchTable = pgTable(
+  "saved_search",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizationTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    teamId: text("team_id").references(() => teamTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+    createdBy: text("created_by").references(() => userTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    name: text("name").notNull(),
+    query: text("query").notNull(),
+    scope: text("scope", {
+      enum: ["me", "team", "organization"],
+    }).notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("saved_search_organizationId_idx").on(table.organizationId),
+    index("saved_search_teamId_idx").on(table.teamId),
+    check(
+      "saved_search_scope_team_check",
+      sql`(${table.scope} = 'team') = (${table.teamId} is not null)`,
+    ),
+  ],
+);

@@ -70,6 +70,7 @@ import {
   githubDelegationSpec,
   initiativeSpec,
 } from "./effect/http/group-specs-c3-initiative";
+import { savedSearchSpec } from "./effect/http/group-specs-d1-saved-search";
 import {
   notificationPreferencesSpec,
   notificationSpec,
@@ -529,6 +530,7 @@ export function createLegacyHonoApp(
       taskTemplateSpec,
       externalLinkSpec,
       searchSpec,
+      savedSearchSpec,
       flagSpec,
       activitySpec,
       taskRelationSpec,
