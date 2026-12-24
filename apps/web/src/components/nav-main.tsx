@@ -7,15 +7,19 @@ import {
   Inbox,
   SlidersHorizontal,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import InboxUnreadBadge from "@/components/inbox-unread-badge";
 import MyTasksCountBadge from "@/components/my-tasks-count-badge";
 import { RecentPagesDialog } from "@/components/recent-pages-dialog";
-import { Button } from "@/components/ui/button";
 import { CustomizeSidebarDialog } from "@/components/sidebar/customize-sidebar-dialog";
-import { HOME_NAV_KEYS, applyNavLayout, mergeNavLayout } from "@/components/sidebar/nav-layout";
+import {
+  applyNavLayout,
+  HOME_NAV_KEYS,
+  mergeNavLayout,
+} from "@/components/sidebar/nav-layout";
 import { useNavLayouts } from "@/components/sidebar/use-nav-layout";
+import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -149,38 +153,34 @@ export function NavMain() {
                 </p>
               ) : (
                 <SidebarMenuSub>
-                  {recentPages
-                    .slice(0, recentPageLimit)
-                    .map((page, index) => (
-                      <SidebarMenuSubItem
-                        className={
-                          index >= 3
-                            ? "hidden min-[900px]:block"
-                            : undefined
-                        }
-                        key={page.pathname}
+                  {recentPages.slice(0, recentPageLimit).map((page, index) => (
+                    <SidebarMenuSubItem
+                      className={
+                        index >= 3 ? "hidden min-[900px]:block" : undefined
+                      }
+                      key={page.pathname}
+                    >
+                      <SidebarMenuSubButton
+                        className={`h-7 text-ui ${SIDEBAR_ACTIVE_PILL}`}
+                        isActive={isActive(page.pathname, undefined, {
+                          exact: true,
+                        })}
+                        onClick={() => navigate({ to: page.pathname })}
                       >
-                        <SidebarMenuSubButton
-                          className={`h-7 text-ui ${SIDEBAR_ACTIVE_PILL}`}
-                          isActive={isActive(page.pathname, undefined, {
-                            exact: true,
-                          })}
-                          onClick={() => navigate({ to: page.pathname })}
-                        >
-                          <span className="min-w-0 flex-1 truncate">
-                            {page.label}
+                        <span className="min-w-0 flex-1 truncate">
+                          {page.label}
+                        </span>
+                        {page.detail ? (
+                          <span className="max-w-20 shrink-0 truncate rounded-sm bg-muted px-1 text-xs text-muted-foreground">
+                            {page.detail}
                           </span>
-                          {page.detail ? (
-                            <span className="max-w-20 shrink-0 truncate rounded-sm bg-muted px-1 text-xs text-muted-foreground">
-                              {page.detail}
-                            </span>
-                          ) : null}
-                          <span className="text-muted-foreground">
-                            {recentRelativeTime(page.openedAt)}
-                          </span>
-                        </SidebarMenuSubButton>
-                      </SidebarMenuSubItem>
-                    ))}
+                        ) : null}
+                        <span className="text-muted-foreground">
+                          {recentRelativeTime(page.openedAt)}
+                        </span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
                 </SidebarMenuSub>
               ))}
           </SidebarMenuItem>

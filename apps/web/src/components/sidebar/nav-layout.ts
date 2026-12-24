@@ -8,8 +8,8 @@ import {
   GitBranch,
   House,
   Inbox,
-  SquareKanban,
   type LucideIcon,
+  SquareKanban,
 } from "lucide-react";
 import { getApiUrl } from "@/fetchers/get-api-url";
 
@@ -47,7 +47,10 @@ export type NavLayouts = {
 };
 
 /** Icon + label for every customizable key (shared by the sidebar and the dialog). */
-export const NAV_ITEM_META: Record<string, { icon: LucideIcon; labelKey: string }> = {
+export const NAV_ITEM_META: Record<
+  string,
+  { icon: LucideIcon; labelKey: string }
+> = {
   inbox: { icon: Inbox, labelKey: "navigation:sidebar.inbox" },
   myTasks: { icon: CircleCheck, labelKey: "navigation:sidebar.myTasks" },
   recent: { icon: Clock, labelKey: "navigation:sidebar.recent" },

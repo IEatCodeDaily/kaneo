@@ -40,7 +40,10 @@ vi.mock("@/hooks/queries/organization/use-my-teams", () => ({
 }));
 const layoutState = vi.hoisted(() => ({
   layouts: undefined as
-    | { me: Array<{ key: string; hidden: boolean }> | null; teams: Record<string, Array<{ key: string; hidden: boolean }>> }
+    | {
+        me: Array<{ key: string; hidden: boolean }> | null;
+        teams: Record<string, Array<{ key: string; hidden: boolean }>>;
+      }
     | undefined,
 }));
 const storeState = vi.hoisted(() => ({
@@ -153,9 +156,7 @@ describe("NavTeams", () => {
   });
   it("hides the team menu from non-admins", () => {
     show();
-    expect(
-      screen.queryByRole("button", { name: "teamMenu" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "teamMenu" })).toBeNull();
   });
   it("orders and hides a team's pages by its saved layout", () => {
     layoutState.layouts = {
@@ -176,7 +177,9 @@ describe("NavTeams", () => {
     ]);
     // The second team keeps the default pages.
     expect(
-      links().slice(4, 8).some((href) => /projects/.test(href ?? "")),
+      links()
+        .slice(4, 8)
+        .some((href) => /projects/.test(href ?? "")),
     ).toBe(true);
   });
 });

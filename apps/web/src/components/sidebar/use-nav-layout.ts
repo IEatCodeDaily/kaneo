@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import {
   getNavLayouts,
+  type NavItem,
   saveMyNavLayout,
   saveTeamNavLayout,
-  type NavItem,
 } from "./nav-layout";
 
 /**

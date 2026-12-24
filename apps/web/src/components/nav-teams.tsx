@@ -1,13 +1,19 @@
 import { Link } from "@tanstack/react-router";
-import { Box, CircleDot, GitBranch, MoreHorizontal, SquareKanban } from "lucide-react";
+import {
+  Box,
+  CircleDot,
+  GitBranch,
+  MoreHorizontal,
+  SquareKanban,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DefaultAvatar } from "@/components/avatar/default-avatar";
 import { CustomizeSidebarDialog } from "@/components/sidebar/customize-sidebar-dialog";
 import {
-  TEAM_NAV_KEYS,
   applyNavLayout,
   mergeNavLayout,
+  TEAM_NAV_KEYS,
 } from "@/components/sidebar/nav-layout";
 import {
   NavCaret,
@@ -162,10 +168,7 @@ export function NavTeams({ workEnabled }: { workEnabled: boolean }) {
             onCustomize={() => setCustomizing(team)}
             pages={applyNavLayout(
               featurePages,
-              mergeNavLayout(
-                TEAM_NAV_KEYS,
-                layouts?.teams?.[team.id] ?? null,
-              ),
+              mergeNavLayout(TEAM_NAV_KEYS, layouts?.teams?.[team.id] ?? null),
             )}
             team={team}
           />

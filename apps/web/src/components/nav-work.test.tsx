@@ -31,7 +31,10 @@ vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
 }));
 const layoutState = vi.hoisted(() => ({
   layouts: undefined as
-    | { me: Array<{ key: string; hidden: boolean }> | null; teams: Record<string, Array<{ key: string; hidden: boolean }>> }
+    | {
+        me: Array<{ key: string; hidden: boolean }> | null;
+        teams: Record<string, Array<{ key: string; hidden: boolean }>>;
+      }
     | undefined,
 }));
 vi.mock("@/components/sidebar/use-nav-layout", () => ({
@@ -103,7 +106,11 @@ describe("sidebar polish contracts", () => {
     };
     renderWork();
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
-      ["navigation:sidebar.digest", "navigation:sidebar.overview", "navigation:sidebar.initiatives"],
+      [
+        "navigation:sidebar.digest",
+        "navigation:sidebar.overview",
+        "navigation:sidebar.initiatives",
+      ],
     );
   });
 

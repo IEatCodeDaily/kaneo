@@ -142,7 +142,11 @@ const writeLayout = Effect.fn("navLayout.write")(function* (
 });
 
 export const saveUserNavLayoutEffect = Effect.fn("navLayout.saveUser")(
-  function* (userId: string, organizationId: string, items: NavLayoutItem[] | null) {
+  function* (
+    userId: string,
+    organizationId: string,
+    items: NavLayoutItem[] | null,
+  ) {
     return yield* writeLayout({ userId }, organizationId, items);
   },
 );

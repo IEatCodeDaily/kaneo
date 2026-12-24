@@ -24,15 +24,23 @@ const jsonInit = (method: string, body?: unknown): RequestInit => ({
 async function createTeam(organizationId: string, name = "Platform") {
   const [team] = await db
     .insert(schema.teamTable)
-    .values({ id: `team-${randomUUID()}`, organizationId, name, createdAt: new Date() })
+    .values({
+      id: `team-${randomUUID()}`,
+      organizationId,
+      name,
+      createdAt: new Date(),
+    })
     .returning();
   return team;
 }
 
 async function addTeamMember(teamId: string, userId: string) {
-  await db
-    .insert(schema.teamMemberTable)
-    .values({ id: `team-member-${randomUUID()}`, teamId, userId, createdAt: new Date() });
+  await db.insert(schema.teamMemberTable).values({
+    id: `team-member-${randomUUID()}`,
+    teamId,
+    userId,
+    createdAt: new Date(),
+  });
 }
 
 describe("nav layout", () => {
@@ -96,14 +104,12 @@ describe("nav layout", () => {
       organizationName: "Same",
     });
     // A second member of the SAME organization sees no personal layout.
-    await db
-      .insert(schema.organizationMemberTable)
-      .values({
-        organizationId: owner.organization.id,
-        userId: other.id,
-        role: "member",
-        joinedAt: new Date(),
-      });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId: owner.organization.id,
+      userId: other.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
     mockAuthenticatedSession(other);
     const read = await app.request(
       `/api/nav-layout?organizationId=${owner.organization.id}`,
@@ -115,14 +121,12 @@ describe("nav layout", () => {
   it("an admin saves a team layout that only that team's members read", async () => {
     const team = await createTeam(owner.organization.id);
     const { user: member } = await createOrganizationMember();
-    await db
-      .insert(schema.organizationMemberTable)
-      .values({
-        organizationId: owner.organization.id,
-        userId: member.id,
-        role: "member",
-        joinedAt: new Date(),
-      });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId: owner.organization.id,
+      userId: member.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
     await addTeamMember(team.id, member.id);
 
     const items = [
@@ -139,18 +143,19 @@ describe("nav layout", () => {
     const read = await app.request(
       `/api/nav-layout?organizationId=${owner.organization.id}`,
     );
-    expect(await read.json()).toEqual({ me: null, teams: { [team.id]: items } });
+    expect(await read.json()).toEqual({
+      me: null,
+      teams: { [team.id]: items },
+    });
 
     // Someone outside the team does not see it.
     const outsider = await createOrganizationMember();
-    await db
-      .insert(schema.organizationMemberTable)
-      .values({
-        organizationId: owner.organization.id,
-        userId: outsider.user.id,
-        role: "member",
-        joinedAt: new Date(),
-      });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId: owner.organization.id,
+      userId: outsider.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
     mockAuthenticatedSession(outsider.user);
     const otherRead = await app.request(
       `/api/nav-layout?organizationId=${owner.organization.id}`,
@@ -161,14 +166,12 @@ describe("nav layout", () => {
   it("refuses a non-admin on a team layout", async () => {
     const team = await createTeam(owner.organization.id);
     const { user: member } = await createOrganizationMember();
-    await db
-      .insert(schema.organizationMemberTable)
-      .values({
-        organizationId: owner.organization.id,
-        userId: member.id,
-        role: "member",
-        joinedAt: new Date(),
-      });
+    await db.insert(schema.organizationMemberTable).values({
+      organizationId: owner.organization.id,
+      userId: member.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
     mockAuthenticatedSession(member);
     const response = await app.request(
       `/api/nav-layout/team/${team.id}`,

@@ -1,11 +1,11 @@
 import * as v from "valibot";
 import {
   getNavLayoutsEffect,
+  type NavLayoutItem,
   saveTeamNavLayoutEffect,
   saveUserNavLayoutEffect,
   TEAM_NAV_KEYS,
   USER_NAV_KEYS,
-  type NavLayoutItem,
 } from "../../nav-layout/nav-layout";
 import type { GroupSpec } from "./group-factory";
 import type { WireEndpointConfig } from "./wire-executor";

@@ -95,7 +95,10 @@ vi.mock("@/components/recent-pages-dialog", () => ({
 }));
 const layoutState = vi.hoisted(() => ({
   layouts: undefined as
-    | { me: Array<{ key: string; hidden: boolean }> | null; teams: Record<string, Array<{ key: string; hidden: boolean }>> }
+    | {
+        me: Array<{ key: string; hidden: boolean }> | null;
+        teams: Record<string, Array<{ key: string; hidden: boolean }>>;
+      }
     | undefined,
 }));
 vi.mock("@/components/sidebar/use-nav-layout", () => ({
@@ -228,9 +231,9 @@ describe("NavMain compact personal group", () => {
     const labels = screen
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
-    expect(
-      labels.indexOf("navigation:sidebar.recent"),
-    ).toBeGreaterThanOrEqual(0);
+    expect(labels.indexOf("navigation:sidebar.recent")).toBeGreaterThanOrEqual(
+      0,
+    );
     expect(labels.indexOf("navigation:sidebar.myTasks")).toBeGreaterThan(
       labels.indexOf("navigation:sidebar.recent"),
     );

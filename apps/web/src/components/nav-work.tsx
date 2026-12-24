@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { Box, ChartNoAxesColumn, Flag, House } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { NavSection } from "@/components/sidebar/nav-section";
 import {
-  HOME_NAV_KEYS,
   applyNavLayout,
+  HOME_NAV_KEYS,
   mergeNavLayout,
 } from "@/components/sidebar/nav-layout";
+import { NavSection } from "@/components/sidebar/nav-section";
 import { useNavLayouts } from "@/components/sidebar/use-nav-layout";
 import {
   SidebarMenu,

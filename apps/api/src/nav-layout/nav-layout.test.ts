@@ -86,9 +86,7 @@ describe("nav layout cores", () => {
 
   it("saves a personal layout", async () => {
     state.set(fakeDb({ returningRows: [{ items }] }));
-    const result = await run(
-      saveUserNavLayoutEffect("u-1", "org-1", items),
-    );
+    const result = await run(saveUserNavLayoutEffect("u-1", "org-1", items));
     expect(result).toEqual(items);
   });
 

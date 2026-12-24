@@ -41,7 +41,6 @@ import {
   telegramIntegrationSpec,
 } from "./effect/http/group-specs-b1-integrations";
 import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
-import { navLayoutSpec } from "./effect/http/group-specs-d1-nav-layout";
 import { projectSpec } from "./effect/http/group-specs-c1-project";
 import { repoSpec } from "./effect/http/group-specs-c2-repo";
 import {
@@ -63,6 +62,7 @@ import {
   resourceGrantSpec,
   teamSpec,
 } from "./effect/http/group-specs-c5-small";
+import { navLayoutSpec } from "./effect/http/group-specs-d1-nav-layout";
 import {
   columnWireHandler,
   isCancelled,

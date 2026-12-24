@@ -4485,7 +4485,9 @@ const OVERLAY_STATES = [
         headers: { Origin: BASE },
       });
       if (!saved.ok())
-        throw new Error(`save nav layout: ${saved.status()} ${await saved.text()}`);
+        throw new Error(
+          `save nav layout: ${saved.status()} ${await saved.text()}`,
+        );
       await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
       await p.waitForTimeout(1200);
       const group = p.locator('[data-slot="sidebar-group"]').first();
@@ -4496,7 +4498,10 @@ const OVERLAY_STATES = [
       const names = await group
         .getByRole("button")
         .evaluateAll((els) =>
-          els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""),
+          els.map(
+            (el) =>
+              el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "",
+          ),
         );
       const recent = names.findIndex((name) => /^Recent/.test(name));
       const tickets = names.findIndex((name) => /^My Tickets/.test(name));

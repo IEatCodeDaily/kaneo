@@ -2783,9 +2783,7 @@ export const navLayoutTable = pgTable(
     items: jsonb("items")
       .$type<Array<{ key: string; hidden: boolean }>>()
       .notNull(),
-    createdAt: timestamp("created_at", { mode: "date" })
-      .defaultNow()
-      .notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
       .$onUpdate(() => new Date())

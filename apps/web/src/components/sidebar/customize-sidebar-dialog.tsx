@@ -33,12 +33,12 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/cn";
 import {
   HOME_NAV_KEYS,
-  NAV_ITEM_META,
-  TEAM_NAV_KEYS,
   mergeNavLayout,
+  NAV_ITEM_META,
   type NavItem,
+  TEAM_NAV_KEYS,
 } from "./nav-layout";
-import { useNavLayouts, useNavLayoutStore } from "./use-nav-layout";
+import { useNavLayoutStore, useNavLayouts } from "./use-nav-layout";
 
 /**
  * The Customize Home dialog (KFL-444), after Circle's customize window: one
@@ -60,8 +60,14 @@ function SortableRow({
 }) {
   const { t } = useTranslation();
   const meta = NAV_ITEM_META[item.key];
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: item.key });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: item.key });
   if (!meta) return null;
   const label = t(meta.labelKey);
   const Icon = meta.icon;
@@ -124,12 +130,11 @@ export function CustomizeSidebarDialog({
   const error = useNavLayoutStore((state) => state.error);
   const clearError = useNavLayoutStore((state) => state.clearError);
 
-  const defaultKeys =
-    scope.kind === "me" ? HOME_NAV_KEYS : TEAM_NAV_KEYS;
+  const defaultKeys = scope.kind === "me" ? HOME_NAV_KEYS : TEAM_NAV_KEYS;
   const saved =
     scope.kind === "me"
       ? layouts?.me
-      : layouts?.teams?.[scope.teamId] ?? null;
+      : (layouts?.teams?.[scope.teamId] ?? null);
   const items = mergeNavLayout(defaultKeys, saved);
 
   const save = (next: NavItem[]) => {
