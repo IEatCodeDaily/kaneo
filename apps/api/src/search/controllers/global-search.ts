@@ -1,5 +1,20 @@
 import { parseSearchQuery, rankSearchItems } from "@kaneo/search";
-import { and, desc, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  not,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { Effect } from "effect";
 import {
   activityTable,
@@ -72,6 +87,8 @@ type SearchResult = {
   itemNumber?: number;
   state?: string;
   url?: string;
+  labels?: { name: string; color: string }[];
+  assignee?: { id: string; name: string; image: string | null } | null;
 };
 
 function toDisplayCase(value: string) {
@@ -203,11 +220,11 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
   }
 
   const results: SearchResult[] = [];
+  const assigneeImages = new Map<string, string | null>();
   const parsed = parseSearchQuery(query);
   if (!parsed.enabled)
     return { results: [], totalCount: 0, searchQuery: query };
   const candidateLimit = Math.min(limit * 3, 50);
-  const { filters } = parsed;
 
   const organizationFilter = organizationId
     ? and(
@@ -224,38 +241,87 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
     : inArray(repoTable.organizationId, accessibleOrganizationIds);
 
   const searchedNumber = parsed.key?.number;
+  const { filters, exclude, dates } = parsed;
+  const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+  /* Scalar fields (one value per ticket) OR the values of one filter;
+     labels keep today's AND: a ticket carries every listed label. */
+  const boardCondition = (slug: string) =>
+    ilike(boardTable.slug, escapeLike(slug));
+  const statusCondition = (status: string) =>
+    sql`exists (select 1 from "column" c where c.board_id = ${taskTable.boardId} and c.slug = ${taskTable.status} and (lower(c.slug) = ${status} or lower(c.name) = ${status}))`;
+  const isCondition = (state: string) =>
+    sql`exists (select 1 from "column" c where c.board_id = ${taskTable.boardId} and c.slug = ${taskTable.status} and ${state === "done" ? sql`c.status_type = 'completed'` : sql`c.is_final = ${state === "closed"}`})`;
+  const assigneeCondition = (name: string) =>
+    name === "me"
+      ? eq(taskTable.userId, resolvedUserId as string)
+      : name === "none"
+        ? isNull(taskTable.userId)
+        : sql`exists (select 1 from "user" u where u.id = ${taskTable.userId} and lower(u.name) = ${name})`;
+  const labelCondition = (name: string) =>
+    sql`exists (select 1 from ${labelTable} where ${labelTable.taskId} = ${taskTable.id} and lower(${labelTable.name}) = ${name})`;
+  const dateCondition = (
+    column: typeof taskTable.updatedAt,
+    range: { op: "<" | ">"; days: number },
+  ) => {
+    const cutoff = new Date(Date.now() - range.days * 86_400_000);
+    return range.op === "<" ? gte(column, cutoff) : lt(column, cutoff);
+  };
   const taskFilters = and(
-    ...(filters.board ?? []).map((slug) =>
-      ilike(boardTable.slug, slug.replace(/[\\%_]/g, "\\$&")),
+    ...(filters.board?.length
+      ? [or(...filters.board.map(boardCondition))]
+      : []),
+    ...(filters.status?.length
+      ? [or(...filters.status.map(statusCondition))]
+      : []),
+    ...(filters.is?.length ? [or(...filters.is.map(isCondition))] : []),
+    ...(filters.assignee?.length
+      ? [or(...filters.assignee.map(assigneeCondition))]
+      : []),
+    ...(filters.priority?.length
+      ? [inArray(taskTable.priority, filters.priority)]
+      : []),
+    ...(filters.label ?? []).map(labelCondition),
+    ...(dates.updated ? [dateCondition(taskTable.updatedAt, dates.updated)] : []),
+    ...(dates.created ? [dateCondition(taskTable.createdAt, dates.created)] : []),
+    // Exclusions: none of the listed values. Nullable columns keep NULL rows
+    // (an unassigned ticket is not excluded by -assignee:me).
+    ...(exclude.board ?? []).map((slug) => not(boardCondition(slug))),
+    ...(exclude.status?.length
+      ? [not(or(...exclude.status.map(statusCondition)))]
+      : []),
+    ...(exclude.is?.length ? [not(or(...exclude.is.map(isCondition)))] : []),
+    ...(exclude.assignee ?? []).map((name) =>
+      name === "none"
+        ? isNotNull(taskTable.userId)
+        : name === "me"
+          ? or(isNull(taskTable.userId), ne(taskTable.userId, resolvedUserId))
+          : not(assigneeCondition(name)),
     ),
-    ...(filters.status ?? []).map(
-      (status) =>
-        sql`exists (select 1 from "column" c where c.board_id = ${taskTable.boardId} and c.slug = ${taskTable.status} and (lower(c.slug) = ${status} or lower(c.name) = ${status}))`,
-    ),
-    ...(filters.is ?? []).map(
-      (state) =>
-        sql`exists (select 1 from "column" c where c.board_id = ${taskTable.boardId} and c.slug = ${taskTable.status} and ${state === "done" ? sql`c.status_type = 'completed'` : sql`c.is_final = ${state === "closed"}`})`,
-    ),
-    ...(filters.assignee ?? []).map((name) =>
-      name === "me"
-        ? eq(taskTable.userId, resolvedUserId)
-        : sql`exists (select 1 from "user" u where u.id = ${taskTable.userId} and lower(u.name) = ${name})`,
-    ),
-    ...(filters.priority ?? []).map((priority) =>
-      eq(taskTable.priority, priority),
-    ),
-    ...(filters.label ?? []).map(
-      (name) =>
-        sql`exists (select 1 from ${labelTable} where ${labelTable.taskId} = ${taskTable.id} and lower(${labelTable.name}) = ${name})`,
-    ),
+    ...(exclude.priority?.length
+      ? [
+          or(
+            isNull(taskTable.priority),
+            notInArray(taskTable.priority, exclude.priority),
+          ),
+        ]
+      : []),
+    ...(exclude.label ?? []).map((name) => not(labelCondition(name))),
   );
   const taskOnly = !!(
     filters.status ||
     filters.assignee ||
     filters.priority ||
-    filters.label
+    filters.label ||
+    exclude.status ||
+    exclude.assignee ||
+    exclude.priority ||
+    exclude.label ||
+    dates.updated ||
+    dates.created
   );
-  const allows = (kind: string) => !filters.type || filters.type.includes(kind);
+  const excludedTypes = new Set(exclude.type ?? []);
+  const allows = (kind: string) =>
+    (!filters.type || filters.type.includes(kind)) && !excludedTypes.has(kind);
   const commentTypeRequested = filters.type?.includes("comment") ?? false;
   const activityTypeRequested = filters.type?.includes("activity") ?? false;
   const boardScope = filters.board || boardId;
@@ -293,6 +359,7 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
           organizationName: organizationTable.name,
           userId: taskTable.userId,
           userName: userTable.name,
+          assigneeImage: userTable.image,
           createdAt: taskTable.createdAt,
           taskNumber: taskTable.number,
           priority: taskTable.priority,
@@ -333,6 +400,7 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
     );
 
     for (const task of tasks) {
+      assigneeImages.set(task.id, task.assigneeImage ?? null);
       results.push({
         id: task.id,
         type: "task",
@@ -397,6 +465,9 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
             boardId ? eq(boardTable.id, boardId) : undefined,
             ...(filters.board ?? []).map((slug) =>
               eq(sql`lower(${boardTable.slug})`, slug),
+            ),
+            ...(exclude.board ?? []).map((slug) =>
+              not(eq(sql`lower(${boardTable.slug})`, slug)),
             ),
           ),
         )
@@ -676,8 +747,17 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
           and(
             repoOrganizationFilter,
             issueSearch.match,
-            ...(filters.is ?? []).map((state) =>
-              eq(repoIssueTable.state, state === "open" ? "open" : "closed"),
+            ...(filters.is?.length
+              ? [
+                  or(
+                    ...filters.is.map((state) =>
+                      eq(repoIssueTable.state, state === "open" ? "open" : "closed"),
+                    ),
+                  ),
+                ]
+              : []),
+            ...(exclude.is ?? []).map((state) =>
+              ne(repoIssueTable.state, state === "open" ? "open" : "closed"),
             ),
           ),
         )
@@ -754,8 +834,20 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
           and(
             repoOrganizationFilter,
             pullRequestSearch.match,
-            ...(filters.is ?? []).map((state) =>
-              eq(
+            ...(filters.is?.length
+              ? [
+                  or(
+                    ...filters.is.map((state) =>
+                      eq(
+                        repoPullRequestTable.state,
+                        state === "open" ? "open" : "closed",
+                      ),
+                    ),
+                  ),
+                ]
+              : []),
+            ...(exclude.is ?? []).map((state) =>
+              ne(
                 repoPullRequestTable.state,
                 state === "open" ? "open" : "closed",
               ),
@@ -860,6 +952,41 @@ export const globalSearchEffect = Effect.fn("search.global")(function* (
   const finalResults = rankedResults
     .slice(0, limit)
     .map(({ keywords: _keywords, ...result }) => result);
+
+  // Labels load for the returned tickets only, in one query (query plan).
+  const returnedTaskIds = finalResults
+    .filter((result) => result.type === "task")
+    .map((result) => result.id);
+  if (returnedTaskIds.length > 0) {
+    const labelsByTask = new Map<string, { name: string; color: string }[]>();
+    const labelRows = yield* database.query((db) =>
+      db
+        .select({
+          taskId: labelTable.taskId,
+          name: labelTable.name,
+          color: labelTable.color,
+        })
+        .from(labelTable)
+        .where(inArray(labelTable.taskId, returnedTaskIds)),
+    );
+    for (const row of labelRows) {
+      if (!row.taskId) continue;
+      const list = labelsByTask.get(row.taskId) ?? [];
+      list.push({ name: row.name, color: row.color });
+      labelsByTask.set(row.taskId, list);
+    }
+    for (const result of finalResults) {
+      if (result.type !== "task") continue;
+      result.labels = labelsByTask.get(result.id) ?? [];
+      result.assignee = result.userId
+        ? {
+            id: result.userId,
+            name: result.userName ?? "",
+            image: assigneeImages.get(result.id) ?? null,
+          }
+        : null;
+    }
+  }
 
   return {
     results: finalResults,

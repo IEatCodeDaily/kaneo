@@ -43,6 +43,18 @@ const searchResultSchema = v.object({
   itemNumber: v.optional(v.number()),
   state: v.optional(v.string()),
   url: v.optional(v.string()),
+  labels: v.optional(
+    v.array(v.object({ name: v.string(), color: v.string() })),
+  ),
+  assignee: v.optional(
+    v.nullable(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        image: v.nullable(v.string()),
+      }),
+    ),
+  ),
 });
 
 const searchResponseSchema = v.object({
