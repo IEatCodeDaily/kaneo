@@ -1,3 +1,4 @@
+import { parseSearchQuery } from "@kaneo/search";
 import { describe, expect, it } from "vitest";
 import {
   appendToken,
@@ -58,6 +59,12 @@ describe("parseQueryTokens", () => {
     const [token] = parseQueryTokens("label:");
     expect(token.kind).toBe("text");
   });
+  it.each(["is:maybe", "updated:soon", "-updated:<7d"])(
+    "treats %s as text, like the server",
+    (query) => {
+      expect(parseQueryTokens(query)[0].kind).toBe("text");
+    },
+  );
   it("reads date filters with their operator in the value", () => {
     const [token] = parseQueryTokens("updated:<7d");
     expect(token).toMatchObject({
@@ -86,9 +93,14 @@ describe("quoteFilterValue", () => {
   it("leaves plain values alone", () => {
     expect(quoteFilterValue("urgent")).toBe("urgent");
   });
-  it("quotes and strips inner quotes", () => {
-    expect(quoteFilterValue('Ayu "A" Saraswati')).toBe('"Ayu A Saraswati"');
-  });
+  it.each(["O'Brien", 'Ayu "A" Saraswati', "a, b"])(
+    "keeps %s one value for the server",
+    (name) => {
+      const parsed = parseSearchQuery(formatFilterToken("assignee", [name]));
+      expect(parsed.filters.assignee).toEqual([name.toLowerCase()]);
+      expect(parsed.text).toBe("");
+    },
+  );
 });
 
 describe("updateTokenAt", () => {

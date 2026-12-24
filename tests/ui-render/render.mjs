@@ -296,52 +296,28 @@ async function seed(api) {
     permissions: { board: ["read"] },
   });
 
-  // KFL-445: saved searches for the Search side panel (one per scope). The
-  // endpoint lands with feat/search-api; until that merges the panel stays
-  // empty and the page still renders (empty sections are hidden).
-  let savedSearchesSeeded = false;
-  try {
-    await post("/saved-search", {
-      organizationId: org.id,
-      name: "My open bugs",
-      query: "is:open label:bug",
-      scope: "me",
-    });
-    await post("/saved-search", {
-      organizationId: org.id,
+  // KFL-445: saved searches for the Search side panel, one per scope.
+  for (const saved of [
+    { name: "My open bugs", query: "is:open label:bug", scope: "me" },
+    {
       name: "Changed this week",
       query: "updated:<7d",
       scope: "team",
       teamId: team.id,
-    });
-    await post("/saved-search", {
-      organizationId: org.id,
+    },
+    {
       name: "Urgent everywhere",
       query: "is:open priority:urgent",
       scope: "organization",
-    });
-    savedSearchesSeeded = true;
-  } catch (error) {
-    console.log(
-      `saved-search seeding skipped (feat/search-api not merged?): ${String(error).slice(0, 120)}`,
-    );
-  }
+    },
+  ])
+    await post("/saved-search", { organizationId: org.id, ...saved });
 
   // Work: initiatives with projects, milestones, tickets and updates, so the
   // Work pages render with overdue, due, finished and unreported work in them.
   // Dates are relative to today, so the pictures mean the same on any day.
   const work = await seedWork(api, post, org, user, board);
-  return {
-    org,
-    board,
-    tbl,
-    tasks,
-    invoices,
-    customers,
-    team,
-    work,
-    savedSearchesSeeded,
-  };
+  return { org, board, tbl, tasks, invoices, customers, team, work };
 }
 
 async function seedWork(api, post, org, user, board) {
@@ -586,16 +562,7 @@ const api = await request.newContext();
 const SEED_AT = Date.now();
 const freezeClock = (ctx) =>
   ctx.clock.setFixedTime(new Date(SEED_AT + 120_000));
-const {
-  org,
-  board,
-  tbl,
-  tasks,
-  invoices,
-  customers,
-  work,
-  savedSearchesSeeded,
-} = await seed(api);
+const { org, board, tbl, tasks, invoices, customers, work } = await seed(api);
 const state = await api.storageState();
 const slug = org.slug;
 let pages = {
@@ -1683,7 +1650,7 @@ for (const [theme, tag, viewport, scale] of [
     if (name === "table" && tag === "desktop" && !/\bKFL-\d+\b/.test(text))
       fails.push("ticket column rendered no KFL-n chip");
     // Search page (KFL-445): chips from the query, a count, result rows, and
-    // the side panel's saved searches (seeded when feat/search-api is in).
+    // the side panel's saved searches.
     if (name === "search") {
       const probe = await page.evaluate(() => ({
         chips: document.querySelectorAll('[data-testid^="filter-chip-"]')
@@ -1703,7 +1670,7 @@ for (const [theme, tag, viewport, scale] of [
       if (probe.rows < 1) fails.push("search drew no result rows");
       if (tag === "desktop" && probe.saved !== 1)
         fails.push("Search side panel missing (New search row)");
-      if (tag === "desktop" && savedSearchesSeeded && !probe.panel)
+      if (tag === "desktop" && !probe.panel)
         fails.push("seeded saved searches missing from the side panel");
     }
     if (name === "search-empty" && !text.includes("Search tickets"))
@@ -2078,6 +2045,10 @@ for (const [shot, prefs, act] of [
 // dark and light on a desktop and dark on a phone. The query in `pages.search`
 // puts two chips under the box; the value menu opens on the priority one.
 if (pages.search) {
+  const expectQuery = async (page, want) => {
+    const got = new URL(page.url()).searchParams.get("q");
+    if (got !== want) throw new Error(`URL holds "${got}", want "${want}"`);
+  };
   for (const [tag, theme, viewport] of [
     ["desktop-dark", "dark", { width: 1440, height: 900 }],
     ["desktop-light", "light", { width: 1440, height: 900 }],
@@ -2088,7 +2059,13 @@ if (pages.search) {
         "search-filter-menu",
         async (page) => {
           await page.getByRole("button", { name: "high", exact: true }).click();
-          await page.getByRole("menuitemcheckbox", { name: "High" }).waitFor();
+          // The edit must outlive the typing delay, with the menu still open.
+          await page.getByRole("menuitemcheckbox", { name: "Urgent" }).click();
+          await page.waitForTimeout(800);
+          await expectQuery(page, "is:open priority:high,urgent");
+          await page
+            .getByRole("menuitemcheckbox", { name: "Urgent", checked: true })
+            .waitFor();
         },
       ],
       [
@@ -2099,11 +2076,36 @@ if (pages.search) {
           await page.getByRole("radio", { name: /Platform/ }).waitFor();
         },
       ],
+      [
+        // Type a query, save it for yourself, open another saved search.
+        "search-saved",
+        async (page) => {
+          const query = `is:open -label:${tag}`;
+          await page.getByRole("textbox", { name: "Search query" }).fill(query);
+          await page.waitForTimeout(800);
+          await expectQuery(page, query);
+          await page.getByRole("button", { name: "Save search" }).click();
+          await page.getByRole("textbox", { name: "Name" }).fill(`Not ${tag}`);
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await page
+            .getByRole("button", { name: "Save search" })
+            .waitFor({ state: "detached" });
+          if (tag.startsWith("phone")) return;
+          await page
+            .getByRole("button", { name: `Not ${tag}`, exact: true })
+            .waitFor();
+          await page
+            .getByRole("button", { name: "My open bugs", exact: true })
+            .click();
+          await page.waitForTimeout(800);
+          await expectQuery(page, "is:open label:bug");
+        },
+      ],
     ]) {
       const ctx = await browser.newContext({
         viewport,
-        deviceScaleFactor: tag === "phone" ? 2 : 1,
-        hasTouch: tag === "phone",
+        deviceScaleFactor: tag.startsWith("phone") ? 2 : 1,
+        hasTouch: tag.startsWith("phone"),
         storageState: state,
         reducedMotion: "reduce",
         colorScheme: theme,

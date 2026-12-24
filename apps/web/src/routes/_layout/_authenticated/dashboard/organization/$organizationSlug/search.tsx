@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Loader2, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import OrganizationLayout from "@/components/common/organization-layout";
 import PageTitle from "@/components/page-title";
 import { FilterChips } from "@/components/search-page/filter-chips";
 import { SaveSearchForm } from "@/components/search-page/save-search-form";
+import { useQueryBox } from "@/components/search-page/use-query-box";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,12 +19,12 @@ import {
 } from "@/components/ui/popover";
 import { resolveLabelColor } from "@/constants/label-colors";
 import {
+  RESULT_LIMIT,
   type SearchPageTicket,
   searchTickets,
 } from "@/fetchers/search/search-page";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import { useSavedSearches } from "@/hooks/queries/search/use-saved-searches";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getAvatarTone } from "@/lib/avatar-tone";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityIcon } from "@/lib/priority";
@@ -49,22 +50,10 @@ function SearchPage() {
   const organizationId = organization?.id ?? "";
   const { q } = Route.useSearch();
   const navigate = useNavigate();
-  const [input, setInput] = useState(q);
+  const { input, type, commit } = useQueryBox(q, (next, replace) =>
+    navigate({ to: ".", search: { q: next }, replace }),
+  );
   const [saveOpen, setSaveOpen] = useState(false);
-
-  // URL → box (saved-search rows, Back); box → URL while typing (replace).
-  useEffect(() => setInput(q), [q]);
-  const debounced = useDebouncedValue(input, 300);
-  useEffect(() => {
-    if (debounced !== q)
-      navigate({ to: ".", search: { q: debounced }, replace: true });
-  }, [debounced, q, navigate]);
-
-  /** A discrete edit (chip, clear): one history entry. */
-  const commit = (next: string) => {
-    setInput(next);
-    navigate({ to: ".", search: { q: next } });
-  };
 
   const trimmed = q.trim();
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
@@ -79,7 +68,6 @@ function SearchPage() {
   const results = (data?.results ?? []).filter(
     (result) => result.type === "task",
   );
-  const totalCount = data?.totalCount ?? results.length;
   const alreadySaved = (savedSearches ?? []).some(
     (search) => search.query.trim() === trimmed,
   );
@@ -112,7 +100,7 @@ function SearchPage() {
                   aria-label={t("organization:search.boxAriaLabel")}
                   autoFocus
                   className="pl-9"
-                  onChange={(event) => setInput(event.target.value)}
+                  onChange={(event) => type(event.target.value)}
                   placeholder={t("organization:search.placeholder")}
                   spellCheck={false}
                   value={input}
@@ -152,17 +140,17 @@ function SearchPage() {
               <FilterChips
                 onCommit={commit}
                 organizationId={organizationId}
-                query={q}
+                query={input}
               />
             </div>
           </div>
           {trimmed && data && (
             <div className="flex h-8 items-center justify-between px-3 text-muted-foreground text-xs">
               <span data-testid="search-count">
-                {results.length < totalCount
+                {/* The server stops at the limit too: it cannot say how many more. */}
+                {results.length >= RESULT_LIMIT
                   ? t("organization:search.resultsOverflow", {
-                      shown: results.length,
-                      count: totalCount,
+                      count: results.length,
                     })
                   : t("organization:search.resultsCount", {
                       count: results.length,

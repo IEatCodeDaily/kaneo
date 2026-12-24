@@ -1,3 +1,5 @@
+import { formatSearchToken, parseSearchQuery } from "@kaneo/search";
+
 /**
  * Token-level model of the search box text for the search page (KFL-445).
  *
@@ -75,6 +77,8 @@ export function parseFilterToken(
   if (!match) return null;
   const name = match[2].toLowerCase() as FilterTokenName;
   if (!FILTER_TOKEN_NAMES.includes(name)) return null;
+  // The server reads `is:maybe` or `-updated:<7d` as words, so no chip.
+  if (parseSearchQuery(raw).text) return null;
   const values = splitValues(match[3]);
   if (values.length === 0) return null;
   return {
@@ -94,10 +98,9 @@ export function parseQueryTokens(query: string): QueryToken[] {
   });
 }
 
-/** A value with whitespace or a comma needs quotes to stay one value. */
+/** A value the parser would split (space, comma, quote) gets quotes. */
 export function quoteFilterValue(value: string): string {
-  if (!/[\s,]/.test(value)) return value;
-  return `"${value.replace(/["\\]/g, "")}"`;
+  return formatSearchToken("", value).slice(1);
 }
 
 export function formatFilterToken(

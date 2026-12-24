@@ -12953,6 +12953,9 @@
             "opIsAnyOf": {
               "type": "string"
             },
+            "opIsAllOf": {
+              "type": "string"
+            },
             "opIn": {
               "type": "string"
             },
@@ -13060,6 +13063,7 @@
             "opIs",
             "opIsNot",
             "opIsAnyOf",
+            "opIsAllOf",
             "opIn",
             "opToggle",
             "removeFilter",

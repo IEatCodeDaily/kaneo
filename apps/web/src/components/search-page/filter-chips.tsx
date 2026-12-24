@@ -15,6 +15,7 @@ import {
   MenuRadioItem,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { resolveLabelColor } from "@/constants/label-colors";
 import useGetBoards from "@/hooks/queries/board/use-get-boards";
 import useGetLabelsByOrganization from "@/hooks/queries/label/use-get-labels-by-organization";
 import { useGetActiveOrganizationMembers } from "@/hooks/queries/organization-members/use-get-active-organization-members";
@@ -83,11 +84,19 @@ function useValueOptions(organizationId: string) {
         value: (board as { slug?: string }).slug ?? board.name,
         label: board.name,
       })),
-      label: (labels ?? []).map((label) => ({
-        value: label.name,
-        label: label.name,
-        color: label.color,
-      })),
+      // Labels are stored per ticket: one row for each name.
+      label: [
+        ...new Map(
+          (labels ?? []).map((label) => [
+            label.name.toLowerCase(),
+            {
+              value: label.name,
+              label: label.name,
+              color: resolveLabelColor(label.color),
+            },
+          ]),
+        ).values(),
+      ],
       updated: dateOptions,
       created: dateOptions,
     };
@@ -121,11 +130,13 @@ function ValueMenuItems({
   values,
   options,
   onToggle,
+  closeOnClick,
 }: {
   name: string;
   values: string[];
   options: ValueOption[];
   onToggle: (value: string) => void;
+  closeOnClick?: boolean;
 }) {
   const isDate = DATE_TOKEN_NAMES.includes(name as "updated" | "created");
   if (isDate) {
@@ -148,6 +159,7 @@ function ValueMenuItems({
       {options.map((option) => (
         <MenuCheckboxItem
           checked={values.includes(option.value)}
+          closeOnClick={closeOnClick}
           key={option.value}
           onCheckedChange={() => onToggle(option.value)}
         >
@@ -163,6 +175,16 @@ function ValueMenuItems({
       ))}
     </MenuGroup>
   );
+}
+
+/** Typed values the menu does not offer (`status:qa`) stay visible in it. */
+function withTyped(options: ValueOption[], values: string[]): ValueOption[] {
+  return [
+    ...options,
+    ...values
+      .filter((value) => !options.some((option) => option.value === value))
+      .map((value) => ({ value, label: value })),
+  ];
 }
 
 export function FilterChips({
@@ -215,7 +237,7 @@ export function FilterChips({
           <span
             className="inline-flex h-6 items-stretch overflow-hidden rounded-md border border-border text-xs text-muted-foreground"
             data-testid={`filter-chip-${chip.index}`}
-            key={`${chip.index}-${chip.raw}`}
+            key={`${chip.index}-${chip.name}`}
           >
             <span className="flex items-center px-1.5">
               {t(CHIP_NAME_KEYS[chip.name] ?? chip.name)}
@@ -248,7 +270,12 @@ export function FilterChips({
                   {chip.negated
                     ? t("organization:search.opIsNot")
                     : chip.values.length > 1
-                      ? t("organization:search.opIsAnyOf")
+                      ? t(
+                          // A ticket must carry every listed label.
+                          chip.name === "label"
+                            ? "organization:search.opIsAllOf"
+                            : "organization:search.opIsAnyOf",
+                        )
                       : t("organization:search.opIs")}
                 </span>
               </Button>
@@ -269,7 +296,7 @@ export function FilterChips({
                 <ValueMenuItems
                   name={chip.name}
                   onToggle={(value) => toggleValue(chip, value)}
-                  options={options[chip.name] ?? []}
+                  options={withTyped(options[chip.name] ?? [], chip.values)}
                   values={chip.values}
                 />
               </MenuPopup>
@@ -300,6 +327,7 @@ export function FilterChips({
                 <DropdownMenuSubTrigger>{t(labelKey)}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <ValueMenuItems
+                    closeOnClick
                     name={name}
                     onToggle={(value) =>
                       onCommit(

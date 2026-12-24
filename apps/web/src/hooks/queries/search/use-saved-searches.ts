@@ -45,9 +45,8 @@ export function useUpdateSavedSearch(organizationId: string) {
     ({
       id,
       ...values
-    }: { id: string } & Partial<
-      Pick<SavedSearch, "name" | "query" | "scope" | "teamId">
-    >) => updateSavedSearch(id, values),
+    }: { id: string } & Partial<Omit<SavedSearchInput, "organizationId">>) =>
+      updateSavedSearch(id, values),
   );
 }
 

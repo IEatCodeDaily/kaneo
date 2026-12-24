@@ -51,8 +51,10 @@ export function SaveSearchForm({
     scope === nextScope && (nextScope !== "team" || teamId === nextTeamId);
 
   const submit = async () => {
+    if (pending) return;
     const trimmed = name.trim() || t("organization:search.untitled");
-    const sharedTeamId = scope === "team" ? teamId : null;
+    // The server takes no teamId, not even null, outside team scope.
+    const sharedTeamId = scope === "team" && teamId ? teamId : undefined;
     if (scope === "team" && !sharedTeamId) return;
     try {
       if (initial) {

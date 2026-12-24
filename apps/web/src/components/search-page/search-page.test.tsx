@@ -40,6 +40,15 @@ vi.mock("@/hooks/queries/label/use-get-labels-by-organization", () => ({
         organizationId: "org-1",
         createdAt: "",
       },
+      {
+        id: "l2",
+        name: "bug",
+        color: "#f00",
+        source: "kaneo",
+        taskId: "t2",
+        organizationId: "org-1",
+        createdAt: "",
+      },
     ],
   }),
 }));
@@ -162,6 +171,36 @@ describe("FilterChips", () => {
     expect(onCommit).toHaveBeenCalledWith("pump");
   });
 
+  it("lists a label once, however many tickets carry it", async () => {
+    render(
+      <FilterChips
+        onCommit={vi.fn()}
+        organizationId="org-1"
+        query="label:bug"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "bug" }));
+    expect(
+      await screen.findAllByRole("menuitemcheckbox", { hidden: true }),
+    ).toHaveLength(1);
+  });
+
+  it("says that several labels must all match", () => {
+    render(
+      <FilterChips
+        onCommit={vi.fn()}
+        organizationId="org-1"
+        query="label:bug,site priority:high,low"
+      />,
+    );
+    expect(
+      screen.getByText("organization:search.opIsAllOf"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("organization:search.opIsAnyOf"),
+    ).toBeInTheDocument();
+  });
+
   it("adds a filter through the + Filter menu", async () => {
     const onCommit = vi.fn();
     render(
@@ -212,8 +251,11 @@ describe("SaveSearchForm", () => {
       name: "Open things",
       query: "is:open",
       scope: "me",
-      teamId: null,
     });
+    // The server rejects `teamId: null`; the key must not reach it.
+    expect(
+      JSON.parse(JSON.stringify(createSpy.mock.calls[0][0])),
+    ).not.toHaveProperty("teamId");
   });
 
   it("shares with a picked team", async () => {
@@ -262,7 +304,6 @@ describe("SaveSearchForm", () => {
       id: "s1",
       name: "Renamed",
       scope: "organization",
-      teamId: null,
     });
   });
 });

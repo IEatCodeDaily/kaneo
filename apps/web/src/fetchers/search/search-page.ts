@@ -2,7 +2,7 @@ import { getApiUrl } from "@/fetchers/get-api-url";
 
 /**
  * The search page's API surface (KFL-445): ticket results from the existing
- * `/search` endpoint, and the saved-search CRUD from `feat/search-api`.
+ * `/search` endpoint, and the saved-search CRUD.
  * Plain `fetch`, like the data-table fetcher — the page predates a typed
  * client for these routes.
  */
@@ -17,7 +17,6 @@ export type SearchPageTicket = {
   taskNumber?: number;
   priority?: string;
   status?: string;
-  /** New on feat/search-api; absent while that branch is not merged. */
   labels?: { name: string; color: string }[];
   assignee?: { id: string; name: string; image?: string | null } | null;
 };
@@ -44,7 +43,7 @@ export type SavedSearchInput = {
   name: string;
   query: string;
   scope: SavedSearchScope;
-  teamId?: string | null;
+  teamId?: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -92,7 +91,7 @@ export const createSavedSearch = (input: SavedSearchInput) =>
 
 export const updateSavedSearch = (
   id: string,
-  values: Partial<Pick<SavedSearch, "name" | "query" | "scope" | "teamId">>,
+  values: Partial<Omit<SavedSearchInput, "organizationId">>,
 ) =>
   request<SavedSearch>(`/saved-search/${encodeURIComponent(id)}`, {
     method: "PATCH",
