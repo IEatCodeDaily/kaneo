@@ -4,6 +4,7 @@ import DefaultAvatar from "@/components/avatar/default-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarTone } from "@/lib/avatar-tone";
 import { cn } from "@/lib/cn";
+import { isCompletedStatus } from "@/lib/due-date-status";
 import { getInitials } from "@/lib/get-initials";
 import { resolveAssignee } from "@/lib/resolve-assignee";
 import type Task from "@/types/task";
@@ -81,7 +82,11 @@ export function TaskAssigneeAvatar({
     <div
       aria-label={label}
       className={cn(
-        "flex items-center justify-center rounded-full border border-dashed border-warning-foreground text-warning-foreground",
+        "flex items-center justify-center rounded-full border border-dashed",
+        // Nobody has to pick up a finished ticket, so it does not warn.
+        isCompletedStatus(task.status)
+          ? "border-input text-muted-foreground"
+          : "border-warning-foreground text-warning-foreground",
         box,
         className,
       )}

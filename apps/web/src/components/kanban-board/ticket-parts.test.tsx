@@ -94,5 +94,17 @@ describe("ticket parts", () => {
     expect(none).toHaveClass("border-dashed");
     expect(none).not.toHaveTextContent("?");
     expect(none).toHaveAccessibleName("tasks:assignee.unassigned");
+    expect(none).toHaveClass("text-warning-foreground");
+  });
+
+  it("does not warn about a finished ticket nobody owns", () => {
+    render(
+      <TaskAssigneeAvatar
+        task={{ userId: null, status: "done" } as unknown as Task}
+      />,
+    );
+    const none = screen.getByTestId("task-assignee-unassigned");
+    expect(none).toHaveClass("border-dashed", "text-muted-foreground");
+    expect(none).not.toHaveClass("text-warning-foreground");
   });
 });

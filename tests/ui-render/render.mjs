@@ -95,6 +95,14 @@ async function seed(api) {
     taskId: tasks[1].id,
     organizationId: org.id,
   });
+  // KFL-448: one flagged ticket, so the board draws a flag.
+  const flagTypes = await (
+    await api.get(`${BASE}/api/flag/type/board/${board.id}`)
+  ).json();
+  await post(`/flag/task/${tasks[2].id}`, {
+    flagTypeId: flagTypes[0].id,
+    targetUserId: user.id,
+  });
   const tbl = await post(`/data-table/organization/${org.id}`, {
     name: "Pilot batch log",
   });
@@ -1640,6 +1648,11 @@ for (const [theme, tag, viewport, scale] of [
             };
           }),
         );
+        const flag = page
+          .locator("[data-column-id]")
+          .getByRole("img", { name: "Blocked: Flagged to Ayu Saraswati" });
+        if ((await flag.count()) !== 1)
+          fails.push("the flagged ticket shows no flag");
         const page_fill = "rgba(0, 0, 0, 0)";
         if (lanes.length < 4) fails.push(`only ${lanes.length} columns drawn`);
         for (const lane of lanes) {
