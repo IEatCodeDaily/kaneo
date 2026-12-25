@@ -19,7 +19,7 @@ export function ToolbarSearch({
   return (
     <div
       data-toolbar-search=""
-      className="flex h-7 w-28 @3xl/toolbar:w-50 min-w-0 shrink items-center gap-1.5 rounded-md border border-input bg-background px-2 focus-within:ring-2 focus-within:ring-ring"
+      className="flex h-7 w-28 @3xl/toolbar:w-50 min-w-0 shrink items-center gap-1.5 rounded-md px-2 focus-within:ring-2 focus-within:ring-ring"
     >
       <Search className="size-3.5 shrink-0 text-muted-foreground" />
       <Input

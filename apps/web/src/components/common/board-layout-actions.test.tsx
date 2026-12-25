@@ -84,9 +84,12 @@ vi.mock("@/components/common/header/mobile-board-nav", () => ({
 vi.mock("@/components/shared/modals/create-board-modal", () => ({
   default: () => null,
 }));
-vi.mock("@/components/shared/modals/create-task-modal", () => ({
-  default: ({ open }: { open: boolean }) =>
-    open ? <div data-testid="create-task-modal" /> : null,
+vi.mock("@/components/task/create-task-action", () => ({
+  default: ({ boardId, status }: { boardId: string; status?: string }) => (
+    <button data-status={status} type="button">
+      Create on {boardId}
+    </button>
+  ),
 }));
 vi.mock("@/components/board/board-properties-panel", () => ({
   default: ({ open }: { open: boolean }) =>
@@ -129,6 +132,28 @@ describe("BoardLayout shared actions", () => {
         screen.getByTestId("board-view-tabs").querySelectorAll("button"),
       ).map((button) => button.textContent),
     ).toEqual(expected);
+  });
+
+  it("offers Create ticket once, in the header, on every view", () => {
+    const view = (activeView: "calendar" | "backlog") => (
+      <BoardLayout
+        activeView={activeView}
+        boardId="board-1"
+        organizationId="org-1"
+      >
+        <div>View</div>
+      </BoardLayout>
+    );
+    const { rerender } = render(view("calendar"));
+    const create = screen.getByRole("button", { name: "Create on board-1" });
+    expect(screen.getByRole("banner")).toContainElement(create);
+    expect(create).not.toHaveAttribute("data-status");
+
+    // A ticket made from the backlog stays planned.
+    rerender(view("backlog"));
+    expect(
+      screen.getByRole("button", { name: "Create on board-1" }),
+    ).toHaveAttribute("data-status", "planned");
   });
 
   it("keeps Properties mounted and uses it as a pressed-state toggle", () => {

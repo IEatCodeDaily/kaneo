@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 const navigate = vi.fn();
 let showTaskNumbers = false;
+let showPriority = false;
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("react-i18next", () => ({
@@ -41,7 +42,7 @@ vi.mock("@/store/user-preferences", () => ({
   useUserPreferencesStore: (selector: (state: object) => unknown) =>
     selector({
       showAssignees: false,
-      showPriority: false,
+      showPriority,
       showDueDates: false,
       showLabels: false,
       showTaskNumbers,
@@ -55,6 +56,11 @@ vi.mock("./task-card-context-menu/task-card-context-menu-content", () => ({
   ),
 }));
 vi.mock("./task-labels", () => ({ default: () => null }));
+// Translations are not loaded here, so the real label would be undefined.
+vi.mock("@/lib/i18n/domain", async (original) => ({
+  ...(await original<typeof import("@/lib/i18n/domain")>()),
+  getPriorityLabel: (priority: string) => `Priority ${priority}`,
+}));
 
 const task = {
   id: "task-1",
@@ -70,6 +76,7 @@ describe("TaskCardContent", () => {
   beforeEach(() => {
     navigate.mockClear();
     showTaskNumbers = false;
+    showPriority = false;
     window.history.replaceState({}, "", "/dashboard");
   });
 
@@ -85,6 +92,76 @@ describe("TaskCardContent", () => {
     const milestone = screen.getByTestId("task-card-milestone");
     expect(milestone).toHaveTextContent("August launch");
     expect(milestone.parentElement).toHaveTextContent("KAN-253");
+  });
+
+  it("leads with the priority, then the ticket id, on one line", () => {
+    showTaskNumbers = true;
+    showPriority = true;
+    render(<TaskCardContent task={task} isDragging={false} />);
+
+    const priority = screen.getByTestId("task-card-priority");
+    const id = screen.getByText("KAN-253");
+    expect(priority.parentElement).toBe(id.parentElement);
+    expect(
+      priority.compareDocumentPosition(id) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(priority).toHaveAccessibleName("Priority medium");
+  });
+
+  it("shows a linked pull request once", () => {
+    render(
+      <TaskCardContent
+        task={
+          {
+            ...task,
+            externalLinks: [
+              {
+                id: "pr-1",
+                resourceType: "pull_request",
+                externalId: "41",
+                title: "Fix the pump",
+                url: "https://github.com/acme/app/pull/41",
+                metadata: {},
+              },
+            ],
+            // The same pull request, also known through the linked repository.
+            repoLinks: [
+              {
+                id: "rl-1",
+                itemType: "pull-requests",
+                number: 41,
+                title: "Fix the pump",
+                url: "https://github.com/acme/app/pull/41",
+                syncEnabled: true,
+              },
+            ],
+          } as unknown as Task
+        }
+        isDragging={false}
+      />,
+    );
+    expect(screen.getAllByText(/#41/)).toHaveLength(1);
+  });
+
+  it("lists several pull requests on tap, without opening the ticket", () => {
+    const pr = (id: string) => ({
+      id,
+      resourceType: "pull_request",
+      externalId: id,
+      title: `Change ${id}`,
+      url: `https://github.com/acme/app/pull/${id}`,
+      metadata: {},
+    });
+    render(
+      <TaskCardContent
+        task={{ ...task, externalLinks: [pr("41"), pr("42")] } as Task}
+        isDragging={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "tasks:pr.count" }));
+    expect(screen.getByText("Change 41")).toBeInTheDocument();
+    expect(screen.getByText("Change 42")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("opens the existing task actions on right click without changing left click", async () => {

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import TaskCardLabels from "@/components/kanban-board/task-labels";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -24,7 +25,6 @@ import { getPriorityIcon } from "@/lib/priority";
 import type { ExternalLink } from "@/types/external-link";
 import type Task from "@/types/task";
 import { MarkdownRenderer } from "./markdown-renderer";
-import { PublicTaskLabels } from "./public-task-labels";
 
 type PublicTaskDetailModalProps = {
   task:
@@ -112,9 +112,9 @@ export function PublicTaskDetailModal({
               {task.title}
             </h2>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
               {task.priority && priorityLabel && (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs bg-muted text-muted-foreground rounded-md">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   {getPriorityIcon(task.priority)}
                   <span>{priorityLabel}</span>
                 </div>
@@ -122,7 +122,7 @@ export function PublicTaskDetailModal({
 
               {task.dueDate && (
                 <div
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                  className={`flex items-center gap-1.5 text-xs ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
                 >
                   {getDueDateStatus(task.dueDate) === "overdue" && (
                     <CalendarX className="w-3 h-3" />
@@ -143,7 +143,7 @@ export function PublicTaskDetailModal({
               )}
 
               {task.assigneeName && (
-                <div className="flex items-center gap-2 px-2.5 py-1 text-xs bg-muted text-muted-foreground rounded-md">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Avatar
                     className={`h-4 w-4 ${getAvatarTone(task.userId, task.assigneeId)}`}
                   >
@@ -172,7 +172,7 @@ export function PublicTaskDetailModal({
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                 {t("publicBoard:taskDetail.labels")}
               </h3>
-              <PublicTaskLabels labels={labels} />
+              <TaskCardLabels labels={labels} />
             </div>
           )}
 

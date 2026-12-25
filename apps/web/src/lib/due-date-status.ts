@@ -93,17 +93,12 @@ export function getDueDateOutcome(
 }
 
 export const dueDateStatusColors = {
-  overdue: "bg-destructive/10 text-destructive-foreground",
-  "due-soon": "bg-warning/10 text-warning-foreground",
-  "far-future": "bg-muted/50 text-muted-foreground",
-  "no-due-date": "bg-muted/50 text-muted-foreground",
-  /*
-    #178: quiet, but still legible. `bg-muted` is only ~4% alpha and
-    `text-muted-foreground/70` on top of it was almost unreadable in review, so
-    the label keeps full muted-foreground weight and the surface is a slightly
-    firmer tint than the raw token.
-  */
-  completed: "bg-foreground/5 text-muted-foreground",
+  overdue: "text-destructive-foreground",
+  "due-soon": "text-warning-foreground",
+  "far-future": "text-muted-foreground",
+  "no-due-date": "text-muted-foreground",
+  // #178: a finished ticket's date is history, so it stays quiet.
+  completed: "text-muted-foreground",
 } as const;
 
 export const dueDateStatusIcons = {

@@ -222,14 +222,11 @@ function KanbanBoard({ board, disableDragDrop = false }: KanbanBoardProps) {
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex h-full w-full flex-col bg-linear-to-b from-muted/20 to-background">
+      <div className="flex h-full w-full flex-col">
         <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch]">
-          <div className="flex h-full min-w-max gap-4 px-4 py-4 md:px-5">
+          <div className="flex h-full min-w-max gap-3 px-4 pt-1 pb-4">
             {renderedBoard.columns?.map((column) => (
-              <div
-                key={column.id}
-                className="h-full max-w-96 min-w-80 shrink-0 flex-1"
-              >
+              <div key={column.id} className="h-full w-75 shrink-0 sm:w-68">
                 <Column column={column} disableDragDrop={disableDragDrop} />
               </div>
             ))}
@@ -238,11 +235,11 @@ function KanbanBoard({ board, disableDragDrop = false }: KanbanBoardProps) {
       </div>
       <DragOverlay dropAnimation={dropAnimation}>
         {activeTask ? (
-          <div className="w-80 rotate-1 scale-[1.03] rounded-lg border border-ring/40 bg-card p-3 shadow-lg ring-2 ring-ring/35">
-            <p className="text-xs font-mono text-muted-foreground">
-              {activeTask.number}
+          <div className="w-75 rotate-1 rounded-lg border border-ring/40 bg-card p-3 shadow-lg sm:w-68 dark:bg-secondary">
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {board.slug}-{activeTask.number}
             </p>
-            <p className="mt-2 line-clamp-3 text-sm font-medium text-card-foreground">
+            <p className="mt-1 line-clamp-3 text-ui font-medium text-card-foreground">
               {activeTask.title}
             </p>
           </div>
