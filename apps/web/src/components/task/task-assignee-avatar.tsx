@@ -82,11 +82,11 @@ export function TaskAssigneeAvatar({
     <div
       aria-label={label}
       className={cn(
-        "flex items-center justify-center rounded-full border border-dashed",
+        "flex items-center justify-center rounded-full border border-current border-dashed",
         // Nobody has to pick up a finished ticket, so it does not warn.
         isCompletedStatus(task.status)
-          ? "border-input text-muted-foreground"
-          : "border-warning-foreground text-warning-foreground",
+          ? "text-muted-foreground"
+          : "text-warning-foreground",
         box,
         className,
       )}
