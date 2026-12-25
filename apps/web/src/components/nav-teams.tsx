@@ -6,9 +6,11 @@ import {
   MoreHorizontal,
   SquareKanban,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DefaultAvatar } from "@/components/avatar/default-avatar";
+import EntityIcon from "@/components/common/entity-icon";
+import RepoAvatar from "@/components/repo/repo-avatar";
 import { CustomizeSidebarDialog } from "@/components/sidebar/customize-sidebar-dialog";
 import {
   applyNavLayout,
@@ -35,9 +37,15 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import useGetBoards from "@/hooks/queries/board/use-get-boards";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
 import { useMyTeams } from "@/hooks/queries/organization/use-my-teams";
+import useGetRepos from "@/hooks/queries/repo/use-get-repos";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
+import {
+  useTargetBoardView,
+  useTargetRepoView,
+} from "@/hooks/use-remembered-view";
 import {
   SIDEBAR_ACTIVE_PILL,
   SIDEBAR_ROUTES,
@@ -51,15 +59,155 @@ const PAGES = [
   { key: "repos", to: SIDEBAR_ROUTES.repos, icon: GitBranch },
 ] as const;
 
+type TeamListProps = {
+  teamId: string;
+  organizationId: string;
+  organizationSlug: string;
+};
+
+function TeamList({
+  loaded,
+  empty,
+  items,
+}: {
+  loaded: boolean;
+  empty: string;
+  items: {
+    id: string;
+    name: string;
+    icon: ReactNode;
+    active: boolean;
+    to: string;
+    params: Record<string, string>;
+  }[];
+}) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  if (loaded && items.length === 0)
+    return <p className="py-1 ps-8 text-muted-foreground text-xs">{empty}</p>;
+  return (
+    <SidebarMenu className="pt-px ps-4">
+      {items.map(({ id, name, icon, active, to, params }) => (
+        <SidebarMenuItem key={id}>
+          <SidebarMenuButton
+            className={SIDEBAR_ACTIVE_PILL}
+            isActive={active}
+            render={
+              <Link
+                to={to}
+                params={params}
+                onClick={() => isMobile && setOpenMobile(false)}
+              />
+            }
+            title={name}
+          >
+            {icon}
+            <span>{name}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
+  );
+}
+
+function TeamBoards({
+  teamId,
+  organizationId,
+  organizationSlug,
+}: TeamListProps) {
+  const { t } = useTranslation();
+  const { data = [], isSuccess } = useGetBoards({ organizationId, teamId });
+  const { isActive } = useSidebarActive();
+  const view = useTargetBoardView();
+  return (
+    <TeamList
+      loaded={isSuccess}
+      empty={t("organization:boards.emptyTitle")}
+      items={data.map(({ id, slug, name, icon }) => {
+        const params = { organizationSlug, boardSlug: slug };
+        return {
+          id,
+          name,
+          icon: <EntityIcon className="size-3.5 shrink-0" value={icon} />,
+          active: isActive(SIDEBAR_ROUTES.board, params),
+          to: `${SIDEBAR_ROUTES.board}/${view}`,
+          params,
+        };
+      })}
+    />
+  );
+}
+
+function TeamRepos({
+  teamId,
+  organizationId,
+  organizationSlug,
+}: TeamListProps) {
+  const { t } = useTranslation();
+  const { data = [], isSuccess } = useGetRepos({ organizationId, teamId });
+  const { isActive } = useSidebarActive();
+  const view = useTargetRepoView();
+  return (
+    <TeamList
+      loaded={isSuccess}
+      empty={t("organization:repos.emptyTitle")}
+      items={data.map((repo) => {
+        const params = { organizationSlug, repoId: repo.slug ?? repo.id };
+        return {
+          id: repo.id,
+          name: repo.name,
+          icon: <RepoAvatar repo={repo} />,
+          active:
+            isActive(SIDEBAR_ROUTES.repo, params) ||
+            isActive(SIDEBAR_ROUTES.repo, { ...params, repoId: repo.id }),
+          to: `${SIDEBAR_ROUTES.repo}/${view}`,
+          params,
+        };
+      })}
+    />
+  );
+}
+
+const LISTS = { boards: TeamBoards, repos: TeamRepos };
+
+/** Boards or Repos under a team: the name opens the page, the arrow the list. */
+function TeamListToggle({
+  page,
+  ...list
+}: TeamListProps & { page: keyof typeof LISTS }) {
+  const { t } = useTranslation();
+  // Closed at first: the board list comes with every ticket on those boards.
+  const { open, toggle } = useNavDisclosure(
+    `team:${list.teamId}:${page}`,
+    true,
+  );
+  const List = LISTS[page];
+  return (
+    <>
+      <SidebarMenuAction
+        aria-expanded={open}
+        aria-label={t("navigation:sidebar.showItem", {
+          name: t(`navigation:sidebar.${page}`),
+        })}
+        onClick={toggle}
+      >
+        <NavCaret open={open} />
+      </SidebarMenuAction>
+      {open && <List {...list} />}
+    </>
+  );
+}
+
 function TeamItem({
   team,
   pages,
+  organizationId,
   organizationSlug,
   isAdmin,
   onCustomize,
 }: {
   team: { id: string; name: string };
   pages: (typeof PAGES)[number][];
+  organizationId: string;
   organizationSlug: string;
   isAdmin: boolean;
   onCustomize: () => void;
@@ -130,6 +278,14 @@ function TeamItem({
                 <Icon />
                 <span>{t(`navigation:sidebar.${key}`)}</span>
               </SidebarMenuButton>
+              {(key === "boards" || key === "repos") && (
+                <TeamListToggle
+                  organizationId={organizationId}
+                  organizationSlug={organizationSlug}
+                  page={key}
+                  teamId={team.id}
+                />
+              )}
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
@@ -163,6 +319,7 @@ export function NavTeams({ workEnabled }: { workEnabled: boolean }) {
         {teams.map((team) => (
           <TeamItem
             key={team.id}
+            organizationId={organization.id}
             organizationSlug={organization.slug}
             isAdmin={isAdmin}
             onCustomize={() => setCustomizing(team)}

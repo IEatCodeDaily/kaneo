@@ -168,6 +168,14 @@ vi.mock("@/components/ui/sidebar", () => ({
 }));
 
 import { NavMain } from "./nav-main";
+import { NavRecent } from "./nav-recent";
+
+const Home = () => (
+  <>
+    <NavMain />
+    <NavRecent />
+  </>
+);
 
 afterEach(() => {
   recentOpen = false;
@@ -193,9 +201,9 @@ mockRecentPages = [
     openedAt: Date.now() - 86_400_000,
   },
 ];
-describe("NavMain compact personal group", () => {
-  it("renders Inbox, My Tickets, and expandable Recent in one group", () => {
-    const view = render(<NavMain />);
+describe("NavMain and NavRecent", () => {
+  it("renders Inbox, My Tickets, and expandable Recent", () => {
+    const view = render(<Home />);
     expect(
       screen.getByRole("button", { name: "navigation:sidebar.inbox" }),
     ).toBeInTheDocument();
@@ -207,7 +215,7 @@ describe("NavMain compact personal group", () => {
     });
     expect(recent).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(recent);
-    view.rerender(<NavMain />);
+    view.rerender(<Home />);
     expect(
       screen.getByRole("button", { name: /Delivery/ }),
     ).toBeInTheDocument();
@@ -221,23 +229,27 @@ describe("NavMain compact personal group", () => {
       ],
       teams: {},
     };
-    render(<NavMain />);
+    render(<Home />);
     expect(
       screen.queryByRole("button", { name: "navigation:sidebar.inbox" }),
     ).toBeNull();
     const labels = screen
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
-    expect(labels.indexOf("navigation:sidebar.recent")).toBeGreaterThanOrEqual(
-      0,
-    );
-    expect(labels.indexOf("navigation:sidebar.myTasks")).toBeGreaterThan(
-      labels.indexOf("navigation:sidebar.recent"),
-    );
+    // Recent stays at the bottom, also for a layout saved when it could move.
+    expect(labels.indexOf("navigation:sidebar.myTasks")).toBe(0);
+    expect(labels.indexOf("navigation:sidebar.recent")).toBe(1);
+  });
+  it("can hide Recent", () => {
+    layoutState.layouts = { me: [{ key: "recent", hidden: true }], teams: {} };
+    render(<Home />);
+    expect(
+      screen.queryByRole("button", { name: "navigation:sidebar.recent" }),
+    ).toBeNull();
   });
 
   it("separates the count and chevron columns", () => {
-    render(<NavMain />);
+    render(<Home />);
     expect(screen.getByTestId("inbox-count-column")).toHaveAttribute(
       "data-slot",
       "nav-trailing",
@@ -255,22 +267,22 @@ describe("NavMain compact personal group", () => {
     expect(screen.queryByTestId("recent-count-badge")).not.toBeInTheDocument();
   });
   it("leaves Overview to the workspace group", () => {
-    render(<NavMain />);
+    render(<Home />);
     expect(screen.queryByRole("button", { name: "home:title" })).toBeNull();
   });
   it("renders Recent rows with relative open times", () => {
-    const view = render(<NavMain />);
+    const view = render(<Home />);
     fireEvent.click(
       screen.getByRole("button", { name: "navigation:sidebar.recent" }),
     );
-    view.rerender(<NavMain />);
+    view.rerender(<Home />);
     const delivery = screen.getByRole("button", { name: /Delivery/ });
     expect(delivery.className).toContain("text-ui");
     expect(delivery).toHaveTextContent("1m");
   });
 
   it("offers persisted Recent limits from two through ten", () => {
-    render(<NavMain />);
+    render(<Home />);
     for (const limit of [2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       expect(
         screen.getByRole("button", { name: String(limit) }),
@@ -286,14 +298,14 @@ describe("NavMain compact personal group", () => {
 
   it("keeps the Recent header visible when history is empty", () => {
     mockRecentPages = [];
-    const view = render(<NavMain />);
+    const view = render(<Home />);
     expect(
       screen.getByRole("button", { name: "navigation:sidebar.recent" }),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "navigation:sidebar.recent" }),
     );
-    view.rerender(<NavMain />);
+    view.rerender(<Home />);
     expect(
       screen.getByText("navigation:sidebar.recentEmpty"),
     ).toBeInTheDocument();
