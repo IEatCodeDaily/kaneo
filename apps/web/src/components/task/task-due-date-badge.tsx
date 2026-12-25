@@ -32,7 +32,8 @@ export default function TaskDueDateBadge({
   className,
 }: {
   dueDate: string;
-  status?: string | null;
+  /** The status slug, or whether that status closes the ticket when known. */
+  status?: string | boolean | null;
   /** Best available completion time; see the note on `getDueDateOutcome`. */
   completedAt?: string | Date | null;
   className?: string;

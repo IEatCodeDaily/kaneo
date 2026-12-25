@@ -423,11 +423,16 @@ function CreateTaskModal({
     Backlog entry points (Backlog page, palette, sidebar) pass the seeded
     backlog slug "planned". A board may have renamed/replaced it, so resolve
     it to the board's backlog-type status — one place, every caller.
+    My Tickets passes a status before a board is chosen; a board without that
+    status falls back to its default.
   */
   const status =
     statusProp === "planned"
       ? (pickStatusByType(templateColumns, "backlog")?.slug ?? statusProp)
-      : statusProp;
+      : templateColumns.length === 0 ||
+          templateColumns.some(({ slug }) => slug === statusProp)
+        ? statusProp
+        : undefined;
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);

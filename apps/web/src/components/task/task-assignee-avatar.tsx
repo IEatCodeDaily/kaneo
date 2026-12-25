@@ -23,11 +23,24 @@ import type Task from "@/types/task";
 export function TaskAssigneeAvatar({
   task,
   size = "md",
+  closed: knownClosed,
   className,
 }: {
-  task: Task;
+  task: Pick<
+    Task,
+    | "userId"
+    | "teamId"
+    | "assigneeId"
+    | "assigneeName"
+    | "assigneeImage"
+    | "teamAssigneeName"
+    | "status"
+    | "archivedAt"
+  >;
   /** sm = kanban card (h-5), md = list/backlog rows (h-6). */
   size?: "sm" | "md";
+  /** Pass it where tickets of many boards meet: the store holds only one. */
+  closed?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -35,11 +48,12 @@ export function TaskAssigneeAvatar({
   // own), and so is archiving, which leaves the status alone.
   const closed = useBoardStore(
     ({ board }) =>
-      Boolean(task.archivedAt) ||
-      isTaskCompleted(task.status, [
-        ...(board?.columns ?? []),
-        ...(board?.backlogColumns ?? []),
-      ]),
+      knownClosed ??
+      (Boolean(task.archivedAt) ||
+        isTaskCompleted(task.status, [
+          ...(board?.columns ?? []),
+          ...(board?.backlogColumns ?? []),
+        ])),
   );
   const box = size === "sm" ? "h-5 w-5" : "h-6 w-6";
 

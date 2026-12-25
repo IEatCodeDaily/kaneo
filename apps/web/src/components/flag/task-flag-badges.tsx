@@ -3,7 +3,8 @@ import type { TaskFlag } from "@/fetchers/flag/get-task-flags";
 import { getFlagColor, getFlagIcon } from "./flag-icon";
 
 type TaskFlagBadgesProps = {
-  flags?: TaskFlag[];
+  flags?: (Partial<TaskFlag> &
+    Pick<TaskFlag, "id" | "flagTypeName" | "flagTypeColor" | "flagTypeIcon">)[];
 };
 
 /**

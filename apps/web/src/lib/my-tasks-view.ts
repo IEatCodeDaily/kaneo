@@ -151,27 +151,3 @@ export function groupMyTasks<T extends MyTaskViewItem>(
   }
   return [...groups.entries()];
 }
-
-export function summarizeTicketStatuses(
-  tasks: Array<{ status: string | null; columnName?: string | null }>,
-) {
-  const groups = new Map<
-    string,
-    { slug: string; name: string; count: number; percent: number }
-  >();
-  for (const task of tasks) {
-    const slug = task.status ?? "";
-    const group = groups.get(slug) ?? {
-      slug,
-      name: task.columnName ?? slug,
-      count: 0,
-      percent: 0,
-    };
-    group.count++;
-    groups.set(slug, group);
-  }
-  return [...groups.values()].map((group) => ({
-    ...group,
-    percent: Math.round((group.count / tasks.length) * 100),
-  }));
-}

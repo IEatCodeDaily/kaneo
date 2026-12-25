@@ -48,7 +48,8 @@
 		"loadedCount_one": "{{loaded}} loaded ticket",
 		"loadedCount_other": "{{loaded}} loaded tickets",
 		"shownOfLoaded": "{{shown}} of {{loaded}} loaded",
-		"statusOfShown": "Status of {{count}} shown",
+		"groupBoard": "Board",
+		"sortUpdated": "Recently updated",
 		"emptyFiltered": "No tickets match these filters.",
 		"loadedCount": "{{loaded}} loaded tickets"
 	},
