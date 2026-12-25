@@ -2,7 +2,10 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
 import { createApp } from "../../../apps/api/src/index";
-import { mockAuthenticatedSession } from "../helpers/auth";
+import {
+  mockAnonymousSession,
+  mockAuthenticatedSession,
+} from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
 import {
   createBoardFixture,
@@ -65,11 +68,10 @@ describe("routes match literally", () => {
     }
   });
 
+  // Difference 3 (C1b): `;` and overlong ids are routing misses now, not the
+  // organization guard's 400: 401 anonymous, 404 `404 Not Found` signed in.
   it("a label or column id is never cut at `;`, and an overlong one is refused", async () => {
-    const refused = {
-      status: 400,
-      body: "Organization ID could not be determined",
-    };
+    const refused = { status: 404, body: "404 Not Found" };
     const [label] = await db
       .insert(schema.labelTable)
       .values({ name: "L", color: "#000000", organizationId: orgId })
@@ -91,6 +93,13 @@ describe("routes match literally", () => {
         .soft(await answer(method, path), `${method} ${path}`)
         .toEqual(refused);
     }
+    mockAnonymousSession();
+    for (const [method, path] of calls) {
+      expect
+        .soft(await answer(method, path), `anonymous ${method} ${path}`)
+        .toEqual({ status: 401, body: "Unauthorized" });
+    }
+    mockAuthenticatedSession(owner.user);
     expect(await db.select().from(schema.labelTable)).toHaveLength(1);
     expect(
       await db

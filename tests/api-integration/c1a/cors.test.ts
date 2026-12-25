@@ -99,7 +99,7 @@ describe("API integration: C1a pin 6 (CORS, both faces)", () => {
     }
   });
 
-  // Hono serves production until C1b; delete this with the Hono composition.
+  // Delete this with the Hono composition.
   it("an unexpected error in the Hono app keeps the headers already set", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { app } = createLegacyHonoApp();

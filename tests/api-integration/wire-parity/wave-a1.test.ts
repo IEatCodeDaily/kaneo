@@ -444,8 +444,12 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     const sneakyHono = await honoFace(`/api/comment/${taskA.id};junk`);
     expect(sneaky.headers.get("x-kaneo-face")).toBeNull();
     expect(sneakyHono.headers.get("x-kaneo-face")).toBeNull();
-    expect(sneaky.status).toBe(sneakyHono.status);
-    expect(await sneaky.text()).toBe(await sneakyHono.text());
+    // Difference 3 (C1b): `;` ids are routing misses on the fetch path (401
+    // anonymous, 404 `404 Not Found` signed in); the Hono face keeps its
+    // organization-guard 400. Neither writes anything.
+    expect(sneakyHono.status).toBe(400);
+    expect(sneaky.status).toBe(404);
+    expect(await sneaky.text()).toBe("404 Not Found");
     // A 101-char id would trip the effect router's param limit pre-auth.
     const longId = "x".repeat(101);
     // DELETE (unsafe): if the matcher let it through, the dispatcher would
@@ -458,7 +462,11 @@ describe("API integration: F2-final wave A1 wire parity", () => {
     });
     expect(long.headers.get("x-kaneo-face")).toBeNull();
     expect(longHono.headers.get("x-kaneo-face")).toBeNull();
-    expect(long.status).toBe(longHono.status);
+    // Difference 3 (C1b): the over-long id is a routing miss on the fetch
+    // path; the Hono face keeps its organization-guard 400.
+    expect(longHono.status).toBe(400);
+    expect(long.status).toBe(404);
+    expect(await long.text()).toBe("404 Not Found");
   });
 
   it("comment: malformed JSON is the same 400 face on both sides", async () => {

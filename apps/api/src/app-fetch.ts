@@ -109,9 +109,9 @@ import {
 import { upgradeSocket } from "./ws/upgrade";
 
 /*
-  C1a: the plain fetch path for the Stellarc API, built NEXT TO the Hono app
-  (legacy-hono-app.ts) and not used in production yet. C1b switches
-  createServer to it; the Hono composition goes later, after a clean soak.
+  The plain fetch path that serves the Stellarc API since C1b. The Hono app
+  (legacy-hono-app.ts) stays for the tests that compare the two, and goes
+  after a clean soak.
 
   Every answer here is meant to be byte-identical to the Hono app today:
   - CORS runs first on every request and answers preflights before the
