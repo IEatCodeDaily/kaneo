@@ -7,6 +7,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import TaskActions from "./task-actions";
 import TaskDetailsContent from "./task-details-content";
 import TaskPropertiesSidebar from "./task-properties-sidebar";
 import TaskRelations from "./task-relations";
@@ -29,6 +30,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),
+  useParams: () => ({ organizationSlug: "acme" }),
 }));
 vi.mock("@/lib/i18n/domain", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/i18n/domain")>()),
@@ -44,7 +46,7 @@ vi.mock("@/hooks/queries/task/use-get-task", () => ({
   default: () => ({ data: state.task }),
 }));
 vi.mock("@/hooks/queries/task-relation/use-get-task-relations", () => ({
-  default: () => ({ data: state.relations, isSuccess: true }),
+  default: () => ({ data: state.relations, isFetched: true }),
 }));
 vi.mock("@/hooks/queries/activity/use-get-activities-by-task-id", () => ({
   // The API sends the newest first.
@@ -108,6 +110,9 @@ vi.mock("@/components/activity", () => ({
 vi.mock("@/components/activity/comment-input", () => ({
   default: () => <div data-testid="feed">composer</div>,
 }));
+vi.mock("@/lib/toast", () => ({ toast: { message: vi.fn() } }));
+vi.mock("./task-follow-toggle", () => ({ default: () => null }));
+vi.mock("./task-move-popover", () => ({ default: () => null }));
 vi.mock("./task-title", () => ({ default: () => null }));
 vi.mock("./task-description", () => ({ default: () => null }));
 vi.mock("./task-description-history", () => ({ default: () => null }));
@@ -162,7 +167,7 @@ describe("ticket page (KFL-448)", () => {
     ).toEqual(["old", "new", "composer"]);
   });
 
-  it("shows an empty section as one button, and only to editors", () => {
+  it("shows an empty section as buttons, and only to editors", () => {
     const sections = (
       <>
         <TaskSubtasks {...ids} />
@@ -170,7 +175,6 @@ describe("ticket page (KFL-448)", () => {
       </>
     );
     render(sections);
-    expect(screen.queryByText("tasks:subtasks.empty")).toBeNull();
     expect(
       screen.getByRole("button", { name: "tasks:relations.title" }),
     ).toBeInTheDocument();
@@ -193,6 +197,44 @@ describe("ticket page (KFL-448)", () => {
     expect(screen.getByText("0/1")).toBeInTheDocument();
   });
 
+  it("opens a collapsed section again when something is added", () => {
+    state.relations = [child];
+    render(<TaskSubtasks {...ids} />);
+    const toggle = screen.getByRole("button", { name: "tasks:subtasks.title" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByTestId("subtask-create-trigger"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("copies the ticket link and the branch name", () => {
+    const writeText = vi.fn();
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    render(<TaskActions {...ids} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "tasks:properties.copyTaskLink" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "tasks:properties.copyTaskBranch" }),
+    );
+    vi.unstubAllGlobals();
+    expect(writeText.mock.calls).toEqual([
+      [`${window.location.origin}/dashboard/acme/tickets/KFL-1`],
+      ["KFL-1"],
+    ]);
+  });
+
+  it("offers to add a label only to editors", () => {
+    const add = () =>
+      screen.queryAllByRole("button", { name: "tasks:properties.labels" });
+    render(<TaskPropertiesSidebar {...ids} />);
+    expect(add().length).toBeGreaterThan(0);
+    cleanup();
+    state.canEdit = false;
+    render(<TaskPropertiesSidebar {...ids} />);
+    expect(add()).toEqual([]);
+  });
+
   it("lists each property once, without a box", () => {
     state.labels = [{ id: "l1", name: "bug", color: "red" }];
     render(<TaskPropertiesSidebar {...ids} />);
@@ -208,10 +250,15 @@ describe("ticket page (KFL-448)", () => {
     );
   });
 
-  it("does not call a closed ticket late or ownerless", () => {
+  it.each([
+    ["finished", { status: "shipped" }],
+    ["archived", { archivedAt: "2020-01-03T00:00:00Z" }],
+    // No such column: the same as before the columns have loaded.
+    ["done, columns unknown", { status: "done" }],
+  ])("does not call a closed ticket late or ownerless: %s", (_, closed) => {
     state.task = {
       ...state.task,
-      status: "shipped",
+      ...closed,
       dueDate: "2020-01-02T00:00:00Z",
       updatedAt: "2020-01-01T00:00:00Z",
     };

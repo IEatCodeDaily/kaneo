@@ -291,7 +291,7 @@ export function TaskDetailsPanel({
         className="flex flex-col flex-1 min-h-0 overflow-hidden"
         key={taskId}
       >
-        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-2 py-2">
+        <div className="flex max-h-[40dvh] shrink-0 items-start justify-between gap-2 overflow-y-auto border-b border-border px-2 py-2">
           <TaskPropertiesSidebar
             taskId={taskId}
             boardId={boardId}

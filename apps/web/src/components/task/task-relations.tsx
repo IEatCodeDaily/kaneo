@@ -95,7 +95,7 @@ export default function TaskRelations({
   const [selectedRelationType, setSelectedRelationType] =
     useState<RelationIntent>("related");
 
-  const { data: relations = [], isSuccess: relationsLoaded } =
+  const { data: relations = [], isFetched: relationsLoaded } =
     useGetTaskRelations(taskId);
   const { data: boardData } = useGetTasks(boardId);
   // Relations are organization-scoped server-side, so the picker offers tasks
@@ -357,8 +357,12 @@ export default function TaskRelations({
     <>
       {relationsLoaded && totalCount === 0 && canEdit && (
         <Button
-          className="text-muted-foreground"
-          onClick={() => setCommandOpen(true)}
+          className="text-muted-foreground pointer-coarse:text-ui"
+          data-testid="relation-create-trigger"
+          onClick={() => {
+            setIsOpen(true);
+            setCommandOpen(true);
+          }}
           size="sm"
           variant="ghost"
         >
@@ -370,19 +374,21 @@ export default function TaskRelations({
         <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
           <div className="flex h-7 items-center justify-between pl-2">
             <div className="flex items-center gap-1.5">
-              <CollapsibleTrigger asChild>
-                <button
-                  type="button"
-                  className="flex items-center gap-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
-                >
-                  <span>{t("tasks:relations.title")}</span>
-                  {isOpen ? (
-                    <ChevronDown className="size-3.5" />
-                  ) : (
-                    <ChevronRight className="size-3.5" />
-                  )}
-                </button>
-              </CollapsibleTrigger>
+              <h2>
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
+                  >
+                    <span>{t("tasks:relations.title")}</span>
+                    {isOpen ? (
+                      <ChevronDown className="size-3.5" />
+                    ) : (
+                      <ChevronRight className="size-3.5" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+              </h2>
               <span className="text-xs text-muted-foreground">
                 {totalCount}
               </span>
@@ -394,7 +400,11 @@ export default function TaskRelations({
                 size="icon-sm"
                 className="text-muted-foreground"
                 title={t("tasks:relations.selectTask")}
-                onClick={() => setCommandOpen(true)}
+                data-testid="relation-create-trigger"
+                onClick={() => {
+                  setIsOpen(true);
+                  setCommandOpen(true);
+                }}
               >
                 <Plus className="size-3.5" />
               </Button>

@@ -106,8 +106,9 @@ export default function TaskDetailsContent({
         <TaskDescription taskId={taskId} />
         <TaskDescriptionHistory taskId={taskId} />
       </div>
-      {/* An empty section is one button, so the two share a line. */}
-      <div className="-mx-2 flex flex-wrap items-center gap-x-1 gap-y-6 empty:hidden">
+      {/* An empty section is just its buttons, so the two share a line. It sits
+          closer: the description already keeps room for its attach button. */}
+      <div className="-mx-2 -mt-4 flex flex-wrap items-center gap-x-1 gap-y-6 empty:hidden">
         <TaskSubtasks
           taskId={taskId}
           boardId={boardId}
