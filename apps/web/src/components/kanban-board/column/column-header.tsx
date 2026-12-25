@@ -3,6 +3,7 @@ import { Archive, Plus } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/components/ui/button";
 import { useBulkOperations } from "@/hooks/mutations/task/use-bulk-operations";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { getColumnIcon } from "@/lib/column";
@@ -70,39 +71,46 @@ export function ColumnHeader({ column }: ColumnHeaderProps) {
   };
 
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div
+      className="flex h-9 shrink-0 items-center justify-between gap-2 pl-1"
+      data-testid="board-column-header"
+    >
       <div className="flex min-w-0 items-center gap-2">
         <span className="text-muted-foreground">
           {getColumnIcon(column.id, column.isFinal, column.icon)}
         </span>
-        <span className="truncate text-sm font-medium text-foreground">
+        <span className="truncate text-ui font-medium text-foreground">
           {column.name}
         </span>
-        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+        <span className="text-xs text-faint-foreground tabular-nums">
           {column.tasks.length}
         </span>
       </div>
 
       <div className="flex items-center">
         {canTask && column.isFinal && column.tasks.length > 0 && (
-          <button
-            type="button"
+          <Button
+            aria-label={t("tasks:listView.archiveAllTooltip")}
+            className="text-muted-foreground"
             onClick={() => setIsArchiveModalOpen(true)}
-            className="flex items-center rounded-md px-2 py-1 text-left text-muted-foreground transition-colors hover:bg-accent/50"
+            size="icon-xs"
             title={t("tasks:listView.archiveAllTooltip")}
+            variant="ghost"
           >
-            <Archive className="w-4 h-4 text-muted-foreground" />
-          </button>
+            <Archive />
+          </Button>
         )}
         {canCreate && (
-          <button
-            type="button"
+          <Button
+            aria-label={t("tasks:kanban.addTask")}
+            className="text-muted-foreground"
             onClick={() => setIsTaskModalOpen(true)}
-            className="flex items-center rounded-md px-2 py-1 text-left text-muted-foreground transition-colors hover:bg-accent/50"
+            size="icon-xs"
             title={t("tasks:kanban.addTask")}
+            variant="ghost"
           >
-            <Plus className="w-4 h-4 text-muted-foreground" />
-          </button>
+            <Plus />
+          </Button>
         )}
       </div>
 

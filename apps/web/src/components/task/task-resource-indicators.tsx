@@ -73,14 +73,14 @@ export default function TaskResourceIndicators({
 
   return (
     <div
-      className="flex shrink-0 items-center gap-1"
+      className="flex shrink-0 items-center gap-3"
       data-testid="task-resource-indicators"
       title={summary}
     >
       {visibleResources.map((resource) => (
         <a
           aria-label={`${resource.synced ? "Synced" : "Linked"} ${resource.kind} #${resource.number}`}
-          className="inline-flex max-w-24 items-center gap-1 rounded-sm border border-border/70 bg-muted/55 px-1.5 py-1 text-xs font-medium text-muted-foreground"
+          className="inline-flex max-w-24 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           href={resource.url}
           key={resource.id}
           onClick={(event) => event.stopPropagation()}

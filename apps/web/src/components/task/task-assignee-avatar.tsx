@@ -1,3 +1,4 @@
+import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import DefaultAvatar from "@/components/avatar/default-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -78,15 +79,17 @@ export function TaskAssigneeAvatar({
 
   return (
     <div
+      aria-label={label}
       className={cn(
-        "flex items-center justify-center rounded-full border border-border bg-muted",
+        "flex items-center justify-center rounded-full border border-dashed border-warning-foreground text-warning-foreground",
         box,
         className,
       )}
+      role="img"
       title={label}
       data-testid="task-assignee-unassigned"
     >
-      <span className="text-xs font-medium text-muted-foreground">?</span>
+      <User className="size-3" />
     </div>
   );
 }

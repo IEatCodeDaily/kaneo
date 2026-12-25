@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import TaskCardLabels from "@/components/kanban-board/task-labels";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -24,7 +25,6 @@ import { getPriorityIcon } from "@/lib/priority";
 import type { ExternalLink } from "@/types/external-link";
 import type Task from "@/types/task";
 import { MarkdownRenderer } from "./markdown-renderer";
-import { PublicTaskLabels } from "./public-task-labels";
 
 type PublicTaskDetailModalProps = {
   task:
@@ -172,7 +172,7 @@ export function PublicTaskDetailModal({
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                 {t("publicBoard:taskDetail.labels")}
               </h3>
-              <PublicTaskLabels labels={labels} />
+              <TaskCardLabels labels={labels} />
             </div>
           )}
 

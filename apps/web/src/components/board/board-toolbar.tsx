@@ -88,13 +88,9 @@ type BoardToolbarProps = {
    * below this one.
    */
   searchAdornment?: ReactNode;
-  /**
-   * Rendered immediately before `actions` (i.e. left of Create ticket). List
-   * view uses it for Bulk Actions, previously in that same second row.
-   */
+  /** First on the right. List view uses it for Bulk Actions. */
   secondaryActions?: ReactNode;
   filtersOnly?: boolean;
-  actions?: ReactNode;
 };
 
 function CheckSlot({ checked }: { checked: boolean }) {
@@ -126,16 +122,13 @@ function ActiveFilterChip({
 }: ActiveFilterChipProps) {
   const { t } = useTranslation();
   return (
-    <div className="inline-flex h-11 items-center rounded-md border border-border bg-background text-xs shadow-xs sm:h-7">
-      <span className="px-2 font-medium text-foreground">{subject}</span>
-      <span className="h-full w-px bg-border" />
-      <span className="px-2 text-muted-foreground">{operator}</span>
-      <span className="h-full w-px bg-border" />
-      <span className="flex px-2 text-foreground">{value}</span>
-      <span className="h-full w-px bg-border" />
+    <div className="inline-flex h-11 items-center rounded-md bg-accent text-xs sm:h-7">
+      <span className="pl-2 font-medium text-foreground">{subject}</span>
+      <span className="px-1.5 text-muted-foreground">{operator}</span>
+      <span className="flex text-foreground">{value}</span>
       <button
         aria-label={`${t("common:actions.clear")} ${subject}`}
-        className="-my-px inline-flex h-11 w-11 items-center justify-center rounded-r-md sm:my-0 sm:h-full sm:w-7 text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex size-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground sm:size-7"
         onClick={onClear}
         type="button"
       >
@@ -188,7 +181,6 @@ export default function BoardToolbar({
   searchAdornment,
   secondaryActions,
   filtersOnly = false,
-  actions,
 }: BoardToolbarProps) {
   const { t } = useTranslation();
   const columns: StatusColumn[] = statusColumns ?? board?.columns ?? [];
@@ -303,9 +295,7 @@ export default function BoardToolbar({
   return (
     <div
       className={
-        filtersOnly
-          ? "min-w-0"
-          : "@container/toolbar min-w-0 shrink-0 border-border/80 border-b bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/70"
+        filtersOnly ? "min-w-0" : "@container/toolbar min-w-0 shrink-0"
       }
       data-testid={filtersOnly ? "board-filter-controls" : "board-toolbar"}
     >
@@ -604,16 +594,6 @@ export default function BoardToolbar({
             </DropdownMenu>
 
             {!filtersOnly && (
-              <SortControl sort={sort} onSortChange={onSortChange} />
-            )}
-            {!filtersOnly && (
-              <BoardViewOptions
-                groupBy={groupBy}
-                onGroupByChange={onGroupByChange}
-              />
-            )}
-
-            {!filtersOnly && (
               <ToolbarSearch
                 inputRef={searchInputRef}
                 value={searchQuery}
@@ -745,15 +725,19 @@ export default function BoardToolbar({
             )}
           </div>
 
-          {!filtersOnly && (secondaryActions || actions) ? (
+          {!filtersOnly && (
             <div
-              className="flex shrink-0 items-center gap-2"
+              className="flex shrink-0 items-center gap-1"
               data-testid="board-toolbar-actions"
             >
               {secondaryActions}
-              {actions}
+              <SortControl sort={sort} onSortChange={onSortChange} />
+              <BoardViewOptions
+                groupBy={groupBy}
+                onGroupByChange={onGroupByChange}
+              />
             </div>
-          ) : null}
+          )}
         </div>
       </div>
     </div>

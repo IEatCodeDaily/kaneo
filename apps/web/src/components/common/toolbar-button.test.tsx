@@ -38,6 +38,14 @@ describe("resource toolbar controls", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it("draws no box round a control that is not applied", () => {
+    render(<ToolbarButton icon={<Filter />} label="Sort" />);
+    const button = screen.getByRole("button", { name: "Sort" });
+    expect(button).toHaveClass("border-transparent");
+    expect(button).not.toHaveClass("border-border");
+    expect(button).not.toHaveClass("bg-background");
+  });
+
   it("gives permanently icon-only controls a name and no label span", () => {
     render(<ToolbarButton icon={<Filter />} label="Options" iconOnly />);
     expect(

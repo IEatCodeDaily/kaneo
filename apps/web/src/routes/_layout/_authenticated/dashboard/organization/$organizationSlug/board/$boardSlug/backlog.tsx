@@ -7,7 +7,6 @@ import BoardToolbar from "@/components/board/board-toolbar";
 import BoardLayout from "@/components/common/board-layout";
 import SortControl from "@/components/common/sort-control";
 import PageTitle from "@/components/page-title";
-import CreateTaskAction from "@/components/task/create-task-action";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import {
   AlertDialog,
@@ -233,9 +232,6 @@ function RouteComponent() {
                     onGroupByChange={() => {}}
                     filtersOnly
                   />
-                </div>
-                <div className="ml-auto shrink-0">
-                  <CreateTaskAction boardId={boardId} status="planned" />
                 </div>
               </div>
             </div>

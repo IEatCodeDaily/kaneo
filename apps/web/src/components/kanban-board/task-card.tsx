@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/preview-card";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
+import { getPriorityLabel } from "@/lib/i18n/domain";
 import {
   intentPrefetchHandlers,
   prefetchTaskNavigation,
@@ -89,6 +90,20 @@ export const TaskCardContent = memo(function TaskCardContent({
     if (!externalLinks) return [];
     return externalLinks.filter((link) => link.resourceType === "pull_request");
   }, [externalLinks]);
+
+  // The pull requests get their own control below, so they are not listed twice.
+  const otherResources = useMemo(
+    () => ({
+      ...task,
+      externalLinks: externalLinks?.filter(
+        (link) => link.resourceType !== "pull_request",
+      ),
+      repoLinks: task.repoLinks?.filter(
+        (link) => !pullRequests.some((pr) => pr.url === link.url),
+      ),
+    }),
+    [task, externalLinks, pullRequests],
+  );
 
   const getPRInfo = (pr: (typeof pullRequests)[number]) => {
     const isMerged = pr.metadata?.merged === true;
@@ -185,16 +200,16 @@ export const TaskCardContent = memo(function TaskCardContent({
             {/** biome-ignore lint/a11y/noStaticElementInteractions: false positive for onClick and onKeyDown */}
             <div
               onClick={handleTaskCardClick}
-              className={`group relative rounded-lg border bg-background p-3 shadow-xs/5 transition-[background-color,border-color,box-shadow,scale,translate] duration-150 ease-out active:scale-[0.98] motion-safe:hover:-translate-y-0.5 ${
+              className={`group rounded-lg border bg-card p-3 transition-[background-color,scale] duration-150 ease-out active:scale-[0.98] dark:bg-secondary ${
                 disableDragDrop ? "cursor-default" : "cursor-move"
               } ${
                 isDragging
-                  ? "border-ring/40 bg-card shadow-lg"
-                  : "hover:border-border/90 hover:bg-background hover:shadow-md"
+                  ? "shadow-lg"
+                  : "hover:bg-row-hover dark:hover:bg-input/60"
               } ${
                 isTaskSelected
-                  ? "border-ring/40 bg-accent/50 shadow-sm ring-1 ring-inset ring-ring/30"
-                  : "border-border"
+                  ? "border-ring/40 ring-1 ring-inset ring-ring/30"
+                  : "border-border dark:border-transparent"
               } ${isTaskFocused ? "ring-2 ring-inset ring-ring/50" : ""}`}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -204,25 +219,42 @@ export const TaskCardContent = memo(function TaskCardContent({
                 }
               }}
             >
-              {(showTaskNumbers || task.milestoneName) && (
-                <div className="mb-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  {showTaskNumbers ? (
-                    <span className="shrink-0 font-mono">
-                      {boardSlug}-{task.number}
-                    </span>
-                  ) : null}
-                  {task.milestoneName ? (
-                    <span
-                      className="inline-flex min-w-0 items-center gap-1 rounded-full bg-primary-soft px-1.5 py-0.5 text-primary-soft-foreground"
-                      data-testid="task-card-milestone"
-                      title={task.milestoneName}
-                    >
-                      <Diamond className="size-2.5 shrink-0 fill-current" />
-                      <span className="truncate">{task.milestoneName}</span>
-                    </span>
-                  ) : null}
-                </div>
-              )}
+              <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                {showPriority && (
+                  <span
+                    aria-label={getPriorityLabel(
+                      task.priority || "no-priority",
+                    )}
+                    className="shrink-0"
+                    data-testid="task-card-priority"
+                    role="img"
+                    title={getPriorityLabel(task.priority || "no-priority")}
+                  >
+                    {getPriorityIcon(task.priority ?? "")}
+                  </span>
+                )}
+                {showTaskNumbers ? (
+                  <span className="shrink-0 tabular-nums">
+                    {boardSlug}-{task.number}
+                  </span>
+                ) : null}
+                {task.milestoneName ? (
+                  <span
+                    className="inline-flex min-w-0 items-center gap-1"
+                    data-testid="task-card-milestone"
+                    title={task.milestoneName}
+                  >
+                    <Diamond className="size-2.5 shrink-0 fill-current" />
+                    <span className="truncate">{task.milestoneName}</span>
+                  </span>
+                ) : null}
+                <span className="ml-auto flex shrink-0 items-center gap-2 empty:hidden">
+                  <TaskFlagBadges flags={task.flags} />
+                  {showAssignees && (
+                    <TaskAssigneeAvatar task={task} size="sm" />
+                  )}
+                </span>
+              </div>
 
               {/* Sits above the title so a child card reads as belonging to its
                 parent before the reader parses the title. */}
@@ -230,52 +262,28 @@ export const TaskCardContent = memo(function TaskCardContent({
                 <SubtaskOfBadge
                   boardId={task.boardId}
                   boardSlug={boardSlug}
-                  className="mb-2"
+                  className="mt-1"
                   organizationId={organization.id}
                   parent={task.parentTask}
                 />
               )}
 
-              {showAssignees && (
-                <div className="absolute top-3 right-3">
-                  <TaskAssigneeAvatar task={task} size="sm" />
-                </div>
-              )}
-
-              <div className="mb-2.5 pr-6">
-                <div
-                  className="overflow-hidden break-words text-sm leading-5 font-medium text-foreground"
-                  style={{
-                    display: "-webkit-box",
-                    WebkitLineClamp: 3,
-                    WebkitBoxOrient: "vertical",
-                    wordBreak: "break-word",
-                    hyphens: "auto",
-                  }}
-                >
-                  {task.title}
-                </div>
+              <div
+                className="mt-1 overflow-hidden break-words text-ui font-medium text-foreground"
+                style={{
+                  display: "-webkit-box",
+                  WebkitLineClamp: 3,
+                  WebkitBoxOrient: "vertical",
+                  wordBreak: "break-word",
+                  hyphens: "auto",
+                }}
+              >
+                {task.title}
               </div>
 
-              {showLabels && (
-                <div className="mb-2.5">
-                  <TaskCardLabels labels={task.labels} />
-                </div>
-              )}
-
-              <div className="mb-2.5">
-                <TaskFlagBadges flags={task.flags} />
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <TaskResourceIndicators task={task} />
-                <TodoProgressBadge description={task.description} />
-                {showPriority && (
-                  <span className="inline-flex items-center gap-1 rounded-sm border border-border/70 bg-muted/55 px-2 py-1 text-xs font-medium text-muted-foreground">
-                    {getPriorityIcon(task.priority ?? "")}
-                  </span>
-                )}
-
+              {/* Only drawn when the ticket has something to say here. */}
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+                {showLabels && <TaskCardLabels labels={task.labels} />}
                 {showDueDates && task.dueDate && (
                   <TaskDueDateBadge
                     completedAt={task.updatedAt}
@@ -283,6 +291,8 @@ export const TaskCardContent = memo(function TaskCardContent({
                     status={task.status}
                   />
                 )}
+                <TodoProgressBadge description={task.description} />
+                <TaskResourceIndicators task={otherResources} />
 
                 {pullRequests.length === 1 && (
                   <HoverCard
@@ -296,7 +306,7 @@ export const TaskCardContent = memo(function TaskCardContent({
                           e.stopPropagation();
                           window.open(pullRequests[0].url, "_blank");
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-sm border border-border/70 bg-muted/55 px-2 py-1 text-xs font-medium text-muted-foreground"
+                        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
                       >
                         {getPRInfo(pullRequests[0]).icon}
                         <span>#{pullRequests[0].externalId}</span>
@@ -346,7 +356,7 @@ export const TaskCardContent = memo(function TaskCardContent({
                           <button
                             type="button"
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 rounded-sm border border-border/70 bg-muted/55 px-2 py-1 text-xs font-medium text-muted-foreground"
+                            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
                           >
                             <GitPullRequest
                               className={`h-3 w-3 ${iconColor}`}

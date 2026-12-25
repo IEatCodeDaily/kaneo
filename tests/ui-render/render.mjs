@@ -1537,7 +1537,10 @@ for (const [theme, tag, viewport, scale] of [
         const labels = [...root.querySelectorAll("[data-toolbar-label]")].map(
           (el) => getComputedStyle(el).display,
         );
-        const primary = root.querySelector("[data-toolbar-primary]");
+        // A board's primary action sits in its header, beside the name.
+        const primary = (surface === "board" ? document : root).querySelector(
+          "[data-toolbar-primary]",
+        );
         const r = primary?.getBoundingClientRect();
         return {
           controls,
@@ -1565,7 +1568,10 @@ for (const [theme, tag, viewport, scale] of [
       }, name);
       if (!toolbar) fails.push("resource toolbar missing");
       else {
-        if (toolbar.buttonCount < 5 || !toolbar.labels.length)
+        if (
+          toolbar.buttonCount < (name === "board" ? 4 : 5) ||
+          !toolbar.labels.length
+        )
           fails.push("toolbar controls missing");
         for (const control of toolbar.controls) {
           if (control.left < 0 || control.right > toolbar.viewport)
@@ -1580,7 +1586,11 @@ for (const [theme, tag, viewport, scale] of [
           fails.push(
             `primary action clipped or missing: ${JSON.stringify(toolbar.primary)}`,
           );
-        if (toolbar.primary && toolbar.controls[0]?.top !== toolbar.primary.top)
+        if (
+          name === "table" &&
+          toolbar.primary &&
+          toolbar.controls[0]?.top !== toolbar.primary.top
+        )
           fails.push("primary action orphaned on its own row");
         if (
           toolbar.labels.some(
@@ -1611,6 +1621,38 @@ for (const [theme, tag, viewport, scale] of [
             JSON.stringify(toolbar.chrome[0])
         )
           fails.push("board/table toolbar chrome differs");
+      }
+      if (name === "board") {
+        // KFL-448: cards are the only filled surface; columns are bare lanes.
+        const lanes = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-column-id]")].map((lane) => {
+            const head = lane.parentElement.previousElementSibling;
+            const card = lane.querySelector("[data-task-id] .group");
+            const box = card?.getBoundingClientRect();
+            const style = getComputedStyle(lane.parentElement.parentElement);
+            return {
+              width: Math.round(lane.getBoundingClientRect().width),
+              head: Math.round(head.getBoundingClientRect().height),
+              fill: style.backgroundColor,
+              border: style.borderTopWidth,
+              card: box ? Math.round(box.width) : null,
+              cardFill: card ? getComputedStyle(card).backgroundColor : null,
+            };
+          }),
+        );
+        const page_fill = "rgba(0, 0, 0, 0)";
+        if (lanes.length < 4) fails.push(`only ${lanes.length} columns drawn`);
+        for (const lane of lanes) {
+          if (
+            lane.width !== (tag === "phone" ? 300 : 272) ||
+            lane.head !== 36 ||
+            lane.fill !== page_fill ||
+            lane.border !== "0px" ||
+            (lane.card !== null &&
+              (lane.card !== lane.width || lane.cardFill === page_fill))
+          )
+            fails.push(`column off the design: ${JSON.stringify(lane)}`);
+        }
       }
       // These states are also the baseline desktop/phone screenshots below.
       checks[`${name}--${tag}-${theme}.png`] = { toolbar };
