@@ -381,7 +381,7 @@ export const TaskCardContent = memo(function TaskCardContent({
                           </button>
                         </PopoverTrigger>
                         <PopoverContent
-                          className="w-auto min-w-56 max-w-96 p-1"
+                          className="w-auto min-w-56 max-w-96"
                           side="bottom"
                           onClick={(e) => e.stopPropagation()}
                           onPointerDown={(e) => e.stopPropagation()}
