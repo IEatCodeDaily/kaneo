@@ -100,7 +100,7 @@
 		"apps/web/src/components/nav-hidden-items.tsx": 2,
 		"apps/web/src/components/nav-repos.tsx": 5,
 		"apps/web/src/components/notification/inbox-ticket-list.tsx": 1,
-		"apps/web/src/components/notification/inbox-view.tsx": 6,
+		"apps/web/src/components/notification/inbox-view.tsx": 5,
 		"apps/web/src/components/notification/notification-dropdown.tsx": 4,
 		"apps/web/src/components/org-team-selector.tsx": 1,
 		"apps/web/src/components/permission-denied.tsx": 1,

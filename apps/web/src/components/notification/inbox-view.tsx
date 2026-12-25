@@ -533,9 +533,20 @@ export function InboxComponent() {
               {/* Same panel as the ticket drawer: header, properties bar,
                   description and activity, editable in place. */}
               {preview.unreadCount > 0 && (
-                <p className="border-b border-border bg-info/5 px-4 py-1.5 text-xs text-info">
+                // New entries are at the end of the activity.
+                <Button
+                  className="w-full justify-start rounded-none border-0 border-border border-b bg-info/5 px-4 text-info text-xs pointer-coarse:text-xs"
+                  onClick={(event) =>
+                    event.currentTarget
+                      .closest("aside")
+                      ?.querySelector('[data-slot="timeline"]')
+                      ?.lastElementChild?.scrollIntoView({ block: "end" })
+                  }
+                  size="sm"
+                  variant="ghost"
+                >
                   {t("inbox:newSinceRead", { count: preview.unreadCount })}
-                </p>
+                </Button>
               )}
               <TaskDetailsPanel
                 taskId={preview.taskId}

@@ -83,7 +83,7 @@ export default function TaskSubtasks({
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { data: relations = [], isSuccess: relationsLoaded } =
+  const { data: relations = [], isFetched: relationsLoaded } =
     useGetTaskRelations(taskId);
   const { data: organization } = useActiveOrganization();
   const { data: organizationMembers } = useGetActiveOrganizationMembers(
@@ -428,9 +428,12 @@ export default function TaskSubtasks({
     <div className="flex items-center gap-1">
       {totalCount === 0 ? (
         <Button
-          className="text-muted-foreground"
+          className="text-muted-foreground pointer-coarse:text-ui"
           data-testid="subtask-create-trigger"
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={() => {
+            setIsOpen(true);
+            setIsCreateModalOpen(true);
+          }}
           size="sm"
           variant="ghost"
         >
@@ -442,7 +445,10 @@ export default function TaskSubtasks({
           aria-label={t("tasks:subtasks.addAction")}
           className="text-muted-foreground"
           data-testid="subtask-create-trigger"
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={() => {
+            setIsOpen(true);
+            setIsCreateModalOpen(true);
+          }}
           size="icon-sm"
           title={t("tasks:subtasks.addAction")}
           variant="ghost"
@@ -453,7 +459,10 @@ export default function TaskSubtasks({
       <Button
         aria-label={t("tasks:subtasks.linkExisting")}
         className="text-muted-foreground"
-        onClick={() => setLinkOpen(true)}
+        onClick={() => {
+          setIsOpen(true);
+          setLinkOpen(true);
+        }}
         size="icon-sm"
         title={t("tasks:subtasks.linkExisting")}
         variant="ghost"
@@ -470,19 +479,21 @@ export default function TaskSubtasks({
         <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
           <div className="flex h-7 items-center justify-between pl-2">
             <div className="flex items-center gap-1.5">
-              <CollapsibleTrigger asChild>
-                <button
-                  type="button"
-                  className="flex items-center gap-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
-                >
-                  <span>{t("tasks:subtasks.title")}</span>
-                  {isOpen ? (
-                    <ChevronDown className="size-3.5" />
-                  ) : (
-                    <ChevronRight className="size-3.5" />
-                  )}
-                </button>
-              </CollapsibleTrigger>
+              <h2>
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
+                  >
+                    <span>{t("tasks:subtasks.title")}</span>
+                    {isOpen ? (
+                      <ChevronDown className="size-3.5" />
+                    ) : (
+                      <ChevronRight className="size-3.5" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+              </h2>
               <CircularProgress completed={completedCount} total={totalCount} />
               <span className="text-xs text-muted-foreground">
                 {completedCount}/{totalCount}

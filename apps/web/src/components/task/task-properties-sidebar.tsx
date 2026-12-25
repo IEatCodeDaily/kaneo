@@ -8,8 +8,10 @@ import useGetGithubIntegration from "@/hooks/queries/github-integration/use-get-
 import useGetLabelsByTask from "@/hooks/queries/label/use-get-labels-by-task";
 import { useGetActiveOrganizationMembers } from "@/hooks/queries/organization-members/use-get-active-organization-members";
 import useGetTask from "@/hooks/queries/task/use-get-task";
+import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { cn } from "@/lib/cn";
 import { getColumnIcon } from "@/lib/column";
+import { isCompletedStatus } from "@/lib/due-date-status";
 import { formatDateShort } from "@/lib/format";
 import { getPriorityLabel, getStatusDisplayLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
@@ -49,6 +51,7 @@ export default function TaskPropertiesSidebar({
   compact = false,
 }: TaskPropertiesSidebarProps) {
   const { t } = useTranslation();
+  const { canManageTasks } = useOrganizationPermission();
   const { data: task } = useGetTask(taskId ?? "");
   const { data: columns = [] } = useGetColumns(boardId);
   const { data: organizationMembers } =
@@ -64,7 +67,10 @@ export default function TaskPropertiesSidebar({
   const column = columns.find(
     ({ id, slug }) => slug === task.status || id === task.status,
   );
-  const closed = (column?.isFinal ?? false) || Boolean(task.archivedAt);
+  // The slug answers until the columns have loaded.
+  const closed =
+    (column?.isFinal ?? isCompletedStatus(task.status)) ||
+    Boolean(task.archivedAt);
   const member = organizationMembers?.members?.find(
     ({ userId }) => userId === task.userId,
   )?.user;
@@ -78,7 +84,9 @@ export default function TaskPropertiesSidebar({
 
   // Both groups flow in one wrapping row until there is a column for them.
   const group = cn("contents", !compact && "lg:flex lg:flex-col lg:gap-1");
-  const row = "min-w-0 max-w-full justify-start gap-2 px-2 font-normal";
+  // Every glyph sits in the width of the avatar, so the names line up.
+  const row =
+    "min-w-0 max-w-full justify-start gap-2 px-2 font-normal pointer-coarse:text-ui [&>svg]:mx-0! [&>svg]:w-5!";
   const empty = "text-muted-foreground";
   const heading = (text: string, action?: ReactNode) =>
     compact ? null : (
@@ -105,7 +113,7 @@ export default function TaskPropertiesSidebar({
               size="sm"
               variant="ghost"
             >
-              <span className="relative inline-flex items-center justify-center">
+              <span className="relative inline-flex w-5 shrink-0 items-center justify-center">
                 {getColumnIcon(
                   task.status ?? "",
                   column?.isFinal ?? false,
@@ -174,10 +182,10 @@ export default function TaskPropertiesSidebar({
             >
               {task.dueDate ? (
                 <TaskDueDateBadge
-                  className="gap-2 text-ui [&_svg]:size-3.5!"
+                  className="gap-2 text-ui [&_svg]:mx-0! [&_svg]:h-3.5! [&_svg]:w-5!"
                   completedAt={task.updatedAt}
                   dueDate={task.dueDate}
-                  status={column?.isFinal ?? false}
+                  status={closed}
                 />
               ) : (
                 <>
@@ -191,17 +199,19 @@ export default function TaskPropertiesSidebar({
 
         {heading(
           t("tasks:properties.labels"),
-          <TaskLabelsPopover task={task} organizationId={organizationId}>
-            <Button
-              aria-label={t("tasks:properties.labels")}
-              className={empty}
-              size="icon-sm"
-              title={t("tasks:properties.labels")}
-              variant="ghost"
-            >
-              <Plus className="size-3.5" />
-            </Button>
-          </TaskLabelsPopover>,
+          canManageTasks() && (
+            <TaskLabelsPopover task={task} organizationId={organizationId}>
+              <Button
+                aria-label={t("tasks:properties.labels")}
+                className={empty}
+                size="icon-sm"
+                title={t("tasks:properties.labels")}
+                variant="ghost"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </TaskLabelsPopover>
+          ),
         )}
         <div className={group} data-testid="task-labels-list">
           {labels.map((label) => (
@@ -238,14 +248,16 @@ export default function TaskPropertiesSidebar({
               </Button>
             </TaskLabelsPopover>
           ))}
-          <span className={cn("contents", !compact && "lg:hidden")}>
-            <TaskLabelsPopover task={task} organizationId={organizationId}>
-              <Button className={cn(row, empty)} size="sm" variant="ghost">
-                <Plus className="size-3.5" />
-                {t("tasks:properties.labels")}
-              </Button>
-            </TaskLabelsPopover>
-          </span>
+          {canManageTasks() && (
+            <span className={cn("contents", !compact && "lg:hidden")}>
+              <TaskLabelsPopover task={task} organizationId={organizationId}>
+                <Button className={cn(row, empty)} size="sm" variant="ghost">
+                  <Plus className="size-3.5" />
+                  {t("tasks:properties.labels")}
+                </Button>
+              </TaskLabelsPopover>
+            </span>
+          )}
         </div>
       </div>
     </div>

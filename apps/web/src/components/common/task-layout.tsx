@@ -52,11 +52,12 @@ export default function TaskLayout({
     <Layout className="flex flex-col lg:flex-row">
       <div className="flex min-h-0 flex-1 flex-col">
         <Layout.Header>
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex w-full min-w-0 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <div className="flex min-w-0 items-center gap-1">
                 <button
                   type="button"
+                  data-slot="ticket-board"
                   onClick={() =>
                     navigate({
                       to: "/dashboard/organization/$organizationSlug/board/$boardSlug/board",
@@ -66,7 +67,7 @@ export default function TaskLayout({
                       },
                     })
                   }
-                  className="min-w-0 max-w-40 truncate text-left text-muted-foreground text-xs hover:text-foreground"
+                  className="min-w-0 max-w-40 shrink-99 truncate text-left text-muted-foreground text-xs hover:text-foreground"
                 >
                   {board?.name || t("navigation:sidebar.boards")}
                 </button>
