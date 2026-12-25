@@ -5,6 +5,8 @@ import TaskAssigneeAvatar from "@/components/task/task-assignee-avatar";
 import TaskDueDateBadge from "@/components/task/task-due-date-badge";
 import type { TaskFlag } from "@/fetchers/flag/get-task-flags";
 import { getPriorityIcon } from "@/lib/priority";
+import useBoardStore from "@/store/board";
+import type { BoardWithTasks } from "@/types/board";
 import type Task from "@/types/task";
 import TaskCardLabels from "./task-labels";
 
@@ -97,14 +99,49 @@ describe("ticket parts", () => {
     expect(none).toHaveClass("text-warning-foreground");
   });
 
-  it("does not warn about a finished ticket nobody owns", () => {
-    render(
-      <TaskAssigneeAvatar
-        task={{ userId: null, status: "done" } as unknown as Task}
-      />,
+  it("warns about a missing owner only while the ticket is open", () => {
+    useBoardStore.setState({
+      board: {
+        columns: [
+          { slug: "in-progress", isFinal: false },
+          { slug: "canceled", isFinal: true },
+          { slug: "shipped", isFinal: true },
+        ],
+        backlogColumns: [{ slug: "duplicate", isFinal: true }],
+      } as unknown as BoardWithTasks,
+    });
+    const warns = (ticket: object) => {
+      render(
+        <TaskAssigneeAvatar
+          task={{ userId: null, ...ticket } as unknown as Task}
+        />,
+      );
+      const { classList } = screen.getByTestId("task-assignee-unassigned");
+      cleanup();
+      return classList.contains("text-warning-foreground");
+    };
+    expect(warns({ status: "in-progress" })).toBe(true);
+    expect(warns({ status: "canceled" })).toBe(false);
+    expect(warns({ status: "duplicate" })).toBe(false);
+    expect(warns({ status: "shipped" })).toBe(false);
+    expect(warns({ status: "in-progress", archivedAt: "2026-01-01" })).toBe(
+      false,
     );
-    const none = screen.getByTestId("task-assignee-unassigned");
-    expect(none).toHaveClass("border-dashed", "text-muted-foreground");
-    expect(none).not.toHaveClass("text-warning-foreground");
+    useBoardStore.setState({ board: undefined });
+    expect(warns({ status: "done" })).toBe(false);
+  });
+
+  it("gives each flag type its own shape, not only its own colour", () => {
+    const shape = (flagTypeIcon: string) => {
+      const { container } = render(
+        <TaskFlagBadges
+          flags={[{ id: "f", flagTypeName: "F", flagTypeIcon } as TaskFlag]}
+        />,
+      );
+      const svg = container.querySelector("svg")?.innerHTML;
+      cleanup();
+      return svg;
+    };
+    expect(shape("ban")).not.toBe(shape("stamp"));
   });
 });

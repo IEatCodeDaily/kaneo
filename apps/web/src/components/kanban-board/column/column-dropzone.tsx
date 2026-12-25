@@ -82,7 +82,8 @@ export function ColumnDropzone({
   const virtualizer = useVirtualizer({
     count: shouldVirtualize ? groups.length : 0,
     getScrollElement: () => scrollElementRef?.current ?? null,
-    estimateSize: () => CARD_HEIGHT_PX + 8,
+    estimateSize: () => CARD_HEIGHT_PX,
+    gap: 8,
     getItemKey: (index) => groups[index]?.task.id ?? index,
     overscan: 8,
   });
@@ -245,7 +246,7 @@ export function ColumnDropzone({
   return (
     <div
       className={cn(
-        "min-h-0 flex-1 rounded-lg transition-colors duration-100",
+        "min-h-full rounded-lg transition-colors duration-100",
         isOver && "bg-accent/25",
       )}
       data-column-id={column.id}
@@ -321,7 +322,7 @@ export function ColumnDropzone({
                     )}
                     {groupIcon}
                     <span>{groupTitle}</span>
-                    <span className="ml-1.5 text-faint-foreground">
+                    <span className="ml-1.5 text-muted-foreground">
                       {group.tasks.length}
                     </span>
                   </button>
@@ -336,7 +337,7 @@ export function ColumnDropzone({
               );
             })}
             {taskGroups.length === 0 ? (
-              <div className="px-1 py-2 text-xs text-faint-foreground">
+              <div className="px-1 py-2 text-xs text-muted-foreground">
                 {t("tasks:column.empty")}
               </div>
             ) : null}
@@ -391,7 +392,7 @@ export function ColumnDropzone({
               />
             ) : null}
             {totalGroups === 0 ? (
-              <div className="px-1 py-2 text-xs text-faint-foreground">
+              <div className="px-1 py-2 text-xs text-muted-foreground">
                 {t("tasks:column.empty")}
               </div>
             ) : null}

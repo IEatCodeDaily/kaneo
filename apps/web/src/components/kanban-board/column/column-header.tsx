@@ -82,7 +82,7 @@ export function ColumnHeader({ column }: ColumnHeaderProps) {
         <span className="truncate text-ui font-medium text-foreground">
           {column.name}
         </span>
-        <span className="text-xs text-faint-foreground tabular-nums">
+        <span className="text-xs text-muted-foreground tabular-nums">
           {column.tasks.length}
         </span>
       </div>

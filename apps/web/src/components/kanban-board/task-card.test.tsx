@@ -124,12 +124,44 @@ describe("TaskCardContent", () => {
                 metadata: {},
               },
             ],
+            // The same pull request, also known through the linked repository.
+            repoLinks: [
+              {
+                id: "rl-1",
+                itemType: "pull-requests",
+                number: 41,
+                title: "Fix the pump",
+                url: "https://github.com/acme/app/pull/41",
+                syncEnabled: true,
+              },
+            ],
           } as unknown as Task
         }
         isDragging={false}
       />,
     );
     expect(screen.getAllByText(/#41/)).toHaveLength(1);
+  });
+
+  it("lists several pull requests on tap, without opening the ticket", () => {
+    const pr = (id: string) => ({
+      id,
+      resourceType: "pull_request",
+      externalId: id,
+      title: `Change ${id}`,
+      url: `https://github.com/acme/app/pull/${id}`,
+      metadata: {},
+    });
+    render(
+      <TaskCardContent
+        task={{ ...task, externalLinks: [pr("41"), pr("42")] } as Task}
+        isDragging={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "tasks:pr.count" }));
+    expect(screen.getByText("Change 41")).toBeInTheDocument();
+    expect(screen.getByText("Change 42")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("opens the existing task actions on right click without changing left click", async () => {

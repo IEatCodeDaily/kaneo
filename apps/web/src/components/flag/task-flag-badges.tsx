@@ -1,6 +1,6 @@
-import { Flag } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TaskFlag } from "@/fetchers/flag/get-task-flags";
+import { getFlagColor, getFlagIcon } from "./flag-icon";
 
 type TaskFlagBadgesProps = {
   flags?: TaskFlag[];
@@ -10,8 +10,8 @@ type TaskFlagBadgesProps = {
  * Board-card surface: renders only ACTIVE flags (the API already filters
  * resolved ones out unless includeResolved is asked for).
  *
- * One small icon per flag in the flag type's own colour; its name and who it
- * is for are the accessible name and the tooltip.
+ * One small icon per flag, in the flag type's own shape and colour; its name
+ * and who it is for are the accessible name and the tooltip.
  */
 export function TaskFlagBadges({ flags = [] }: TaskFlagBadgesProps) {
   const { t } = useTranslation();
@@ -19,6 +19,7 @@ export function TaskFlagBadges({ flags = [] }: TaskFlagBadgesProps) {
   return flags
     .filter((flag) => !flag.resolvedAt)
     .map((flag) => {
+      const Icon = getFlagIcon(flag.flagTypeIcon);
       const target = flag.targetUserName ?? flag.targetTeamName;
       const label = [
         flag.flagTypeName,
@@ -32,10 +33,13 @@ export function TaskFlagBadges({ flags = [] }: TaskFlagBadgesProps) {
           className="shrink-0"
           key={flag.id}
           role="img"
-          style={{ color: flag.flagTypeColor ?? "#ef4444" }}
+          // Pulled toward the text colour: amber alone is too faint on white.
+          style={{
+            color: `color-mix(in oklab, ${getFlagColor(flag.flagTypeColor)} 70%, var(--foreground))`,
+          }}
           title={label}
         >
-          <Flag className="size-3.5" />
+          <Icon className="size-3.5" />
         </span>
       );
     });

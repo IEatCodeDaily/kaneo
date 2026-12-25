@@ -47,8 +47,8 @@ no border, no fill, no pill round them.
 | Priority | `getPriorityIcon` (signal bars, urgent is a filled square); name it on the wrapper |
 | Label | `TaskCardLabels` (dot + name) |
 | Due date | `TaskDueDateBadge` (coloured only when late or close) |
-| Flag | `TaskFlagBadges` (icon in the flag type's colour, name on hover) |
-| Assignee | `TaskAssigneeAvatar` (dashed ring when nobody has it) |
+| Flag | `TaskFlagBadges` (the flag type's own icon and colour, name on hover) |
+| Assignee | `TaskAssigneeAvatar` (dashed ring when nobody has it, a warning only while the ticket is open) |
 
 On a board only the cards are filled; columns are bare. A toolbar control has
 no box until it is applied.

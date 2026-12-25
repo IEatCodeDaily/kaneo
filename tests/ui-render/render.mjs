@@ -1638,7 +1638,20 @@ for (const [theme, tag, viewport, scale] of [
             const card = lane.querySelector("[data-task-id] .group");
             const box = card?.getBoundingClientRect();
             const style = getComputedStyle(lane.parentElement.parentElement);
+            let under = lane;
+            while (
+              under.parentElement &&
+              getComputedStyle(under).backgroundColor === "rgba(0, 0, 0, 0)"
+            )
+              under = under.parentElement;
+            const ring = lane.querySelector(
+              '[data-testid="task-assignee-unassigned"]',
+            );
             return {
+              id: lane.dataset.columnId,
+              ring: ring && getComputedStyle(ring).borderTopColor,
+              page: getComputedStyle(under).backgroundColor,
+              cardBorder: card && getComputedStyle(card).borderTopColor,
               width: Math.round(lane.getBoundingClientRect().width),
               head: Math.round(head.getBoundingClientRect().height),
               fill: style.backgroundColor,
@@ -1654,6 +1667,16 @@ for (const [theme, tag, viewport, scale] of [
         if ((await flag.count()) !== 1)
           fails.push("the flagged ticket shows no flag");
         const page_fill = "rgba(0, 0, 0, 0)";
+        const ring = (id) => lanes.find((lane) => lane.id === id)?.ring;
+        if (
+          !ring("in-review") ||
+          !ring("done") ||
+          ring("done") !== ring("canceled") ||
+          ring("done") === ring("in-review")
+        )
+          fails.push(
+            `only open tickets may warn about a missing owner: ${JSON.stringify(lanes.map((lane) => [lane.id, lane.ring]))}`,
+          );
         if (lanes.length < 4) fails.push(`only ${lanes.length} columns drawn`);
         for (const lane of lanes) {
           if (
@@ -1662,7 +1685,10 @@ for (const [theme, tag, viewport, scale] of [
             lane.fill !== page_fill ||
             lane.border !== "0px" ||
             (lane.card !== null &&
-              (lane.card !== lane.width || lane.cardFill === page_fill))
+              (lane.card !== lane.width ||
+                lane.cardFill === page_fill ||
+                // A card needs a fill or an edge of its own to stand out.
+                (lane.cardFill === lane.page && lane.cardBorder === page_fill)))
           )
             fails.push(`column off the design: ${JSON.stringify(lane)}`);
         }

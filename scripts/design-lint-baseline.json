@@ -110,7 +110,7 @@
 		"apps/web/src/components/project/project-resource-row.tsx": 1,
 		"apps/web/src/components/public-board/kanban-view.tsx": 1,
 		"apps/web/src/components/public-board/public-pr-badge.tsx": 2,
-		"apps/web/src/components/public-board/task-detail-modal.tsx": 9,
+		"apps/web/src/components/public-board/task-detail-modal.tsx": 6,
 		"apps/web/src/components/recent-pages-dialog.tsx": 1,
 		"apps/web/src/components/repo/add-repo-dialog.tsx": 5,
 		"apps/web/src/components/repo/pull-request-file-tree.tsx": 1,

@@ -77,9 +77,7 @@ export function PublicTaskRow({
         )}
 
         {task.priority && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-sm border border-border bg-sidebar text-xs font-medium text-muted-foreground">
-            {getPriorityIcon(task.priority)}
-          </div>
+          <span className="shrink-0">{getPriorityIcon(task.priority)}</span>
         )}
 
         {externalLinks.length > 0 && (

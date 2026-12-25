@@ -4,9 +4,10 @@ import DefaultAvatar from "@/components/avatar/default-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarTone } from "@/lib/avatar-tone";
 import { cn } from "@/lib/cn";
-import { isCompletedStatus } from "@/lib/due-date-status";
+import { isTaskCompleted } from "@/lib/due-date-status";
 import { getInitials } from "@/lib/get-initials";
 import { resolveAssignee } from "@/lib/resolve-assignee";
+import useBoardStore from "@/store/board";
 import type Task from "@/types/task";
 
 /**
@@ -30,6 +31,16 @@ export function TaskAssigneeAvatar({
   className?: string;
 }) {
   const { t } = useTranslation();
+  // Closed is the board's call (done, canceled, duplicate or a status of its
+  // own), and so is archiving, which leaves the status alone.
+  const closed = useBoardStore(
+    ({ board }) =>
+      Boolean(task.archivedAt) ||
+      isTaskCompleted(task.status, [
+        ...(board?.columns ?? []),
+        ...(board?.backlogColumns ?? []),
+      ]),
+  );
   const box = size === "sm" ? "h-5 w-5" : "h-6 w-6";
 
   const { label, hasAssignee, teamName } = resolveAssignee({
@@ -83,10 +94,8 @@ export function TaskAssigneeAvatar({
       aria-label={label}
       className={cn(
         "flex items-center justify-center rounded-full border border-current border-dashed",
-        // Nobody has to pick up a finished ticket, so it does not warn.
-        isCompletedStatus(task.status)
-          ? "text-muted-foreground"
-          : "text-warning-foreground",
+        // Nobody has to pick up a closed ticket, so it does not warn.
+        closed ? "text-muted-foreground" : "text-warning-foreground",
         box,
         className,
       )}

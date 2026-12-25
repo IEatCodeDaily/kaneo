@@ -24,6 +24,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -47,6 +52,10 @@ import { ContextMenu, ContextMenuTrigger } from "../ui/context-menu";
 
 import TaskCardContextMenuContent from "./task-card-context-menu/task-card-context-menu-content";
 import TaskCardLabels from "./task-labels";
+
+// The area around it takes the tap too, so a near miss does not open the ticket.
+const PR_CONTROL =
+  "relative inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-3";
 
 type TaskCardProps = {
   task: Task;
@@ -306,7 +315,7 @@ export const TaskCardContent = memo(function TaskCardContent({
                           e.stopPropagation();
                           window.open(pullRequests[0].url, "_blank");
                         }}
-                        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className={PR_CONTROL}
                       >
                         {getPRInfo(pullRequests[0]).icon}
                         <span>#{pullRequests[0].externalId}</span>
@@ -348,15 +357,18 @@ export const TaskCardContent = memo(function TaskCardContent({
                         : "text-muted-foreground";
 
                     return (
-                      <HoverCard
+                      // Opens on tap too: a phone has no hover, and this list
+                      // is the card's only way to several pull requests.
+                      <Popover
                         closeDelay={TASK_PREVIEW_CLOSE_DELAY}
-                        openDelay={TASK_PREVIEW_OPEN_DELAY}
+                        delay={TASK_PREVIEW_OPEN_DELAY}
+                        openOnHover
                       >
-                        <HoverCardTrigger asChild>
+                        <PopoverTrigger asChild>
                           <button
                             type="button"
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            className={PR_CONTROL}
                           >
                             <GitPullRequest
                               className={`h-3 w-3 ${iconColor}`}
@@ -367,8 +379,8 @@ export const TaskCardContent = memo(function TaskCardContent({
                               })}
                             </span>
                           </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent
+                        </PopoverTrigger>
+                        <PopoverContent
                           className="w-auto min-w-56 max-w-96 p-1"
                           side="bottom"
                           onClick={(e) => e.stopPropagation()}
@@ -406,8 +418,8 @@ export const TaskCardContent = memo(function TaskCardContent({
                               </div>
                             );
                           })}
-                        </HoverCardContent>
-                      </HoverCard>
+                        </PopoverContent>
+                      </Popover>
                     );
                   })()}
               </div>
@@ -482,6 +494,8 @@ function TaskCard({ task, disableDragDrop = false }: TaskCardProps) {
 
   return (
     <div
+      // Inside the card's edge: the column clips anything drawn outside it.
+      className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
       data-task-id={task.id}
       ref={setNodeRef}
       style={style}
