@@ -1,3 +1,5 @@
+import { differenceInCalendarDays } from "date-fns";
+
 export type DueDateStatus =
   | "overdue"
   | "due-soon"
@@ -45,11 +47,8 @@ export function getDueDateStatus(
   // #178: completion wins over lateness — a delivered ticket isn't "overdue".
   if (completed) return "completed";
 
-  const now = new Date();
-  const due = new Date(dueDate);
-  const diffInDays = Math.ceil(
-    (due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-  );
+  // Calendar days, not 24-hour spans: a date is late from the next midnight.
+  const diffInDays = differenceInCalendarDays(new Date(dueDate), new Date());
 
   if (diffInDays < 0) return "overdue";
   if (diffInDays <= 3) return "due-soon";

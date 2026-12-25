@@ -50,7 +50,9 @@ no border, no fill, no pill round them.
 | Flag | `TaskFlagBadges` (the flag type's own icon and colour, name on hover) |
 | Assignee | `TaskAssigneeAvatar` (dashed ring when nobody has it, a warning only while the ticket is open) |
 
-On a board only the cards are filled; columns are bare. A toolbar control has
+A list of tickets is one 40px line each (48px on phones) under a flat 36px
+group heading: no frame round a group, no tint on a row. `my-tasks.tsx` is the
+reference. On a board only the cards are filled; columns are bare. A toolbar control has
 no box until it is applied.
 
 ## Dialogs, sheets, confirmations

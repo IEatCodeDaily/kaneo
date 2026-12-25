@@ -186,7 +186,10 @@
         "shownOfLoaded": {
           "type": "string"
         },
-        "statusOfShown": {
+        "groupBoard": {
+          "type": "string"
+        },
+        "sortUpdated": {
           "type": "string"
         },
         "emptyFiltered": {
@@ -214,7 +217,8 @@
         "loadedCount_one",
         "loadedCount_other",
         "shownOfLoaded",
-        "statusOfShown",
+        "groupBoard",
+        "sortUpdated",
         "emptyFiltered",
         "loadedCount"
       ]

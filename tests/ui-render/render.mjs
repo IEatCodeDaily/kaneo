@@ -80,6 +80,10 @@ async function seed(api) {
         priority,
         // KFL-445: the search page draws the assignee's avatar.
         ...(assign ? { userId: user.id } : {}),
+        // KFL-448: flag, date and two labels on one line.
+        ...(title.startsWith("Gasket")
+          ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
+          : {}),
       }),
     );
   // KFL-445: labels on the first rows, so the search page draws label chips.
@@ -95,6 +99,16 @@ async function seed(api) {
     taskId: tasks[1].id,
     organizationId: org.id,
   });
+  for (const [name, color] of [
+    ["mechanical", "teal"],
+    ["needs-calibration", "red"],
+  ])
+    await post("/label", {
+      name,
+      color,
+      taskId: tasks[2].id,
+      organizationId: org.id,
+    });
   // KFL-448: one flagged ticket, so the board draws a flag.
   const flagTypes = await (
     await api.get(`${BASE}/api/flag/type/board/${board.id}`)
@@ -1707,6 +1721,54 @@ for (const [theme, tag, viewport, scale] of [
       fails.push(`theme not applied (dark=${m.dark})`);
     if (m.header_h !== null && m.header_h !== 44)
       fails.push(`header ${m.header_h}px, want 44`);
+    if (name === "my-tickets") {
+      // KFL-448: one line per ticket under a flat group heading, no boxes.
+      const list = await page.evaluate(() => {
+        const box = (el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return [
+            Math.round(rect.height),
+            Math.round(rect.right) <= innerWidth,
+            style.borderTopWidth,
+            style.backgroundColor,
+          ];
+        };
+        const all = (id) => [
+          ...document.querySelectorAll(`[data-testid="${id}"]`),
+        ];
+        return {
+          lines: all("ticket-line").map(box),
+          groups: all("ticket-group").map(box),
+          squeezed: all("ticket-line-title")
+            .filter((el) => el.clientWidth < 100)
+            .map((el) => el.textContent),
+        };
+      });
+      const line = [tag === "phone" ? 48 : 40, true, "0px", "rgba(0, 0, 0, 0)"];
+      if (
+        list.lines.length < 10 ||
+        list.lines.some((got) => JSON.stringify(got) !== JSON.stringify(line))
+      )
+        fails.push(`ticket line off the design: ${JSON.stringify(list.lines)}`);
+      if (
+        list.groups.length < 4 ||
+        list.groups.some(
+          ([height, fits, border]) =>
+            height !== 36 || !fits || border !== "0px",
+        )
+      )
+        fails.push(
+          `group heading off the design: ${JSON.stringify(list.groups)}`,
+        );
+      if (list.squeezed.length > 0)
+        fails.push(`titles squeezed: ${list.squeezed.join(", ")}`);
+      const flag = page
+        .getByTestId("ticket-line")
+        .getByRole("img", { name: "Blocked" });
+      if ((await flag.count()) !== 1)
+        fails.push("the flagged ticket shows no flag");
+    }
     // One stage-badge style everywhere: sidebar sections and settings rows.
     if (tag === "desktop" && (name === "table" || name === "features")) {
       const badges = await page.evaluate(() =>

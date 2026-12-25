@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isImportantTask } from "./my-tasks-view";
+import {
+  groupMyTasks,
+  isImportantTask,
+  type MyTaskViewItem,
+} from "./my-tasks-view";
 
 const base = {
   flagged: false,
@@ -37,5 +41,24 @@ describe("isImportantTask", () => {
     expect(isImportantTask({ ...base, dueDate: soon, isFinal: true })).toBe(
       false,
     );
+  });
+});
+
+describe("groupMyTasks", () => {
+  const names = (field: "status" | "priority", values: string[]) =>
+    groupMyTasks(
+      values.map((value) => ({ [field]: value }) as unknown as MyTaskViewItem),
+      field,
+    ).map(([name]) => name);
+
+  it("keeps the groups in one order, whichever ticket changed last", () => {
+    expect(
+      names("status", ["done", "planned", "qa", "in-review", "in-progress"]),
+    ).toEqual(["in-progress", "in-review", "qa", "planned", "done"]);
+    expect(names("priority", ["no-priority", "low", "urgent"])).toEqual([
+      "urgent",
+      "low",
+      "no-priority",
+    ]);
   });
 });
