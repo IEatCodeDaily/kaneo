@@ -31,6 +31,7 @@ vi.mock("@/components/presence/board-access-avatars", () => ({
 vi.mock("./task-topbar-controls", () => ({ default: () => null }));
 vi.mock("./task-template-menu", () => ({ default: () => null }));
 vi.mock("./task-properties-sidebar", () => ({ default: () => null }));
+vi.mock("./task-actions", () => ({ default: () => null }));
 vi.mock("./task-details-content", () => ({ default: () => null }));
 vi.mock("@/components/ui/tooltip", () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => children,

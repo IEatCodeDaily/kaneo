@@ -3566,12 +3566,6 @@
             "copyTaskLink": {
               "type": "string"
             },
-            "start": {
-              "type": "string"
-            },
-            "noDate": {
-              "type": "string"
-            },
             "copyTaskBranch": {
               "type": "string"
             },
@@ -3589,8 +3583,6 @@
             "labels",
             "title",
             "copyTaskLink",
-            "start",
-            "noDate",
             "copyTaskBranch",
             "startDate",
             "follow",
@@ -3678,9 +3670,6 @@
             "otherBoard": {
               "type": "string"
             },
-            "empty": {
-              "type": "string"
-            },
             "related": {
               "type": "string"
             },
@@ -3706,7 +3695,6 @@
             "removeRelation",
             "blocks",
             "otherBoard",
-            "empty",
             "related",
             "openTask",
             "selectTask",
@@ -3854,9 +3842,6 @@
             "deleteAction": {
               "type": "string"
             },
-            "empty": {
-              "type": "string"
-            },
             "deleteDialogTitle": {
               "type": "string"
             },
@@ -3880,7 +3865,6 @@
             "completeAria",
             "inputPlaceholder",
             "deleteAction",
-            "empty",
             "deleteDialogTitle",
             "linkExistingHint",
             "unlinkError"

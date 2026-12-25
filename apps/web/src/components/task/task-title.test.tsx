@@ -130,7 +130,7 @@ describe("#164 optimistic-local-wins while editing", () => {
     view.rerender(<TaskTitle taskId="task-1" />);
 
     // The regression: this used to become "Renamed on the server".
-    expect((input as HTMLInputElement).value).toBe("My local edit");
+    expect((input as HTMLTextAreaElement).value).toBe("My local edit");
   });
 
   // NEGATIVE CONTROL: when the user is NOT editing, a server rename must still
@@ -147,7 +147,7 @@ describe("#164 optimistic-local-wins while editing", () => {
     mocks.task = { ...mocks.task, title: "Renamed elsewhere" };
     view.rerender(<TaskTitle taskId="task-1" />);
 
-    expect((input as HTMLInputElement).value).toBe("Renamed elsewhere");
+    expect((input as HTMLTextAreaElement).value).toBe("Renamed elsewhere");
   });
 
   it("still persists the local edit that beat the server value", async () => {
