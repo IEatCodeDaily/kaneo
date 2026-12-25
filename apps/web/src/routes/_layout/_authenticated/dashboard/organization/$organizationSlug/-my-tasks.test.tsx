@@ -310,6 +310,21 @@ describe("My Tickets board groups", () => {
     );
   });
 
+  it("offers + only where the new ticket would show up", () => {
+    const add = () =>
+      screen.queryAllByRole("button", { name: /^tasks:kanban.addTask/ }).length;
+    render(<MyTasksComponent />);
+    expect(add()).toBe(2);
+    fireEvent.click(screen.getByText("myTasks:relation.assigned"));
+    expect(add()).toBe(0);
+    fireEvent.click(screen.getByText("myTasks:relation.created"));
+    expect(add()).toBe(2);
+    cleanup();
+    route.search = { team: "team-1" };
+    render(<MyTasksComponent />);
+    expect(add()).toBe(0);
+  });
+
   it("keeps completed tickets and the shown fields in the Display menu", () => {
     render(<MyTasksComponent />);
     expect(screen.queryByText("myTasks:includeCompleted")).toBeNull();

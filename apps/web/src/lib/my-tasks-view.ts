@@ -109,6 +109,26 @@ export function isImportantTask(
   );
 }
 
+// Groups keep one order, or they would move whenever a ticket is updated. "*" is
+// where any other name goes.
+// ponytail: by slug, so a custom closed status sits with the active ones; send
+// statusType from /task/my-tasks if that matters.
+const GROUP_ORDER: Partial<Record<MyTasksGroup, string[]>> = {
+  status: [
+    "in-progress",
+    "to-do",
+    "in-review",
+    "*",
+    "triage",
+    "planned",
+    "done",
+    "canceled",
+    "duplicate",
+  ],
+  priority: ["urgent", "high", "medium", "low", "*"],
+  dueDate: ["Overdue", "Today", "Next 7 days", "Later", "*"],
+};
+
 export function groupMyTasks<T extends MyTaskViewItem>(
   tasks: T[],
   group: MyTasksGroup,
@@ -149,5 +169,9 @@ export function groupMyTasks<T extends MyTaskViewItem>(
     } else if (task.labels.length === 0) add("No label", task);
     else for (const label of task.labels) add(label.name, task);
   }
-  return [...groups.entries()];
+  const order = GROUP_ORDER[group];
+  if (!order) return [...groups.entries()];
+  const rank = (name: string) =>
+    order.includes(name) ? order.indexOf(name) : order.indexOf("*");
+  return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b));
 }

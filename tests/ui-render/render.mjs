@@ -80,6 +80,10 @@ async function seed(api) {
         priority,
         // KFL-445: the search page draws the assignee's avatar.
         ...(assign ? { userId: user.id } : {}),
+        // KFL-448: flag, date and two labels on one line.
+        ...(title.startsWith("Gasket")
+          ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
+          : {}),
       }),
     );
   // KFL-445: labels on the first rows, so the search page draws label chips.
@@ -95,6 +99,16 @@ async function seed(api) {
     taskId: tasks[1].id,
     organizationId: org.id,
   });
+  for (const [name, color] of [
+    ["mechanical", "teal"],
+    ["needs-calibration", "red"],
+  ])
+    await post("/label", {
+      name,
+      color,
+      taskId: tasks[2].id,
+      organizationId: org.id,
+    });
   // KFL-448: one flagged ticket, so the board draws a flag.
   const flagTypes = await (
     await api.get(`${BASE}/api/flag/type/board/${board.id}`)

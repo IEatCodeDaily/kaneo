@@ -452,8 +452,10 @@ function CreateTaskModal({
   const { saveDraft, clearDraft } = useTaskDraftStore();
   // Keyed per board+column so two columns don't fight over one draft. Subtask
   // creation adds the parent, so a half-typed subtask never resurfaces in the
-  // plain "New task" modal (and vice versa).
-  const draftKey = `${resolvedBoardId || "no-board"}:${status ?? "default"}${
+  // plain "New task" modal (and vice versa). It names where the form was opened,
+  // not the board picked in it: a key that moves mid-edit would load another
+  // draft over the typed text and leave the first one behind.
+  const draftKey = `${boardId || routeBoardId || "no-board"}:${statusProp ?? "default"}${
     initialParentTaskId ? `:parent:${initialParentTaskId}` : ""
   }`;
 
@@ -816,7 +818,10 @@ function CreateTaskModal({
     setStartDate(saved.startDate ? new Date(saved.startDate) : undefined);
     setDueDate(saved.dueDate ? new Date(saved.dueDate) : undefined);
     setLabels((saved.labels as Label[]) ?? []);
-    setDraftTask((saved.draftTask as Task | null) ?? null);
+    const placeholder = (saved.draftTask as Task | null) ?? null;
+    setDraftTask(placeholder);
+    // It holds the uploaded images, on the board picked back then.
+    if (placeholder) setSelectedBoardId(placeholder.boardId);
   }, [open, draftKey]);
 
   /**
@@ -1119,6 +1124,8 @@ function CreateTaskModal({
                                   type="button"
                                   onClick={() => {
                                     setSelectedBoardId(candidate.id);
+                                    // It belongs to the previous board.
+                                    setTemplateStatus(null);
                                     setBoardPickerOpen(false);
                                     setBoardSearch("");
                                   }}

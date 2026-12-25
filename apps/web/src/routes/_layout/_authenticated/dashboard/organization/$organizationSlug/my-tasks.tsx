@@ -61,6 +61,7 @@ import {
 } from "@/lib/my-tasks-view";
 import { getPriorityIcon } from "@/lib/priority";
 import { teamSearch } from "@/lib/team-search";
+import queryClient from "@/query-client";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 // The filter menu is board-sized; load it on demand so My Tickets (which
@@ -155,6 +156,9 @@ export function MyTasksComponent() {
   } = useUserPreferencesStore();
   const isMobile = useIsMobile();
   const { canCreateTasks } = useOrganizationPermission();
+  // Elsewhere a new ticket would not show up in the list it was made from.
+  const showsNewTickets =
+    canCreateTasks() && (relation === "all" || relation === "created");
   // The status a new ticket starts in; null while the dialog is closed.
   const [createIn, setCreateIn] = useState<string | null>(null);
   // Same Filter control and predicate as the board, persisted per user + org.
@@ -277,7 +281,9 @@ export function MyTasksComponent() {
       headerNavigation={
         // A team page has one relation: that team's tickets.
         team ? null : (
-          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+          // The padding keeps focus rings and 44px tap areas from being cut;
+          // the tabs give way before the page title does.
+          <div className="-my-2 flex min-w-0 shrink-99 items-center gap-1 overflow-x-auto px-1 py-2 [scrollbar-width:none] sm:ml-2">
             {RELATIONS.map(({ value, labelKey }) => (
               <Button
                 key={value}
@@ -362,7 +368,9 @@ export function MyTasksComponent() {
         <h1 className="sr-only">{t("myTasks:title")}</h1>
         {/* Phones scroll the row sideways; an applied filter is 44px there. */}
         <Layout.Toolbar className="overflow-x-auto [scrollbar-width:none] max-sm:h-12">
-          {isMobile ? ticketSearch : null}
+          {isMobile ? (
+            <div className="w-40 shrink-0 *:w-full">{ticketSearch}</div>
+          ) : null}
           <div className="shrink-0">
             <Suspense fallback={null}>
               <BoardToolbar
@@ -426,7 +434,8 @@ export function MyTasksComponent() {
           </span>
         </Layout.Toolbar>
 
-        <div className="flex-1 overflow-y-auto">
+        {/* Keeps a focused line clear of the sticky group heading. */}
+        <div className="flex-1 scroll-pt-9 overflow-y-auto">
           {isError && (
             <div role="alert" className="flex items-center gap-3 p-4 text-sm">
               <span>{t("home:loadError")}</span>
@@ -513,7 +522,7 @@ export function MyTasksComponent() {
                       </button>
                       {group === "status" &&
                         first?.status &&
-                        canCreateTasks() && (
+                        showsNewTickets && (
                           <Button
                             aria-label={`${t("tasks:kanban.addTask")}: ${label}`}
                             className="text-muted-foreground"
@@ -572,7 +581,7 @@ export function MyTasksComponent() {
                                 )}
                                 {showTaskNumbers && (
                                   <span
-                                    className="w-20 shrink-0 truncate text-muted-foreground text-xs tabular-nums max-sm:hidden"
+                                    className="min-w-16 max-w-32 shrink-0 truncate text-muted-foreground text-xs tabular-nums max-sm:hidden"
                                     title={reference}
                                   >
                                     {reference}
@@ -608,8 +617,15 @@ export function MyTasksComponent() {
                                   {task.title}
                                 </span>
                                 {showLabels && task.labels.length > 0 && (
-                                  // One line high: labels that wrap are cut.
-                                  <div className="h-4 max-w-1/3 shrink-0 overflow-hidden">
+                                  // One line high: labels that wrap are cut,
+                                  // so the tooltip has them all. A phone line
+                                  // has no room for them beside the title.
+                                  <div
+                                    className="h-4 max-w-1/3 shrink-0 overflow-hidden max-sm:hidden"
+                                    title={task.labels
+                                      .map(({ name }) => name)
+                                      .join(", ")}
+                                  >
                                     <TaskCardLabels labels={task.labels} />
                                   </div>
                                 )}
@@ -628,6 +644,8 @@ export function MyTasksComponent() {
                                 )}
                                 {showDueDates && task.dueDate && (
                                   <TaskDueDateBadge
+                                    // Redrawn at midnight, like the filters.
+                                    key={day}
                                     completedAt={task.updatedAt}
                                     dueDate={task.dueDate}
                                     status={task.isFinal ?? false}
@@ -673,7 +691,8 @@ export function MyTasksComponent() {
             open
             onClose={() => {
               setCreateIn(null);
-              void refetch();
+              // The sidebar count too.
+              void queryClient.invalidateQueries({ queryKey: ["my-tasks"] });
             }}
             status={createIn}
           />
