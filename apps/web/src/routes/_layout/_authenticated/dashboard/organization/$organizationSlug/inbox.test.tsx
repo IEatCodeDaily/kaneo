@@ -65,6 +65,10 @@ vi.mock("@/components/task/task-details-sheet", () => ({
   TaskDetailsPanel: () => (
     <div data-testid="preview-content">
       <div data-testid="preview-properties">Properties</div>
+      <div data-slot="timeline">
+        <div />
+        <div data-testid="latest-entry" />
+      </div>
       <div className="kaneo-comment-editor-content">
         <div contentEditable suppressContentEditableWarning>
           Reply
@@ -166,6 +170,18 @@ describe("InboxView granular clearing", () => {
     expect(
       screen.getByText('inbox:newSinceRead:{"count":1}'),
     ).toBeInTheDocument();
+  });
+  it("jumps to the latest entry from the new-since line", async () => {
+    mocks.notifications = [
+      { ...notification("new", "board-1", "task-1"), isRead: false },
+    ];
+    render(<InboxView />);
+    fireEvent.click(screen.getByRole("button", { name: "Task task-1" }));
+    await screen.findByTestId("preview-content");
+    const latest = screen.getByTestId("latest-entry");
+    latest.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByRole("button", { name: /newSinceRead/ }));
+    expect(latest.scrollIntoView).toHaveBeenCalledOnce();
   });
   it("previews the ticket with the drawer panel instead of an Open ticket button", async () => {
     mocks.notifications = [

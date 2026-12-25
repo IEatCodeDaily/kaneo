@@ -52,7 +52,8 @@ no border, no fill, no pill round them.
 
 A list of tickets is one 40px line each (48px on phones) under a flat 36px
 group heading: no frame round a group, no tint on a row. `my-tasks.tsx` is the
-reference. On a board only the cards are filled; columns are bare. A toolbar control has
+reference. A section of a ticket with nothing in it is just its "+" button, not a heading
+over an empty line. On a board only the cards are filled; columns are bare. A toolbar control has
 no box until it is applied.
 
 ## Dialogs, sheets, confirmations

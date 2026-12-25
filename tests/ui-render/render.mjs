@@ -1830,6 +1830,49 @@ for (const [theme, tag, viewport, scale] of [
         /\b[a-z0-9]{20,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
       );
       if (idLeak) fails.push(`raw id visible in drawer: ${idLeak[0]}`);
+      // KFL-448: one 672px reading column, and nothing round a property.
+      const page448 = await page.evaluate(() => {
+        const seen = (selector) =>
+          [...document.querySelectorAll(selector)].filter(
+            (el) => el.offsetParent !== null,
+          );
+        const right = (selector) =>
+          Math.max(
+            ...seen(selector).map((el) => el.getBoundingClientRect().right),
+          );
+        const board = document.querySelector(
+          '[data-slot="ticket-board"]',
+        )?.firstChild;
+        const boardName = board?.data;
+        if (board) board.data = "A board with quite a long name";
+        const header = right('[data-slot="task-actions"] button');
+        if (board) board.data = boardName;
+        const column = document
+          .querySelector('[data-slot="task-resources"]')
+          ?.getBoundingClientRect();
+        return {
+          column: Math.round(column?.width ?? 0),
+          header: Boolean(board) && header <= innerWidth,
+          fits: seen('[data-slot="task-properties-sidebar"] button').every(
+            (el) => el.getBoundingClientRect().right <= innerWidth,
+          ),
+          boxed: seen('[data-slot="task-properties-sidebar"] button').filter(
+            (el) => getComputedStyle(el).borderTopColor !== "rgba(0, 0, 0, 0)",
+          ).length,
+          status: seen('[data-testid="task-status-trigger"]').length,
+          actions: seen('[data-slot="task-actions"] button').length,
+        };
+      });
+      if (
+        page448.column > 688 ||
+        (tag === "desktop" && page448.column < 640) ||
+        !page448.fits ||
+        !page448.header ||
+        page448.boxed > 0 ||
+        page448.status !== 1 ||
+        page448.actions < 3
+      )
+        fails.push(`ticket page off the design: ${JSON.stringify(page448)}`);
       const rowResource = await page
         .getByTestId("table-row-resource-link")
         .first()
