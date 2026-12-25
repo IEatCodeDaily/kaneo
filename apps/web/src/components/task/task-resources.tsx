@@ -539,19 +539,45 @@ export default function TaskResources({
 
   return (
     <section className="flex flex-col gap-1" data-slot="task-resources">
-      <div className="flex items-center justify-between gap-2 px-2">
-        <span className="text-xs font-medium text-muted-foreground">
-          Resources
-        </span>
+      <div className="flex h-7 items-center justify-between gap-2 pl-2">
+        <h2 className="font-medium text-muted-foreground text-xs">Resources</h2>
         {canEdit && (
-          <Button
-            onClick={() => setCommandOpen(true)}
-            size="icon-xs"
-            variant="ghost"
-          >
-            <Link2 className="size-3.5" />
-            <span className="sr-only">Link GitHub resource</span>
-          </Button>
+          <div className="flex items-center gap-1">
+            {/* One synced issue per ticket, so this goes once it has one. */}
+            {!syncedIssue && repos.length > 0 && (
+              <Button
+                className="text-muted-foreground"
+                onClick={() => setCreateOpen(true)}
+                size="icon-sm"
+                title="Create synced issue in repo"
+                variant="ghost"
+              >
+                <GitPullRequestCreateArrow className="size-3.5" />
+                <span className="sr-only">Create synced issue in repo</span>
+              </Button>
+            )}
+            <Button
+              className="text-muted-foreground"
+              onClick={() => setCommandOpen(true)}
+              size="icon-sm"
+              title="Link issue or pull request"
+              variant="ghost"
+            >
+              <Github className="size-3.5" />
+              <span className="sr-only">Link issue or pull request</span>
+            </Button>
+            <Button
+              className="text-muted-foreground"
+              data-testid="add-resource-link"
+              onClick={() => setAddLinkOpen(true)}
+              size="icon-sm"
+              title="Add link"
+              variant="ghost"
+            >
+              <Link2 className="size-3.5" />
+              <span className="sr-only">Add link</span>
+            </Button>
+          </div>
         )}
       </div>
 
@@ -862,44 +888,6 @@ export default function TaskResources({
               <ExternalLink className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
             </a>
           ))}
-        </div>
-      )}
-
-      {canEdit && (
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            data-testid="add-resource-link"
-            onClick={() => setAddLinkOpen(true)}
-            type="button"
-          >
-            <Link2 className="size-4" />
-            <span>Add link</span>
-          </button>
-          <button
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={() => setCommandOpen(true)}
-            type="button"
-          >
-            <Github className="size-4" />
-            <span>Link issue or pull request</span>
-          </button>
-          {/*
-          Creating a synced issue is the inverse of linking an existing one, so
-          it sits beside the link action. Hidden once the task already follows
-          an issue: the API allows only one synced issue per task, so offering
-          it again could only ever produce a 409.
-        */}
-          {!syncedIssue && repos.length > 0 && (
-            <button
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={() => setCreateOpen(true)}
-              type="button"
-            >
-              <GitPullRequestCreateArrow className="size-4" />
-              <span>Create synced issue in repo</span>
-            </button>
-          )}
         </div>
       )}
 

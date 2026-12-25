@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import TaskLayout from "@/components/common/task-layout";
 import PageTitle from "@/components/page-title";
+import TaskActions from "@/components/task/task-actions";
 import TaskDetailsContent from "@/components/task/task-details-content";
 import {
   TaskDetailsSkeleton,
   TaskPropertiesSidebarSkeleton,
+  TICKET_COLUMN,
 } from "@/components/task/task-page-skeleton";
 import TaskPropertiesSidebar from "@/components/task/task-properties-sidebar";
 import { Button } from "@/components/ui/button";
@@ -77,15 +79,24 @@ export default function TicketPage({
       taskId={ticketId}
       boardId={boardId}
       organizationId={organizationId}
+      headerActions={
+        loading || isError || !ticket ? null : (
+          <TaskActions
+            taskId={ticketId}
+            boardId={boardId}
+            organizationId={organizationId}
+          />
+        )
+      }
       rightSidebar={
         loading ? (
-          <TaskPropertiesSidebarSkeleton className="h-full w-full lg:w-72 xl:w-80 flex flex-col gap-2" />
+          <TaskPropertiesSidebarSkeleton />
         ) : isError || !ticket ? null : (
           <TaskPropertiesSidebar
             taskId={ticketId}
             boardId={boardId}
             organizationId={organizationId}
-            className="h-full w-full lg:w-72 xl:w-80 flex flex-col gap-2"
+            className="p-2 lg:p-3"
           />
         )
       }
@@ -141,7 +152,7 @@ export default function TicketPage({
           taskId={ticketId}
           boardId={boardId}
           organizationId={organizationId}
-          className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col gap-2 px-3 pb-16 pt-3 sm:px-4 xl:pb-20 xl:pt-8"
+          className={TICKET_COLUMN}
         />
       )}
     </TaskLayout>

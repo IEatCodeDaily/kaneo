@@ -152,20 +152,23 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
         control={form.control}
         name="title"
         render={({ field }) => (
-          <div className="flex w-full items-center gap-2">
-            <input
+          <div className="flex w-full items-start gap-2">
+            {/* A textarea so a long title wraps; it is still one line of text. */}
+            <textarea
               {...field}
-              type="text"
+              rows={1}
               placeholder={t("tasks:detail.titlePlaceholder")}
               readOnly={!canEdit}
-              // A single-line input clips long titles with no way to read the
-              // rest, and the Properties sidebar cuts it off further. Expose the
-              // full value as a tooltip rather than letting it silently vanish.
-              title={field.value || undefined}
-              className="block h-auto min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-xl font-semibold text-foreground outline-none placeholder:text-faint-foreground"
+              className="field-sizing-content block min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-xl font-semibold text-foreground outline-none placeholder:text-faint-foreground"
               onChange={(e) => {
-                field.onChange(e);
-                handleTitleChange(e.target.value);
+                const title = e.target.value.replace(/\s*\n\s*/g, " ");
+                field.onChange(title);
+                handleTitleChange(title);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.blur();
               }}
               onFocus={() => setIsEditing(true)}
               onBlur={() => {
@@ -190,7 +193,7 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
             */}
             <span
               aria-hidden="true"
-              className="relative size-4 shrink-0"
+              className="relative mt-2 size-4 shrink-0"
               data-state={
                 isSaving ? "saving" : hasPendingEdit ? "typing" : "idle"
               }

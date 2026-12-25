@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import TaskCrumbSelect from "@/components/common/header/task-crumb-select";
@@ -50,10 +51,10 @@ export default function TaskLayout({
   return (
     <Layout className="flex flex-col lg:flex-row">
       <div className="flex min-h-0 flex-1 flex-col">
-        <Layout.Header className="h-11 border-border/80 px-2">
+        <Layout.Header>
           <div className="flex w-full items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="min-w-0 items-center gap-1.5 flex">
+              <div className="flex min-w-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() =>
@@ -65,11 +66,14 @@ export default function TaskLayout({
                       },
                     })
                   }
-                  className="max-w-40 truncate text-left text-xs text-foreground hover:underline"
+                  className="min-w-0 max-w-40 truncate text-left text-muted-foreground text-xs hover:text-foreground"
                 >
                   {board?.name || t("navigation:sidebar.boards")}
                 </button>
-                <span className="text-muted-foreground text-xs">/</span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-3 shrink-0 text-muted-foreground"
+                />
                 <TaskCrumbSelect
                   boardId={boardId}
                   taskId={taskId}
@@ -95,13 +99,13 @@ export default function TaskLayout({
             <div className="order-2 min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-1">
               {children}
             </div>
-            <div className="order-1 border-b border-border/80 lg:order-2 lg:hidden">
+            <div className="order-1 border-b border-border lg:hidden">
               {rightSidebar}
             </div>
           </div>
         </Layout.Content>
       </div>
-      <div className="hidden border-l border-border/80 bg-card lg:flex lg:h-full lg:overflow-y-auto">
+      <div className="hidden w-62 shrink-0 overflow-y-auto border-l border-border lg:block">
         {rightSidebar}
       </div>
     </Layout>
