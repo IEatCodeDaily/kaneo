@@ -96,7 +96,7 @@ export function NavRecent() {
                       key={page.pathname}
                     >
                       <SidebarMenuSubButton
-                        className={`h-7 text-ui ${SIDEBAR_ACTIVE_PILL}`}
+                        className={`h-11 text-sm md:h-6.5 md:text-xs ${SIDEBAR_ACTIVE_PILL}`}
                         isActive={isActive(page.pathname, undefined, {
                           exact: true,
                         })}

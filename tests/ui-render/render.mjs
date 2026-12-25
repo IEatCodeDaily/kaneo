@@ -4752,9 +4752,9 @@ const OVERLAY_STATES = [
   // KFL-444 Customize Home: the dialog on a Home page (dark, light, phone —
   // pristine opens, so the want pins the 400px size-sm geometry), a keyboard
   // reorder interaction state, a sidebar whose saved layout hides one row, and
-  // a team's boards and repos opened in place (KFL-446). The interaction states want no overlay geometry: the
-  // dragged row keeps its transform through the shot, which would dirty the
-  // measurements the pristine states already pin.
+  // a team's boards opened in place (KFL-446). The interaction states want no
+  // overlay geometry: the dragged row keeps its transform through the shot,
+  // which would dirty the measurements the pristine states already pin.
   ...[
     ["desktop-dark", "dark", DESKTOP],
     ["desktop-light", "light", DESKTOP],
@@ -4910,13 +4910,24 @@ const OVERLAY_STATES = [
       await p.waitForTimeout(1200);
       if (viewport.width === 390)
         await p.getByRole("button", { name: "Toggle sidebar" }).click();
-      for (const name of ["Show Boards", "Show Repos"])
-        await p.getByRole("button", { name, exact: true }).first().click();
+      const arrow = p
+        .getByRole("button", { name: "Show Boards", exact: true })
+        .first();
+      await arrow.click();
       await p.waitForTimeout(800);
-      const open = await p
-        .locator('[data-slot="sidebar-menu-action"][aria-expanded="true"]')
-        .count();
-      if (open !== 2) throw new Error(`Expected 2 open lists, got ${open}`);
+      if ((await arrow.getAttribute("aria-expanded")) !== "true")
+        throw new Error("the team's boards did not open");
+      const off = await arrow.evaluate((el) => {
+        const middle = (node) => {
+          const { top, height } = node.getBoundingClientRect();
+          return top + height / 2;
+        };
+        const row = el.parentElement.querySelector(
+          '[data-sidebar="menu-button"]',
+        );
+        return Math.abs(middle(el) - middle(row));
+      });
+      if (off > 0.5) throw new Error(`arrow is ${off}px off the row's middle`);
     },
     {},
   ]),

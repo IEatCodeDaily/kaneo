@@ -277,7 +277,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           type="button"
           aria-label="Members"
           className={cn(
-            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-ui outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 sm:min-h-7",
+            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-sm outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 md:min-h-6.5 md:text-xs",
             SIDEBAR_ACTIVE_PILL,
           )}
           data-active={membersActive}
