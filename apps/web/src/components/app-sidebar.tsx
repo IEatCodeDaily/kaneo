@@ -8,6 +8,7 @@ import { CreateTicketButton } from "@/components/create-ticket-button";
 import { NavBoards } from "@/components/nav-boards";
 import { NavDashboards } from "@/components/nav-dashboards";
 import { NavMain } from "@/components/nav-main";
+import { NavRecent } from "@/components/nav-recent";
 import { NavRepos } from "@/components/nav-repos";
 import { NavTables } from "@/components/nav-tables";
 import { NavTeams } from "@/components/nav-teams";
@@ -53,6 +54,14 @@ const RESOURCE_ROUTES = [
   SIDEBAR_ROUTES.repos,
   SIDEBAR_ROUTES.tables,
   SIDEBAR_ROUTES.dashboards,
+];
+
+/** One board, repo, table or dashboard: people open these from either panel. */
+const ITEM_ROUTES = [
+  SIDEBAR_ROUTES.board,
+  SIDEBAR_ROUTES.repo,
+  SIDEBAR_ROUTES.table,
+  SIDEBAR_ROUTES.dashboard,
 ];
 
 function AppbarButton({
@@ -101,18 +110,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         organizationSlug: organization.slug,
       })
     : false;
-  // The panel follows the page; pages that belong to neither (a ticket,
-  // settings) keep the last one. A list narrowed to a team was opened from
-  // that team, under Home.
+  // The panel follows the page; one open item (a board, a repo) and pages that
+  // belong to neither (a ticket, settings) keep the last one. A list narrowed
+  // to a team was opened from that team, under Home.
+  const itemOpen = ITEM_ROUTES.some((route) => isActive(route));
+  const fallbackPanel = itemOpen ? "resources" : "home";
   const routePanel: SidebarPanel | null = searchActive
     ? "search"
     : team || HOME_ROUTES.some((route) => isActive(route))
       ? "home"
-      : RESOURCE_ROUTES.some((route) => isActive(route)) ||
-          isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true })
+      : !itemOpen &&
+          (RESOURCE_ROUTES.some((route) => isActive(route)) ||
+            isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true }))
         ? "resources"
         : null;
-  const [panel, setPanel] = useState<SidebarPanel>(routePanel ?? "home");
+  const [panel, setPanel] = useState<SidebarPanel>(routePanel ?? fallbackPanel);
   const [createOpen, setCreateOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
   const membersActive = organization
@@ -131,15 +143,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     : null;
   useEffect(() => {
     if (!panelStorageKey) return;
+    const stored = sessionStorage.getItem(panelStorageKey);
     const next =
       routePanel ??
-      (sessionStorage.getItem(panelStorageKey) === "resources"
-        ? "resources"
-        : "home");
+      (stored === "resources" || stored === "home" ? stored : fallbackPanel);
     setPanel(next);
     // "search" is route-derived only: leaving the page must not restore it.
     if (next !== "search") sessionStorage.setItem(panelStorageKey, next);
-  }, [panelStorageKey, routePanel]);
+  }, [fallbackPanel, panelStorageKey, routePanel]);
   const selectPanel = (next: SidebarPanel) => {
     setPanel(next);
     if (panelStorageKey) sessionStorage.setItem(panelStorageKey, next);
@@ -261,11 +272,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         )}
       </SidebarContent>
       <SidebarFooter className="gap-0">
+        {panel === "home" && <NavRecent />}
         <button
           type="button"
           aria-label="Members"
           className={cn(
-            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-ui outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 sm:min-h-7",
+            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-sm outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 md:min-h-6.5 md:text-xs",
             SIDEBAR_ACTIVE_PILL,
           )}
           data-active={membersActive}

@@ -4751,10 +4751,10 @@ const OVERLAY_STATES = [
   ],
   // KFL-444 Customize Home: the dialog on a Home page (dark, light, phone —
   // pristine opens, so the want pins the 400px size-sm geometry), a keyboard
-  // reorder interaction state, and a sidebar whose saved layout hides one row
-  // and swaps two. The interaction states want no overlay geometry: the
-  // dragged row keeps its transform through the shot, which would dirty the
-  // measurements the pristine states already pin.
+  // reorder interaction state, a sidebar whose saved layout hides one row, and
+  // a team's boards opened in place (KFL-446). The interaction states want no
+  // overlay geometry: the dragged row keeps its transform through the shot,
+  // which would dirty the measurements the pristine states already pin.
   ...[
     ["desktop-dark", "dark", DESKTOP],
     ["desktop-light", "light", DESKTOP],
@@ -4853,7 +4853,8 @@ const OVERLAY_STATES = [
     "dark",
     DESKTOP,
     async (p) => {
-      // Saved layout: Inbox hidden, Recent and My Tickets swapped.
+      // Saved layout: Inbox hidden. Recent stays at the bottom wherever an
+      // older layout put it.
       const saved = await api.put(`${BASE}/api/nav-layout/me`, {
         data: {
           organizationId: org.id,
@@ -4884,15 +4885,52 @@ const OVERLAY_STATES = [
               el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "",
           ),
         );
-      const recent = names.findIndex((name) => /^Recent/.test(name));
-      const tickets = names.findIndex((name) => /^My Tickets/.test(name));
-      if (recent < 0 || tickets < 0 || recent > tickets)
-        throw new Error(
-          `Recent is not above My Tickets: ${JSON.stringify(names)}`,
-        );
+      if (
+        !names.some((name) => /^My Tickets/.test(name)) ||
+        names.some((name) => /^Recent/.test(name))
+      )
+        throw new Error(`wrong first group: ${JSON.stringify(names)}`);
+      await p
+        .locator('[data-slot="sidebar-footer"]')
+        .getByRole("button", { name: "Recent", exact: true })
+        .waitFor();
     },
     {},
   ],
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `home-team-lists--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      if (viewport.width === 390)
+        await p.getByRole("button", { name: "Toggle sidebar" }).click();
+      const arrow = p
+        .getByRole("button", { name: "Show Boards", exact: true })
+        .first();
+      await arrow.click();
+      await p.waitForTimeout(800);
+      if ((await arrow.getAttribute("aria-expanded")) !== "true")
+        throw new Error("the team's boards did not open");
+      const off = await arrow.evaluate((el) => {
+        const middle = (node) => {
+          const { top, height } = node.getBoundingClientRect();
+          return top + height / 2;
+        };
+        const row = el.parentElement.querySelector(
+          '[data-sidebar="menu-button"]',
+        );
+        return Math.abs(middle(el) - middle(row));
+      });
+      if (off > 0.5) throw new Error(`arrow is ${off}px off the row's middle`);
+    },
+    {},
+  ]),
 ];
 if (pages.table) {
   for (const [name, theme, viewport, open, want] of OVERLAY_STATES) {

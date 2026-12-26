@@ -66,6 +66,9 @@ vi.mock("@/components/sidebar/customize-sidebar-dialog", () => ({
 vi.mock("@/components/nav-main", () => ({
   NavMain: () => <div data-testid="nav-main" />,
 }));
+vi.mock("@/components/nav-recent", () => ({
+  NavRecent: () => <div data-testid="nav-recent" />,
+}));
 vi.mock("@/components/nav-work", () => ({
   NavWork: ({ workEnabled }: { workEnabled: boolean }) => (
     <div data-testid="nav-work">{String(workEnabled)}</div>
@@ -258,9 +261,8 @@ describe("AppSidebar appbar and panels", () => {
   });
   it.each([
     ["/dashboard/organization/acme", "nav-boards"],
-    ["/dashboard/organization/acme/board/kfl/board", "nav-boards"],
-    ["/dashboard/organization/acme/repo/core/code", "nav-boards"],
-    ["/dashboard/organization/acme/table/people", "nav-boards"],
+    ["/dashboard/organization/acme/repo", "nav-boards"],
+    ["/dashboard/organization/acme/table", "nav-boards"],
     ["/dashboard/organization/acme/dashboards", "nav-boards"],
     ["/dashboard/organization/acme/inbox", "nav-main"],
     ["/dashboard/organization/acme/projects/apollo", "nav-main"],
@@ -273,6 +275,33 @@ describe("AppSidebar appbar and panels", () => {
     pathname = path;
     render(<AppSidebar />);
     expect(screen.getByTestId(panel)).toBeInTheDocument();
+  });
+  it.each([
+    "/dashboard/organization/acme/board/kfl/board",
+    "/dashboard/organization/acme/repo/core/code",
+    "/dashboard/organization/acme/table/people",
+    "/dashboard/organization/acme/dashboards/sales",
+  ])("keeps the panel %s was opened from", (path) => {
+    const { rerender } = render(<AppSidebar />);
+    pathname = path;
+    rerender(<AppSidebar />);
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resources" }));
+    pathname = path.replace(/[^/]+$/, "other");
+    rerender(<AppSidebar />);
+    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+  });
+  it("shows Resources for a board opened from a link", () => {
+    pathname = "/dashboard/organization/acme/board/kfl/board";
+    render(<AppSidebar />);
+    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+  });
+  it("keeps Recent at the bottom of Home only", () => {
+    render(<AppSidebar />);
+    const footer = screen.getByRole("contentinfo");
+    expect(footer).toContainElement(screen.getByTestId("nav-recent"));
+    fireEvent.click(screen.getByRole("button", { name: "Resources" }));
+    expect(screen.queryByTestId("nav-recent")).toBeNull();
   });
   it("stays on Home when a resource list is narrowed to a team", () => {
     pathname = "/dashboard/organization/acme";

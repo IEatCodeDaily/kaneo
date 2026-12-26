@@ -22,15 +22,19 @@ import { getApiUrl } from "@/fetchers/get-api-url";
 
 export type NavItem = { key: string; hidden: boolean };
 
-/** The Home sidebar has two groups; a row can move inside its own group only. */
-export const PERSONAL_NAV_KEYS = ["inbox", "myTasks", "recent"] as const;
+/** A row can move inside its own group only; Recent is alone at the bottom. */
+export const PERSONAL_NAV_KEYS = ["inbox", "myTasks"] as const;
 export const WORKSPACE_NAV_KEYS = [
   "overview",
   "initiatives",
   "projects",
   "digest",
 ] as const;
-export const HOME_NAV_KEYS = [...PERSONAL_NAV_KEYS, ...WORKSPACE_NAV_KEYS];
+export const HOME_NAV_KEYS = [
+  ...PERSONAL_NAV_KEYS,
+  ...WORKSPACE_NAV_KEYS,
+  "recent",
+];
 
 /** The pages under one team. */
 export const TEAM_NAV_KEYS = [

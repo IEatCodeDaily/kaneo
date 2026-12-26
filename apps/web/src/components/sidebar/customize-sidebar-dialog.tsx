@@ -277,6 +277,7 @@ export function CustomizeSidebarButton({
               (key) => workEnabled || key === "overview",
             ),
           },
+          { label: t("navigation:sidebar.recent"), keys: ["recent"] },
         ]}
       />
     </>
