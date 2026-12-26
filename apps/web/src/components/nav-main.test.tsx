@@ -277,7 +277,7 @@ describe("NavMain and NavRecent", () => {
     );
     view.rerender(<Home />);
     const delivery = screen.getByRole("button", { name: /Delivery/ });
-    expect(delivery.className).toContain("text-ui");
+    expect(delivery).toHaveClass("text-sm", "md:text-xs");
     expect(delivery).toHaveTextContent("1m");
   });
 
