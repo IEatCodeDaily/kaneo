@@ -12,6 +12,8 @@ function useGetBoards({
     queryFn: () => getBoards({ organizationId, teamId: teamId ?? undefined }),
     queryKey: ["boards", organizationId, teamId ?? "all"],
     enabled: !!organizationId,
+    // Changed while no page showed it: fetch again, other mounts use the cache.
+    refetchOnMount: (query) => query.state.isInvalidated,
   });
 }
 

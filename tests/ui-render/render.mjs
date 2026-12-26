@@ -4906,28 +4906,52 @@ const OVERLAY_STATES = [
     theme,
     viewport,
     async (p) => {
-      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
-      await p.waitForTimeout(1200);
-      if (viewport.width === 390)
-        await p.getByRole("button", { name: "Toggle sidebar" }).click();
-      const arrow = p
-        .getByRole("button", { name: "Show Boards", exact: true })
-        .first();
+      const openSidebar = async (path) => {
+        await p.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+        await p.waitForTimeout(1200);
+        if (viewport.width === 390)
+          await p.getByRole("button", { name: "Toggle sidebar" }).click();
+        await p.waitForTimeout(400);
+      };
+      // Every row menu and arrow sits in the middle of its row.
+      const checkActions = async (panel) => {
+        const offs = await p.evaluate(() => {
+          const middle = (node) => {
+            const { top, height } = node.getBoundingClientRect();
+            return top + height / 2;
+          };
+          return [
+            ...document.querySelectorAll('[data-slot="sidebar-menu-action"]'),
+          ]
+            .filter((el) => el.getClientRects().length > 0)
+            .map((el) => [
+              el.getAttribute("aria-label"),
+              Math.abs(
+                middle(el) -
+                  middle(
+                    el.parentElement.querySelector(
+                      '[data-sidebar="menu-button"]',
+                    ),
+                  ),
+              ),
+            ]);
+        });
+        if (offs.length === 0) throw new Error(`no row buttons in ${panel}`);
+        const wrong = offs.filter(([, off]) => off > 0.5);
+        if (wrong.length > 0)
+          throw new Error(
+            `${panel} buttons off their row: ${JSON.stringify(wrong)}`,
+          );
+      };
+      await openSidebar(pages.board);
+      await checkActions("Resources");
+      await openSidebar(pages.inbox);
+      const arrow = p.getByRole("button", { name: /^Boards in / }).first();
       await arrow.click();
       await p.waitForTimeout(800);
       if ((await arrow.getAttribute("aria-expanded")) !== "true")
         throw new Error("the team's boards did not open");
-      const off = await arrow.evaluate((el) => {
-        const middle = (node) => {
-          const { top, height } = node.getBoundingClientRect();
-          return top + height / 2;
-        };
-        const row = el.parentElement.querySelector(
-          '[data-sidebar="menu-button"]',
-        );
-        return Math.abs(middle(el) - middle(row));
-      });
-      if (off > 0.5) throw new Error(`arrow is ${off}px off the row's middle`);
+      await checkActions("Home");
     },
     {},
   ]),

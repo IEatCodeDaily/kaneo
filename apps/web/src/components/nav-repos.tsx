@@ -238,7 +238,7 @@ export function NavRepos() {
                     <ContextMenuTrigger asChild>
                       <SidebarMenuItem>
                         <SidebarMenuButton
-                          className={`h-7 gap-0 ps-3.5 pe-8 text-sm ${SIDEBAR_ACTIVE_PILL}`}
+                          className={`gap-0 ps-3.5 pe-8 ${SIDEBAR_ACTIVE_PILL}`}
                           isActive={isCurrentRepo(repo)}
                           onClick={() => openRepo(repo)}
                           {...intentPrefetchHandlers(() =>

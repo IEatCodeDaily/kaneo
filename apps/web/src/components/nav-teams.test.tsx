@@ -26,7 +26,10 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => state.location,
 }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key.split(".").at(-1) }),
+  useTranslation: () => ({
+    t: (key: string, values?: { name?: string; team?: string }) =>
+      values?.team ? `${values.name} in ${values.team}` : key.split(".").at(-1),
+  }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
@@ -41,11 +44,11 @@ vi.mock("@/hooks/queries/organization/use-my-teams", () => ({
 const lists = vi.hoisted(() => ({
   boards: vi.fn((_: { teamId?: string }) => ({
     data: [{ id: "b-1", slug: "pilot", name: "Pilot line" }] as unknown[],
-    isSuccess: true,
+    status: "success",
   })),
   repos: vi.fn((_: { teamId?: string }) => ({
     data: [{ id: "r-1", slug: "core", name: "core", owner: "acme" }],
-    isSuccess: true,
+    status: "success",
   })),
 }));
 vi.mock("@/hooks/queries/board/use-get-boards", () => ({
@@ -106,6 +109,7 @@ afterEach(() => {
   cleanup();
   useUserPreferencesStore.setState({ closedNavSections: [] });
   vi.clearAllMocks();
+  lists.boards.mockReset(); // back to the board above
 });
 
 describe("NavTeams", () => {
@@ -121,11 +125,11 @@ describe("NavTeams", () => {
   });
   it("closes one team without touching the other, and remembers it", () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: /Firmware/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Firmware/ }));
     expect(links()).toHaveLength(4);
     cleanup();
     show();
-    expect(screen.getByRole("button", { name: /Firmware/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^Firmware/ })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -135,7 +139,8 @@ describe("NavTeams", () => {
     show();
     // Each list is a request with every ticket in it, so not before it is open.
     expect(lists.boards).not.toHaveBeenCalled();
-    const [boards, repos] = screen.getAllByRole("button", { name: "showItem" });
+    const boards = screen.getByRole("button", { name: "boards in Firmware" });
+    const repos = screen.getByRole("button", { name: "repos in Firmware" });
     expect(boards).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(boards);
     fireEvent.click(repos);
@@ -157,16 +162,25 @@ describe("NavTeams", () => {
       search: {},
     };
     show();
-    fireEvent.click(screen.getAllByRole("button", { name: "showItem" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "boards in Firmware" }));
     expect(screen.getByRole("link", { name: "Pilot line" })).toHaveAttribute(
       "data-active",
       "true",
     );
     cleanup();
-    lists.boards.mockReturnValue({ data: [], isSuccess: true });
+    lists.boards.mockReturnValue({ data: [], status: "success" });
     show();
     expect(screen.queryByRole("link", { name: "Pilot line" })).toBeNull();
     expect(screen.getByText("emptyTitle")).toBeInTheDocument();
+  });
+  it.each([
+    ["pending", "status", "listLoading"],
+    ["error", "alert", "listFailed"],
+  ])("says so while a list is %s", (status, role, text) => {
+    lists.boards.mockReturnValue({ data: [], status });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "boards in Firmware" }));
+    expect(screen.getByRole(role)).toHaveTextContent(text);
   });
   it("lights only the open team's page", () => {
     state.location = {

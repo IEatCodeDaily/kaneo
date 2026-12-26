@@ -86,6 +86,11 @@ function AppbarButton({
   );
 }
 
+function storedPanel(key: string | null): SidebarPanel | null {
+  const stored = key && sessionStorage.getItem(key);
+  return stored === "resources" || stored === "home" ? stored : null;
+}
+
 function ResourceNavigation() {
   return (
     <>
@@ -124,7 +129,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true }))
         ? "resources"
         : null;
-  const [panel, setPanel] = useState<SidebarPanel>(routePanel ?? fallbackPanel);
+  const panelStorageKey = organization
+    ? `kaneo:sidebar-mode:${organization.id}`
+    : null;
+  // Read at once: every page mounts its own sidebar, so an effect would first
+  // draw (and load) the other panel.
+  const [panel, setPanel] = useState<SidebarPanel>(
+    () => routePanel ?? storedPanel(panelStorageKey) ?? fallbackPanel,
+  );
   const [createOpen, setCreateOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
   const membersActive = organization
@@ -138,15 +150,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         | undefined
     )?.workEnabled,
   );
-  const panelStorageKey = organization
-    ? `kaneo:sidebar-mode:${organization.id}`
-    : null;
   useEffect(() => {
     if (!panelStorageKey) return;
-    const stored = sessionStorage.getItem(panelStorageKey);
-    const next =
-      routePanel ??
-      (stored === "resources" || stored === "home" ? stored : fallbackPanel);
+    const next = routePanel ?? storedPanel(panelStorageKey) ?? fallbackPanel;
     setPanel(next);
     // "search" is route-derived only: leaving the page must not restore it.
     if (next !== "search") sessionStorage.setItem(panelStorageKey, next);

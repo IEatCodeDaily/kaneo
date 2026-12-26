@@ -51,6 +51,7 @@ import {
   SIDEBAR_ROUTES,
   useSidebarActive,
 } from "@/hooks/use-sidebar-active";
+import { cn } from "@/lib/cn";
 
 const PAGES = [
   { key: "tickets", to: SIDEBAR_ROUTES.myTasks, icon: CircleDot },
@@ -66,11 +67,11 @@ type TeamListProps = {
 };
 
 function TeamList({
-  loaded,
+  status,
   empty,
   items,
 }: {
-  loaded: boolean;
+  status: "pending" | "error" | "success";
   empty: string;
   items: {
     id: string;
@@ -81,15 +82,31 @@ function TeamList({
     params: Record<string, string>;
   }[];
 }) {
+  const { t } = useTranslation();
   const { isMobile, setOpenMobile } = useSidebar();
-  if (loaded && items.length === 0)
-    return <p className="py-1 ps-8 text-muted-foreground text-xs">{empty}</p>;
+  if (items.length === 0)
+    return (
+      <p
+        className="py-1 ps-8 text-muted-foreground text-xs"
+        role={status === "error" ? "alert" : "status"}
+      >
+        {status === "pending"
+          ? t("navigation:sidebar.listLoading")
+          : status === "error"
+            ? t("navigation:sidebar.listFailed")
+            : empty}
+      </p>
+    );
   return (
     <SidebarMenu className="pt-px ps-4">
       {items.map(({ id, name, icon, active, to, params }) => (
         <SidebarMenuItem key={id}>
           <SidebarMenuButton
-            className={SIDEBAR_ACTIVE_PILL}
+            // No button in these rows; the one above them must not narrow them.
+            className={cn(
+              SIDEBAR_ACTIVE_PILL,
+              "group-has-data-[sidebar=menu-action]/menu-item:pe-2",
+            )}
             isActive={active}
             render={
               <Link
@@ -115,12 +132,12 @@ function TeamBoards({
   organizationSlug,
 }: TeamListProps) {
   const { t } = useTranslation();
-  const { data = [], isSuccess } = useGetBoards({ organizationId, teamId });
+  const { data = [], status } = useGetBoards({ organizationId, teamId });
   const { isActive } = useSidebarActive();
   const view = useTargetBoardView();
   return (
     <TeamList
-      loaded={isSuccess}
+      status={status}
       empty={t("organization:boards.emptyTitle")}
       items={data.map(({ id, slug, name, icon }) => {
         const params = { organizationSlug, boardSlug: slug };
@@ -143,12 +160,12 @@ function TeamRepos({
   organizationSlug,
 }: TeamListProps) {
   const { t } = useTranslation();
-  const { data = [], isSuccess } = useGetRepos({ organizationId, teamId });
+  const { data = [], status } = useGetRepos({ organizationId, teamId });
   const { isActive } = useSidebarActive();
   const view = useTargetRepoView();
   return (
     <TeamList
-      loaded={isSuccess}
+      status={status}
       empty={t("organization:repos.emptyTitle")}
       items={data.map((repo) => {
         const params = { organizationSlug, repoId: repo.slug ?? repo.id };
@@ -172,8 +189,9 @@ const LISTS = { boards: TeamBoards, repos: TeamRepos };
 /** Boards or Repos under a team: the name opens the page, the arrow the list. */
 function TeamListToggle({
   page,
+  teamName,
   ...list
-}: TeamListProps & { page: keyof typeof LISTS }) {
+}: TeamListProps & { page: keyof typeof LISTS; teamName: string }) {
   const { t } = useTranslation();
   // Closed at first: the board list comes with every ticket on those boards.
   const { open, toggle } = useNavDisclosure(
@@ -185,8 +203,9 @@ function TeamListToggle({
     <>
       <SidebarMenuAction
         aria-expanded={open}
-        aria-label={t("navigation:sidebar.showItem", {
+        aria-label={t("navigation:sidebar.teamList", {
           name: t(`navigation:sidebar.${page}`),
+          team: teamName,
         })}
         onClick={toggle}
       >
@@ -284,6 +303,7 @@ function TeamItem({
                   organizationSlug={organizationSlug}
                   page={key}
                   teamId={team.id}
+                  teamName={team.name}
                 />
               )}
             </SidebarMenuItem>

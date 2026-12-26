@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.stubGlobal("__APP_VERSION__", "0.0.0-test");
@@ -282,14 +283,24 @@ describe("AppSidebar appbar and panels", () => {
     "/dashboard/organization/acme/table/people",
     "/dashboard/organization/acme/dashboards/sales",
   ])("keeps the panel %s was opened from", (path) => {
-    const { rerender } = render(<AppSidebar />);
+    // Every page mounts its own sidebar, as here.
+    render(<AppSidebar />);
+    cleanup();
     pathname = path;
-    rerender(<AppSidebar />);
+    render(<AppSidebar />);
     expect(screen.getByTestId("nav-main")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Resources" }));
+    cleanup();
     pathname = path.replace(/[^/]+$/, "other");
-    rerender(<AppSidebar />);
+    render(<AppSidebar />);
     expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+  });
+  it("draws the remembered panel at once, before any effect", () => {
+    pathname = "/dashboard/organization/acme/board/kfl/board";
+    sessionStorage.setItem("kaneo:sidebar-mode:org-1", "home");
+    const html = renderToString(<AppSidebar />);
+    expect(html).toContain('data-testid="nav-main"');
+    expect(html).not.toContain('data-testid="nav-boards"');
   });
   it("shows Resources for a board opened from a link", () => {
     pathname = "/dashboard/organization/acme/board/kfl/board";

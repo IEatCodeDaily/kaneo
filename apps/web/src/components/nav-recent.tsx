@@ -62,6 +62,7 @@ export function NavRecent() {
             <SidebarMenuButton
               aria-expanded={recentOpen}
               aria-label={t("navigation:sidebar.recent")}
+              className="focus-visible:ring-inset"
               onClick={() => setRecentOpen(!recentOpen)}
             >
               <Clock />
