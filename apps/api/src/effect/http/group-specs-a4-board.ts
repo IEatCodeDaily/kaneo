@@ -40,6 +40,8 @@ const boardInput = v.object({
   ),
   defaultAssigneeId: v.optional(v.union([v.string(), v.null()])),
   defaultAssigneeTeamId: v.optional(v.union([v.string(), v.null()])),
+  ownerId: v.optional(v.union([v.string(), v.null()])),
+  ownerTeamId: v.optional(v.union([v.string(), v.null()])),
 });
 
 export const boardSpec: GroupSpec = {
@@ -76,12 +78,13 @@ export const boardSpec: GroupSpec = {
       }),
       orgSources: fromBodyOrg,
       permission: { board: ["create"] },
-      core: ({ body, organizationId }) =>
+      core: ({ body, organizationId, userId }) =>
         createBoardEffect(
           organizationId,
           body.name as string,
           body.icon as string,
           body.slug as string,
+          userId,
         ),
     }),
     {
@@ -123,6 +126,8 @@ export const boardSpec: GroupSpec = {
           body.subtaskDepthLimit as number | undefined,
           body.defaultAssigneeId as string | null | undefined,
           body.defaultAssigneeTeamId as string | null | undefined,
+          body.ownerId as string | null | undefined,
+          body.ownerTeamId as string | null | undefined,
         ),
     }),
     checked<"DELETE", "/board/:id">()({

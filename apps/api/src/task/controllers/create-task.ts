@@ -1,5 +1,6 @@
 import { and, eq, max } from "drizzle-orm";
 import { Effect } from "effect";
+import { getBoardAssigneeEffect } from "../../board/assignee";
 import {
   boardTable,
   columnTable,
@@ -56,18 +57,9 @@ export const createTaskEffect = Effect.fn("task.createTask")(function* ({
   let effectiveUserId = userId;
   let effectiveTeamId = teamId;
   if (!effectiveUserId && !effectiveTeamId) {
-    const [board] = yield* database.query((db) =>
-      db
-        .select({
-          defaultAssigneeId: boardTable.defaultAssigneeId,
-          defaultAssigneeTeamId: boardTable.defaultAssigneeTeamId,
-        })
-        .from(boardTable)
-        .where(eq(boardTable.id, boardId))
-        .limit(1),
-    );
-    effectiveUserId = board?.defaultAssigneeId ?? undefined;
-    effectiveTeamId = board?.defaultAssigneeTeamId ?? undefined;
+    const assignee = yield* getBoardAssigneeEffect(boardId);
+    effectiveUserId = assignee.userId ?? undefined;
+    effectiveTeamId = assignee.teamId ?? undefined;
   }
 
   const [assignee] = yield* database.query((db) =>

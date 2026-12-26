@@ -1,5 +1,6 @@
 import { and, eq, max } from "drizzle-orm";
 import { Effect } from "effect";
+import { getBoardAssigneeEffect } from "../../board/assignee";
 import { StatusNotFoundError } from "../../column/errors";
 import {
   boardTable,
@@ -104,10 +105,12 @@ export const addSyncedTaskEffect = Effect.fn("repo.addSyncedTask")(function* ({
       .from(taskTable)
       .where(eq(taskTable.boardId, boardId)),
   );
+  const assignee = yield* getBoardAssigneeEffect(boardId);
   const [task] = yield* database.query((db) =>
     db
       .insert(taskTable)
       .values({
+        ...assignee,
         boardId,
         columnId: column?.id ?? null,
         status: column?.slug ?? "to-do",

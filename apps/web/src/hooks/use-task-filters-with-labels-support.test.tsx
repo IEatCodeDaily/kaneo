@@ -153,6 +153,8 @@ describe("useTaskFiltersWithLabelsSupport", () => {
       organizationId: "organization-1",
       defaultAssigneeId: null,
       defaultAssigneeTeamId: null,
+      ownerId: null,
+      ownerTeamId: null,
       orgPrivilege: null,
       subtaskDepthLimit: 3,
       backlogColumns: [],

@@ -1,8 +1,61 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { boardTable } from "../../database/schema";
+import {
+  boardTable,
+  organizationMemberTable,
+  teamTable,
+} from "../../database/schema";
 import { Database } from "../../database/service";
-import { BoardNotFoundError } from "../errors";
+import { BoardNotFoundError, BoardValidationError } from "../errors";
+
+/**
+ * One person or one team of this organization, or neither. Undefined when the
+ * caller sent nothing. Sending one of the two clears the other.
+ */
+const checkPrincipal = Effect.fn("board.checkPrincipal")(function* (
+  organizationId: string,
+  userId?: string | null,
+  teamId?: string | null,
+) {
+  if (userId === undefined && teamId === undefined) return undefined;
+  if (userId && teamId) {
+    return yield* new BoardValidationError({
+      message: "Pick one person or one team, not both",
+    });
+  }
+  const database = yield* Database;
+  if (userId || teamId) {
+    const [found] = yield* database.query((db) =>
+      userId
+        ? db
+            .select({ id: organizationMemberTable.userId })
+            .from(organizationMemberTable)
+            .where(
+              and(
+                eq(organizationMemberTable.organizationId, organizationId),
+                eq(organizationMemberTable.userId, userId),
+              ),
+            )
+            .limit(1)
+        : db
+            .select({ id: teamTable.id })
+            .from(teamTable)
+            .where(
+              and(
+                eq(teamTable.organizationId, organizationId),
+                eq(teamTable.id, teamId ?? ""),
+              ),
+            )
+            .limit(1),
+    );
+    if (!found) {
+      return yield* new BoardValidationError({
+        message: "That person or team is not in this organization",
+      });
+    }
+  }
+  return { userId: userId || null, teamId: teamId || null };
+});
 
 export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
   id: string,
@@ -15,6 +68,8 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
   subtaskDepthLimit?: number,
   defaultAssigneeId?: string | null,
   defaultAssigneeTeamId?: string | null,
+  ownerId?: string | null,
+  ownerTeamId?: string | null,
 ) {
   const database = yield* Database;
 
@@ -39,6 +94,23 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
     });
   }
 
+  const assignee = yield* checkPrincipal(
+    organizationId,
+    defaultAssigneeId,
+    defaultAssigneeTeamId,
+  );
+  if (
+    assignee &&
+    !assignee.userId &&
+    !assignee.teamId &&
+    (existingBoard?.defaultAssigneeId || existingBoard?.defaultAssigneeTeamId)
+  ) {
+    return yield* new BoardValidationError({
+      message: "A board needs a default assignee",
+    });
+  }
+  const owner = yield* checkPrincipal(organizationId, ownerId, ownerTeamId);
+
   const [updatedOrganization] = yield* database.query((db) =>
     db
       .update(boardTable)
@@ -49,10 +121,11 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
         description,
         isPublic,
         ...(subtaskDepthLimit === undefined ? {} : { subtaskDepthLimit }),
-        ...(defaultAssigneeId === undefined ? {} : { defaultAssigneeId }),
-        ...(defaultAssigneeTeamId === undefined
-          ? {}
-          : { defaultAssigneeTeamId }),
+        ...(assignee && {
+          defaultAssigneeId: assignee.userId,
+          defaultAssigneeTeamId: assignee.teamId,
+        }),
+        ...(owner && { ownerId: owner.userId, ownerTeamId: owner.teamId }),
       })
       .where(eq(boardTable.id, id))
       .returning(),
@@ -73,6 +146,8 @@ const updateBoard = (
   subtaskDepthLimit?: number,
   defaultAssigneeId?: string | null,
   defaultAssigneeTeamId?: string | null,
+  ownerId?: string | null,
+  ownerTeamId?: string | null,
 ) =>
   Effect.runPromise(
     updateBoardEffect(
@@ -86,6 +161,8 @@ const updateBoard = (
       subtaskDepthLimit,
       defaultAssigneeId,
       defaultAssigneeTeamId,
+      ownerId,
+      ownerTeamId,
     ),
   );
 

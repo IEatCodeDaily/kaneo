@@ -464,6 +464,8 @@ export const getTasksEffect = Effect.fn("task.getTasks")(function* (
       organizationId: board.organizationId,
       defaultAssigneeId: board.defaultAssigneeId,
       defaultAssigneeTeamId: board.defaultAssigneeTeamId,
+      ownerId: board.ownerId,
+      ownerTeamId: board.ownerTeamId,
       orgPrivilege: board.orgPrivilege,
       subtaskDepthLimit: board.subtaskDepthLimit,
       columns,

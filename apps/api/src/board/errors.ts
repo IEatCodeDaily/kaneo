@@ -25,3 +25,11 @@ export class BoardOperationError extends Data.TaggedError(
 }> {
   static status = 500;
 }
+
+export class BoardValidationError extends Data.TaggedError(
+  "BoardValidationError",
+)<{
+  readonly message: string;
+}> {
+  static status = 400;
+}

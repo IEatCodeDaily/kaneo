@@ -356,6 +356,14 @@ export function registerMcpTools(
         slug: optionalNonEmptyString,
         description: z.string().optional(),
         isPublic: z.boolean().optional(),
+        defaultAssigneeId: nullableOptionalNonEmptyString.describe(
+          "Person who gets new tickets; a board has one person or one team",
+        ),
+        defaultAssigneeTeamId: nullableOptionalNonEmptyString,
+        ownerId: nullableOptionalNonEmptyString.describe(
+          "Person who owns the board; null for both owners means the organization",
+        ),
+        ownerTeamId: nullableOptionalNonEmptyString,
       }),
     },
     async (args) => {
@@ -393,7 +401,17 @@ export function registerMcpTools(
               : false;
         return client.json(`/api/board/${encodeURIComponent(id)}`, {
           method: "PUT",
-          body: JSON.stringify({ name, icon, slug, description, isPublic }),
+          body: JSON.stringify({
+            name,
+            icon,
+            slug,
+            description,
+            isPublic,
+            defaultAssigneeId: patch.defaultAssigneeId,
+            defaultAssigneeTeamId: patch.defaultAssigneeTeamId,
+            ownerId: patch.ownerId,
+            ownerTeamId: patch.ownerTeamId,
+          }),
         });
       });
     },

@@ -1463,6 +1463,22 @@
                 "title",
                 "content"
               ]
+            },
+            "task_needs_assignee": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "content"
+              ]
             }
           },
           "required": [
@@ -1485,7 +1501,8 @@
             "task_priority_changed",
             "task_created",
             "task_overdue",
-            "due_date_reminder"
+            "due_date_reminder",
+            "task_needs_assignee"
           ]
         },
         "clearGroup": {
@@ -8791,6 +8808,36 @@
             },
             "importExportTasksDescription": {
               "type": "string"
+            },
+            "peopleTitle": {
+              "type": "string"
+            },
+            "peopleSubtitle": {
+              "type": "string"
+            },
+            "owner": {
+              "type": "string"
+            },
+            "ownerHint": {
+              "type": "string"
+            },
+            "defaultAssignee": {
+              "type": "string"
+            },
+            "defaultAssigneeHint": {
+              "type": "string"
+            },
+            "defaultAssigneeFromOwner": {
+              "type": "string"
+            },
+            "defaultAssigneeMissing": {
+              "type": "string"
+            },
+            "chooseAssignee": {
+              "type": "string"
+            },
+            "principalSaveFailed": {
+              "type": "string"
             }
           },
           "required": [
@@ -8828,7 +8875,17 @@
             "toastDeleteError",
             "validation",
             "importExportTasks",
-            "importExportTasksDescription"
+            "importExportTasksDescription",
+            "peopleTitle",
+            "peopleSubtitle",
+            "owner",
+            "ownerHint",
+            "defaultAssignee",
+            "defaultAssigneeHint",
+            "defaultAssigneeFromOwner",
+            "defaultAssigneeMissing",
+            "chooseAssignee",
+            "principalSaveFailed"
           ]
         },
         "developer": {

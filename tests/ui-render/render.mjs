@@ -611,6 +611,8 @@ let pages = {
   // Status model: Status settings grouped by type, and the Backlog page whose
   // sections are the board's off-board statuses.
   workflow: `/dashboard/settings/boards/${board.id}/workflow`,
+  // KFL-447: the board's owner and who gets its new tickets.
+  "board-settings": `/dashboard/settings/boards/${board.id}/general`,
   backlog: `/dashboard/organization/${slug}/board/${board.slug ?? "KFL"}/backlog`,
   // Feature flags: every rollout stage uses one badge; Dashboards has its own switch.
   features: "/dashboard/settings/organization/features",
