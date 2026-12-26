@@ -4913,7 +4913,8 @@ const OVERLAY_STATES = [
           await p.getByRole("button", { name: "Toggle sidebar" }).click();
         await p.waitForTimeout(400);
       };
-      // Every row menu and arrow sits in the middle of its row.
+      // Every row menu and arrow sits in the middle of its row. By data-sidebar:
+      // a menu trigger puts its own data-slot on the button.
       const checkActions = async (panel) => {
         const offs = await p.evaluate(() => {
           const middle = (node) => {
@@ -4921,7 +4922,7 @@ const OVERLAY_STATES = [
             return top + height / 2;
           };
           return [
-            ...document.querySelectorAll('[data-slot="sidebar-menu-action"]'),
+            ...document.querySelectorAll('[data-sidebar="menu-action"]'),
           ]
             .filter((el) => el.getClientRects().length > 0)
             .map((el) => [
