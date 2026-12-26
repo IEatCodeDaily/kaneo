@@ -2222,7 +2222,9 @@
 			"defaultAssigneeFromOwner": "Nobody chosen, so new tickets go to the owner.",
 			"defaultAssigneeMissing": "Nobody chosen, so new tickets start unassigned.",
 			"chooseAssignee": "Choose who",
-			"principalSaveFailed": "Could not save the change"
+			"principalSaveFailed": "Could not save the change",
+			"noLongerMember": "No longer a member",
+			"peopleLoadFailed": "Could not load people and teams"
 		},
 		"developer": "Developer",
 		"boardWorkflow": {

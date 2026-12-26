@@ -66,10 +66,16 @@ subscribeToEvent<{
   currentUserId?: string;
   title: string;
   boardId: string;
+  /** An import gave it to the board's default: no message for each ticket. */
+  importedToDefault?: boolean;
 }>("task.created", (data) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      if (data.userId && data.userId !== data.currentUserId) {
+      if (
+        data.userId &&
+        data.userId !== data.currentUserId &&
+        !data.importedToDefault
+      ) {
         const database = yield* Database;
         const [board] = yield* database.query((db) =>
           db

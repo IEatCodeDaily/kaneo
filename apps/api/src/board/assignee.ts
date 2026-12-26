@@ -1,7 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
-import { boardTable, organizationMemberTable } from "../database/schema";
+import {
+  boardTable,
+  organizationMemberTable,
+  teamTable,
+} from "../database/schema";
 import { Database } from "../database/service";
 
 /**
@@ -18,7 +22,7 @@ export const getBoardAssigneeEffect = Effect.fn("board.getBoardAssignee")(
       db
         .select({
           userId: assignee.userId,
-          teamId: boardTable.defaultAssigneeTeamId,
+          teamId: teamTable.id,
           ownerId: owner.userId,
           ownerTeamId: boardTable.ownerTeamId,
         })
@@ -28,6 +32,13 @@ export const getBoardAssigneeEffect = Effect.fn("board.getBoardAssignee")(
           and(
             eq(assignee.organizationId, boardTable.organizationId),
             eq(assignee.userId, boardTable.defaultAssigneeId),
+          ),
+        )
+        .leftJoin(
+          teamTable,
+          and(
+            eq(teamTable.organizationId, boardTable.organizationId),
+            eq(teamTable.id, boardTable.defaultAssigneeTeamId),
           ),
         )
         .leftJoin(

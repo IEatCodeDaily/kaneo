@@ -8838,6 +8838,12 @@
             },
             "principalSaveFailed": {
               "type": "string"
+            },
+            "noLongerMember": {
+              "type": "string"
+            },
+            "peopleLoadFailed": {
+              "type": "string"
             }
           },
           "required": [
@@ -8885,7 +8891,9 @@
             "defaultAssigneeFromOwner",
             "defaultAssigneeMissing",
             "chooseAssignee",
-            "principalSaveFailed"
+            "principalSaveFailed",
+            "noLongerMember",
+            "peopleLoadFailed"
           ]
         },
         "developer": {

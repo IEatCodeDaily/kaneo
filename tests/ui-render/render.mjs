@@ -69,23 +69,31 @@ async function seed(api) {
     ["Spare-parts reorder threshold", "planned", "low"],
     ["Customer report: odd pump noise", "triage", "high"],
     ["Same as filter housing leak", "duplicate", "no-priority"],
-  ])
-    tasks.push(
-      await post(`/task/${board.id}`, {
-        title,
-        description: title.startsWith("Filter housing")
-          ? "Pressure control inspection on the pilot line. Replace the gasket before retesting."
-          : "seeded",
-        status,
-        priority,
-        // KFL-445: the search page draws the assignee's avatar.
-        ...(assign ? { userId: user.id } : {}),
-        // KFL-448: flag, date and two labels on one line.
-        ...(title.startsWith("Gasket")
-          ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
-          : {}),
-      }),
-    );
+  ]) {
+    const task = await post(`/task/${board.id}`, {
+      title,
+      description: title.startsWith("Filter housing")
+        ? "Pressure control inspection on the pilot line. Replace the gasket before retesting."
+        : "seeded",
+      status,
+      priority,
+      // KFL-448: flag, date and two labels on one line.
+      ...(title.startsWith("Gasket")
+        ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
+        : {}),
+    });
+    // KFL-447: a new ticket goes to the board's default assignee, so one
+    // without anybody was unassigned afterwards.
+    if (!assign) {
+      const r = await api.put(`${BASE}/api/task/assignee/${task.id}`, {
+        data: { userId: null },
+        headers: { Origin: BASE },
+      });
+      if (!r.ok())
+        throw new Error(`unassign -> ${r.status()} ${await r.text()}`);
+    }
+    tasks.push(task);
+  }
   // KFL-445: labels on the first rows, so the search page draws label chips.
   await post("/label", {
     name: "bug",

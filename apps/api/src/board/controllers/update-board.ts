@@ -10,10 +10,12 @@ import { BoardNotFoundError, BoardValidationError } from "../errors";
 
 /**
  * One person or one team of this organization, or neither. Undefined when the
- * caller sent nothing. Sending one of the two clears the other.
+ * caller sent nothing. Naming one kind replaces the other; a null alone clears
+ * only its own kind.
  */
 const checkPrincipal = Effect.fn("board.checkPrincipal")(function* (
   organizationId: string,
+  current: { userId: string | null; teamId: string | null },
   userId?: string | null,
   teamId?: string | null,
 ) {
@@ -54,7 +56,10 @@ const checkPrincipal = Effect.fn("board.checkPrincipal")(function* (
       });
     }
   }
-  return { userId: userId || null, teamId: teamId || null };
+  return {
+    userId: userId || (userId === undefined && !teamId ? current.userId : null),
+    teamId: teamId || (teamId === undefined && !userId ? current.teamId : null),
+  };
 });
 
 export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
@@ -85,9 +90,7 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
       ),
   );
 
-  const isBoardExisting = Boolean(existingBoard);
-
-  if (!isBoardExisting) {
+  if (!existingBoard) {
     return yield* new BoardNotFoundError({
       message:
         "Board doesn't exist or doesn't belong to the specified organization",
@@ -96,6 +99,10 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
 
   const assignee = yield* checkPrincipal(
     organizationId,
+    {
+      userId: existingBoard.defaultAssigneeId,
+      teamId: existingBoard.defaultAssigneeTeamId,
+    },
     defaultAssigneeId,
     defaultAssigneeTeamId,
   );
@@ -103,13 +110,18 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
     assignee &&
     !assignee.userId &&
     !assignee.teamId &&
-    (existingBoard?.defaultAssigneeId || existingBoard?.defaultAssigneeTeamId)
+    (existingBoard.defaultAssigneeId || existingBoard.defaultAssigneeTeamId)
   ) {
     return yield* new BoardValidationError({
       message: "A board needs a default assignee",
     });
   }
-  const owner = yield* checkPrincipal(organizationId, ownerId, ownerTeamId);
+  const owner = yield* checkPrincipal(
+    organizationId,
+    { userId: existingBoard.ownerId, teamId: existingBoard.ownerTeamId },
+    ownerId,
+    ownerTeamId,
+  );
 
   const [updatedOrganization] = yield* database.query((db) =>
     db

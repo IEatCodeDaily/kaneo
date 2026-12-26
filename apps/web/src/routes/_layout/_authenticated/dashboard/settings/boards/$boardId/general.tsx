@@ -37,6 +37,7 @@ import type { UpdateBoardRequest } from "@/fetchers/board/update-board";
 import useDeleteBoard from "@/hooks/mutations/board/use-delete-board";
 import useUpdateBoard from "@/hooks/mutations/board/use-update-board";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
+import { useGetOrganizationPrincipals } from "@/hooks/queries/organization-members/use-get-organization-principals";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { toast } from "@/lib/toast";
@@ -116,6 +117,14 @@ function RouteComponent() {
       setBoard(fetchedBoard);
     }
   }, [fetchedBoard, setBoard]);
+
+  const { data: principals } = useGetOrganizationPrincipals(
+    board?.organizationId,
+  );
+  // Somebody who left gets no new tickets, so the hint must not say so.
+  const stillHere = (userId?: string | null) =>
+    Boolean(userId) &&
+    (!principals || principals.some(({ id }) => id === userId));
 
   const { mutateAsync: updateBoard } = useUpdateBoard();
   const { mutateAsync: deleteBoard, isPending: isDeleting } = useDeleteBoard();
@@ -592,9 +601,10 @@ function RouteComponent() {
                   {t("settings:boardGeneral.defaultAssignee")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {board?.defaultAssigneeId || board?.defaultAssigneeTeamId
+                  {stillHere(board?.defaultAssigneeId) ||
+                  board?.defaultAssigneeTeamId
                     ? t("settings:boardGeneral.defaultAssigneeHint")
-                    : board?.ownerId || board?.ownerTeamId
+                    : stillHere(board?.ownerId) || board?.ownerTeamId
                       ? t("settings:boardGeneral.defaultAssigneeFromOwner")
                       : t("settings:boardGeneral.defaultAssigneeMissing")}
                 </p>

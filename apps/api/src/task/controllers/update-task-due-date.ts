@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { Effect } from "effect";
 import { taskReminderSentTable, taskTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { UNASSIGNED_REMINDER } from "../../scheduler/reminder-timing";
 import { TaskNotFoundError, TaskOperationError } from "../errors";
 
 export const updateTaskDueDateEffect = Effect.fn("task.updateTaskDueDate")(
@@ -27,11 +28,17 @@ export const updateTaskDueDateEffect = Effect.fn("task.updateTaskDueDate")(
       return yield* new TaskNotFoundError({ message: "Task not found" });
     }
 
-    // Clear sent reminders so new due date triggers fresh notifications
+    // Clear sent reminders so new due date triggers fresh notifications. That
+    // nobody has the ticket is no news because of a date.
     yield* database.query((db) =>
       db
         .delete(taskReminderSentTable)
-        .where(eq(taskReminderSentTable.taskId, id)),
+        .where(
+          and(
+            eq(taskReminderSentTable.taskId, id),
+            ne(taskReminderSentTable.reminderType, UNASSIGNED_REMINDER),
+          ),
+        ),
     );
 
     const [updatedTask] = yield* database.query((db) =>

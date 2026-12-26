@@ -9,14 +9,18 @@ import {
 } from "../database/schema";
 import { Database } from "../database/service";
 import { createNotificationEffect } from "../notification/controllers/create-notification";
+import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { getEffectiveTeamMembersEffect } from "../team/effective-membership";
 import { hasOwnerRole } from "../user/account-deletion";
+import { UNASSIGNED_REMINDER as REMINDER_TYPE } from "./reminder-timing";
 
-const REMINDER_TYPE = "unassigned";
+/** Rows for each insert: PostgreSQL takes at most 65,535 values at once. */
+const BATCH = 10_000;
 
 /** The people who answer for a board: its owner, else the organization's owners. */
 const getBoardOwnerIdsEffect = Effect.fn("scheduler.getBoardOwnerIds")(
   function* (board: {
+    boardId: string;
     organizationId: string;
     ownerId: string | null;
     ownerTeamId: string | null;
@@ -41,19 +45,119 @@ const getBoardOwnerIdsEffect = Effect.fn("scheduler.getBoardOwnerIds")(
         userId === board.ownerId ||
         team.some((member) => member.userId === userId),
     );
-    // An empty team, or an owner who left, must not swallow the alert.
-    return (
-      owners.length > 0
-        ? owners
-        : members.filter(({ role }) => hasOwnerRole(role))
-    ).map(({ userId }) => userId);
+    const able: string[] = [];
+    for (const { userId } of owners) {
+      const privilege = yield* Effect.tryPromise({
+        try: () =>
+          getResourcePrivilege({
+            organizationId: board.organizationId,
+            resourceType: "board",
+            resourceId: board.boardId,
+            userId,
+          }),
+        catch: (cause) => cause,
+      });
+      if (privilegeAllows(privilege, "view")) able.push(userId);
+    }
+    // An empty team, or an owner who left or cannot see the board, must not
+    // swallow the alert.
+    return able.length > 0
+      ? able
+      : members
+          .filter(({ role }) => hasOwnerRole(role))
+          .map(({ userId }) => userId);
   },
 );
 
+type Ticket = {
+  id: string;
+  title: string;
+  number: number | null;
+  boardId: string;
+  boardName: string;
+  organizationId: string;
+  ownerId: string | null;
+  ownerTeamId: string | null;
+};
+
+/** One alert for one board, however many tickets lost their assignee at once. */
+const alertBoardEffect = Effect.fn("scheduler.alertBoard")(function* (
+  found: [Ticket, ...Ticket[]],
+) {
+  const database = yield* Database;
+  const owners = yield* getBoardOwnerIdsEffect(found[0]);
+  const recorded: string[] = [];
+  let told = false;
+  yield* Effect.gen(function* () {
+    // Two servers can run this job; only the one that records a ticket alerts.
+    for (let i = 0; i < found.length; i += BATCH) {
+      const rows = yield* database.query((db) =>
+        db
+          .insert(taskReminderSentTable)
+          .values(
+            found
+              .slice(i, i + BATCH)
+              .map(({ id }) => ({ taskId: id, reminderType: REMINDER_TYPE })),
+          )
+          .onConflictDoNothing({
+            target: [
+              taskReminderSentTable.taskId,
+              taskReminderSentTable.reminderType,
+            ],
+          })
+          .returning({ taskId: taskReminderSentTable.taskId }),
+      );
+      for (const { taskId } of rows) recorded.push(taskId);
+    }
+    const ticket = found.find(({ id }) => id === recorded[0]);
+    if (!ticket) return;
+    for (const userId of owners) {
+      yield* createNotificationEffect({
+        userId,
+        type: "task_needs_assignee",
+        eventData: {
+          taskTitle: ticket.title,
+          taskNumber: ticket.number,
+          boardId: ticket.boardId,
+          boardName: ticket.boardName,
+          organizationId: ticket.organizationId,
+          count: recorded.length,
+        },
+        resourceId: ticket.id,
+        resourceType: "task",
+      });
+      told = true;
+    }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.gen(function* () {
+        // Nobody heard: forget the tickets, so that the next run tries again.
+        for (let i = 0; !told && i < recorded.length; i += BATCH) {
+          yield* database.query((db) =>
+            db
+              .delete(taskReminderSentTable)
+              .where(
+                and(
+                  eq(taskReminderSentTable.reminderType, REMINDER_TYPE),
+                  inArray(
+                    taskReminderSentTable.taskId,
+                    recorded.slice(i, i + BATCH),
+                  ),
+                ),
+              ),
+          );
+        }
+        return yield* Effect.fail(error);
+      }),
+    ),
+  );
+});
+
 /**
  * Alert a board's owner about open tickets nobody has (KFL-447). It looks at
- * the tickets instead of listening for events, so no way of losing an assignee
- * is missed: an import, a bulk edit, a deleted person or team.
+ * the tickets instead of listening for events, so every way of losing an
+ * assignee counts: an import, a bulk edit, a deleted person or team. A ticket
+ * that was given to somebody and taken back between two runs is not news.
  */
 export const checkUnassignedTicketsEffect = Effect.fn(
   "scheduler.unassignedTickets",
@@ -118,47 +222,21 @@ export const checkUnassignedTicketsEffect = Effect.fn(
       ),
   );
 
-  const byBoard = new Map<string, typeof tickets>();
+  const byBoard = new Map<string, [Ticket, ...Ticket[]]>();
   for (const ticket of tickets) {
-    byBoard.set(ticket.boardId, [
-      ...(byBoard.get(ticket.boardId) ?? []),
-      ticket,
-    ]);
+    const found = byBoard.get(ticket.boardId);
+    if (found) found.push(ticket);
+    else byBoard.set(ticket.boardId, [ticket]);
   }
-  for (const found of byBoard.values()) {
-    // Two servers can run this job; only the one that records a ticket alerts.
-    const recorded = yield* database.query((db) =>
-      db
-        .insert(taskReminderSentTable)
-        .values(
-          found.map(({ id }) => ({ taskId: id, reminderType: REMINDER_TYPE })),
-        )
-        .onConflictDoNothing({
-          target: [
-            taskReminderSentTable.taskId,
-            taskReminderSentTable.reminderType,
-          ],
-        })
-        .returning({ taskId: taskReminderSentTable.taskId }),
+  for (const [boardId, found] of byBoard) {
+    yield* alertBoardEffect(found).pipe(
+      Effect.catch((error) => {
+        console.error("Failed to alert about unassigned tickets", {
+          boardId,
+          error,
+        });
+        return Effect.void;
+      }),
     );
-    const ticket = found.find(({ id }) => id === recorded[0]?.taskId);
-    if (!ticket) continue;
-    // One alert per board, however many tickets lost their assignee at once.
-    for (const userId of yield* getBoardOwnerIdsEffect(ticket)) {
-      yield* createNotificationEffect({
-        userId,
-        type: "task_needs_assignee",
-        eventData: {
-          taskTitle: ticket.title,
-          taskNumber: ticket.number,
-          boardId: ticket.boardId,
-          boardName: ticket.boardName,
-          organizationId: ticket.organizationId,
-          count: recorded.length,
-        },
-        resourceId: ticket.id,
-        resourceType: "task",
-      });
-    }
   }
 });

@@ -1,4 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
@@ -121,6 +122,21 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
       expect((await save(updates)).status).toBe(400);
   });
 
+  it("clears only the kind of owner that was sent", async () => {
+    const { person, team, save } = await setup();
+    await save({ ownerTeamId: team.id });
+    const untouched = await save({ ownerId: null });
+    expect((await untouched.json()) as Board).toMatchObject({
+      ownerId: null,
+      ownerTeamId: team.id,
+    });
+    const replaced = await save({ ownerId: person.user.id });
+    expect((await replaced.json()) as Board).toMatchObject({
+      ownerId: person.user.id,
+      ownerTeamId: null,
+    });
+  });
+
   it("does not let a default assignee be cleared", async () => {
     const { person, save } = await setup();
     await save({ defaultAssigneeId: person.user.id });
@@ -132,7 +148,7 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
   });
 
   it("gives a new ticket to the default, else to the board's owner", async () => {
-    const { admin, person, team, save, create } = await setup();
+    const { person, team, save, create } = await setup();
     await save({ ownerId: null, ownerTeamId: team.id });
     expect(await create()).toMatchObject({ userId: null, teamId: team.id });
     await save({ defaultAssigneeId: person.user.id });
@@ -145,7 +161,6 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
       .delete(schema.organizationMemberTable)
       .where(eq(schema.organizationMemberTable.userId, person.user.id));
     expect(await create()).toMatchObject({ userId: null, teamId: team.id });
-    expect(admin.user.id).not.toBe(person.user.id);
   });
 
   it("uses the default for imported tickets too", async () => {
@@ -160,6 +175,9 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
       .from(schema.taskTable)
       .where(eq(schema.taskTable.title, "Imported"));
     expect(task?.userId).toBe(person.user.id);
+    // A file of 500 tickets must not send 500 messages.
+    await drainEventHandlers();
+    expect(await db.select().from(schema.notificationTable)).toEqual([]);
   });
 
   it("alerts the organization's owners about a ticket nobody has", async () => {
@@ -231,6 +249,81 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
       userId: admin.user.id,
       eventData: { count: 2 },
     });
+  });
+
+  it("does not alert again when only the due date changes", async () => {
+    const { create, alerts } = await setup();
+    const task = await create();
+    expect(await alerts(task.id)).toHaveLength(1);
+    const changed = await send("PUT", `/api/task/due-date/${task.id}`, {
+      dueDate: "2030-01-01T00:00:00.000Z",
+    });
+    expect(changed.status).toBe(200);
+    expect(await alerts(task.id)).toHaveLength(1);
+  });
+
+  it("does not alert about tickets from before the migration", async () => {
+    const { create, alerts } = await setup();
+    const task = await create();
+    const steps = readFileSync(
+      new URL("../../apps/api/drizzle/0097_board_owner.sql", import.meta.url),
+      "utf8",
+    ).split("--> statement-breakpoint");
+    await db.execute(sql.raw(steps.at(-1) ?? ""));
+    expect(await alerts(task.id)).toEqual([]);
+  });
+
+  it("alerts the owner of the board a ticket moves to", async () => {
+    const { admin, person, organizationId, create, alerts } = await setup();
+    const task = await create();
+    expect(await alerts(task.id)).toEqual([admin.user.id]);
+    const { board: other } = await createBoardFixture({ organizationId });
+    await db
+      .update(schema.boardTable)
+      .set({ ownerId: person.user.id })
+      .where(eq(schema.boardTable.id, other.id));
+    const moved = await send("PUT", `/api/task/move/${task.id}`, {
+      destinationBoardId: other.id,
+    });
+    expect(moved.status).toBe(200);
+    expect((await alerts(task.id)).sort()).toEqual(
+      [admin.user.id, person.user.id].sort(),
+    );
+  });
+
+  it("alerts the organization's owners when the board's owner cannot see it", async () => {
+    const { admin, person, board, create, alerts } = await setup();
+    const task = await create();
+    await db
+      .update(schema.boardTable)
+      .set({ ownerId: person.user.id, orgPrivilege: "none" })
+      .where(eq(schema.boardTable.id, board.id));
+    expect(await alerts(task.id)).toEqual([admin.user.id]);
+  });
+
+  it("keeps one board's failure to itself, and tries that board again", async () => {
+    const { admin, organizationId, create, alerts } = await setup();
+    const failing = await create();
+    const { board: other } = await createBoardFixture({ organizationId });
+    const [fine] = await db
+      .insert(schema.taskTable)
+      .values({ boardId: other.id, title: "Fine", status: "to-do", number: 1 })
+      .returning();
+    await db.execute(
+      sql.raw(
+        `ALTER TABLE "notification" ADD CONSTRAINT "refuse_one" CHECK ("resource_id" <> '${failing.id}')`,
+      ),
+    );
+    try {
+      expect(await alerts(failing.id)).toEqual([]);
+      expect(await alerts(fine.id)).toEqual([admin.user.id]);
+    } finally {
+      await db.execute(
+        sql.raw('ALTER TABLE "notification" DROP CONSTRAINT "refuse_one"'),
+      );
+    }
+    expect(await alerts(failing.id)).toEqual([admin.user.id]);
+    expect(await alerts(fine.id)).toEqual([admin.user.id]);
   });
 
   it("does not alert about a closed ticket", async () => {

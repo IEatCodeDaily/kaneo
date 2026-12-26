@@ -355,6 +355,7 @@ async function importSingleIssue(
     type: "task",
     content: null,
     source: "gitea-import",
+    importedToDefault: true,
     integrationId,
     externalId: issue.number.toString(),
   });

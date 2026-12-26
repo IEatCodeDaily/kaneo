@@ -31,7 +31,7 @@ type Props = {
   value: Selection;
   /** Shown when neither a person nor a team is set. */
   emptyLabel: string;
-  /** Offers a row that picks nobody. Leave out when somebody is required. */
+  /** Neither a person nor a team means the organization: offers it as a row. */
   clearable?: boolean;
   canEdit: boolean;
   onChange: (value: Selection) => Promise<unknown>;
@@ -50,7 +50,8 @@ export function BoardPrincipalPicker({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   // KFL-160: principals carry `kind`, so agents land in the Agents group.
-  const { data: principals } = useGetOrganizationPrincipals(organizationId);
+  const people = useGetOrganizationPrincipals(organizationId);
+  const principals = people.data;
   const teams = useQuery({
     queryKey: ["organization-teams", organizationId, "board-principal"],
     // A saved team needs its name before the list is opened.
@@ -73,10 +74,17 @@ export function BoardPrincipalPicker({
   const member = principals?.find(({ id }) => id === value.userId);
   const team = teams.data?.find(({ id }) => id === value.teamId);
   const name = value.userId
-    ? member?.name
+    ? (member?.name ??
+      (principals ? t("settings:boardGeneral.noLongerMember") : "…"))
     : value.teamId
-      ? team?.name
+      ? (team?.name ?? "…")
       : emptyLabel;
+
+  const emptyIcon = clearable ? (
+    <DefaultAvatar id={organizationId} kind="org" name={emptyLabel} />
+  ) : (
+    "?"
+  );
 
   const pick = async (option?: PrincipalPickerOption) => {
     const isTeam = option?.type === "team";
@@ -101,7 +109,7 @@ export function BoardPrincipalPicker({
         <Button
           variant="ghost"
           size="sm"
-          aria-label={`${label}: ${name ?? ""}`}
+          aria-label={`${label}: ${name}`}
           disabled={!canEdit}
           className="justify-start h-7 gap-1.5 rounded-md border border-border bg-transparent px-2 hover:bg-accent/50"
         >
@@ -119,9 +127,9 @@ export function BoardPrincipalPicker({
               </AvatarFallback>
             </Avatar>
           ) : (
-            <div className="size-4 rounded-full bg-muted border border-border flex items-center justify-center flex-shrink-0">
-              <span className="text-xs font-medium text-muted-foreground">
-                ?
+            <div className="size-4 overflow-hidden rounded-full bg-muted border border-border flex items-center justify-center flex-shrink-0">
+              <span className="flex text-xs font-medium text-muted-foreground">
+                {emptyIcon}
               </span>
             </div>
           )}
@@ -132,7 +140,14 @@ export function BoardPrincipalPicker({
       </PopoverTrigger>
       <PopoverContent inset="panel" className="w-64" align="end">
         <PrincipalPickerList
+          clearIcon={emptyIcon}
           clearLabel={clearable ? emptyLabel : undefined}
+          emptyMessage={
+            people.isError || teams.isError
+              ? t("settings:boardGeneral.peopleLoadFailed")
+              : undefined
+          }
+          loading={people.isLoading || teams.isLoading}
           onSelect={pick}
           options={options}
           selected={resolvePrincipalSelection(value, principals)}

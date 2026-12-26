@@ -106,6 +106,7 @@ export const importTasksEffect = Effect.fn("task.importTasks")(function* (
               currentUserId: currentUserId ?? "",
               type: "create",
               content: "imported the task",
+              importedToDefault: !taskData.userId,
             }),
           ),
         );
