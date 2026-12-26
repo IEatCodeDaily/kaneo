@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { BoardDefaultAssignee } from "@/components/board/board-default-assignee";
+import { BoardPrincipalPicker } from "@/components/board/board-principal-picker";
 import { TasksImportExport } from "@/components/board/tasks-import-export.tsx";
 import BoardIconPicker from "@/components/common/board-icon-picker";
 import PageTitle from "@/components/page-title";
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import type { UpdateBoardRequest } from "@/fetchers/board/update-board";
 import useDeleteBoard from "@/hooks/mutations/board/use-delete-board";
 import useUpdateBoard from "@/hooks/mutations/board/use-update-board";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
@@ -120,6 +121,19 @@ function RouteComponent() {
   const { mutateAsync: deleteBoard, isPending: isDeleting } = useDeleteBoard();
   const { canManageBoards, canDeleteBoards } = useOrganizationPermission();
   const canEdit = canManageBoards();
+  const savePeople = async (updates: Partial<UpdateBoardRequest>) => {
+    if (!board) return;
+    await updateBoard({
+      id: board.id,
+      name: board.name,
+      icon: board.icon ?? "Layout",
+      slug: board.slug,
+      description: board.description ?? "",
+      isPublic: !!board.isPublic,
+      ...updates,
+    });
+    await queryClient.invalidateQueries({ queryKey: ["tasks", board.id] });
+  };
   const canDelete = canDeleteBoards();
 
   const boardForm = useForm<BoardFormValues>({
@@ -537,48 +551,72 @@ function RouteComponent() {
           </div>
         </div>
 
-        {/* Default Assignee — separate from the debounced form because it
-            accepts nullable FK values and uses a principal selector, not
-            text inputs. Saves immediately on change via a dedicated mutation. */}
+        {/* Outside the debounced form: these save as soon as they are picked. */}
         <div className="space-y-6">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold">Default Assignee</h2>{" "}
+            <h2 className="text-sm font-semibold">
+              {t("settings:boardGeneral.peopleTitle")}
+            </h2>
             <p className="text-xs text-muted-foreground">
-              New tickets on this board are automatically assigned to this
-              member or team when no assignee is chosen manually.
+              {t("settings:boardGeneral.peopleSubtitle")}
             </p>
           </div>
           <div className="space-y-4 border border-border rounded-md p-4 bg-sidebar">
             <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium">Default assignee</p>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  {t("settings:boardGeneral.owner")}
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  {board?.defaultAssigneeId || board?.defaultAssigneeTeamId
-                    ? "Applied to new tickets."
-                    : "No default — new tickets start unassigned."}
+                  {t("settings:boardGeneral.ownerHint")}
                 </p>
               </div>
-              <BoardDefaultAssignee
-                board={board}
-                canEdit={canEdit}
-                onUpdate={async (updates) => {
-                  if (!board) return;
-                  return updateBoard({
-                    id: board.id,
-                    name: board.name,
-                    icon: board.icon ?? "Layout",
-                    slug: board.slug,
-                    description: board.description ?? "",
-                    isPublic: !!board.isPublic,
-                    ...updates,
-                  });
-                }}
-                onDone={() =>
-                  queryClient.invalidateQueries({
-                    queryKey: ["tasks", board?.id],
-                  })
-                }
-              />
+              {board && (
+                <BoardPrincipalPicker
+                  canEdit={canEdit}
+                  clearable
+                  emptyLabel={organization?.name ?? ""}
+                  label={t("settings:boardGeneral.owner")}
+                  onChange={({ userId, teamId }) =>
+                    savePeople({ ownerId: userId, ownerTeamId: teamId })
+                  }
+                  organizationId={board.organizationId}
+                  value={{ userId: board.ownerId, teamId: board.ownerTeamId }}
+                />
+              )}
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  {t("settings:boardGeneral.defaultAssignee")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {board?.defaultAssigneeId || board?.defaultAssigneeTeamId
+                    ? t("settings:boardGeneral.defaultAssigneeHint")
+                    : board?.ownerId || board?.ownerTeamId
+                      ? t("settings:boardGeneral.defaultAssigneeFromOwner")
+                      : t("settings:boardGeneral.defaultAssigneeMissing")}
+                </p>
+              </div>
+              {board && (
+                <BoardPrincipalPicker
+                  canEdit={canEdit}
+                  emptyLabel={t("settings:boardGeneral.chooseAssignee")}
+                  label={t("settings:boardGeneral.defaultAssignee")}
+                  onChange={({ userId, teamId }) =>
+                    savePeople({
+                      defaultAssigneeId: userId,
+                      defaultAssigneeTeamId: teamId,
+                    })
+                  }
+                  organizationId={board.organizationId}
+                  value={{
+                    userId: board.defaultAssigneeId,
+                    teamId: board.defaultAssigneeTeamId,
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>

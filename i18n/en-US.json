@@ -359,6 +359,10 @@
 			"due_date_reminder": {
 				"title": "Ticket due soon",
 				"content": "{{taskTitle}} is due in {{leadTime}}"
+			},
+			"task_needs_assignee": {
+				"title": "Ticket without an assignee",
+				"content": "{{boardName}}: {{count}} open with nobody assigned, including \"{{taskTitle}}\""
 			}
 		},
 		"clearGroup": "Clear group"
@@ -2208,7 +2212,17 @@
 				"iconRequired": "Icon is required"
 			},
 			"importExportTasks": "Import/Export",
-			"importExportTasksDescription": "Import and export tickets."
+			"importExportTasksDescription": "Import and export tickets.",
+			"peopleTitle": "Owner and new tickets",
+			"peopleSubtitle": "Who answers for this board, and who gets its new tickets.",
+			"owner": "Owner",
+			"ownerHint": "Gets an alert when an open ticket has nobody assigned.",
+			"defaultAssignee": "New tickets go to",
+			"defaultAssigneeHint": "Used when nobody is picked, also for imported issues.",
+			"defaultAssigneeFromOwner": "Nobody chosen, so new tickets go to the owner.",
+			"defaultAssigneeMissing": "Nobody chosen, so new tickets start unassigned.",
+			"chooseAssignee": "Choose who",
+			"principalSaveFailed": "Could not save the change"
 		},
 		"developer": "Developer",
 		"boardWorkflow": {

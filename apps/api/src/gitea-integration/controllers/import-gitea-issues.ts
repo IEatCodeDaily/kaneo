@@ -1,5 +1,6 @@
 import { and, eq, inArray, max, notInArray } from "drizzle-orm";
 import { Effect, Result } from "effect";
+import { getBoardAssignee } from "../../board/assignee";
 import db from "../../database";
 import {
   activityTable,
@@ -291,6 +292,7 @@ async function importSingleIssue(
     return "updated";
   }
 
+  const assignee = await getBoardAssignee(boardId);
   const createdTask = await db.transaction(async (tx) => {
     const [lockedBoard] = await tx
       .select()
@@ -311,7 +313,7 @@ async function importSingleIssue(
 
     const taskValues: typeof taskTable.$inferInsert = {
       boardId,
-      userId: null,
+      ...assignee,
       title: issue.title,
       description: formatTaskDescriptionFromIssue(issue.body),
       status: status || "to-do",

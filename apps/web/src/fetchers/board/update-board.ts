@@ -16,6 +16,8 @@ async function updateBoard({
   subtaskDepthLimit,
   defaultAssigneeId,
   defaultAssigneeTeamId,
+  ownerId,
+  ownerTeamId,
 }: UpdateBoardRequest) {
   const json: Record<string, unknown> = {
     name,
@@ -30,6 +32,8 @@ async function updateBoard({
     json.defaultAssigneeId = defaultAssigneeId;
   if (defaultAssigneeTeamId !== undefined)
     json.defaultAssigneeTeamId = defaultAssigneeTeamId;
+  if (ownerId !== undefined) json.ownerId = ownerId;
+  if (ownerTeamId !== undefined) json.ownerTeamId = ownerTeamId;
 
   const response = await client.board[":id"].$put({
     param: { id },

@@ -2585,6 +2585,26 @@
 												"type": "null"
 											}
 										]
+									},
+									"ownerId": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"ownerTeamId": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
 									}
 								},
 								"required": ["name", "icon", "slug", "description", "isPublic"]

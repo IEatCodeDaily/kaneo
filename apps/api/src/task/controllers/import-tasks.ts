@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { HTTPException } from "hono/http-exception";
+import { getBoardAssigneeEffect } from "../../board/assignee";
 import { boardTable, columnTable, taskTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
@@ -47,6 +48,7 @@ export const importTasksEffect = Effect.fn("task.importTasks")(function* (
   const validStatuses = yield* getValidTaskStatusesEffect(boardId);
   const fallbackStatus =
     (yield* resolveStatusByTypeEffect(boardId, "backlog")) ?? "planned";
+  const boardAssignee = yield* getBoardAssigneeEffect(boardId);
 
   const results: Array<
     | { success: true; task: unknown; warnings?: string[] }
@@ -81,7 +83,7 @@ export const importTasksEffect = Effect.fn("task.importTasks")(function* (
           .insert(taskTable)
           .values({
             boardId,
-            userId: taskData.userId || null,
+            ...(taskData.userId ? { userId: taskData.userId } : boardAssignee),
             title: taskData.title,
             status,
             columnId: column?.id ?? null,

@@ -17,6 +17,7 @@ export const createBoardEffect = Effect.fn("board.createBoard")(function* (
   name: string,
   icon: string,
   slug: string,
+  creatorId?: string,
 ) {
   const database = yield* Database;
 
@@ -41,6 +42,8 @@ export const createBoardEffect = Effect.fn("board.createBoard")(function* (
           name,
           icon,
           slug,
+          // Every board has a default assignee (KFL-447).
+          defaultAssigneeId: creatorId,
         })
         .returning();
 
@@ -69,6 +72,10 @@ const createBoard = (
   name: string,
   icon: string,
   slug: string,
-) => Effect.runPromise(createBoardEffect(organizationId, name, icon, slug));
+  creatorId?: string,
+) =>
+  Effect.runPromise(
+    createBoardEffect(organizationId, name, icon, slug, creatorId),
+  );
 
 export default createBoard;

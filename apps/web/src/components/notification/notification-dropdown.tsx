@@ -157,6 +157,7 @@ export function getNotificationTitle(
       case "task_flag_raised":
       case "task_flag_resolved":
       case "task_unassigned":
+      case "task_needs_assignee":
       case "task_moved":
       case "task_label_assigned":
       case "task_label_unassigned":
@@ -233,6 +234,7 @@ export function getNotificationContent(
       case "task_flag_raised":
       case "task_flag_resolved":
       case "task_unassigned":
+      case "task_needs_assignee":
       case "task_moved":
       case "task_label_assigned":
       case "task_label_unassigned":
