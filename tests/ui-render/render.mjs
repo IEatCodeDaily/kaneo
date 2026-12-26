@@ -4921,9 +4921,7 @@ const OVERLAY_STATES = [
             const { top, height } = node.getBoundingClientRect();
             return top + height / 2;
           };
-          return [
-            ...document.querySelectorAll('[data-sidebar="menu-action"]'),
-          ]
+          return [...document.querySelectorAll('[data-sidebar="menu-action"]')]
             .filter((el) => el.getClientRects().length > 0)
             .map((el) => [
               el.getAttribute("aria-label"),
