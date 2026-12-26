@@ -4903,6 +4903,30 @@ const OVERLAY_STATES = [
     },
     {},
   ],
+  // KFL-447: who owns the board and who gets its new tickets.
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `board-owner--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      await p.goto(`${BASE}${pages["board-settings"]}`, {
+        waitUntil: "networkidle",
+      });
+      const button = (name) => p.getByRole("button", { name, exact: true });
+      await button("New tickets go to: Ayu Saraswati").waitFor();
+      const owner = button("Owner: Noovoleum");
+      await owner.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await owner.click();
+      await p
+        .getByRole("textbox", { name: "Search people and teams" })
+        .waitFor();
+    },
+    {},
+  ]),
 ];
 if (pages.table) {
   for (const [name, theme, viewport, open, want] of OVERLAY_STATES) {
