@@ -134,9 +134,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     : null;
   // Read at once: every page mounts its own sidebar, so an effect would first
   // draw (and load) the other panel.
-  const [panel, setPanel] = useState<SidebarPanel>(
-    () => routePanel ?? storedPanel(panelStorageKey) ?? fallbackPanel,
-  );
+  const readPanel = () =>
+    routePanel ?? storedPanel(panelStorageKey) ?? fallbackPanel;
+  const [lastPanel, setPanel] = useState<SidebarPanel>(readPanel);
+  // The same goes for a reload, where the organization arrives later. Until
+  // then no panel is known, so none is drawn.
+  const [panelKey, setPanelKey] = useState(panelStorageKey);
+  if (panelKey !== panelStorageKey) {
+    setPanelKey(panelStorageKey);
+    setPanel(readPanel());
+  }
+  const panel = panelStorageKey ? lastPanel : null;
   const [createOpen, setCreateOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
   const membersActive = organization
@@ -254,7 +262,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               ? t("organization:search.pageTitle")
               : panel === "home"
                 ? t("home:title")
-                : t("navigation:sidebar.resources")}
+                : panel && t("navigation:sidebar.resources")}
           </h2>
           {panel === "home" && (
             <CustomizeSidebarButton workEnabled={workEnabled} />
@@ -274,7 +282,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <NavTeams workEnabled={workEnabled} />
           </>
         ) : (
-          <ResourceNavigation />
+          panel && <ResourceNavigation />
         )}
       </SidebarContent>
       <SidebarFooter className="gap-0">

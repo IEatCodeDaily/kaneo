@@ -20,8 +20,10 @@ let organization = {
 let pathname = "/dashboard/organization/acme/home";
 let search: { team?: string } = {};
 let unread = 0;
-const { navigate } = vi.hoisted(() => ({
+let loading = false;
+const { navigate, drawBoards } = vi.hoisted(() => ({
   navigate: vi.fn(),
+  drawBoards: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -52,7 +54,7 @@ vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
   getModifierKeyText: () => "Ctrl",
 }));
 vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
-  default: () => ({ data: organization }),
+  default: () => ({ data: loading ? undefined : organization }),
 }));
 vi.mock(
   "@/hooks/queries/notification/use-get-unread-notification-count",
@@ -79,7 +81,10 @@ vi.mock("@/components/nav-teams", () => ({
   NavTeams: () => <div data-testid="nav-teams" />,
 }));
 vi.mock("@/components/nav-boards", () => ({
-  NavBoards: () => <div data-testid="nav-boards" />,
+  NavBoards: () => {
+    drawBoards();
+    return <div data-testid="nav-boards" />;
+  },
 }));
 vi.mock("@/components/nav-repos", () => ({
   NavRepos: () => <div data-testid="nav-repos" />,
@@ -159,7 +164,9 @@ afterEach(() => {
   pathname = "/dashboard/organization/acme/home";
   search = {};
   unread = 0;
+  loading = false;
   navigate.mockClear();
+  drawBoards.mockClear();
   organization = {
     id: "org-1",
     slug: "acme",
@@ -301,6 +308,17 @@ describe("AppSidebar appbar and panels", () => {
     const html = renderToString(<AppSidebar />);
     expect(html).toContain('data-testid="nav-main"');
     expect(html).not.toContain('data-testid="nav-boards"');
+  });
+  it("draws no wrong panel while a reload waits for the organization", () => {
+    pathname = "/dashboard/organization/acme/board/kfl/board";
+    sessionStorage.setItem("kaneo:sidebar-mode:org-1", "home");
+    loading = true;
+    const { rerender } = render(<AppSidebar />);
+    expect(screen.getByRole("heading")).toBeEmptyDOMElement();
+    loading = false;
+    rerender(<AppSidebar />);
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+    expect(drawBoards).not.toHaveBeenCalled();
   });
   it("shows Resources for a board opened from a link", () => {
     pathname = "/dashboard/organization/acme/board/kfl/board";
