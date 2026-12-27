@@ -5841,6 +5841,15 @@
             },
             "teamMenu": {
               "type": "string"
+            },
+            "teamList": {
+              "type": "string"
+            },
+            "listLoading": {
+              "type": "string"
+            },
+            "listFailed": {
+              "type": "string"
             }
           },
           "required": [
@@ -5883,7 +5892,10 @@
             "loadFailed",
             "resetToDefault",
             "reorderItem",
-            "teamMenu"
+            "teamMenu",
+            "teamList",
+            "listLoading",
+            "listFailed"
           ]
         },
         "userMenu": {

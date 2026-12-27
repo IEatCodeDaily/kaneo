@@ -68,10 +68,10 @@ const HEADER_CLASS: Record<ResourceSectionId, string> = {
 };
 
 const ITEM_CLASS: Record<ResourceSectionId, string> = {
-  boards: "h-8 gap-0 ps-3.5 text-sm",
-  repos: "h-7 gap-0 ps-3.5 pe-8 text-sm",
-  tables: "h-8 gap-2 ps-3.5 text-sm",
-  dashboards: "h-8 gap-2 ps-3.5 text-sm",
+  boards: "gap-0 ps-3.5",
+  repos: "gap-0 ps-3.5 pe-8",
+  tables: "gap-2 ps-3.5",
+  dashboards: "gap-2 ps-3.5",
 };
 
 const LABEL_CLASS: Record<ResourceSectionId, string> = {

@@ -58,8 +58,10 @@ function SortableRow({
   item,
   disabled,
   onToggle,
+  movable,
 }: {
   item: NavItem;
+  movable: boolean;
   disabled: boolean;
   onToggle: (key: string, hidden: boolean) => void;
 }) {
@@ -91,7 +93,11 @@ function SortableRow({
         size="icon-sm"
         disabled={disabled}
         aria-label={t("navigation:sidebar.reorderItem", { name: label })}
-        className="shrink-0 cursor-grab touch-none text-muted-foreground"
+        // Hidden, not left out, so the names stay in line.
+        className={cn(
+          "shrink-0 cursor-grab touch-none text-muted-foreground",
+          !movable && "invisible",
+        )}
         {...attributes}
         {...listeners}
       >
@@ -193,6 +199,7 @@ function CustomizeList({
                     key={item.key}
                     item={item}
                     disabled={disabled}
+                    movable={items.length > 1}
                     onToggle={toggle}
                   />
                 ))}
@@ -277,6 +284,7 @@ export function CustomizeSidebarButton({
               (key) => workEnabled || key === "overview",
             ),
           },
+          { label: t("navigation:sidebar.recent"), keys: ["recent"] },
         ]}
       />
     </>
