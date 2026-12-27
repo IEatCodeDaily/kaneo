@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.stubGlobal("__APP_VERSION__", "0.0.0-test");
@@ -19,8 +20,10 @@ let organization = {
 let pathname = "/dashboard/organization/acme/home";
 let search: { team?: string } = {};
 let unread = 0;
-const { navigate } = vi.hoisted(() => ({
+let loading = false;
+const { navigate, drawBoards } = vi.hoisted(() => ({
   navigate: vi.fn(),
+  drawBoards: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -51,7 +54,7 @@ vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
   getModifierKeyText: () => "Ctrl",
 }));
 vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
-  default: () => ({ data: organization }),
+  default: () => ({ data: loading ? undefined : organization }),
 }));
 vi.mock(
   "@/hooks/queries/notification/use-get-unread-notification-count",
@@ -66,6 +69,9 @@ vi.mock("@/components/sidebar/customize-sidebar-dialog", () => ({
 vi.mock("@/components/nav-main", () => ({
   NavMain: () => <div data-testid="nav-main" />,
 }));
+vi.mock("@/components/nav-recent", () => ({
+  NavRecent: () => <div data-testid="nav-recent" />,
+}));
 vi.mock("@/components/nav-work", () => ({
   NavWork: ({ workEnabled }: { workEnabled: boolean }) => (
     <div data-testid="nav-work">{String(workEnabled)}</div>
@@ -75,7 +81,10 @@ vi.mock("@/components/nav-teams", () => ({
   NavTeams: () => <div data-testid="nav-teams" />,
 }));
 vi.mock("@/components/nav-boards", () => ({
-  NavBoards: () => <div data-testid="nav-boards" />,
+  NavBoards: () => {
+    drawBoards();
+    return <div data-testid="nav-boards" />;
+  },
 }));
 vi.mock("@/components/nav-repos", () => ({
   NavRepos: () => <div data-testid="nav-repos" />,
@@ -155,7 +164,9 @@ afterEach(() => {
   pathname = "/dashboard/organization/acme/home";
   search = {};
   unread = 0;
+  loading = false;
   navigate.mockClear();
+  drawBoards.mockClear();
   organization = {
     id: "org-1",
     slug: "acme",
@@ -258,9 +269,8 @@ describe("AppSidebar appbar and panels", () => {
   });
   it.each([
     ["/dashboard/organization/acme", "nav-boards"],
-    ["/dashboard/organization/acme/board/kfl/board", "nav-boards"],
-    ["/dashboard/organization/acme/repo/core/code", "nav-boards"],
-    ["/dashboard/organization/acme/table/people", "nav-boards"],
+    ["/dashboard/organization/acme/repo", "nav-boards"],
+    ["/dashboard/organization/acme/table", "nav-boards"],
     ["/dashboard/organization/acme/dashboards", "nav-boards"],
     ["/dashboard/organization/acme/inbox", "nav-main"],
     ["/dashboard/organization/acme/projects/apollo", "nav-main"],
@@ -273,6 +283,54 @@ describe("AppSidebar appbar and panels", () => {
     pathname = path;
     render(<AppSidebar />);
     expect(screen.getByTestId(panel)).toBeInTheDocument();
+  });
+  it.each([
+    "/dashboard/organization/acme/board/kfl/board",
+    "/dashboard/organization/acme/repo/core/code",
+    "/dashboard/organization/acme/table/people",
+    "/dashboard/organization/acme/dashboards/sales",
+  ])("keeps the panel %s was opened from", (path) => {
+    // Every page mounts its own sidebar, as here.
+    render(<AppSidebar />);
+    cleanup();
+    pathname = path;
+    render(<AppSidebar />);
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resources" }));
+    cleanup();
+    pathname = path.replace(/[^/]+$/, "other");
+    render(<AppSidebar />);
+    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+  });
+  it("draws the remembered panel at once, before any effect", () => {
+    pathname = "/dashboard/organization/acme/board/kfl/board";
+    sessionStorage.setItem("kaneo:sidebar-mode:org-1", "home");
+    const html = renderToString(<AppSidebar />);
+    expect(html).toContain('data-testid="nav-main"');
+    expect(html).not.toContain('data-testid="nav-boards"');
+  });
+  it("draws no wrong panel while a reload waits for the organization", () => {
+    pathname = "/dashboard/organization/acme/board/kfl/board";
+    sessionStorage.setItem("kaneo:sidebar-mode:org-1", "home");
+    loading = true;
+    const { rerender } = render(<AppSidebar />);
+    expect(screen.getByRole("heading")).toBeEmptyDOMElement();
+    loading = false;
+    rerender(<AppSidebar />);
+    expect(screen.getByTestId("nav-main")).toBeInTheDocument();
+    expect(drawBoards).not.toHaveBeenCalled();
+  });
+  it("shows Resources for a board opened from a link", () => {
+    pathname = "/dashboard/organization/acme/board/kfl/board";
+    render(<AppSidebar />);
+    expect(screen.getByTestId("nav-boards")).toBeInTheDocument();
+  });
+  it("keeps Recent at the bottom of Home only", () => {
+    render(<AppSidebar />);
+    const footer = screen.getByRole("contentinfo");
+    expect(footer).toContainElement(screen.getByTestId("nav-recent"));
+    fireEvent.click(screen.getByRole("button", { name: "Resources" }));
+    expect(screen.queryByTestId("nav-recent")).toBeNull();
   });
   it("stays on Home when a resource list is narrowed to a team", () => {
     pathname = "/dashboard/organization/acme";

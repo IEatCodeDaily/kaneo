@@ -63,6 +63,13 @@ export function ResourceGrantEditor({
     resourceType,
     resourceId,
   ];
+  const refresh = () => {
+    // The lists of boards and repos depend on these rules, a team's most of all.
+    void queryClient.invalidateQueries({
+      queryKey: [`${resourceType}s`, organizationId],
+    });
+    return queryClient.invalidateQueries({ queryKey });
+  };
   const basePath = `resource-grant/${organizationId}/${resourceType}/${resourceId}`;
 
   const grants = useQuery<Grant[]>({
@@ -82,9 +89,7 @@ export function ResourceGrantEditor({
         body: JSON.stringify({ orgPrivilege: value }),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: [...queryKey, "org-privilege"],
-      });
+      await refresh();
       toast.success("Organization access updated");
     },
     onError: (error) =>
@@ -127,7 +132,7 @@ export function ResourceGrantEditor({
     }) => request(basePath, { method: "PUT", body: JSON.stringify(body) }),
     onSuccess: async () => {
       setPrincipalId("");
-      await queryClient.invalidateQueries({ queryKey });
+      await refresh();
       toast.success("Visibility access updated");
     },
     onError: (error) =>
@@ -139,7 +144,7 @@ export function ResourceGrantEditor({
     mutationFn: (grantId: string) =>
       request(`${basePath}/${grantId}`, { method: "DELETE" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
+      await refresh();
       toast.success("Access removed");
     },
     onError: (error) =>

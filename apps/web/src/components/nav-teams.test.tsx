@@ -15,18 +15,21 @@ vi.mock("@tanstack/react-router", () => ({
     ...props
   }: React.ComponentProps<"a"> & {
     to: string;
-    params: { organizationSlug: string };
+    params: Record<string, string>;
     search?: { team?: string };
   }) => (
     <a
       {...props}
-      href={`${to.replace("$organizationSlug", params.organizationSlug)}?team=${search?.team}`}
+      href={`${to.replace(/\$(\w+)/g, (_, key) => params[key])}${search?.team ? `?team=${search.team}` : ""}`}
     />
   ),
   useLocation: () => state.location,
 }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key.split(".").at(-1) }),
+  useTranslation: () => ({
+    t: (key: string, values?: { name?: string; team?: string }) =>
+      values?.team ? `${values.name} in ${values.team}` : key.split(".").at(-1),
+  }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
@@ -38,6 +41,25 @@ vi.mock("@/hooks/queries/organization/use-active-organization", () => ({
 vi.mock("@/hooks/queries/organization/use-my-teams", () => ({
   useMyTeams: () => ({ data: state.teams }),
 }));
+const lists = vi.hoisted(() => ({
+  boards: vi.fn((_: { teamId?: string }) => ({
+    data: [{ id: "b-1", slug: "pilot", name: "Pilot line" }] as unknown[],
+    status: "success",
+  })),
+  repos: vi.fn((_: { teamId?: string }) => ({
+    data: [{ id: "r-1", slug: "core", name: "core", owner: "acme" }],
+    status: "success",
+  })),
+}));
+vi.mock("@/hooks/queries/board/use-get-boards", () => ({
+  default: lists.boards,
+}));
+vi.mock("@/hooks/queries/repo/use-get-repos", () => ({ default: lists.repos }));
+vi.mock("@/hooks/use-remembered-view", () => ({
+  useTargetBoardView: () => "board",
+  useTargetRepoView: () => "code",
+}));
+vi.mock("@/components/repo/repo-avatar", () => ({ default: () => null }));
 const layoutState = vi.hoisted(() => ({
   layouts: undefined as
     | {
@@ -86,6 +108,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useUserPreferencesStore.setState({ closedNavSections: [] });
+  vi.clearAllMocks();
+  lists.boards.mockReset(); // back to the board above
 });
 
 describe("NavTeams", () => {
@@ -101,15 +125,62 @@ describe("NavTeams", () => {
   });
   it("closes one team without touching the other, and remembers it", () => {
     show();
-    fireEvent.click(screen.getByRole("button", { name: /Firmware/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Firmware/ }));
     expect(links()).toHaveLength(4);
     cleanup();
     show();
-    expect(screen.getByRole("button", { name: /Firmware/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^Firmware/ })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
     expect(links().every((href) => href?.endsWith("team=t-2"))).toBe(true);
+  });
+  it("opens a team's boards and repos in place", () => {
+    show();
+    // Each list is a request with every ticket in it, so not before it is open.
+    expect(lists.boards).not.toHaveBeenCalled();
+    const boards = screen.getByRole("button", { name: "boards in Firmware" });
+    const repos = screen.getByRole("button", { name: "repos in Firmware" });
+    expect(boards).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(boards);
+    fireEvent.click(repos);
+    expect(boards).toHaveAttribute("aria-expanded", "true");
+    expect(lists.boards.mock.lastCall?.[0].teamId).toBe("t-1");
+    expect(lists.repos.mock.lastCall?.[0].teamId).toBe("t-1");
+    expect(screen.getByRole("link", { name: "Pilot line" })).toHaveAttribute(
+      "href",
+      "/dashboard/organization/acme/board/pilot/board",
+    );
+    expect(screen.getByRole("link", { name: "core" })).toHaveAttribute(
+      "href",
+      "/dashboard/organization/acme/repo/core/code",
+    );
+  });
+  it("lights the open board, and says when a team has none", () => {
+    state.location = {
+      pathname: "/dashboard/organization/acme/board/pilot/backlog",
+      search: {},
+    };
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "boards in Firmware" }));
+    expect(screen.getByRole("link", { name: "Pilot line" })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+    cleanup();
+    lists.boards.mockReturnValue({ data: [], status: "success" });
+    show();
+    expect(screen.queryByRole("link", { name: "Pilot line" })).toBeNull();
+    expect(screen.getByText("emptyTitle")).toBeInTheDocument();
+  });
+  it.each([
+    ["pending", "status", "listLoading"],
+    ["error", "alert", "listFailed"],
+  ])("says so while a list is %s", (status, role, text) => {
+    lists.boards.mockReturnValue({ data: [], status });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "boards in Firmware" }));
+    expect(screen.getByRole(role)).toHaveTextContent(text);
   });
   it("lights only the open team's page", () => {
     state.location = {

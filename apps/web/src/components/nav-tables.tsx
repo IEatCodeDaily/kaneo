@@ -116,8 +116,8 @@ export function NavTables() {
               aria-label={t("navigation:tables.loading")}
               role="status"
             >
-              <div className="h-7 animate-pulse rounded-md bg-sidebar-accent/60" />
-              <div className="h-7 w-4/5 animate-pulse rounded-md bg-sidebar-accent/40" />
+              <div className="h-11 animate-pulse md:h-6.5 rounded-md bg-sidebar-accent/60" />
+              <div className="h-11 w-4/5 animate-pulse md:h-6.5 rounded-md bg-sidebar-accent/40" />
             </div>
           )
         }

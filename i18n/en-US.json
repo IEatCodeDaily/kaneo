@@ -1433,7 +1433,10 @@
 			"loadFailed": "Could not load the saved layout. Close this and try again.",
 			"resetToDefault": "Reset to default",
 			"reorderItem": "Reorder {{name}}",
-			"teamMenu": "{{name}} options"
+			"teamMenu": "{{name}} options",
+			"teamList": "{{name}} in {{team}}",
+			"listLoading": "Loading…",
+			"listFailed": "Could not load this list. Close it and open it again."
 		},
 		"userMenu": {
 			"themeLight": "Light",

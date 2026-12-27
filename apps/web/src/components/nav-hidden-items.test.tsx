@@ -87,6 +87,14 @@ describe("NavHiddenItems", () => {
     );
   });
 
+  it("leaves the row height to the sidebar, which is taller on a phone", () => {
+    renderMore();
+    const toggle = screen.getByTestId("boards-more-toggle");
+    fireEvent.click(toggle);
+    for (const row of [toggle, screen.getByTestId("boards-more-entry-b1")])
+      expect(row.className).not.toMatch(/(^|\s)h-/);
+  });
+
   it("collapses again when the entry is selected a second time", () => {
     renderMore();
 

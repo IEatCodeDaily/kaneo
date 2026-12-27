@@ -86,6 +86,15 @@ describe("Customize sidebar", () => {
     expect(hidden(puts[0])?.sort()).toEqual(["digest", "inbox", "recent"]);
   });
 
+  it("hides the handle of a page that has nowhere to move", async () => {
+    await open();
+    await usable("inbox");
+    const handle = (name: string) =>
+      screen.getByRole("button", { name: `reorderItem ${name}` });
+    expect(handle("recent")).toHaveClass("invisible");
+    expect(handle("inbox")).not.toHaveClass("invisible");
+  });
+
   it("changes nothing until the saved layout is loaded", async () => {
     onGet = async () => answer("down", 500);
     await open();
