@@ -1,5 +1,5 @@
 import { Check, Search } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import DefaultAvatar from "@/components/avatar/default-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,8 @@ type PrincipalPickerListProps = {
   loading?: boolean;
   /** Renders a leading "no selection" row (used by the assignee popover). */
   clearLabel?: string;
+  /** Drawn before `clearLabel`; a question mark when left out. */
+  clearIcon?: ReactNode;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
   emptyMessage?: string;
@@ -54,6 +56,7 @@ export function PrincipalPickerList({
   onSelect,
   loading = false,
   clearLabel,
+  clearIcon = "?",
   searchPlaceholder = "Search people and teams",
   searchAriaLabel = "Search people and teams",
   emptyMessage = "No people or teams found",
@@ -179,11 +182,11 @@ export function PrincipalPickerList({
             size="sm"
             variant="ghost"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full border">
-              ?
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border">
+              {clearIcon}
             </span>
-            {clearLabel}
-            {!selected && <Check className="ml-auto h-4 w-4" />}
+            <span className="min-w-0 truncate">{clearLabel}</span>
+            {!selected && <Check className="ml-auto h-4 w-4 shrink-0" />}
           </Button>
         ) : null}
 

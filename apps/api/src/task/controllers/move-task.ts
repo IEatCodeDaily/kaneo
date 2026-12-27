@@ -6,11 +6,13 @@ import {
   boardTable,
   columnTable,
   projectTicketTable,
+  taskReminderSentTable,
   taskTable,
 } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
 import { getProjectTicketMemberships } from "../../project/publish-project-ticket-updates";
+import { UNASSIGNED_REMINDER } from "../../scheduler/reminder-timing";
 import {
   BoardNotFoundError,
   TaskNotFoundError,
@@ -191,6 +193,21 @@ export const moveTaskEffect = Effect.fn("task.moveTask")(function* ({
         failed = true;
         return null;
       }
+
+      // Another owner has not heard yet that nobody has this ticket.
+      if (
+        sourceProject.organizationId !== destinationProject.organizationId ||
+        sourceProject.ownerId !== destinationProject.ownerId ||
+        sourceProject.ownerTeamId !== destinationProject.ownerTeamId
+      )
+        await tx
+          .delete(taskReminderSentTable)
+          .where(
+            and(
+              eq(taskReminderSentTable.taskId, taskId),
+              eq(taskReminderSentTable.reminderType, UNASSIGNED_REMINDER),
+            ),
+          );
 
       await tx
         .update(assetTable)

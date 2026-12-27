@@ -500,9 +500,9 @@ export const boardTable = pgTable(
     subtaskDepthLimit: integer("subtask_depth_limit").notNull().default(4),
     /*
       Default assignee for new tickets on this board. When a task is created
-      without an explicit userId/teamId, the board default fills in. Either
-      column can be set independently (user-only, team-only, or both).
-      NULL = no default (the pre-feature behaviour).
+      without an explicit userId/teamId, the board default fills in (see
+      board/assignee.ts). Once set it can be changed, not cleared; deleting
+      the person or team clears it, and the board's owner stands in.
     */
     defaultAssigneeId: text("default_assignee_id").references(
       () => userTable.id,
@@ -512,8 +512,21 @@ export const boardTable = pgTable(
       () => teamTable.id,
       { onDelete: "set null", onUpdate: "cascade" },
     ),
+    // KFL-447: a person or a team; with neither the organization owns the board.
+    ownerId: text("owner_id").references(() => userTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    ownerTeamId: text("owner_team_id").references(() => teamTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
   },
   (table) => [
+    check(
+      "board_one_owner_check",
+      sql`${table.ownerId} is null or ${table.ownerTeamId} is null`,
+    ),
     unique("board_organization_id_id_unique").on(
       table.organizationId,
       table.id,

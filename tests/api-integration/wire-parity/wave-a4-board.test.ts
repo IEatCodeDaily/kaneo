@@ -22,6 +22,8 @@ const boardVolatile = [
   "updatedAt",
   "organizationId",
   "archivedAt",
+  // The creator (KFL-447), and each face creates as its own member.
+  "defaultAssigneeId",
 ];
 
 describe("API integration: F2-final wave A4 wire parity (board)", () => {
@@ -84,8 +86,10 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
       normalizeBody(boardVolatile)(honoCreateText),
     );
     expect(sortedHeaders(effectCreate)).toBe(sortedHeaders(honoCreate));
-    const honoBoard = JSON.parse(honoCreateText) as { id: string };
-    const effectBoard = JSON.parse(effectCreateText) as { id: string };
+    const honoBoard = JSON.parse(honoCreateText);
+    const effectBoard = JSON.parse(effectCreateText);
+    expect(honoBoard.defaultAssigneeId).toBe(memberA.user.id);
+    expect(effectBoard.defaultAssigneeId).toBe(memberB.user.id);
 
     // GET /:id
     mockAuthenticatedSession(memberA.user);
@@ -133,8 +137,6 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
         description: "updated",
         isPublic: false,
         subtaskDepthLimit: 3,
-        defaultAssigneeId: null,
-        defaultAssigneeTeamId: null,
       }),
     });
     const honoUpdateText = await honoUpdate.text();
@@ -147,8 +149,6 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
         description: "updated",
         isPublic: false,
         subtaskDepthLimit: 3,
-        defaultAssigneeId: null,
-        defaultAssigneeTeamId: null,
       }),
     });
     const effectUpdateText = await effectUpdate.text();
@@ -172,8 +172,6 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
           description: "updated",
           isPublic: false,
           subtaskDepthLimit: bad,
-          defaultAssigneeId: null,
-          defaultAssigneeTeamId: null,
         }),
       });
       const hText = await h.text();
@@ -186,8 +184,6 @@ describe("API integration: F2-final wave A4 wire parity (board)", () => {
           description: "updated",
           isPublic: false,
           subtaskDepthLimit: bad,
-          defaultAssigneeId: null,
-          defaultAssigneeTeamId: null,
         }),
       });
       const eText = await e.text();

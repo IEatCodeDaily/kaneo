@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { Effect, Result } from "effect";
+import { getBoardAssignee } from "../../board/assignee";
 import db from "../../database";
 import {
   activityTable,
@@ -305,7 +306,7 @@ async function importSingleIssue(
 
   const taskValues: typeof taskTable.$inferInsert = {
     boardId,
-    userId: null,
+    ...(await getBoardAssignee(boardId)),
     title: issue.title,
     description: formatTaskDescriptionFromIssue(issue.body),
     status: status || "to-do",

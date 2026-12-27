@@ -157,6 +157,15 @@ function buildDeliveryContent(notification: {
           : `A ticket is due ${label}.`,
       };
     }
+    case "task_needs_assignee": {
+      const taskTitle = getStringValue(notification.eventData, "taskTitle");
+      const boardName = getStringValue(notification.eventData, "boardName");
+      const count = getNumberValue(notification.eventData, "count") ?? 1;
+      return {
+        title: "Ticket without an assignee",
+        body: `${boardName ?? "A board"}: ${count} open with nobody assigned, including "${taskTitle ?? "a ticket"}".`,
+      };
+    }
     case "task_overdue": {
       const taskTitle = getStringValue(notification.eventData, "taskTitle");
       return {

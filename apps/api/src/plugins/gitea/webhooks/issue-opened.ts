@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { getBoardAssignee } from "../../../board/assignee";
 import db from "../../../database";
 import { boardTable, columnTable, taskTable } from "../../../database/schema";
 import { publishEvent } from "../../../events";
@@ -106,7 +107,7 @@ export async function handleGiteaIssueOpened(
 
     const taskValues: typeof taskTable.$inferInsert = {
       boardId,
-      userId: null,
+      ...(await getBoardAssignee(boardId)),
       title: issue.title,
       description: formatTaskDescriptionFromIssue(issue.body),
       status: resolvedStatus,

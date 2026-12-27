@@ -69,23 +69,31 @@ async function seed(api) {
     ["Spare-parts reorder threshold", "planned", "low"],
     ["Customer report: odd pump noise", "triage", "high"],
     ["Same as filter housing leak", "duplicate", "no-priority"],
-  ])
-    tasks.push(
-      await post(`/task/${board.id}`, {
-        title,
-        description: title.startsWith("Filter housing")
-          ? "Pressure control inspection on the pilot line. Replace the gasket before retesting."
-          : "seeded",
-        status,
-        priority,
-        // KFL-445: the search page draws the assignee's avatar.
-        ...(assign ? { userId: user.id } : {}),
-        // KFL-448: flag, date and two labels on one line.
-        ...(title.startsWith("Gasket")
-          ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
-          : {}),
-      }),
-    );
+  ]) {
+    const task = await post(`/task/${board.id}`, {
+      title,
+      description: title.startsWith("Filter housing")
+        ? "Pressure control inspection on the pilot line. Replace the gasket before retesting."
+        : "seeded",
+      status,
+      priority,
+      // KFL-448: flag, date and two labels on one line.
+      ...(title.startsWith("Gasket")
+        ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
+        : {}),
+    });
+    // KFL-447: a new ticket goes to the board's default assignee, so one
+    // without anybody was unassigned afterwards.
+    if (!assign) {
+      const r = await api.put(`${BASE}/api/task/assignee/${task.id}`, {
+        data: { userId: null },
+        headers: { Origin: BASE },
+      });
+      if (!r.ok())
+        throw new Error(`unassign -> ${r.status()} ${await r.text()}`);
+    }
+    tasks.push(task);
+  }
   // KFL-445: labels on the first rows, so the search page draws label chips.
   await post("/label", {
     name: "bug",
@@ -611,6 +619,8 @@ let pages = {
   // Status model: Status settings grouped by type, and the Backlog page whose
   // sections are the board's off-board statuses.
   workflow: `/dashboard/settings/boards/${board.id}/workflow`,
+  // KFL-447: the board's owner and who gets its new tickets.
+  "board-settings": `/dashboard/settings/boards/${board.id}/general`,
   backlog: `/dashboard/organization/${slug}/board/${board.slug ?? "KFL"}/backlog`,
   // Feature flags: every rollout stage uses one badge; Dashboards has its own switch.
   features: "/dashboard/settings/organization/features",
@@ -4897,6 +4907,30 @@ const OVERLAY_STATES = [
     },
     {},
   ],
+  // KFL-447: who owns the board and who gets its new tickets.
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `board-owner--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      await p.goto(`${BASE}${pages["board-settings"]}`, {
+        waitUntil: "networkidle",
+      });
+      const button = (name) => p.getByRole("button", { name, exact: true });
+      await button("New tickets go to: Ayu Saraswati").waitFor();
+      const owner = button("Owner: Noovoleum");
+      await owner.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await owner.click();
+      await p
+        .getByRole("textbox", { name: "Search people and teams" })
+        .waitFor();
+    },
+    {},
+  ]),
   ...[
     ["desktop-dark", "dark", DESKTOP],
     ["desktop-light", "light", DESKTOP],

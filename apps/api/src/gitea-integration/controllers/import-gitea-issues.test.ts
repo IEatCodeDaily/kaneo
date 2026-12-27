@@ -233,7 +233,11 @@ describe("importGiteaIssues parity", () => {
     expect(result.imported).toBe(1);
     expect(result.errors).toBeUndefined();
     expect(published).toHaveLength(1);
-    expect((published[0] as unknown[])?.[0]).toBe("task.created");
+    // The flag keeps an import from sending one message for each ticket.
+    expect(published[0]).toEqual([
+      "task.created",
+      expect.objectContaining({ importedToDefault: true }),
+    ]);
   });
 
   it("updates tasks whose issue already has an external link", async () => {
