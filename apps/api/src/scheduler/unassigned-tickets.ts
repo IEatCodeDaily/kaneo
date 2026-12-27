@@ -87,7 +87,6 @@ const alertBoardEffect = Effect.fn("scheduler.alertBoard")(function* (
   const database = yield* Database;
   const owners = yield* getBoardOwnerIdsEffect(found[0]);
   const recorded: string[] = [];
-  let told = false;
   yield* Effect.gen(function* () {
     // Two servers can run this job; only the one that records a ticket alerts.
     for (let i = 0; i < found.length; i += BATCH) {
@@ -111,8 +110,9 @@ const alertBoardEffect = Effect.fn("scheduler.alertBoard")(function* (
     }
     const ticket = found.find(({ id }) => id === recorded[0]);
     if (!ticket) return;
-    for (const userId of owners) {
-      yield* createNotificationEffect({
+    // One owner who cannot be told must not keep it from the others.
+    const [told, failures] = yield* Effect.partition(owners, (userId) =>
+      createNotificationEffect({
         userId,
         type: "task_needs_assignee",
         eventData: {
@@ -125,14 +125,21 @@ const alertBoardEffect = Effect.fn("scheduler.alertBoard")(function* (
         },
         resourceId: ticket.id,
         resourceType: "task",
-      });
-      told = true;
-    }
+      }),
+    );
+    if (failures.length === 0) return;
+    if (told.length === 0) return yield* Effect.fail(failures[0]);
+    console.error("Failed to tell some owners about unassigned tickets", {
+      boardId: ticket.boardId,
+      failures,
+    });
   }).pipe(
     Effect.catch((error) =>
       Effect.gen(function* () {
         // Nobody heard: forget the tickets, so that the next run tries again.
-        for (let i = 0; !told && i < recorded.length; i += BATCH) {
+        // ponytail: if the database is gone, this fails too and the alert is
+        // lost; record and notify in one transaction if that ever matters.
+        for (let i = 0; i < recorded.length; i += BATCH) {
           yield* database.query((db) =>
             db
               .delete(taskReminderSentTable)

@@ -66,6 +66,7 @@ export function BoardPrincipalPicker({
     },
   });
 
+  const failed = people.isError || teams.isError;
   const options = useMemo<PrincipalPickerOption[]>(
     () => buildPrincipalPickerOptions(principals, teams.data),
     [principals, teams.data],
@@ -139,14 +140,15 @@ export function BoardPrincipalPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent inset="panel" className="w-64" align="end">
+        {failed && (
+          <p className="p-2 text-sm text-muted-foreground" role="alert">
+            {t("settings:boardGeneral.peopleLoadFailed")}
+          </p>
+        )}
         <PrincipalPickerList
           clearIcon={emptyIcon}
           clearLabel={clearable ? emptyLabel : undefined}
-          emptyMessage={
-            people.isError || teams.isError
-              ? t("settings:boardGeneral.peopleLoadFailed")
-              : undefined
-          }
+          emptyMessage={failed ? "" : undefined}
           loading={people.isLoading || teams.isLoading}
           onSelect={pick}
           options={options}

@@ -40,6 +40,7 @@ import useActiveOrganization from "@/hooks/queries/organization/use-active-organ
 import { useGetOrganizationPrincipals } from "@/hooks/queries/organization-members/use-get-organization-principals";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
+import { defaultAssigneeHint } from "@/lib/principal-picker-options";
 import { toast } from "@/lib/toast";
 import useBoardStore from "@/store/board.ts";
 
@@ -121,10 +122,6 @@ function RouteComponent() {
   const { data: principals } = useGetOrganizationPrincipals(
     board?.organizationId,
   );
-  // Somebody who left gets no new tickets, so the hint must not say so.
-  const stillHere = (userId?: string | null) =>
-    Boolean(userId) &&
-    (!principals || principals.some(({ id }) => id === userId));
 
   const { mutateAsync: updateBoard } = useUpdateBoard();
   const { mutateAsync: deleteBoard, isPending: isDeleting } = useDeleteBoard();
@@ -601,12 +598,7 @@ function RouteComponent() {
                   {t("settings:boardGeneral.defaultAssignee")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {stillHere(board?.defaultAssigneeId) ||
-                  board?.defaultAssigneeTeamId
-                    ? t("settings:boardGeneral.defaultAssigneeHint")
-                    : stillHere(board?.ownerId) || board?.ownerTeamId
-                      ? t("settings:boardGeneral.defaultAssigneeFromOwner")
-                      : t("settings:boardGeneral.defaultAssigneeMissing")}
+                  {t(defaultAssigneeHint(board, principals))}
                 </p>
               </div>
               {board && (

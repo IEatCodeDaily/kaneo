@@ -178,6 +178,31 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
     // A file of 500 tickets must not send 500 messages.
     await drainEventHandlers();
     expect(await db.select().from(schema.notificationTable)).toEqual([]);
+    // Somebody the file names was picked on purpose, and does hear.
+    await send("POST", `/api/task/import/${board.id}`, {
+      tasks: [{ title: "Named", status: "to-do", userId: person.user.id }],
+    });
+    await drainEventHandlers();
+    expect(await db.select().from(schema.notificationTable)).toMatchObject([
+      { userId: person.user.id },
+    ]);
+  });
+
+  it("passes over a default team of another organization", async () => {
+    const { board, create } = await setup();
+    const elsewhere = await createOrganizationMember();
+    await db.insert(schema.teamTable).values({
+      id: "team-elsewhere",
+      name: "Elsewhere",
+      organizationId: elsewhere.organization.id,
+      createdAt: new Date(),
+    });
+    // Older versions saved a team without checking whose it was.
+    await db
+      .update(schema.boardTable)
+      .set({ defaultAssigneeTeamId: "team-elsewhere" })
+      .where(eq(schema.boardTable.id, board.id));
+    expect(await create()).toMatchObject({ userId: null, teamId: null });
   });
 
   it("alerts the organization's owners about a ticket nobody has", async () => {
@@ -277,15 +302,21 @@ describe("API integration: board owner and default assignee (KFL-447)", () => {
     const { admin, person, organizationId, create, alerts } = await setup();
     const task = await create();
     expect(await alerts(task.id)).toEqual([admin.user.id]);
-    const { board: other } = await createBoardFixture({ organizationId });
-    await db
-      .update(schema.boardTable)
-      .set({ ownerId: person.user.id })
-      .where(eq(schema.boardTable.id, other.id));
-    const moved = await send("PUT", `/api/task/move/${task.id}`, {
-      destinationBoardId: other.id,
-    });
-    expect(moved.status).toBe(200);
+    const move = async (ownerId: string | null) => {
+      const { board } = await createBoardFixture({ organizationId });
+      await db
+        .update(schema.boardTable)
+        .set({ ownerId })
+        .where(eq(schema.boardTable.id, board.id));
+      const moved = await send("PUT", `/api/task/move/${task.id}`, {
+        destinationBoardId: board.id,
+      });
+      expect(moved.status).toBe(200);
+    };
+    // The same owners have heard already.
+    await move(null);
+    expect(await alerts(task.id)).toEqual([admin.user.id]);
+    await move(person.user.id);
     expect((await alerts(task.id)).sort()).toEqual(
       [admin.user.id, person.user.id].sort(),
     );

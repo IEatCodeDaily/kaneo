@@ -36,16 +36,25 @@ const members = [
   { userId: "boss", role: "owner" },
   { userId: "ayu", role: "member" },
 ];
-const run = (tickets: unknown[], recorded: string[]) => {
+const run = async (
+  tickets: unknown[],
+  recorded: string[],
+  people = members,
+) => {
   const client = fakeDb({
     // The first select is the subquery that forgets assigned tickets.
-    selectQueue: [[], tickets, members],
+    selectQueue: [[], tickets, people],
     returningRows: recorded.map((taskId) => ({ taskId })),
-  }) as { delete: () => unknown };
+  }) as { delete: () => unknown; insert: () => unknown };
   const remove = vi.spyOn(client, "delete");
-  return Effect.runPromise(
+  const insert = vi.spyOn(client, "insert");
+  await Effect.runPromise(
     Effect.provide(checkUnassignedTicketsEffect(), databaseLayerMock(client)),
-  ).then(() => remove.mock.calls.length);
+  );
+  return {
+    removed: remove.mock.calls.length,
+    inserts: insert.mock.calls.length,
+  };
 };
 const told = () => mocks.notify.mock.calls.map(([input]) => input.userId);
 
@@ -93,11 +102,35 @@ describe("checkUnassignedTicketsEffect", () => {
   it("goes on after a failed board, and forgets its tickets", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.notify.mockReturnValueOnce(Effect.fail(new Error("down")));
-    const removed = await run([ticket("t1", "b1"), ticket("t1", "b2")], ["t1"]);
+    const { removed } = await run(
+      [ticket("t1", "b1"), ticket("t1", "b2")],
+      ["t1"],
+    );
     expect(mocks.notify).toHaveBeenCalledTimes(2);
     expect(error).toHaveBeenCalledOnce();
     // Once at the start of the run, once for the failed board.
     expect(removed).toBe(2);
     error.mockRestore();
+  });
+
+  it("tells the other owners when one cannot be told", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.notify.mockReturnValueOnce(Effect.fail(new Error("gone")));
+    const owners = ["gone", "boss"].map((userId) => ({
+      userId,
+      role: "owner",
+    }));
+    const { removed } = await run([ticket("t1")], ["t1"], owners);
+    expect(told()).toEqual(["gone", "boss"]);
+    expect(error).toHaveBeenCalledOnce();
+    // Somebody heard, so the ticket stays recorded.
+    expect(removed).toBe(1);
+    error.mockRestore();
+  });
+
+  it("records more tickets than one insert can hold", async () => {
+    const many = Array.from({ length: 10_001 }, (_, i) => ticket(`t${i}`));
+    expect((await run(many, ["t0"])).inserts).toBe(2);
+    expect(told()).toEqual(["boss"]);
   });
 });

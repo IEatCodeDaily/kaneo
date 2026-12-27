@@ -4,6 +4,32 @@ import type { OrganizationPrincipal } from "@/fetchers/organization-member/get-o
 type TeamLike = { id: string; name: string };
 
 /**
+ * Which hint says who gets a board's new tickets. Somebody who left the
+ * organization gets none, so they count as nobody.
+ */
+export function defaultAssigneeHint(
+  board:
+    | {
+        defaultAssigneeId?: string | null;
+        defaultAssigneeTeamId?: string | null;
+        ownerId?: string | null;
+        ownerTeamId?: string | null;
+      }
+    | null
+    | undefined,
+  principals: { id: string }[] | undefined,
+) {
+  const stillHere = (userId?: string | null) =>
+    Boolean(userId) &&
+    (!principals || principals.some(({ id }) => id === userId));
+  if (stillHere(board?.defaultAssigneeId) || board?.defaultAssigneeTeamId)
+    return "settings:boardGeneral.defaultAssigneeHint";
+  if (stillHere(board?.ownerId) || board?.ownerTeamId)
+    return "settings:boardGeneral.defaultAssigneeFromOwner";
+  return "settings:boardGeneral.defaultAssigneeMissing";
+}
+
+/**
  * KFL-160: every host that feeds PrincipalPickerList built its own
  * member/team option array, so agent-ness had to be re-derived four times.
  * These helpers map the `/principals` response (which carries an explicit

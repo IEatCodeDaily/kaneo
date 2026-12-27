@@ -194,15 +194,20 @@ export const moveTaskEffect = Effect.fn("task.moveTask")(function* ({
         return null;
       }
 
-      // The new board's owner has not heard yet that nobody has this ticket.
-      await tx
-        .delete(taskReminderSentTable)
-        .where(
-          and(
-            eq(taskReminderSentTable.taskId, taskId),
-            eq(taskReminderSentTable.reminderType, UNASSIGNED_REMINDER),
-          ),
-        );
+      // Another owner has not heard yet that nobody has this ticket.
+      if (
+        sourceProject.organizationId !== destinationProject.organizationId ||
+        sourceProject.ownerId !== destinationProject.ownerId ||
+        sourceProject.ownerTeamId !== destinationProject.ownerTeamId
+      )
+        await tx
+          .delete(taskReminderSentTable)
+          .where(
+            and(
+              eq(taskReminderSentTable.taskId, taskId),
+              eq(taskReminderSentTable.reminderType, UNASSIGNED_REMINDER),
+            ),
+          );
 
       await tx
         .update(assetTable)

@@ -101,8 +101,8 @@ it("says when the people could not be loaded", async () => {
   people.current = { isError: true };
   show();
   fireEvent.click(screen.getByRole("button", { name: "Owner: Acme" }));
+  // The teams did load, so the list is not empty.
   await screen.findByTestId("principal-option-team-t-1");
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "zz" } });
   screen.getByText("settings:boardGeneral.peopleLoadFailed");
 });
 

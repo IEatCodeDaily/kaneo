@@ -182,11 +182,11 @@ export function PrincipalPickerList({
             size="sm"
             variant="ghost"
           >
-            <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full border">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border">
               {clearIcon}
             </span>
-            {clearLabel}
-            {!selected && <Check className="ml-auto h-4 w-4" />}
+            <span className="min-w-0 truncate">{clearLabel}</span>
+            {!selected && <Check className="ml-auto h-4 w-4 shrink-0" />}
           </Button>
         ) : null}
 

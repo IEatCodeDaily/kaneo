@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPrincipalPickerOptions,
+  defaultAssigneeHint,
   resolvePrincipalSelection,
 } from "@/lib/principal-picker-options";
 
@@ -75,5 +76,30 @@ describe("resolvePrincipalSelection (KFL-160)", () => {
     expect(
       resolvePrincipalSelection({ userId: null, teamId: null }, PRINCIPALS),
     ).toBeNull();
+  });
+});
+
+describe("defaultAssigneeHint (KFL-447)", () => {
+  const hint = (board: Parameters<typeof defaultAssigneeHint>[0]) =>
+    defaultAssigneeHint(board, PRINCIPALS).split(".").at(-1);
+
+  it("passes over a person who left, as new tickets do", () => {
+    expect(hint({ defaultAssigneeId: "u1" })).toBe("defaultAssigneeHint");
+    expect(hint({ defaultAssigneeTeamId: "t1" })).toBe("defaultAssigneeHint");
+    expect(hint({ defaultAssigneeId: "gone", ownerId: "u1" })).toBe(
+      "defaultAssigneeFromOwner",
+    );
+    expect(hint({ defaultAssigneeId: "gone", ownerTeamId: "t1" })).toBe(
+      "defaultAssigneeFromOwner",
+    );
+    expect(hint({ defaultAssigneeId: "gone", ownerId: "gone" })).toBe(
+      "defaultAssigneeMissing",
+    );
+  });
+
+  it("does not call anybody gone before the people are loaded", () => {
+    expect(defaultAssigneeHint({ defaultAssigneeId: "u1" }, undefined)).toBe(
+      "settings:boardGeneral.defaultAssigneeHint",
+    );
   });
 });
