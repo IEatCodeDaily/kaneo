@@ -59,6 +59,7 @@ function TaskHoverPreview({
   const [open, setOpen] = useState(false);
 
   const labels = task.labels ?? [];
+  const flags = (task.flags ?? []).filter((flag) => !flag.resolvedAt);
 
   useEffect(() => {
     if (isDragging) setOpen(false);
@@ -134,6 +135,17 @@ function TaskHoverPreview({
                   : t("tasks:preview.noDueDate")}
               </dd>
             </div>
+
+            {flags.length > 0 && (
+              <div className="flex items-start gap-2">
+                <dt className="w-20 shrink-0 text-muted-foreground">
+                  {t("flags:title")}
+                </dt>
+                <dd className="min-w-0">
+                  {flags.map((flag) => flag.flagTypeName).join(", ")}
+                </dd>
+              </div>
+            )}
 
             <div className="flex items-start gap-2">
               <dt className="w-20 shrink-0 text-muted-foreground">

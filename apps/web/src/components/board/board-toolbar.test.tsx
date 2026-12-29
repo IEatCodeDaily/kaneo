@@ -48,19 +48,19 @@ describe("BoardToolbar", () => {
     expect(screen.queryByText(/view\.board/)).not.toBeInTheDocument();
   });
 
-  it("mounts view-specific actions at the far right of the toolbar", () => {
-    render(
-      <BoardToolbar
-        {...baseProps}
-        actions={<button type="button">Create ticket</button>}
-      />,
-    );
+  it("puts what narrows the list on the left and how it is shown on the right", () => {
+    render(<BoardToolbar {...baseProps} />);
 
-    const actionSlot = screen.getByTestId("board-toolbar-actions");
-    expect(actionSlot).toContainElement(
-      screen.getByRole("button", { name: "Create ticket" }),
+    const right = screen.getByTestId("board-toolbar-actions");
+    for (const name of [/sort\.label/, /groupBy\.label/, /display\.label/])
+      expect(right).toContainElement(screen.getByRole("button", { name }));
+    expect(right).not.toContainElement(
+      screen.getByRole("button", { name: /actions\.filter/ }),
     );
-    expect(actionSlot).toBe(actionSlot.parentElement?.lastElementChild);
+    expect(right).not.toContainElement(
+      screen.getByPlaceholderText("tasks:boardSearchPlaceholder"),
+    );
+    expect(right).toBe(right.parentElement?.lastElementChild);
   });
 
   it("puts search and view options in the same bar as filter and sort", () => {
@@ -131,8 +131,7 @@ describe("BoardToolbar list-view slots", () => {
   /*
     List view used to render a SECOND toolbar row of its own, holding only the
     "Ctrl + drag to nest" hint and Bulk Actions. Both now mount into this
-    toolbar: the hint beside the search field, Bulk Actions immediately left of
-    the Create ticket action.
+    toolbar: the hint beside the search field, Bulk Actions on the right.
   */
   it("renders the search adornment next to the search field", () => {
     render(
@@ -153,24 +152,16 @@ describe("BoardToolbar list-view slots", () => {
     ).toBeTruthy();
   });
 
-  it("places secondary actions to the LEFT of the primary action", () => {
+  it("puts secondary actions in the slot on the right", () => {
     render(
       <BoardToolbar
         {...baseProps}
         secondaryActions={<button type="button">Bulk Actions</button>}
-        actions={<button type="button">Create ticket</button>}
       />,
     );
-
-    const bulk = screen.getByRole("button", { name: "Bulk Actions" });
-    const create = screen.getByRole("button", { name: "Create ticket" });
-    const slot = screen.getByTestId("board-toolbar-actions");
-
-    expect(slot).toContainElement(bulk);
-    expect(slot).toContainElement(create);
-    expect(
-      bulk.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByTestId("board-toolbar-actions")).toContainElement(
+      screen.getByRole("button", { name: "Bulk Actions" }),
+    );
   });
 
   it("omits both slots when the view supplies neither", () => {
@@ -179,18 +170,5 @@ describe("BoardToolbar list-view slots", () => {
     expect(
       screen.queryByTestId("board-toolbar-search-adornment"),
     ).not.toBeInTheDocument();
-  });
-
-  it("keeps the action slot last in the toolbar", () => {
-    render(
-      <BoardToolbar
-        {...baseProps}
-        secondaryActions={<button type="button">Bulk Actions</button>}
-        actions={<button type="button">Create ticket</button>}
-      />,
-    );
-
-    const slot = screen.getByTestId("board-toolbar-actions");
-    expect(slot).toBe(slot.parentElement?.lastElementChild);
   });
 });

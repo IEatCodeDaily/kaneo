@@ -701,8 +701,6 @@
 			"labels": "Etiquetas",
 			"title": "Propriedades",
 			"copyTaskLink": "Copiar link da tarefa",
-			"start": "Início",
-			"noDate": "Sem data",
 			"copyTaskBranch": "Copiar branch da tarefa",
 			"startDate": "Data de início",
 			"follow": "Follow",
@@ -805,7 +803,6 @@
 			"noTasksFound": "Nenhuma tarefa encontrada",
 			"removeRelation": "Remover relação",
 			"blocks": "Bloqueia",
-			"empty": "Nenhuma tarefa relacionada",
 			"related": "Relacionado",
 			"openTask": "Abrir tarefa",
 			"selectTask": "Selecione uma tarefa para vincular",
@@ -856,7 +853,6 @@
 			"completeAria": "Marcar subtarefa como concluída",
 			"inputPlaceholder": "Título da subtarefa...",
 			"deleteAction": "Excluir tarefa",
-			"empty": "Ainda não há subtarefas",
 			"deleteDialogTitle": "Excluir tarefa?"
 		},
 		"popover": {

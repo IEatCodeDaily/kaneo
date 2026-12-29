@@ -17,10 +17,8 @@ type CardShape = {
   ref: string;
   /** One entry per wrapped title line. */
   title: string[];
-  /** Label chips; empty for cards that stand in for unlabelled tasks. */
+  /** Labels under the title; empty for cards that stand in for unlabelled tasks. */
   labels: string[];
-  /** Priority / due-date style footer chips. */
-  meta: string[];
 };
 
 type ColumnShape = {
@@ -39,16 +37,14 @@ const columnShapes: ColumnShape[] = [
         ref: "w-10",
         title: ["w-full", "w-4/5"],
         labels: ["w-14", "w-10"],
-        meta: ["w-8", "w-14"],
       },
-      { ref: "w-10", title: ["w-11/12"], labels: ["w-16"], meta: ["w-8"] },
+      { ref: "w-10", title: ["w-11/12"], labels: ["w-16"] },
       {
         ref: "w-10",
         title: ["w-full", "w-3/5"],
         labels: [],
-        meta: ["w-8", "w-12"],
       },
-      { ref: "w-10", title: ["w-5/6"], labels: ["w-12"], meta: ["w-8"] },
+      { ref: "w-10", title: ["w-5/6"], labels: ["w-12"] },
     ],
   },
   {
@@ -59,15 +55,13 @@ const columnShapes: ColumnShape[] = [
         ref: "w-10",
         title: ["w-full", "w-2/3"],
         labels: ["w-12", "w-16"],
-        meta: ["w-8", "w-14"],
       },
       {
         ref: "w-10",
         title: ["w-4/5"],
         labels: ["w-14"],
-        meta: ["w-8", "w-12"],
       },
-      { ref: "w-10", title: ["w-full", "w-3/4"], labels: [], meta: ["w-8"] },
+      { ref: "w-10", title: ["w-full", "w-3/4"], labels: [] },
     ],
   },
   {
@@ -78,9 +72,8 @@ const columnShapes: ColumnShape[] = [
         ref: "w-10",
         title: ["w-11/12", "w-1/2"],
         labels: ["w-16"],
-        meta: ["w-8", "w-12"],
       },
-      { ref: "w-10", title: ["w-3/4"], labels: [], meta: ["w-8"] },
+      { ref: "w-10", title: ["w-3/4"], labels: [] },
     ],
   },
   {
@@ -91,9 +84,8 @@ const columnShapes: ColumnShape[] = [
         ref: "w-10",
         title: ["w-5/6"],
         labels: ["w-12"],
-        meta: ["w-8", "w-14"],
       },
-      { ref: "w-10", title: ["w-full", "w-2/5"], labels: [], meta: ["w-8"] },
+      { ref: "w-10", title: ["w-full", "w-2/5"], labels: [] },
     ],
   },
 ];
@@ -120,7 +112,6 @@ const skeletonColumns = columnShapes.map((column) => ({
       ref: card.ref,
       title: bars(card.title, "title"),
       labels: bars(card.labels, "label"),
-      meta: bars(card.meta, "meta"),
     };
   }),
 }));
@@ -136,12 +127,6 @@ const skeletonColumns = columnShapes.map((column) => ({
  * Because it stands in for the board mid-navigation, it has to occupy the space
  * the board is about to: the outer scroller, the column track widths and the
  * column/card chrome all mirror `KanbanBoard` → `Column` → `TaskCard`.
- *
- * The explicit `w-92` matters. The real track is `min-w-80 max-w-96 flex-1`
- * inside a `min-w-max` row, so a loaded column sizes to its widest card and
- * measures 368px — while placeholder bars (percentage widths) have no intrinsic
- * width and collapse the track to the 320px floor. Without `w-92` every column
- * jumped 48px wider the moment real cards landed.
  */
 export function BoardSkeleton() {
   return (
@@ -149,94 +134,82 @@ export function BoardSkeleton() {
       data-testid="board-skeleton"
       aria-label="Loading board"
       aria-busy="true"
-      className="flex h-full w-full flex-col bg-linear-to-b from-muted/20 to-background"
+      className="flex h-full w-full flex-col"
     >
       {/* Mirrors KanbanBoard's scroller so columns sit at the x offsets the
           real ones will. */}
       <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch]">
-        <div className="flex h-full min-w-max gap-4 px-4 py-4 md:px-5">
+        <div className="flex h-full min-w-max gap-3 px-4 pt-1 pb-4">
           {skeletonColumns.map((column) => (
             <div
               key={column.key}
               data-testid="board-skeleton-column"
-              className="h-full w-92 max-w-96 min-w-80 shrink-0 flex-1"
+              className="h-full w-75 shrink-0 sm:w-68"
             >
               {/* Column chrome from kanban-board/column/index.tsx. */}
-              <div className="flex h-full min-h-0 w-full flex-col rounded-lg border border-border/70 bg-muted/40 shadow-xs/5 dark:bg-card/90">
+              <div className="flex h-full min-h-0 w-full flex-col">
                 <div
                   data-testid="board-skeleton-column-header"
-                  className="shrink-0 border-b border-border/60 px-3 py-2"
+                  className="flex h-9 shrink-0 items-center gap-2 pl-1"
                 >
-                  {/* status icon · name · count chip · add button — the row
-                      ColumnHeader renders. */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Skeleton className="h-4 w-4 rounded-full" />
-                      <Skeleton
-                        data-testid="board-skeleton-column-name"
-                        className={`h-4 ${column.nameWidth} rounded-sm`}
-                      />
-                      <Skeleton
-                        data-testid="board-skeleton-column-count"
-                        className="h-4 w-6 rounded-md"
-                      />
-                    </div>
-                    <Skeleton className="h-5 w-5 rounded-md" />
-                  </div>
+                  {/* status icon · name · count — the row ColumnHeader
+                      renders. */}
+                  <Skeleton className="size-4 rounded-full" />
+                  <Skeleton
+                    data-testid="board-skeleton-column-name"
+                    className={`h-3 ${column.nameWidth} rounded-sm`}
+                  />
+                  <Skeleton
+                    data-testid="board-skeleton-column-count"
+                    className="h-3 w-3 rounded-sm"
+                  />
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-hidden px-2 py-1">
-                  <div className="flex flex-col gap-2 py-1">
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <div className="flex flex-col gap-2">
                     {column.cards.map((card) => (
                       <div
                         key={card.id}
                         data-testid="board-skeleton-card"
-                        className="relative rounded-lg border border-border bg-background p-3 shadow-xs/5"
+                        className="rounded-lg border border-border bg-card p-3 dark:border-transparent dark:bg-secondary"
                       >
-                        {/* TaskCard parks the assignee avatar here. */}
-                        <Skeleton
-                          data-testid="board-skeleton-card-avatar"
-                          className="absolute top-3 right-3 h-5 w-5 rounded-full"
-                        />
+                        {/* priority · ticket id · assignee */}
+                        <div className="flex items-center gap-2">
+                          <Skeleton
+                            data-testid="board-skeleton-card-priority"
+                            className="size-3 rounded-sm"
+                          />
+                          <Skeleton
+                            data-testid="board-skeleton-card-ref"
+                            className={`h-3 ${card.ref} rounded-sm`}
+                          />
+                          <Skeleton
+                            data-testid="board-skeleton-card-avatar"
+                            className="ml-auto size-5 rounded-full"
+                          />
+                        </div>
 
-                        <Skeleton
-                          data-testid="board-skeleton-card-ref"
-                          className={`mb-1.5 h-2.5 ${card.ref} rounded-sm`}
-                        />
-
-                        <div className="mb-2.5 flex flex-col gap-1.5 pr-6">
+                        <div className="mt-2 flex flex-col gap-1.5">
                           {card.title.map((line) => (
                             <Skeleton
                               key={line.id}
                               data-testid="board-skeleton-card-title-line"
-                              className={`h-3.5 ${line.width} rounded-sm`}
+                              className={`h-3 ${line.width} rounded-sm`}
                             />
                           ))}
                         </div>
 
                         {card.labels.length > 0 && (
-                          <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                          <div className="mt-2 flex items-center gap-3">
                             {card.labels.map((label) => (
                               <Skeleton
                                 key={label.id}
                                 data-testid="board-skeleton-card-label"
-                                className={`h-4 ${label.width} rounded-full`}
+                                className={`h-3 ${label.width} rounded-sm`}
                               />
                             ))}
                           </div>
                         )}
-
-                        <div
-                          data-testid="board-skeleton-card-meta"
-                          className="flex items-center gap-1.5"
-                        >
-                          {card.meta.map((chip) => (
-                            <Skeleton
-                              key={chip.id}
-                              className={`h-5 ${chip.width} rounded-sm`}
-                            />
-                          ))}
-                        </div>
                       </div>
                     ))}
                   </div>

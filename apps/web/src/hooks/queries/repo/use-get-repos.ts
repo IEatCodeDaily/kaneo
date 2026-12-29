@@ -14,6 +14,8 @@ function useGetRepos({
     queryFn: () => getRepos(organizationId, teamId),
     queryKey: ["repos", organizationId, teamId ?? "all"],
     enabled: enabled && !!organizationId,
+    // Changed while no page showed it: fetch again, other mounts use the cache.
+    refetchOnMount: (query) => query.state.isInvalidated,
   });
 }
 

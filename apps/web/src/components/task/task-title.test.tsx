@@ -130,7 +130,7 @@ describe("#164 optimistic-local-wins while editing", () => {
     view.rerender(<TaskTitle taskId="task-1" />);
 
     // The regression: this used to become "Renamed on the server".
-    expect((input as HTMLInputElement).value).toBe("My local edit");
+    expect((input as HTMLTextAreaElement).value).toBe("My local edit");
   });
 
   // NEGATIVE CONTROL: when the user is NOT editing, a server rename must still
@@ -147,7 +147,7 @@ describe("#164 optimistic-local-wins while editing", () => {
     mocks.task = { ...mocks.task, title: "Renamed elsewhere" };
     view.rerender(<TaskTitle taskId="task-1" />);
 
-    expect((input as HTMLInputElement).value).toBe("Renamed elsewhere");
+    expect((input as HTMLTextAreaElement).value).toBe("Renamed elsewhere");
   });
 
   it("still persists the local edit that beat the server value", async () => {
@@ -219,5 +219,47 @@ describe("#164 typing and saving indicator", () => {
 
     await vi.advanceTimersByTimeAsync(TASK_TITLE_SAVE_DELAY_MS * 2);
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("the title is one line of text in a wrapping field (KFL-448)", () => {
+  it("saves once and leaves the field on Enter", async () => {
+    render(<TaskTitle taskId="task-1" />);
+    const input = screen.getByRole("textbox", {
+      name: "tasks:sort.fields.title",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "New title" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).not.toHaveFocus();
+    await vi.advanceTimersByTimeAsync(TASK_TITLE_SAVE_DELAY_MS * 2);
+    expect(mocks.update).toHaveBeenCalledOnce();
+  });
+
+  it("leaves Enter to the input method while it composes a word", () => {
+    render(<TaskTitle taskId="task-1" />);
+    const input = screen.getByDisplayValue("Old title");
+    input.focus();
+    // Safari reports the confirming Enter with this code, not isComposing.
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(input).toHaveFocus();
+  });
+
+  it("turns pasted line breaks into spaces and keeps the caret", () => {
+    render(<TaskTitle taskId="task-1" />);
+    const input = screen.getByDisplayValue("Old title") as HTMLTextAreaElement;
+    // "one\ntwo" pasted in front of " title".
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set;
+    setValue?.call(input, "one\n two title");
+    input.setSelectionRange(8, 8);
+    fireEvent.input(input);
+    expect(input.value).toBe("one two title");
+    expect(input.selectionStart).toBe(7);
+
+    fireEvent.change(input, { target: { value: "A whole line\n" } });
+    expect(input.value).toBe("A whole line");
   });
 });

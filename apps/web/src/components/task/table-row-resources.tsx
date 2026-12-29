@@ -250,15 +250,16 @@ export function TableRowResources({
   if (tables.length === 0 && linkedTables.length === 0) return null;
 
   return (
-    <div className="mt-3 flex flex-col gap-0.5" data-slot="task-table-rows">
-      <div className="flex items-center justify-between gap-2 px-2">
-        <span className="text-xs font-medium text-muted-foreground">
+    <div className="mt-4 flex flex-col gap-1" data-slot="task-table-rows">
+      <div className="flex h-7 items-center justify-between gap-2 pl-2">
+        <h2 className="font-medium text-muted-foreground text-xs">
           {t("navigation:tables.includedIn")}
-        </span>
+        </h2>
         {editable && (
           <Button
+            className="text-muted-foreground"
             onClick={() => setPickerOpen(true)}
-            size="icon-xs"
+            size="icon-sm"
             variant="ghost"
           >
             <Plus className="size-3.5" />

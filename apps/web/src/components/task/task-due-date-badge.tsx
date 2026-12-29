@@ -14,7 +14,7 @@ import {
 } from "@/lib/due-date-status";
 
 /**
- * The due-date chip shown on task cards and rows.
+ * The due date shown on task cards and rows.
  *
  * #178: a task in Done still rendered the destructive red "overdue" treatment,
  * shouting about a deadline that no longer matters. Completed tasks now get the
@@ -32,7 +32,8 @@ export default function TaskDueDateBadge({
   className,
 }: {
   dueDate: string;
-  status?: string | null;
+  /** The status slug, or whether that status closes the ticket when known. */
+  status?: string | boolean | null;
   /** Best available completion time; see the note on `getDueDateOutcome`. */
   completedAt?: string | Date | null;
   className?: string;
@@ -54,7 +55,7 @@ export default function TaskDueDateBadge({
   return (
     <div
       className={cn(
-        "flex items-center gap-1 rounded-sm px-2 py-1 text-xs",
+        "flex items-center gap-1 whitespace-nowrap text-xs tabular-nums",
         dueDateStatusColors[state],
         className,
       )}

@@ -7,9 +7,10 @@ import {
 import { cn } from "@/lib/cn";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
-export function useNavDisclosure(id: string) {
+/** The store lists what was switched from its default, open or closed. */
+export function useNavDisclosure(id: string, closedByDefault = false) {
   const open = useUserPreferencesStore(
-    (state) => !state.closedNavSections.includes(id),
+    (state) => state.closedNavSections.includes(id) === closedByDefault,
   );
   const toggle = useUserPreferencesStore((state) => state.toggleNavSection);
   return { open, toggle: () => toggle(id) };

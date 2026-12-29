@@ -35,14 +35,14 @@ describe("BoardViewTabs", () => {
       "overflow-x-auto",
     );
     const tabList = timeline.closest("[data-slot=tabs-list]");
-    // Board and repo switchers now render ONE shared control, so the geometry
-    // asserted here is the repo switcher's: a square-cornered `rounded-lg` nav
-    // rather than the board's former fully-rounded pill.
-    expect(tabList?.className.split(/\s+/)).toContain("rounded-lg");
+    // Board and repo switchers render ONE shared control: no frame of its own,
+    // the active tab is the only filled one and always says its name.
+    expect(tabList).not.toHaveClass("border");
     expect(tabList?.className).not.toContain("overflow-x-auto");
     expect(table.className.split(/\s+/)).toContain("rounded-md");
     expect(table).toHaveAccessibleName(/Table/);
-    expect(screen.getByText("Table")).toHaveClass("hidden", "2xl:inline");
+    expect(screen.getByText("Table")).not.toHaveClass("hidden");
+    expect(screen.getByText("Timeline")).toHaveClass("hidden", "2xl:inline");
   });
 
   it("renders the same control the repo switcher uses", () => {

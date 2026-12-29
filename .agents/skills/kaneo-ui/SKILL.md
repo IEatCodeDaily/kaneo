@@ -37,6 +37,25 @@ Decision and sources: `docs/ui-design-language.md`.
 | Any button | `Button` | `variant` + `size`; icon-only needs `aria-label` |
 | Any text field | `Input`, `Textarea`, `Select`, `Checkbox` | never the raw element |
 
+## Ticket parts
+
+One look for each fact about a ticket, on every page. They are text and glyphs:
+no border, no fill, no pill round them.
+
+| Fact | Use |
+|---|---|
+| Priority | `getPriorityIcon` (signal bars, urgent is a filled square); name it on the wrapper |
+| Label | `TaskCardLabels` (dot + name) |
+| Due date | `TaskDueDateBadge` (coloured only when late or close) |
+| Flag | `TaskFlagBadges` (the flag type's own icon and colour, name on hover) |
+| Assignee | `TaskAssigneeAvatar` (dashed ring when nobody has it, a warning only while the ticket is open) |
+
+A list of tickets is one 40px line each (48px on phones) under a flat 36px
+group heading: no frame round a group, no tint on a row. `my-tasks.tsx` is the
+reference. A section of a ticket with nothing in it is just its "+" button, not a heading
+over an empty line. On a board only the cards are filled; columns are bare. A toolbar control has
+no box until it is applied.
+
 ## Dialogs, sheets, confirmations
 
 Write the content. The primitive supplies the 16px inset, the 44px header, the

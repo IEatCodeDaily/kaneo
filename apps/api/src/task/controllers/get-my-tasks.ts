@@ -11,6 +11,7 @@ import {
   taskFlagTable,
   taskFollowerTable,
   taskTable,
+  teamTable,
   userTable,
 } from "../../database/schema";
 import { Database } from "../../database/service";
@@ -162,7 +163,9 @@ export const getMyTasksEffect = Effect.fn("task.getMyTasks")(function* ({
         isFinal: columnTable.isFinal,
         assigneeId: taskTable.userId,
         assigneeName: userTable.name,
+        assigneeImage: userTable.image,
         teamId: taskTable.teamId,
+        teamAssigneeName: teamTable.name,
         milestoneId: taskTable.milestoneId,
         milestoneName: milestoneTable.name,
         // A ticket is flagged when it has at least one unresolved flag. EXISTS
@@ -172,8 +175,8 @@ export const getMyTasksEffect = Effect.fn("task.getMyTasks")(function* ({
         where ${taskFlagTable.taskId} = ${taskTable.id}
           and ${taskFlagTable.resolvedAt} is null
       )`,
-        // Newest active flag's name + colour, so the row can label and tint like
-        // the inbox. Correlated scalar subqueries keep one row per task.
+        // Newest active flag's name, colour and icon, so the row can draw it like
+        // a board card. Correlated scalar subqueries keep one row per task.
         flagName: sql<string | null>`(
         select ${flagTypeTable.name}
         from ${taskFlagTable}
@@ -192,11 +195,21 @@ export const getMyTasksEffect = Effect.fn("task.getMyTasks")(function* ({
         order by ${taskFlagTable.createdAt} desc
         limit 1
       )`,
+        flagIcon: sql<string | null>`(
+        select ${flagTypeTable.icon}
+        from ${taskFlagTable}
+        join ${flagTypeTable} on ${flagTypeTable.id} = ${taskFlagTable.flagTypeId}
+        where ${taskFlagTable.taskId} = ${taskTable.id}
+          and ${taskFlagTable.resolvedAt} is null
+        order by ${taskFlagTable.createdAt} desc
+        limit 1
+      )`,
       })
       .from(taskTable)
       .innerJoin(boardTable, eq(taskTable.boardId, boardTable.id))
       .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
       .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+      .leftJoin(teamTable, eq(taskTable.teamId, teamTable.id))
       .leftJoin(milestoneTable, eq(taskTable.milestoneId, milestoneTable.id))
       .where(and(...conditions))
       .orderBy(desc(taskTable.updatedAt))

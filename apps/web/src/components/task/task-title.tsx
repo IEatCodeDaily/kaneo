@@ -152,32 +152,53 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
         control={form.control}
         name="title"
         render={({ field }) => (
-          <div className="flex w-full items-center gap-2">
-            <input
-              {...field}
-              type="text"
-              placeholder={t("tasks:detail.titlePlaceholder")}
-              readOnly={!canEdit}
-              // A single-line input clips long titles with no way to read the
-              // rest, and the Properties sidebar cuts it off further. Expose the
-              // full value as a tooltip rather than letting it silently vanish.
-              title={field.value || undefined}
-              className="block h-auto min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-xl font-semibold text-foreground outline-none placeholder:text-faint-foreground"
-              onChange={(e) => {
-                field.onChange(e);
-                handleTitleChange(e.target.value);
-              }}
-              onFocus={() => setIsEditing(true)}
-              onBlur={() => {
-                field.onBlur();
-                // #164: editing ends here, so a server title may be adopted
-                // again from this point on.
-                setIsEditing(false);
-                // Leaving the field means the user is done: save now instead of
-                // waiting out the remaining debounce.
-                flushTitle();
-              }}
-            />
+          <div className="flex w-full items-start gap-2">
+            {/* A textarea so a long title wraps; it is still one line of text.
+                The hidden copy gives it its height in every browser. */}
+            <h1
+              className="grid min-w-0 flex-1 grid-cols-1 text-xl font-semibold after:invisible after:whitespace-pre-wrap after:wrap-break-word after:content-[attr(data-title)_'_'] after:[grid-area:1/1]"
+              data-title={field.value}
+            >
+              <textarea
+                {...field}
+                aria-label={t("tasks:sort.fields.title")}
+                rows={1}
+                placeholder={t("tasks:detail.titlePlaceholder")}
+                readOnly={!canEdit}
+                className="block w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-foreground outline-none [grid-area:1/1] placeholder:text-faint-foreground"
+                onChange={(e) => {
+                  const { value, selectionEnd } = e.target;
+                  const title = value
+                    .replace(/\s*\n\s*$/, "")
+                    .replace(/\s*\n\s*/g, " ");
+                  if (title !== value) {
+                    // Written here, or React would move the caret to the end.
+                    const caret = title.length - (value.length - selectionEnd);
+                    e.target.value = title;
+                    e.target.setSelectionRange(caret, caret);
+                  }
+                  field.onChange(title);
+                  handleTitleChange(title);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  // Safari ends a composed word with this code instead.
+                  if (e.keyCode === 229) return;
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }}
+                onFocus={() => setIsEditing(true)}
+                onBlur={() => {
+                  field.onBlur();
+                  // #164: editing ends here, so a server title may be adopted
+                  // again from this point on.
+                  setIsEditing(false);
+                  // Leaving the field means the user is done: save now instead of
+                  // waiting out the remaining debounce.
+                  flushTitle();
+                }}
+              />
+            </h1>
             {/*
               #164: the save is debounced and silent, so a rename felt like it
               might not have registered.
@@ -190,7 +211,7 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
             */}
             <span
               aria-hidden="true"
-              className="relative size-4 shrink-0"
+              className="relative mt-2 size-4 shrink-0"
               data-state={
                 isSaving ? "saving" : hasPendingEdit ? "typing" : "idle"
               }

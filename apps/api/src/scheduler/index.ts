@@ -3,6 +3,7 @@ import { checkBoardWebhookRemindersEffect } from "./board-webhook-reminders";
 import { checkDueDateRemindersEffect } from "./due-date-reminders";
 import { purgeExpiredTrashedTasksEffect } from "./purge-trashed-tasks";
 import { syncStaleReposEffect } from "./sync-stale-repos";
+import { checkUnassignedTicketsEffect } from "./unassigned-tickets";
 
 const jobs: Fiber.Fiber<unknown, Cron.CronParseError>[] = [];
 const running = new Set<Promise<void>>();
@@ -43,10 +44,15 @@ export function initializeScheduler(): void {
     "board-webhook-reminders",
     checkBoardWebhookRemindersEffect(),
   );
+  scheduleJob(
+    "*/5 * * * *",
+    "unassigned-tickets",
+    checkUnassignedTicketsEffect(),
+  );
   scheduleJob("*/15 * * * *", "stale-repo-resync", syncStaleReposEffect());
   scheduleJob("0 * * * *", "trash-purge", purgeExpiredTrashedTasksEffect());
   console.log(
-    "⏰ Scheduler started (due date + board webhook reminders every 5m, stale repo resync every 15m, trash purge hourly)",
+    "⏰ Scheduler started (due date + board webhook reminders and unassigned tickets every 5m, stale repo resync every 15m, trash purge hourly)",
   );
 }
 

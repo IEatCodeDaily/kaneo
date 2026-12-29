@@ -73,6 +73,25 @@ function makeColumn() {
   };
 }
 
+describe("ColumnDropzone long columns", () => {
+  it("keeps 8px between cards, measured or not", () => {
+    groupByMock.mockReturnValue("none");
+    const tasks = Array.from({ length: 81 }, (_, i) =>
+      task(`t${i}`, `Ticket ${i}`, "low"),
+    );
+    const { container } = render(
+      <ColumnDropzone column={{ ...makeColumn(), tasks }} />,
+    );
+    groupByMock.mockReturnValue("priority");
+    // 81 cards and the 80 gaps between them; a gap folded into each card's
+    // estimate is lost as soon as the card is measured.
+    expect(
+      container.querySelector<HTMLElement>("[data-slot=virtual-task-list]")
+        ?.style.height,
+    ).toBe(`${81 * 72 + 80 * 8}px`);
+  });
+});
+
 describe("ColumnDropzone grouped sections", () => {
   it("renders one collapsible section per group, expanded by default", () => {
     render(<ColumnDropzone column={makeColumn()} />);

@@ -65,10 +65,7 @@ for (const task of TASKS) {
     // the earlier fixed-sleep version of this spec was flaky for that reason.
     const readRows = () =>
       page.evaluate(() => {
-        const heading = Array.from(document.querySelectorAll("span")).find(
-          (s) => s.textContent?.trim() === "Resources",
-        );
-        const section = heading?.closest("section");
+        const section = document.querySelector('[data-slot="task-resources"]');
         if (!section) return { sectionFound: false, rows: [] as string[] };
         // Count only the resource anchors; the "Link issue or pull request"
         // call-to-action is a <button>, so it is naturally excluded.

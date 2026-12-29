@@ -50,7 +50,6 @@ import { getColumnIcon } from "@/lib/column";
 import { getInitials } from "@/lib/get-initials";
 import { filterThenCapGroups, PICKER_GROUP_CAP } from "@/lib/picker-group-cap";
 import { toast } from "@/lib/toast";
-import { useSectionOpenState } from "@/lib/use-section-open-state";
 import type Task from "@/types/task";
 import {
   type RelationIntent,
@@ -96,7 +95,7 @@ export default function TaskRelations({
   const [selectedRelationType, setSelectedRelationType] =
     useState<RelationIntent>("related");
 
-  const { data: relations = [], isSuccess: relationsLoaded } =
+  const { data: relations = [], isFetched: relationsLoaded } =
     useGetTaskRelations(taskId);
   const { data: boardData } = useGetTasks(boardId);
   // Relations are organization-scoped server-side, so the picker offers tasks
@@ -352,84 +351,161 @@ export default function TaskRelations({
 
   const totalCount = nonSubtaskRelations.length;
 
-  // Empty sections default to collapsed (#73), latched off the first payload.
-  const [isOpen, setIsOpen] = useSectionOpenState(
-    totalCount > 0,
-    relationsLoaded,
-  );
+  const [isOpen, setIsOpen] = useState(true);
 
   return (
     <>
-      <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {isOpen ? (
-                  <ChevronDown className="size-4" />
-                ) : (
-                  <ChevronRight className="size-4" />
-                )}
-                <span>{t("tasks:relations.title")}</span>
-              </button>
-            </CollapsibleTrigger>
-            {totalCount > 0 && (
+      {relationsLoaded && totalCount === 0 && canEdit && (
+        <Button
+          className="text-muted-foreground pointer-coarse:text-ui"
+          data-testid="relation-create-trigger"
+          onClick={() => {
+            setIsOpen(true);
+            setCommandOpen(true);
+          }}
+          size="sm"
+          variant="ghost"
+        >
+          <Plus className="size-3.5" />
+          {t("tasks:relations.title")}
+        </Button>
+      )}
+      {totalCount > 0 && (
+        <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
+          <div className="flex h-7 items-center justify-between pl-2">
+            <div className="flex items-center gap-1.5">
+              <h2>
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
+                  >
+                    <span>{t("tasks:relations.title")}</span>
+                    {isOpen ? (
+                      <ChevronDown className="size-3.5" />
+                    ) : (
+                      <ChevronRight className="size-3.5" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+              </h2>
               <span className="text-xs text-muted-foreground">
                 {totalCount}
               </span>
+            </div>
+            {canEdit && (
+              <Button
+                aria-label={t("tasks:relations.selectTask")}
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                title={t("tasks:relations.selectTask")}
+                data-testid="relation-create-trigger"
+                onClick={() => {
+                  setIsOpen(true);
+                  setCommandOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" />
+              </Button>
             )}
           </div>
-          {canEdit && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-muted-foreground"
-              onClick={() => setCommandOpen(true)}
-            >
-              <Plus className="size-3.5" />
-            </Button>
-          )}
-        </div>
 
-        <CollapsibleContent>
-          {Object.entries(groupedRelations).map(([type, items]) => (
-            <div key={type} className="mt-1.5">
-              <span className="text-xs text-faint-foreground px-2">
-                {t(`tasks:relations.types.${type}`, {
-                  defaultValue: type.replace(/_/g, " "),
-                })}
-              </span>
-              <div className="flex flex-col mt-0.5">
-                {items.map((item) => {
-                  const assignee = getAssignee(item.task.userId);
-                  const taskObj = buildTaskObject(item);
+          <CollapsibleContent>
+            {Object.entries(groupedRelations).map(([type, items]) => (
+              <div key={type} className="mt-1.5">
+                <span className="text-xs text-faint-foreground px-2">
+                  {t(`tasks:relations.types.${type}`, {
+                    defaultValue: type.replace(/_/g, " "),
+                  })}
+                </span>
+                <div className="flex flex-col mt-0.5">
+                  {items.map((item) => {
+                    const assignee = getAssignee(item.task.userId);
+                    const taskObj = buildTaskObject(item);
 
-                  return (
-                    <ContextMenu key={item.id}>
-                      <ContextMenuTrigger asChild>
-                        <div className="group flex items-center gap-2 py-1 px-2 rounded-md hover:bg-accent/50 transition-colors cursor-default">
-                          <SubtaskStatusPopover
-                            tasks={[taskObj]}
-                            boardId={boardId}
-                          >
+                    return (
+                      <ContextMenu key={item.id}>
+                        <ContextMenuTrigger asChild>
+                          <div className="group flex items-center gap-2 py-1 px-2 rounded-md hover:bg-accent/50 transition-colors cursor-default">
+                            <SubtaskStatusPopover
+                              tasks={[taskObj]}
+                              boardId={boardId}
+                            >
+                              <button
+                                type="button"
+                                className="shrink-0 flex items-center justify-center rounded-sm p-0.5 transition-colors outline-none [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground"
+                              >
+                                {getColumnIcon(
+                                  item.task.status,
+                                  finalStatusSlugs.has(item.task.status),
+                                  columnIconBySlug.get(item.task.status),
+                                )}
+                              </button>
+                            </SubtaskStatusPopover>
+
                             <button
                               type="button"
-                              className="shrink-0 flex items-center justify-center rounded-sm p-0.5 transition-colors outline-none [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground"
+                              className="flex-1 min-w-0 text-left outline-none"
+                              onClick={() =>
+                                handleNavigateToTask(
+                                  item.task.id,
+                                  item.task.boardId,
+                                )
+                              }
                             >
-                              {getColumnIcon(
-                                item.task.status,
-                                finalStatusSlugs.has(item.task.status),
-                                columnIconBySlug.get(item.task.status),
+                              <span
+                                className={`text-sm truncate block ${finalStatusSlugs.has(item.task.status) ? "line-through text-muted-foreground" : "text-foreground"}`}
+                              >
+                                {item.task.title}
+                              </span>
+                              {item.task.boardId !== boardId && (
+                                <span className="text-xs font-mono text-faint-foreground">
+                                  {boardNameById.get(item.task.boardId) ??
+                                    t("tasks:relations.otherBoard")}
+                                </span>
                               )}
                             </button>
-                          </SubtaskStatusPopover>
 
-                          <button
-                            type="button"
-                            className="flex-1 min-w-0 text-left outline-none"
+                            <SubtaskAssigneePopover
+                              tasks={[taskObj]}
+                              organizationId={organizationId}
+                            >
+                              <button
+                                type="button"
+                                className="shrink-0 flex items-center justify-center rounded-sm p-0.5 transition-colors outline-none"
+                              >
+                                {item.task.userId && assignee ? (
+                                  <Avatar
+                                    className={`h-5 w-5 ${getAvatarTone(item.task.userId, assignee?.user?.email)}`}
+                                  >
+                                    <AvatarImage
+                                      src={assignee?.user?.image ?? ""}
+                                      alt={assignee?.user?.name || ""}
+                                    />
+                                    <AvatarFallback className="bg-transparent text-xs font-medium border border-border/30">
+                                      {getInitials(assignee?.user?.name)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                ) : (
+                                  <div
+                                    className="flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-border/70"
+                                    title={t(
+                                      "tasks:popover.assignee.unassigned",
+                                    )}
+                                  >
+                                    <span className="text-xs font-medium text-muted-foreground">
+                                      ?
+                                    </span>
+                                  </div>
+                                )}
+                              </button>
+                            </SubtaskAssigneePopover>
+                          </div>
+                        </ContextMenuTrigger>
+
+                        <ContextMenuContent className="w-40">
+                          <ContextMenuItem
                             onClick={() =>
                               handleNavigateToTask(
                                 item.task.id,
@@ -437,91 +513,31 @@ export default function TaskRelations({
                               )
                             }
                           >
-                            <span
-                              className={`text-sm truncate block ${finalStatusSlugs.has(item.task.status) ? "line-through text-muted-foreground" : "text-foreground"}`}
-                            >
-                              {item.task.title}
-                            </span>
-                            {item.task.boardId !== boardId && (
-                              <span className="text-xs font-mono text-faint-foreground">
-                                {boardNameById.get(item.task.boardId) ??
-                                  t("tasks:relations.otherBoard")}
-                              </span>
-                            )}
-                          </button>
-
-                          <SubtaskAssigneePopover
-                            tasks={[taskObj]}
-                            organizationId={organizationId}
-                          >
-                            <button
-                              type="button"
-                              className="shrink-0 flex items-center justify-center rounded-sm p-0.5 transition-colors outline-none"
-                            >
-                              {item.task.userId && assignee ? (
-                                <Avatar
-                                  className={`h-5 w-5 ${getAvatarTone(item.task.userId, assignee?.user?.email)}`}
-                                >
-                                  <AvatarImage
-                                    src={assignee?.user?.image ?? ""}
-                                    alt={assignee?.user?.name || ""}
-                                  />
-                                  <AvatarFallback className="bg-transparent text-xs font-medium border border-border/30">
-                                    {getInitials(assignee?.user?.name)}
-                                  </AvatarFallback>
-                                </Avatar>
-                              ) : (
-                                <div
-                                  className="flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-border/70"
-                                  title={t("tasks:popover.assignee.unassigned")}
-                                >
-                                  <span className="text-xs font-medium text-muted-foreground">
-                                    ?
-                                  </span>
-                                </div>
-                              )}
-                            </button>
-                          </SubtaskAssigneePopover>
-                        </div>
-                      </ContextMenuTrigger>
-
-                      <ContextMenuContent className="w-40">
-                        <ContextMenuItem
-                          onClick={() =>
-                            handleNavigateToTask(
-                              item.task.id,
-                              item.task.boardId,
-                            )
-                          }
-                        >
-                          <span>{t("tasks:relations.openTask")}</span>
-                        </ContextMenuItem>
-                        {canEdit && (
-                          <>
-                            <ContextMenuSeparator />
-                            <ContextMenuItem
-                              className="text-destructive"
-                              onClick={() => handleRemoveRelation(item.id)}
-                            >
-                              <span>{t("tasks:relations.removeRelation")}</span>
-                            </ContextMenuItem>
-                          </>
-                        )}
-                      </ContextMenuContent>
-                    </ContextMenu>
-                  );
-                })}
+                            <span>{t("tasks:relations.openTask")}</span>
+                          </ContextMenuItem>
+                          {canEdit && (
+                            <>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem
+                                className="text-destructive"
+                                onClick={() => handleRemoveRelation(item.id)}
+                              >
+                                <span>
+                                  {t("tasks:relations.removeRelation")}
+                                </span>
+                              </ContextMenuItem>
+                            </>
+                          )}
+                        </ContextMenuContent>
+                      </ContextMenu>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
-
-          {totalCount === 0 && (
-            <p className="text-xs text-muted-foreground px-2 py-1">
-              {t("tasks:relations.empty")}
-            </p>
-          )}
-        </CollapsibleContent>
-      </Collapsible>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
 
       <CommandDialog open={commandOpen} onOpenChange={setCommandOpen}>
         <CommandDialogPopup size="lg">

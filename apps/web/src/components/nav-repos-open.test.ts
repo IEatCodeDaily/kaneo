@@ -15,6 +15,17 @@ it("opens the repository context-menu action at the source URL", () => {
   expect(contextMenu).not.toContain("onClick={()=>openRepo(repo.id)}");
 });
 
+it("leaves the row height to the sidebar, which is taller on a phone", () => {
+  const navRepos = source("src/components/nav-repos.tsx");
+  const row = navRepos.slice(
+    navRepos.indexOf("<SidebarSortableItem"),
+    navRepos.indexOf('<RepoAvatarclassName="me-2"'),
+  );
+
+  expect(row).toContain("<SidebarMenuButton");
+  expect(row).not.toMatch(/h-\d/);
+});
+
 it("links the repository header name to the source URL", () => {
   const repoLayout = source("src/components/common/repo-layout.tsx");
   const headerLink = repoLayout.slice(repoLayout.indexOf("<aaria-label="));

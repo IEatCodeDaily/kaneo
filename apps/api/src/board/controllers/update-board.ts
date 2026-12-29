@@ -1,8 +1,66 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { boardTable } from "../../database/schema";
+import {
+  boardTable,
+  organizationMemberTable,
+  teamTable,
+} from "../../database/schema";
 import { Database } from "../../database/service";
-import { BoardNotFoundError } from "../errors";
+import { BoardNotFoundError, BoardValidationError } from "../errors";
+
+/**
+ * One person or one team of this organization, or neither. Undefined when the
+ * caller sent nothing. Naming one kind replaces the other; a null alone clears
+ * only its own kind.
+ */
+const checkPrincipal = Effect.fn("board.checkPrincipal")(function* (
+  organizationId: string,
+  current: { userId: string | null; teamId: string | null },
+  userId?: string | null,
+  teamId?: string | null,
+) {
+  if (userId === undefined && teamId === undefined) return undefined;
+  if (userId && teamId) {
+    return yield* new BoardValidationError({
+      message: "Pick one person or one team, not both",
+    });
+  }
+  const database = yield* Database;
+  if (userId || teamId) {
+    const [found] = yield* database.query((db) =>
+      userId
+        ? db
+            .select({ id: organizationMemberTable.userId })
+            .from(organizationMemberTable)
+            .where(
+              and(
+                eq(organizationMemberTable.organizationId, organizationId),
+                eq(organizationMemberTable.userId, userId),
+              ),
+            )
+            .limit(1)
+        : db
+            .select({ id: teamTable.id })
+            .from(teamTable)
+            .where(
+              and(
+                eq(teamTable.organizationId, organizationId),
+                eq(teamTable.id, teamId ?? ""),
+              ),
+            )
+            .limit(1),
+    );
+    if (!found) {
+      return yield* new BoardValidationError({
+        message: "That person or team is not in this organization",
+      });
+    }
+  }
+  return {
+    userId: userId || (userId === undefined && !teamId ? current.userId : null),
+    teamId: teamId || (teamId === undefined && !userId ? current.teamId : null),
+  };
+});
 
 export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
   id: string,
@@ -15,6 +73,8 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
   subtaskDepthLimit?: number,
   defaultAssigneeId?: string | null,
   defaultAssigneeTeamId?: string | null,
+  ownerId?: string | null,
+  ownerTeamId?: string | null,
 ) {
   const database = yield* Database;
 
@@ -30,14 +90,38 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
       ),
   );
 
-  const isBoardExisting = Boolean(existingBoard);
-
-  if (!isBoardExisting) {
+  if (!existingBoard) {
     return yield* new BoardNotFoundError({
       message:
         "Board doesn't exist or doesn't belong to the specified organization",
     });
   }
+
+  const assignee = yield* checkPrincipal(
+    organizationId,
+    {
+      userId: existingBoard.defaultAssigneeId,
+      teamId: existingBoard.defaultAssigneeTeamId,
+    },
+    defaultAssigneeId,
+    defaultAssigneeTeamId,
+  );
+  if (
+    assignee &&
+    !assignee.userId &&
+    !assignee.teamId &&
+    (existingBoard.defaultAssigneeId || existingBoard.defaultAssigneeTeamId)
+  ) {
+    return yield* new BoardValidationError({
+      message: "A board needs a default assignee",
+    });
+  }
+  const owner = yield* checkPrincipal(
+    organizationId,
+    { userId: existingBoard.ownerId, teamId: existingBoard.ownerTeamId },
+    ownerId,
+    ownerTeamId,
+  );
 
   const [updatedOrganization] = yield* database.query((db) =>
     db
@@ -49,10 +133,11 @@ export const updateBoardEffect = Effect.fn("board.updateBoard")(function* (
         description,
         isPublic,
         ...(subtaskDepthLimit === undefined ? {} : { subtaskDepthLimit }),
-        ...(defaultAssigneeId === undefined ? {} : { defaultAssigneeId }),
-        ...(defaultAssigneeTeamId === undefined
-          ? {}
-          : { defaultAssigneeTeamId }),
+        ...(assignee && {
+          defaultAssigneeId: assignee.userId,
+          defaultAssigneeTeamId: assignee.teamId,
+        }),
+        ...(owner && { ownerId: owner.userId, ownerTeamId: owner.teamId }),
       })
       .where(eq(boardTable.id, id))
       .returning(),
@@ -73,6 +158,8 @@ const updateBoard = (
   subtaskDepthLimit?: number,
   defaultAssigneeId?: string | null,
   defaultAssigneeTeamId?: string | null,
+  ownerId?: string | null,
+  ownerTeamId?: string | null,
 ) =>
   Effect.runPromise(
     updateBoardEffect(
@@ -86,6 +173,8 @@ const updateBoard = (
       subtaskDepthLimit,
       defaultAssigneeId,
       defaultAssigneeTeamId,
+      ownerId,
+      ownerTeamId,
     ),
   );
 

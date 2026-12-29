@@ -43,17 +43,11 @@ type ViewTabsProps = {
   className?: string;
 };
 
-/*
-  Shared geometry. `h-8` (32px) holds a 24px tab plus the 2px of p-0.5 padding
-  and 2px of border — 28px — so unlike the board tabs' former `h-8` + `p-1` +
-  24px tab (34px) the content cannot overflow its own container and push the
-  active pill out of alignment.
-*/
-const LIST_CLASS =
-  "inline-flex h-8 min-w-0 items-center gap-0.5 overflow-hidden rounded-lg border border-border/80 bg-background p-0.5";
+// No frame: the active tab is the only filled one.
+const LIST_CLASS = "inline-flex min-w-0 items-center gap-1";
 
 const TAB_BASE =
-  "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors sm:px-2";
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors";
 
 const TAB_ACTIVE = "bg-secondary text-secondary-foreground";
 
@@ -90,11 +84,13 @@ export function ViewTabs({
         {items.map((item) => {
           const isActive = item.value === value;
           const classes = cn(TAB_BASE, isActive ? TAB_ACTIVE : TAB_INACTIVE);
-          // Constrained widths collapse the tabs to icons only.
+          // Constrained widths collapse all but the active tab to icons.
           const content = (
             <>
               {item.icon}
-              <span className="hidden 2xl:inline">{item.label}</span>
+              <span className={isActive ? undefined : "hidden 2xl:inline"}>
+                {item.label}
+              </span>
             </>
           );
           const shared = {

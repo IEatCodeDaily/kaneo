@@ -54,7 +54,6 @@ import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { getColumnIcon } from "@/lib/column";
 import { filterThenCapGroups, PICKER_GROUP_CAP } from "@/lib/picker-group-cap";
 import { toast } from "@/lib/toast";
-import { useSectionOpenState } from "@/lib/use-section-open-state";
 import queryClient from "@/query-client";
 import type Task from "@/types/task";
 import SubtaskRow from "./subtask-row";
@@ -84,7 +83,7 @@ export default function TaskSubtasks({
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { data: relations = [], isSuccess: relationsLoaded } =
+  const { data: relations = [], isFetched: relationsLoaded } =
     useGetTaskRelations(taskId);
   const { data: organization } = useActiveOrganization();
   const { data: organizationMembers } = useGetActiveOrganizationMembers(
@@ -127,12 +126,7 @@ export default function TaskSubtasks({
   const totalCount = subtasks.length;
   const hasSelection = selectedIds.size > 0;
 
-  // Empty sections default to collapsed so a fresh task is not padded out by
-  // two empty accordions (#73). Latched off the first loaded payload.
-  const [isOpen, setIsOpen] = useSectionOpenState(
-    totalCount > 0,
-    relationsLoaded,
-  );
+  const [isOpen, setIsOpen] = useState(true);
 
   useEffect(() => {
     if (!linkOpen) {
@@ -430,116 +424,134 @@ export default function TaskSubtasks({
     }
   };
 
+  const actions = canEdit && (
+    <div className="flex items-center gap-1">
+      {totalCount === 0 ? (
+        <Button
+          className="text-muted-foreground pointer-coarse:text-ui"
+          data-testid="subtask-create-trigger"
+          onClick={() => {
+            setIsOpen(true);
+            setIsCreateModalOpen(true);
+          }}
+          size="sm"
+          variant="ghost"
+        >
+          <Plus className="size-3.5" />
+          {t("tasks:subtasks.title")}
+        </Button>
+      ) : (
+        <Button
+          aria-label={t("tasks:subtasks.addAction")}
+          className="text-muted-foreground"
+          data-testid="subtask-create-trigger"
+          onClick={() => {
+            setIsOpen(true);
+            setIsCreateModalOpen(true);
+          }}
+          size="icon-sm"
+          title={t("tasks:subtasks.addAction")}
+          variant="ghost"
+        >
+          <Plus className="size-3.5" />
+        </Button>
+      )}
+      <Button
+        aria-label={t("tasks:subtasks.linkExisting")}
+        className="text-muted-foreground"
+        onClick={() => {
+          setIsOpen(true);
+          setLinkOpen(true);
+        }}
+        size="icon-sm"
+        title={t("tasks:subtasks.linkExisting")}
+        variant="ghost"
+      >
+        <Link2 className="size-3.5" />
+      </Button>
+    </div>
+  );
+
   return (
     <>
-      <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {isOpen ? (
-                  <ChevronDown className="size-4" />
-                ) : (
-                  <ChevronRight className="size-4" />
-                )}
-                <span>{t("tasks:subtasks.title")}</span>
-              </button>
-            </CollapsibleTrigger>
-            {totalCount > 0 && (
-              <span className="flex items-center gap-1.5 ml-0.5">
-                <CircularProgress
-                  completed={completedCount}
-                  total={totalCount}
-                />
-                <span className="text-xs text-muted-foreground">
-                  {completedCount}/{totalCount}
-                </span>
+      {relationsLoaded && totalCount === 0 && actions}
+      {totalCount > 0 && (
+        <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
+          <div className="flex h-7 items-center justify-between pl-2">
+            <div className="flex items-center gap-1.5">
+              <h2>
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
+                  >
+                    <span>{t("tasks:subtasks.title")}</span>
+                    {isOpen ? (
+                      <ChevronDown className="size-3.5" />
+                    ) : (
+                      <ChevronRight className="size-3.5" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+              </h2>
+              <CircularProgress completed={completedCount} total={totalCount} />
+              <span className="text-xs text-muted-foreground">
+                {completedCount}/{totalCount}
               </span>
-            )}
-          </div>
-          {canEdit && (
-            <div className="flex items-center gap-0.5">
-              <Button
-                variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
-                title={t("tasks:subtasks.linkExisting")}
-                onClick={() => setLinkOpen(true)}
-              >
-                <Link2 className="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
-                data-testid="subtask-create-trigger"
-                title={t("tasks:subtasks.addAction")}
-                onClick={() => setIsCreateModalOpen(true)}
-              >
-                <Plus className="size-3.5" />
-              </Button>
             </div>
-          )}
-        </div>
-
-        <CollapsibleContent>
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard nav managed via document listener */}
-          <div
-            ref={containerRef}
-            className="flex flex-col mt-1"
-            onMouseDown={() => {
-              if (focusedIndex === -1 && !hasSelection) {
-                setFocusedIndex(0);
-              }
-            }}
-          >
-            <AnimatePresence initial={false}>
-              {subtasks.map((subtask, index) => {
-                const taskObj = buildTaskObject(subtask);
-                const isSelected = selectedIds.has(subtask.task.id);
-
-                return (
-                  <SubtaskRow
-                    key={subtask.task.id}
-                    task={taskObj}
-                    tasks={getTargetTasks(taskObj)}
-                    boardId={subtask.task.boardId || boardId}
-                    organizationId={organization?.id ?? organizationId}
-                    isSelected={isSelected}
-                    isFocused={focusedIndex === index}
-                    isCompleted={isCompleted(subtask.task.status)}
-                    canEdit={canEdit}
-                    selectionRadius={getSelectionRadius(index, isSelected)}
-                    assignee={getAssignee(subtask.task.userId)}
-                    onToggleComplete={() => handleToggleComplete(taskObj)}
-                    onNavigate={() =>
-                      navigate({
-                        to: "/dashboard/organization/$organizationSlug/board/$boardSlug/task/$taskId",
-                        params: {
-                          organizationSlug: organizationId,
-                          boardSlug: subtask.task.boardId || boardId,
-                          taskId: subtask.task.id,
-                        },
-                      })
-                    }
-                    onDeleteClick={() => setDeleteTaskId(subtask.task.id)}
-                    onUnlink={() => handleUnlink(subtask.relation.id)}
-                  />
-                );
-              })}
-            </AnimatePresence>
+            {actions}
           </div>
 
-          {totalCount === 0 && (
-            <p className="text-xs text-muted-foreground px-2 py-1">
-              {t("tasks:subtasks.empty")}
-            </p>
-          )}
-        </CollapsibleContent>
-      </Collapsible>
+          <CollapsibleContent>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard nav managed via document listener */}
+            <div
+              ref={containerRef}
+              className="flex flex-col mt-1"
+              onMouseDown={() => {
+                if (focusedIndex === -1 && !hasSelection) {
+                  setFocusedIndex(0);
+                }
+              }}
+            >
+              <AnimatePresence initial={false}>
+                {subtasks.map((subtask, index) => {
+                  const taskObj = buildTaskObject(subtask);
+                  const isSelected = selectedIds.has(subtask.task.id);
+
+                  return (
+                    <SubtaskRow
+                      key={subtask.task.id}
+                      task={taskObj}
+                      tasks={getTargetTasks(taskObj)}
+                      boardId={subtask.task.boardId || boardId}
+                      organizationId={organization?.id ?? organizationId}
+                      isSelected={isSelected}
+                      isFocused={focusedIndex === index}
+                      isCompleted={isCompleted(subtask.task.status)}
+                      canEdit={canEdit}
+                      selectionRadius={getSelectionRadius(index, isSelected)}
+                      assignee={getAssignee(subtask.task.userId)}
+                      onToggleComplete={() => handleToggleComplete(taskObj)}
+                      onNavigate={() =>
+                        navigate({
+                          to: "/dashboard/organization/$organizationSlug/board/$boardSlug/task/$taskId",
+                          params: {
+                            organizationSlug: organizationId,
+                            boardSlug: subtask.task.boardId || boardId,
+                            taskId: subtask.task.id,
+                          },
+                        })
+                      }
+                      onDeleteClick={() => setDeleteTaskId(subtask.task.id)}
+                      onUnlink={() => handleUnlink(subtask.relation.id)}
+                    />
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
 
       {/*
         KFL-126: the same Create Task modal used from the board/list views,

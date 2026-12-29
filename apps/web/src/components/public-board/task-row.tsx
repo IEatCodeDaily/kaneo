@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import TaskCardLabels from "@/components/kanban-board/task-labels";
 import TaskDueDateBadge from "@/components/task/task-due-date-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarTone } from "@/lib/avatar-tone";
@@ -7,7 +8,6 @@ import { getPriorityIcon } from "@/lib/priority";
 import type { ExternalLink } from "@/types/external-link";
 import type Task from "@/types/task";
 import { PublicPRBadge } from "./public-pr-badge";
-import { PublicTaskLabels } from "./public-task-labels";
 
 type PublicTaskRowProps = {
   task: Task & {
@@ -44,7 +44,7 @@ export function PublicTaskRow({
           <h3 className="text-sm font-semibold text-foreground truncate">
             {task.title}
           </h3>
-          {labels.length > 0 && <PublicTaskLabels labels={labels} />}
+          {labels.length > 0 && <TaskCardLabels labels={labels} />}
         </div>
       </div>
 
@@ -77,9 +77,7 @@ export function PublicTaskRow({
         )}
 
         {task.priority && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-sm border border-border bg-sidebar text-xs font-medium text-muted-foreground">
-            {getPriorityIcon(task.priority)}
-          </div>
+          <span className="shrink-0">{getPriorityIcon(task.priority)}</span>
         )}
 
         {externalLinks.length > 0 && (

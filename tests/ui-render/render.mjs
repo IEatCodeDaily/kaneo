@@ -58,9 +58,9 @@ async function seed(api) {
     slug: "KFL",
   });
   const tasks = [];
-  for (const [title, status, priority] of [
-    ["Filter housing leak on line 2", "in-progress", "high"],
-    ["QC retry policy for failed batches", "to-do", "medium"],
+  for (const [title, status, priority, assign] of [
+    ["Filter housing leak on line 2", "in-progress", "high", true],
+    ["QC retry policy for failed batches", "to-do", "medium", true],
     ["Gasket torque checklist", "in-review", "low"],
     ["Supplier audit notes", "done", "no-priority"],
     // A ticket parked in the seeded Canceled lane: exercises the closed lane.
@@ -69,17 +69,62 @@ async function seed(api) {
     ["Spare-parts reorder threshold", "planned", "low"],
     ["Customer report: odd pump noise", "triage", "high"],
     ["Same as filter housing leak", "duplicate", "no-priority"],
+  ]) {
+    const task = await post(`/task/${board.id}`, {
+      title,
+      description: title.startsWith("Filter housing")
+        ? "Pressure control inspection on the pilot line. Replace the gasket before retesting."
+        : "seeded",
+      status,
+      priority,
+      // KFL-448: flag, date and two labels on one line.
+      ...(title.startsWith("Gasket")
+        ? { dueDate: new Date(Date.now() + 2 * 864e5).toISOString() }
+        : {}),
+    });
+    // KFL-447: a new ticket goes to the board's default assignee, so one
+    // without anybody was unassigned afterwards.
+    if (!assign) {
+      const r = await api.put(`${BASE}/api/task/assignee/${task.id}`, {
+        data: { userId: null },
+        headers: { Origin: BASE },
+      });
+      if (!r.ok())
+        throw new Error(`unassign -> ${r.status()} ${await r.text()}`);
+    }
+    tasks.push(task);
+  }
+  // KFL-445: labels on the first rows, so the search page draws label chips.
+  await post("/label", {
+    name: "bug",
+    color: "red",
+    taskId: tasks[0].id,
+    organizationId: org.id,
+  });
+  await post("/label", {
+    name: "pilot",
+    color: "teal",
+    taskId: tasks[1].id,
+    organizationId: org.id,
+  });
+  for (const [name, color] of [
+    ["mechanical", "teal"],
+    ["needs-calibration", "red"],
   ])
-    tasks.push(
-      await post(`/task/${board.id}`, {
-        title,
-        description: title.startsWith("Filter housing")
-          ? "Pressure control inspection on the pilot line. Replace the gasket before retesting."
-          : "seeded",
-        status,
-        priority,
-      }),
-    );
+    await post("/label", {
+      name,
+      color,
+      taskId: tasks[2].id,
+      organizationId: org.id,
+    });
+  // KFL-448: one flagged ticket, so the board draws a flag.
+  const flagTypes = await (
+    await api.get(`${BASE}/api/flag/type/board/${board.id}`)
+  ).json();
+  await post(`/flag/task/${tasks[2].id}`, {
+    flagTypeId: flagTypes[0].id,
+    targetUserId: user.id,
+  });
   const tbl = await post(`/data-table/organization/${org.id}`, {
     name: "Pilot batch log",
   });
@@ -280,6 +325,23 @@ async function seed(api) {
     name: "Release bot",
     permissions: { board: ["read"] },
   });
+
+  // KFL-445: saved searches for the Search side panel, one per scope.
+  for (const saved of [
+    { name: "My open bugs", query: "is:open label:bug", scope: "me" },
+    {
+      name: "Changed this week",
+      query: "updated:<7d",
+      scope: "team",
+      teamId: team.id,
+    },
+    {
+      name: "Urgent everywhere",
+      query: "is:open priority:urgent",
+      scope: "organization",
+    },
+  ])
+    await post("/saved-search", { organizationId: org.id, ...saved });
 
   // Work: initiatives with projects, milestones, tickets and updates, so the
   // Work pages render with overdue, due, finished and unreported work in them.
@@ -549,10 +611,16 @@ let pages = {
   "table-link-reciprocal": `/dashboard/organization/${slug}/table/${customers.id}`,
   // Ticket page: "Included in" lists the row whose ticket cell holds KFL-1.
   ticket: `/dashboard/${slug}/tickets/KFL-1`,
+  // Search page (KFL-445): with results and chips from the query, and the
+  // nothing-typed empty state. The menus open in interaction states below.
+  search: `/dashboard/organization/${slug}/search?q=${encodeURIComponent("is:open priority:high")}`,
+  "search-blank": `/dashboard/organization/${slug}/search`,
   settings: "/dashboard/settings/account/authentication",
   // Status model: Status settings grouped by type, and the Backlog page whose
   // sections are the board's off-board statuses.
   workflow: `/dashboard/settings/boards/${board.id}/workflow`,
+  // KFL-447: the board's owner and who gets its new tickets.
+  "board-settings": `/dashboard/settings/boards/${board.id}/general`,
   backlog: `/dashboard/organization/${slug}/board/${board.slug ?? "KFL"}/backlog`,
   // Feature flags: every rollout stage uses one badge; Dashboards has its own switch.
   features: "/dashboard/settings/organization/features",
@@ -1501,7 +1569,10 @@ for (const [theme, tag, viewport, scale] of [
         const labels = [...root.querySelectorAll("[data-toolbar-label]")].map(
           (el) => getComputedStyle(el).display,
         );
-        const primary = root.querySelector("[data-toolbar-primary]");
+        // A board's primary action sits in its header, beside the name.
+        const primary = (surface === "board" ? document : root).querySelector(
+          "[data-toolbar-primary]",
+        );
         const r = primary?.getBoundingClientRect();
         return {
           controls,
@@ -1529,7 +1600,10 @@ for (const [theme, tag, viewport, scale] of [
       }, name);
       if (!toolbar) fails.push("resource toolbar missing");
       else {
-        if (toolbar.buttonCount < 5 || !toolbar.labels.length)
+        if (
+          toolbar.buttonCount < (name === "board" ? 4 : 5) ||
+          !toolbar.labels.length
+        )
           fails.push("toolbar controls missing");
         for (const control of toolbar.controls) {
           if (control.left < 0 || control.right > toolbar.viewport)
@@ -1544,7 +1618,11 @@ for (const [theme, tag, viewport, scale] of [
           fails.push(
             `primary action clipped or missing: ${JSON.stringify(toolbar.primary)}`,
           );
-        if (toolbar.primary && toolbar.controls[0]?.top !== toolbar.primary.top)
+        if (
+          name === "table" &&
+          toolbar.primary &&
+          toolbar.controls[0]?.top !== toolbar.primary.top
+        )
           fails.push("primary action orphaned on its own row");
         if (
           toolbar.labels.some(
@@ -1576,6 +1654,69 @@ for (const [theme, tag, viewport, scale] of [
         )
           fails.push("board/table toolbar chrome differs");
       }
+      if (name === "board") {
+        // KFL-448: cards are the only filled surface; columns are bare lanes.
+        const lanes = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-column-id]")].map((lane) => {
+            const head = lane.parentElement.previousElementSibling;
+            const card = lane.querySelector("[data-task-id] .group");
+            const box = card?.getBoundingClientRect();
+            const style = getComputedStyle(lane.parentElement.parentElement);
+            let under = lane;
+            while (
+              under.parentElement &&
+              getComputedStyle(under).backgroundColor === "rgba(0, 0, 0, 0)"
+            )
+              under = under.parentElement;
+            const ring = lane.querySelector(
+              '[data-testid="task-assignee-unassigned"]',
+            );
+            return {
+              id: lane.dataset.columnId,
+              ring: ring && getComputedStyle(ring).borderTopColor,
+              page: getComputedStyle(under).backgroundColor,
+              cardBorder: card && getComputedStyle(card).borderTopColor,
+              width: Math.round(lane.getBoundingClientRect().width),
+              head: Math.round(head.getBoundingClientRect().height),
+              fill: style.backgroundColor,
+              border: style.borderTopWidth,
+              card: box ? Math.round(box.width) : null,
+              cardFill: card ? getComputedStyle(card).backgroundColor : null,
+            };
+          }),
+        );
+        const flag = page
+          .locator("[data-column-id]")
+          .getByRole("img", { name: "Blocked: Flagged to Ayu Saraswati" });
+        if ((await flag.count()) !== 1)
+          fails.push("the flagged ticket shows no flag");
+        const page_fill = "rgba(0, 0, 0, 0)";
+        const ring = (id) => lanes.find((lane) => lane.id === id)?.ring;
+        if (
+          !ring("in-review") ||
+          !ring("done") ||
+          ring("done") !== ring("canceled") ||
+          ring("done") === ring("in-review")
+        )
+          fails.push(
+            `only open tickets may warn about a missing owner: ${JSON.stringify(lanes.map((lane) => [lane.id, lane.ring]))}`,
+          );
+        if (lanes.length < 4) fails.push(`only ${lanes.length} columns drawn`);
+        for (const lane of lanes) {
+          if (
+            lane.width !== (tag === "phone" ? 300 : 272) ||
+            lane.head !== 36 ||
+            lane.fill !== page_fill ||
+            lane.border !== "0px" ||
+            (lane.card !== null &&
+              (lane.card !== lane.width ||
+                lane.cardFill === page_fill ||
+                // A card needs a fill or an edge of its own to stand out.
+                (lane.cardFill === lane.page && lane.cardBorder === page_fill)))
+          )
+            fails.push(`column off the design: ${JSON.stringify(lane)}`);
+        }
+      }
       // These states are also the baseline desktop/phone screenshots below.
       checks[`${name}--${tag}-${theme}.png`] = { toolbar };
     }
@@ -1590,6 +1731,54 @@ for (const [theme, tag, viewport, scale] of [
       fails.push(`theme not applied (dark=${m.dark})`);
     if (m.header_h !== null && m.header_h !== 44)
       fails.push(`header ${m.header_h}px, want 44`);
+    if (name === "my-tickets") {
+      // KFL-448: one line per ticket under a flat group heading, no boxes.
+      const list = await page.evaluate(() => {
+        const box = (el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return [
+            Math.round(rect.height),
+            Math.round(rect.right) <= innerWidth,
+            style.borderTopWidth,
+            style.backgroundColor,
+          ];
+        };
+        const all = (id) => [
+          ...document.querySelectorAll(`[data-testid="${id}"]`),
+        ];
+        return {
+          lines: all("ticket-line").map(box),
+          groups: all("ticket-group").map(box),
+          squeezed: all("ticket-line-title")
+            .filter((el) => el.clientWidth < 100)
+            .map((el) => el.textContent),
+        };
+      });
+      const line = [tag === "phone" ? 48 : 40, true, "0px", "rgba(0, 0, 0, 0)"];
+      if (
+        list.lines.length < 10 ||
+        list.lines.some((got) => JSON.stringify(got) !== JSON.stringify(line))
+      )
+        fails.push(`ticket line off the design: ${JSON.stringify(list.lines)}`);
+      if (
+        list.groups.length < 4 ||
+        list.groups.some(
+          ([height, fits, border]) =>
+            height !== 36 || !fits || border !== "0px",
+        )
+      )
+        fails.push(
+          `group heading off the design: ${JSON.stringify(list.groups)}`,
+        );
+      if (list.squeezed.length > 0)
+        fails.push(`titles squeezed: ${list.squeezed.join(", ")}`);
+      const flag = page
+        .getByTestId("ticket-line")
+        .getByRole("img", { name: "Blocked" });
+      if ((await flag.count()) !== 1)
+        fails.push("the flagged ticket shows no flag");
+    }
     // One stage-badge style everywhere: sidebar sections and settings rows.
     if (tag === "desktop" && (name === "table" || name === "features")) {
       const badges = await page.evaluate(() =>
@@ -1613,6 +1802,32 @@ for (const [theme, tag, viewport, scale] of [
     // The ticket column renders linked tickets as KEY chips, not raw ids.
     if (name === "table" && tag === "desktop" && !/\bKFL-\d+\b/.test(text))
       fails.push("ticket column rendered no KFL-n chip");
+    // Search page (KFL-445): chips from the query, a count, result rows, and
+    // the side panel's saved searches.
+    if (name === "search") {
+      const probe = await page.evaluate(() => ({
+        chips: document.querySelectorAll('[data-testid^="filter-chip-"]')
+          .length,
+        count:
+          document.querySelector('[data-testid="search-count"]')?.textContent ??
+          "",
+        rows: document.querySelectorAll('[data-testid="search-results"] > li')
+          .length,
+        saved: document.querySelectorAll('[data-testid="saved-search-new"]')
+          .length,
+        panel: document.body.innerText.includes("Your saved searches"),
+      }));
+      if (probe.chips !== 2) fails.push(`search chips ${probe.chips}, want 2`);
+      if (!probe.count.includes("ticket"))
+        fails.push(`search count reads "${probe.count}"`);
+      if (probe.rows < 1) fails.push("search drew no result rows");
+      if (tag === "desktop" && probe.saved !== 1)
+        fails.push("Search side panel missing (New search row)");
+      if (tag === "desktop" && !probe.panel)
+        fails.push("seeded saved searches missing from the side panel");
+    }
+    if (name === "search-blank" && !text.includes("Search tickets"))
+      fails.push("search empty state missing");
     if (
       name === "ticket" &&
       !(text.includes("Included in") && text.includes("PB-1042"))
@@ -1625,6 +1840,49 @@ for (const [theme, tag, viewport, scale] of [
         /\b[a-z0-9]{20,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
       );
       if (idLeak) fails.push(`raw id visible in drawer: ${idLeak[0]}`);
+      // KFL-448: one 672px reading column, and nothing round a property.
+      const page448 = await page.evaluate(() => {
+        const seen = (selector) =>
+          [...document.querySelectorAll(selector)].filter(
+            (el) => el.offsetParent !== null,
+          );
+        const right = (selector) =>
+          Math.max(
+            ...seen(selector).map((el) => el.getBoundingClientRect().right),
+          );
+        const board = document.querySelector(
+          '[data-slot="ticket-board"]',
+        )?.firstChild;
+        const boardName = board?.data;
+        if (board) board.data = "A board with quite a long name";
+        const header = right('[data-slot="task-actions"] button');
+        if (board) board.data = boardName;
+        const column = document
+          .querySelector('[data-slot="task-resources"]')
+          ?.getBoundingClientRect();
+        return {
+          column: Math.round(column?.width ?? 0),
+          header: Boolean(board) && header <= innerWidth,
+          fits: seen('[data-slot="task-properties-sidebar"] button').every(
+            (el) => el.getBoundingClientRect().right <= innerWidth,
+          ),
+          boxed: seen('[data-slot="task-properties-sidebar"] button').filter(
+            (el) => getComputedStyle(el).borderTopColor !== "rgba(0, 0, 0, 0)",
+          ).length,
+          status: seen('[data-testid="task-status-trigger"]').length,
+          actions: seen('[data-slot="task-actions"] button').length,
+        };
+      });
+      if (
+        page448.column > 688 ||
+        (tag === "desktop" && page448.column < 640) ||
+        !page448.fits ||
+        !page448.header ||
+        page448.boxed > 0 ||
+        page448.status !== 1 ||
+        page448.actions < 3
+      )
+        fails.push(`ticket page off the design: ${JSON.stringify(page448)}`);
       const rowResource = await page
         .getByTestId("table-row-resource-link")
         .first()
@@ -1977,6 +2235,115 @@ for (const [shot, prefs, act] of [
     `${fails.length ? "FAIL" : "ok  "} ${shot} ${JSON.stringify(m)}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
   );
   await ctx.close();
+}
+
+// Search page menus (KFL-445): the filter value menu and the save form, in
+// dark and light on a desktop and dark on a phone. The query in `pages.search`
+// puts two chips under the box; the value menu opens on the priority one.
+if (pages.search) {
+  const expectQuery = async (page, want) => {
+    const got = new URL(page.url()).searchParams.get("q");
+    if (got !== want) throw new Error(`URL holds "${got}", want "${want}"`);
+  };
+  for (const [tag, theme, viewport] of [
+    ["desktop-dark", "dark", { width: 1440, height: 900 }],
+    ["desktop-light", "light", { width: 1440, height: 900 }],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ]) {
+    for (const [name, act] of [
+      [
+        "search-filter-menu",
+        async (page) => {
+          await page.getByRole("button", { name: "high", exact: true }).click();
+          // The edit must outlive the typing delay, with the menu still open.
+          await page.getByRole("menuitemcheckbox", { name: "Urgent" }).click();
+          await page.waitForTimeout(800);
+          await expectQuery(page, "is:open priority:high,urgent");
+          await page
+            .getByRole("menuitemcheckbox", { name: "Urgent", checked: true })
+            .waitFor();
+        },
+      ],
+      [
+        "search-save-menu",
+        async (page) => {
+          await page.getByRole("button", { name: "Save search" }).click();
+          await page.getByRole("textbox", { name: "Name" }).waitFor();
+          await page.getByRole("radio", { name: /Platform/ }).waitFor();
+          if (!tag.startsWith("phone")) return;
+          await page.waitForTimeout(400);
+          const sheet = await page
+            .locator('[data-slot="popover-popup"]:visible')
+            .boundingBox();
+          if (sheet?.width !== viewport.width)
+            throw new Error(`phone sheet is ${sheet?.width}px wide`);
+        },
+      ],
+      [
+        // Type a query, save it for yourself, open another saved search.
+        "search-saved",
+        async (page) => {
+          const query = `is:open -label:${tag}`;
+          await page.getByRole("textbox", { name: "Search query" }).fill(query);
+          await page.waitForTimeout(800);
+          await expectQuery(page, query);
+          await page.getByRole("button", { name: "Save search" }).click();
+          await page.getByRole("textbox", { name: "Name" }).fill(`Not ${tag}`);
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await page
+            .getByRole("button", { name: "Save search" })
+            .waitFor({ state: "detached" });
+          if (tag.startsWith("phone")) return;
+          await page
+            .getByRole("button", { name: `Not ${tag}`, exact: true })
+            .waitFor();
+          await page
+            .getByRole("button", { name: "My open bugs", exact: true })
+            .click();
+          await page.waitForTimeout(800);
+          await expectQuery(page, "is:open label:bug");
+        },
+      ],
+    ]) {
+      const ctx = await browser.newContext({
+        viewport,
+        deviceScaleFactor: tag.startsWith("phone") ? 2 : 1,
+        hasTouch: tag.startsWith("phone"),
+        storageState: state,
+        reducedMotion: "reduce",
+        colorScheme: theme,
+      });
+      await freezeClock(ctx);
+      await ctx.addInitScript((t) => {
+        const k = "user-preferences";
+        const cur = JSON.parse(
+          localStorage.getItem(k) ?? '{"state":{},"version":0}',
+        );
+        cur.state = { ...cur.state, theme: t };
+        localStorage.setItem(k, JSON.stringify(cur));
+      }, theme);
+      const page = await ctx.newPage();
+      const fails = [];
+      page.on("pageerror", (e) => fails.push(String(e)));
+      await page.goto(BASE + pages.search, { waitUntil: "networkidle" });
+      await page.waitForTimeout(1200);
+      try {
+        await act(page);
+        await page.waitForTimeout(400);
+      } catch (e) {
+        fails.push(
+          `interaction failed: ${String(e).split("\n").slice(0, 3).join(" | ")}`,
+        );
+      }
+      const shot = `${name}--${tag}.png`;
+      await page.screenshot({ path: join(OUT, shot) });
+      checks[shot] = { fails };
+      console.log(
+        `${fails.length ? "FAIL" : "ok  "} ${shot}${fails.length ? `\n      ${fails.join("\n      ")}` : ""}`,
+      );
+      await ctx.close();
+    }
+  }
 }
 
 // Sidebar hover/active contract states (dark + light desktop): the section
@@ -4392,6 +4759,235 @@ const OVERLAY_STATES = [
       header_h: 44,
     },
   ],
+  // KFL-444 Customize Home: the dialog on a Home page (dark, light, phone —
+  // pristine opens, so the want pins the 400px size-sm geometry), a keyboard
+  // reorder interaction state, a sidebar whose saved layout hides one row, and
+  // a team's boards opened in place (KFL-446). The interaction states want no
+  // overlay geometry: the dragged row keeps its transform through the shot,
+  // which would dirty the measurements the pristine states already pin.
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `home-customize--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      // On a phone the sidebar lives in its sheet; open it first.
+      if (viewport.width === 390)
+        await p.getByRole("button", { name: "Toggle sidebar" }).click();
+      await p.getByRole("button", { name: "Customize sidebar" }).click();
+      // Two popups carry role=dialog on a phone (the sidebar sheet and this
+      // dialog), so find the dialog by its own slot and content.
+      const popup = p
+        .locator('[data-slot="dialog-popup"]', { hasText: "Reset to default" })
+        .first();
+      await popup.waitFor();
+      const switches = popup.getByRole("switch");
+      // The seeded organization has no Work pages, so they are not offered.
+      if ((await switches.count()) !== 4)
+        throw new Error(
+          `Expected 4 sidebar switches, got ${await switches.count()}`,
+        );
+      if (
+        !(await popup
+          .getByRole("button", { name: "Reset to default", exact: true })
+          .count())
+      )
+        throw new Error("Missing Reset to default");
+    },
+    viewport.width === 390
+      ? { ...GUTTER, footer_inset: 16, width: 390 }
+      : { ...GUTTER, footer_inset: 16, width: 400, header_h: 44, footer_h: 52 },
+  ]),
+  [
+    "home-customize-keyboard--desktop-dark",
+    "dark",
+    DESKTOP,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      await p.getByRole("button", { name: "Customize sidebar" }).click();
+      const popup = p
+        .locator('[data-slot="dialog-popup"]', { hasText: "Reset to default" })
+        .first();
+      await popup.waitFor();
+      // Keyboard reorder: grab the first grip, move it down a row, drop.
+      const readLabels = () =>
+        popup
+          .getByRole("switch")
+          .evaluateAll((els) =>
+            els.map((el) => el.getAttribute("aria-label") ?? ""),
+          );
+      const moved = (labels) =>
+        labels.indexOf("Show Inbox") > labels.indexOf("Show My Tickets");
+      const grip = popup.getByRole("button", { name: "Reorder Inbox" });
+      await grip.focus();
+      await grip.press(" ");
+      await p.waitForTimeout(200);
+      await p.keyboard.press("ArrowDown");
+      await p.waitForTimeout(200);
+      await p.keyboard.press(" ");
+      await p.waitForTimeout(500);
+      const labels = await readLabels();
+      if (!moved(labels))
+        throw new Error(
+          `the keyboard did not move Inbox below My Tickets: ${JSON.stringify(labels)}`,
+        );
+    },
+    {},
+  ],
+  [
+    "home-customize-team--desktop-dark",
+    "dark",
+    DESKTOP,
+    async (p) => {
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      const menu = p.getByRole("button", { name: "Platform options" });
+      await menu.focus();
+      await menu.press("Enter");
+      await p.getByRole("menuitem", { name: "Customize team pages" }).click();
+      await p
+        .locator('[data-slot="dialog-popup"]', { hasText: "Reset to default" })
+        .first()
+        .waitFor();
+    },
+    { ...GUTTER, footer_inset: 16, width: 400, header_h: 44, footer_h: 52 },
+  ],
+  [
+    "home-sidebar-custom--desktop-dark",
+    "dark",
+    DESKTOP,
+    async (p) => {
+      // Saved layout: Inbox hidden. Recent stays at the bottom wherever an
+      // older layout put it.
+      const saved = await api.put(`${BASE}/api/nav-layout/me`, {
+        data: {
+          organizationId: org.id,
+          items: [
+            { key: "recent", hidden: false },
+            { key: "myTasks", hidden: false },
+            { key: "inbox", hidden: true },
+          ],
+        },
+        headers: { Origin: BASE },
+      });
+      if (!saved.ok())
+        throw new Error(
+          `save nav layout: ${saved.status()} ${await saved.text()}`,
+        );
+      await p.goto(`${BASE}${pages.inbox}`, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      const group = p.locator('[data-slot="sidebar-group"]').first();
+      if (
+        await group.getByRole("button", { name: "Inbox", exact: true }).count()
+      )
+        throw new Error("hidden Inbox is still listed");
+      const names = await group
+        .getByRole("button")
+        .evaluateAll((els) =>
+          els.map(
+            (el) =>
+              el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "",
+          ),
+        );
+      if (
+        !names.some((name) => /^My Tickets/.test(name)) ||
+        names.some((name) => /^Recent/.test(name))
+      )
+        throw new Error(`wrong first group: ${JSON.stringify(names)}`);
+      await p
+        .locator('[data-slot="sidebar-footer"]')
+        .getByRole("button", { name: "Recent", exact: true })
+        .waitFor();
+    },
+    {},
+  ],
+  // KFL-447: who owns the board and who gets its new tickets.
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `board-owner--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      await p.goto(`${BASE}${pages["board-settings"]}`, {
+        waitUntil: "networkidle",
+      });
+      const button = (name) => p.getByRole("button", { name, exact: true });
+      await button("New tickets go to: Ayu Saraswati").waitFor();
+      const owner = button("Owner: Noovoleum");
+      await owner.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await owner.click();
+      await p
+        .getByRole("textbox", { name: "Search people and teams" })
+        .waitFor();
+    },
+    {},
+  ]),
+  ...[
+    ["desktop-dark", "dark", DESKTOP],
+    ["desktop-light", "light", DESKTOP],
+    ["phone-dark", "dark", { width: 390, height: 844 }],
+  ].map(([suffix, theme, viewport]) => [
+    `home-team-lists--${suffix}`,
+    theme,
+    viewport,
+    async (p) => {
+      const openSidebar = async (path) => {
+        await p.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+        await p.waitForTimeout(1200);
+        if (viewport.width === 390)
+          await p.getByRole("button", { name: "Toggle sidebar" }).click();
+        await p.waitForTimeout(400);
+      };
+      // Every row menu and arrow sits in the middle of its row. By data-sidebar:
+      // a menu trigger puts its own data-slot on the button.
+      const checkActions = async (panel) => {
+        const offs = await p.evaluate(() => {
+          const middle = (node) => {
+            const { top, height } = node.getBoundingClientRect();
+            return top + height / 2;
+          };
+          return [...document.querySelectorAll('[data-sidebar="menu-action"]')]
+            .filter((el) => el.getClientRects().length > 0)
+            .map((el) => [
+              el.getAttribute("aria-label"),
+              Math.abs(
+                middle(el) -
+                  middle(
+                    el.parentElement.querySelector(
+                      '[data-sidebar="menu-button"]',
+                    ),
+                  ),
+              ),
+            ]);
+        });
+        if (offs.length === 0) throw new Error(`no row buttons in ${panel}`);
+        const wrong = offs.filter(([, off]) => off > 0.5);
+        if (wrong.length > 0)
+          throw new Error(
+            `${panel} buttons off their row: ${JSON.stringify(wrong)}`,
+          );
+      };
+      await openSidebar(pages.board);
+      await checkActions("Resources");
+      await openSidebar(pages.inbox);
+      const arrow = p.getByRole("button", { name: /^Boards in / }).first();
+      await arrow.click();
+      await p.waitForTimeout(800);
+      if ((await arrow.getAttribute("aria-expanded")) !== "true")
+        throw new Error("the team's boards did not open");
+      await checkActions("Home");
+    },
+    {},
+  ]),
 ];
 if (pages.table) {
   for (const [name, theme, viewport, open, want] of OVERLAY_STATES) {
@@ -4775,12 +5371,21 @@ if (pages.board) {
     await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
     const fails = [];
     if (tag === "desktop") {
-      const hint = await page
+      // KFL-445: the app bar Search opens the search page; the palette keeps
+      // Ctrl/Cmd K (verified below), so the button no longer advertises it.
+      const appbarSearch = page
         .getByRole("navigation", { name: "Appbar" })
-        .getByRole("button", { name: "Search", exact: true })
-        .getAttribute("title");
-      if (!/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
+        .getByRole("button", { name: "Search", exact: true });
+      const hint = await appbarSearch.getAttribute("title");
+      if (/\((⌘|Ctrl) K\)$/.test(hint ?? ""))
         fails.push(`appbar search shortcut ${hint}`);
+      await appbarSearch.click();
+      await page
+        .waitForURL("**/search?*", { timeout: 5000 })
+        .catch(() =>
+          fails.push(`appbar Search did not open the page: ${page.url()}`),
+        );
+      await page.goto(BASE + pages.board, { waitUntil: "networkidle" });
     }
     await page.keyboard.press("/");
     const popup = page.locator('[data-slot="command-dialog-popup"]');

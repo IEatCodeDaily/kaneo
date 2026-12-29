@@ -19,20 +19,17 @@ import {
 import { useMoveTask } from "@/hooks/mutations/task/use-move-task";
 import useGetBoards from "@/hooks/queries/board/use-get-boards";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
-import { cn } from "@/lib/cn";
 import { getStatusLabel } from "@/lib/i18n/domain";
 import type Task from "@/types/task";
 
 type TaskMovePopoverProps = {
   task: Task;
   organizationId: string;
-  triggerClassName?: string;
 };
 
 export default function TaskMovePopover({
   task,
   organizationId,
-  triggerClassName,
 }: TaskMovePopoverProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -130,9 +127,8 @@ export default function TaskMovePopover({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="outline"
-          size="sm"
-          className={cn("text-foreground", triggerClassName)}
+          variant="ghost"
+          size="icon-sm"
           title={t("tasks:move.title")}
           aria-label={t("tasks:move.title")}
         >

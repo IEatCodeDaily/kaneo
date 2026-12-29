@@ -1,3 +1,5 @@
+import { differenceInCalendarDays } from "date-fns";
+
 export type DueDateStatus =
   | "overdue"
   | "due-soon"
@@ -45,11 +47,8 @@ export function getDueDateStatus(
   // #178: completion wins over lateness — a delivered ticket isn't "overdue".
   if (completed) return "completed";
 
-  const now = new Date();
-  const due = new Date(dueDate);
-  const diffInDays = Math.ceil(
-    (due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-  );
+  // Calendar days, not 24-hour spans: a date is late from the next midnight.
+  const diffInDays = differenceInCalendarDays(new Date(dueDate), new Date());
 
   if (diffInDays < 0) return "overdue";
   if (diffInDays <= 3) return "due-soon";
@@ -93,17 +92,12 @@ export function getDueDateOutcome(
 }
 
 export const dueDateStatusColors = {
-  overdue: "bg-destructive/10 text-destructive-foreground",
-  "due-soon": "bg-warning/10 text-warning-foreground",
-  "far-future": "bg-muted/50 text-muted-foreground",
-  "no-due-date": "bg-muted/50 text-muted-foreground",
-  /*
-    #178: quiet, but still legible. `bg-muted` is only ~4% alpha and
-    `text-muted-foreground/70` on top of it was almost unreadable in review, so
-    the label keeps full muted-foreground weight and the surface is a slightly
-    firmer tint than the raw token.
-  */
-  completed: "bg-foreground/5 text-muted-foreground",
+  overdue: "text-destructive-foreground",
+  "due-soon": "text-warning-foreground",
+  "far-future": "text-muted-foreground",
+  "no-due-date": "text-muted-foreground",
+  // #178: a finished ticket's date is history, so it stays quiet.
+  completed: "text-muted-foreground",
 } as const;
 
 export const dueDateStatusIcons = {

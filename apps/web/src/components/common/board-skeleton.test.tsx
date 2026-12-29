@@ -88,9 +88,9 @@ describe("BoardSkeleton", () => {
       expect(
         card.querySelector('[data-testid="board-skeleton-card-avatar"]'),
       ).not.toBeNull();
-      // Footer chips (priority / due date).
+      // Priority glyph, first on the line above the title.
       expect(
-        card.querySelector('[data-testid="board-skeleton-card-meta"]'),
+        card.querySelector('[data-testid="board-skeleton-card-priority"]'),
       ).not.toBeNull();
     }
   });
@@ -140,17 +140,11 @@ describe("BoardSkeleton", () => {
     render(<BoardSkeleton />);
 
     // Same track sizing KanbanBoard gives its column wrappers. Whole-token
-    // matching: a substring check would pass on `md:min-w-80` too.
+    // matching: a substring check would pass on `md:w-75` too.
     for (const column of screen.getAllByTestId("board-skeleton-column")) {
-      expect(hasClass(column, "min-w-80")).toBe(true);
-      expect(hasClass(column, "max-w-96")).toBe(true);
-      expect(hasClass(column, "flex-1")).toBe(true);
-      // Measured against the loaded board: a real column settles at 368px
-      // because `min-w-max` sizes it to its widest card. Placeholder bars use
-      // percentage widths and have no intrinsic width, so without an explicit
-      // track the skeleton collapsed to the 320px floor and every column
-      // jumped 48px wider when the real cards landed.
-      expect(hasClass(column, "w-92")).toBe(true);
+      expect(hasClass(column, "w-75")).toBe(true);
+      expect(hasClass(column, "sm:w-68")).toBe(true);
+      expect(hasClass(column, "shrink-0")).toBe(true);
     }
   });
 
@@ -211,7 +205,7 @@ describe("BoardSkeleton", () => {
       const columns = screen.getAllByTestId("board-skeleton-column");
       expect(columns).toHaveLength(4);
       // Four columns alone is not the bar — they must be board-sized.
-      expect(columns.every((column) => hasClass(column, "min-w-80"))).toBe(
+      expect(columns.every((column) => hasClass(column, "sm:w-68"))).toBe(
         false,
       );
     });

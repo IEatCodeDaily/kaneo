@@ -49,7 +49,7 @@ export default function OrganizationLayout({
   return (
     <Layout hideMobileUserFab={hideMobileUserFab}>
       <Layout.Header>
-        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+        <div className="@container/toolbar flex w-full min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-1">
             {/*
               The breadcrumb is the only expendable element in this row: on a

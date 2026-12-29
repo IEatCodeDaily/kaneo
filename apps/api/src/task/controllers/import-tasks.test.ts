@@ -105,6 +105,7 @@ describe("importTasks parity", () => {
       const self = () => chain;
       chain.from = self;
       chain.innerJoin = self;
+      chain.leftJoin = self;
       chain.where = self;
       chain.set = self;
       chain.orderBy = self;

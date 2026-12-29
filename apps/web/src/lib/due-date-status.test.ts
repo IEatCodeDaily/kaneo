@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getDueDateStatus, isTaskCompleted } from "./due-date-status";
+import { ticketDueState } from "./my-tasks-view";
 
 const YESTERDAY = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 const TOMORROW = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -8,11 +9,26 @@ const NEXT_MONTH = new Date(
 ).toISOString();
 
 describe("getDueDateStatus", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("flags overdue and due-soon dates for open tasks", () => {
     expect(getDueDateStatus(YESTERDAY)).toBe("overdue");
     expect(getDueDateStatus(TOMORROW)).toBe("due-soon");
     expect(getDueDateStatus(NEXT_MONTH)).toBe("far-future");
     expect(getDueDateStatus(null)).toBe("no-due-date");
+  });
+
+  it("turns overdue the day after, at local midnight", () => {
+    vi.useFakeTimers();
+    const due = new Date(2026, 11, 24, 7).toISOString();
+    vi.setSystemTime(new Date(2026, 11, 24, 23, 59));
+    expect(getDueDateStatus(due)).toBe("due-soon");
+    vi.setSystemTime(new Date(2026, 11, 25, 0, 1));
+    expect(getDueDateStatus(due)).toBe("overdue");
+    // The My Tickets filter must agree with the colour.
+    expect(ticketDueState(due, false, new Date())).toBe("overdue");
   });
 
   it("never warns about a completed task, however overdue", () => {

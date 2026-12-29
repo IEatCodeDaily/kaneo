@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import TaskCardLabels from "@/components/kanban-board/task-labels";
 import TaskDueDateBadge from "@/components/task/task-due-date-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarTone } from "@/lib/avatar-tone";
@@ -7,7 +8,6 @@ import { getPriorityIcon } from "@/lib/priority";
 import type { ExternalLink } from "@/types/external-link";
 import type Task from "@/types/task";
 import { PublicPRBadge } from "./public-pr-badge";
-import { PublicTaskLabels } from "./public-task-labels";
 
 type PublicTaskCardProps = {
   task: Task & {
@@ -110,15 +110,13 @@ export function PublicTaskCard({
 
       {labels.length > 0 && (
         <div className="mb-3">
-          <PublicTaskLabels labels={labels} />
+          <TaskCardLabels labels={labels} />
         </div>
       )}
 
       <div className="flex items-center gap-2">
         {task.priority && (
-          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-sm border border-border bg-sidebar text-xs font-medium text-muted-foreground">
-            {getPriorityIcon(task.priority ?? "")}
-          </span>
+          <span className="shrink-0">{getPriorityIcon(task.priority)}</span>
         )}
 
         {task.dueDate && (

@@ -43,7 +43,8 @@ const GROUP_BY_OPTIONS: Record<
   milestone: { icon: Milestone, labelKey: "tasks:groupBy.milestone" },
 };
 
-function BoardViewOptions({ groupBy, onGroupByChange }: BoardViewOptionsProps) {
+/** Menu items for the facts every ticket shows, on boards and My Tickets. */
+export function TicketFieldItems() {
   const { t } = useTranslation();
   const display = useUserPreferencesStore();
   const fields = [
@@ -57,6 +58,20 @@ function BoardViewOptions({ groupBy, onGroupByChange }: BoardViewOptionsProps) {
     ["tasks:display.labels", display.showLabels, display.toggleLabels],
     ["tasks:display.priority", display.showPriority, display.togglePriority],
   ] as const;
+
+  return fields.map(([label, checked, toggle]) => (
+    <DropdownMenuCheckboxItem
+      checked={checked}
+      key={label}
+      onCheckedChange={toggle}
+    >
+      {t(label)}
+    </DropdownMenuCheckboxItem>
+  ));
+}
+
+function BoardViewOptions({ groupBy, onGroupByChange }: BoardViewOptionsProps) {
+  const { t } = useTranslation();
 
   return (
     <>
@@ -100,15 +115,7 @@ function BoardViewOptions({ groupBy, onGroupByChange }: BoardViewOptionsProps) {
           }
         />
         <DropdownMenuContent align="start" className="w-52">
-          {fields.map(([label, checked, toggle]) => (
-            <DropdownMenuCheckboxItem
-              checked={checked}
-              key={label}
-              onCheckedChange={toggle}
-            >
-              {t(label)}
-            </DropdownMenuCheckboxItem>
-          ))}
+          <TicketFieldItems />
         </DropdownMenuContent>
       </DropdownMenu>
     </>

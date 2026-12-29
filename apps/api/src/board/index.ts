@@ -89,7 +89,7 @@ const board = new Hono<{
       const { name, icon, slug } = c.req.valid("json");
       const organizationId = c.get("organizationId");
       const newBoard = await runRoute(
-        createBoardEffect(organizationId, name, icon, slug),
+        createBoardEffect(organizationId, name, icon, slug, c.get("userId")),
       );
       return c.json(newBoard);
     },
@@ -169,6 +169,8 @@ const board = new Hono<{
         ),
         defaultAssigneeId: v.optional(v.union([v.string(), v.null()])),
         defaultAssigneeTeamId: v.optional(v.union([v.string(), v.null()])),
+        ownerId: v.optional(v.union([v.string(), v.null()])),
+        ownerTeamId: v.optional(v.union([v.string(), v.null()])),
       }),
     ),
     organizationAccess.fromBoard(),
@@ -184,6 +186,8 @@ const board = new Hono<{
         subtaskDepthLimit,
         defaultAssigneeId,
         defaultAssigneeTeamId,
+        ownerId,
+        ownerTeamId,
       } = c.req.valid("json");
       const organizationId = c.get("organizationId");
       const updatedBoard = await runRoute(
@@ -198,6 +202,8 @@ const board = new Hono<{
           subtaskDepthLimit,
           defaultAssigneeId,
           defaultAssigneeTeamId,
+          ownerId,
+          ownerTeamId,
         ),
       );
       return c.json(updatedBoard);

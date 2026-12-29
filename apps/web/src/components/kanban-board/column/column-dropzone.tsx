@@ -48,7 +48,7 @@ const INITIAL_WINDOW = 30;
 const CHUNK = 40;
 
 /** Approximate rendered height of one card, for the pending-space reservation. */
-const CARD_HEIGHT_PX = 102;
+const CARD_HEIGHT_PX = 72;
 
 const NESTED_INDENT = ["", "ml-4", "ml-8", "ml-12"] as const;
 export function ColumnDropzone({
@@ -82,7 +82,8 @@ export function ColumnDropzone({
   const virtualizer = useVirtualizer({
     count: shouldVirtualize ? groups.length : 0,
     getScrollElement: () => scrollElementRef?.current ?? null,
-    estimateSize: () => CARD_HEIGHT_PX + 8,
+    estimateSize: () => CARD_HEIGHT_PX,
+    gap: 8,
     getItemKey: (index) => groups[index]?.task.id ?? index,
     overscan: 8,
   });
@@ -191,13 +192,7 @@ export function ColumnDropzone({
 
   /** Per-card Framer Motion cost ~1s on a 180-task column. Keep this plain. */
   const renderCard = (task: (typeof column.tasks)[number], depth = 0) => (
-    <div
-      key={task.id}
-      className={cn(
-        NESTED_INDENT[Math.min(depth, 3)],
-        depth > 0 && "border-l-2 border-border pl-2",
-      )}
-    >
+    <div key={task.id} className={NESTED_INDENT[Math.min(depth, 3)]}>
       <TaskCard task={task} disableDragDrop={disableDragDrop} />
     </div>
   );
@@ -251,7 +246,7 @@ export function ColumnDropzone({
   return (
     <div
       className={cn(
-        "min-h-0 flex-1 rounded-lg transition-colors duration-100",
+        "min-h-full rounded-lg transition-colors duration-100",
         isOver && "bg-accent/25",
       )}
       data-column-id={column.id}
@@ -308,7 +303,7 @@ export function ColumnDropzone({
                   <button
                     aria-controls={regionId}
                     aria-expanded={!groupCollapsed}
-                    className="flex h-7 w-full items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 text-left font-medium text-xs text-muted-foreground uppercase tracking-wide transition-colors hover:bg-muted hover:text-foreground"
+                    className="flex h-7 w-full items-center gap-1.5 rounded-md px-1 text-left font-medium text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     data-slot="task-group-toggle"
                     onClick={() =>
                       setCollapsedTaskGroups((current) => {
@@ -327,7 +322,7 @@ export function ColumnDropzone({
                     )}
                     {groupIcon}
                     <span>{groupTitle}</span>
-                    <span className="ml-1.5 text-faint-foreground">
+                    <span className="ml-1.5 text-muted-foreground">
                       {group.tasks.length}
                     </span>
                   </button>
@@ -342,7 +337,7 @@ export function ColumnDropzone({
               );
             })}
             {taskGroups.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border/70 px-3 py-6 text-center text-xs text-muted-foreground">
+              <div className="px-1 py-2 text-xs text-muted-foreground">
                 {t("tasks:column.empty")}
               </div>
             ) : null}
@@ -397,7 +392,7 @@ export function ColumnDropzone({
               />
             ) : null}
             {totalGroups === 0 ? (
-              <div className="rounded-lg border border-dashed border-border/70 px-3 py-6 text-center text-xs text-muted-foreground">
+              <div className="px-1 py-2 text-xs text-muted-foreground">
                 {t("tasks:column.empty")}
               </div>
             ) : null}

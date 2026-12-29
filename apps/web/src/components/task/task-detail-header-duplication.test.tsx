@@ -96,6 +96,7 @@ vi.mock("./task-resources", () => ({ default: () => null }));
 // supplies the milestone and any reintroduced sidebar copy would fail the
 // once-only count.
 vi.mock("./task-properties-sidebar", () => ({ default: () => null }));
+vi.mock("./task-actions", () => ({ default: () => null }));
 vi.mock("./task-template-menu", () => ({ default: () => null }));
 vi.mock("./task-synced-issue-property", () => ({ default: () => null }));
 vi.mock("@/components/flag/task-flag-section", () => ({ default: () => null }));

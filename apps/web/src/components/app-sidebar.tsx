@@ -8,12 +8,15 @@ import { CreateTicketButton } from "@/components/create-ticket-button";
 import { NavBoards } from "@/components/nav-boards";
 import { NavDashboards } from "@/components/nav-dashboards";
 import { NavMain } from "@/components/nav-main";
+import { NavRecent } from "@/components/nav-recent";
 import { NavRepos } from "@/components/nav-repos";
 import { NavTables } from "@/components/nav-tables";
 import { NavTeams } from "@/components/nav-teams";
 import { NavWork } from "@/components/nav-work";
 import { OrgTeamSelector } from "@/components/org-team-selector";
+import { SavedSearchPanel } from "@/components/search-page/saved-search-panel";
 import CreateOrganizationModal from "@/components/shared/modals/create-organization-modal";
+import { CustomizeSidebarButton } from "@/components/sidebar/customize-sidebar-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -26,10 +29,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { shortcuts } from "@/constants/shortcuts";
 import useGetUnreadNotificationCount from "@/hooks/queries/notification/use-get-unread-notification-count";
 import useActiveOrganization from "@/hooks/queries/organization/use-active-organization";
-import {
-  getModifierKeyText,
-  useRegisterShortcuts,
-} from "@/hooks/use-keyboard-shortcuts";
+import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useRememberCurrentView } from "@/hooks/use-remembered-view";
 import {
   SIDEBAR_ACTIVE_PILL,
@@ -38,9 +38,8 @@ import {
 } from "@/hooks/use-sidebar-active";
 import { useUserWebSocket } from "@/hooks/use-user-websocket";
 import { cn } from "@/lib/cn";
-import { useCommandPaletteStore } from "@/store/command-palette";
 
-type SidebarPanel = "home" | "resources";
+type SidebarPanel = "home" | "resources" | "search";
 
 const HOME_ROUTES = [
   SIDEBAR_ROUTES.home,
@@ -55,6 +54,14 @@ const RESOURCE_ROUTES = [
   SIDEBAR_ROUTES.repos,
   SIDEBAR_ROUTES.tables,
   SIDEBAR_ROUTES.dashboards,
+];
+
+/** One board, repo, table or dashboard: people open these from either panel. */
+const ITEM_ROUTES = [
+  SIDEBAR_ROUTES.board,
+  SIDEBAR_ROUTES.repo,
+  SIDEBAR_ROUTES.table,
+  SIDEBAR_ROUTES.dashboard,
 ];
 
 function AppbarButton({
@@ -79,6 +86,11 @@ function AppbarButton({
   );
 }
 
+function storedPanel(key: string | null): SidebarPanel | null {
+  const stored = key && sessionStorage.getItem(key);
+  return stored === "resources" || stored === "home" ? stored : null;
+}
+
 function ResourceNavigation() {
   return (
     <>
@@ -96,18 +108,43 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const navigate = useNavigate();
   const { isActive, team } = useSidebarActive();
   const { data: unread } = useGetUnreadNotificationCount();
-  const openPalette = useCommandPaletteStore((store) => store.setOpen);
-  // The panel follows the page; pages that belong to neither (a ticket,
-  // settings) keep the last one. A list narrowed to a team was opened from
-  // that team, under Home.
-  const routePanel: SidebarPanel | null =
-    team || HOME_ROUTES.some((route) => isActive(route))
+  // The search page owns its own side panel (saved searches, KFL-445); the
+  // app bar's Search icon opens the page, Ctrl/Cmd K keeps the palette.
+  const searchActive = organization
+    ? isActive(SIDEBAR_ROUTES.search, {
+        organizationSlug: organization.slug,
+      })
+    : false;
+  // The panel follows the page; one open item (a board, a repo) and pages that
+  // belong to neither (a ticket, settings) keep the last one. A list narrowed
+  // to a team was opened from that team, under Home.
+  const itemOpen = ITEM_ROUTES.some((route) => isActive(route));
+  const fallbackPanel = itemOpen ? "resources" : "home";
+  const routePanel: SidebarPanel | null = searchActive
+    ? "search"
+    : team || HOME_ROUTES.some((route) => isActive(route))
       ? "home"
-      : RESOURCE_ROUTES.some((route) => isActive(route)) ||
-          isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true })
+      : !itemOpen &&
+          (RESOURCE_ROUTES.some((route) => isActive(route)) ||
+            isActive(SIDEBAR_ROUTES.orgIndex, undefined, { exact: true }))
         ? "resources"
         : null;
-  const [panel, setPanel] = useState<SidebarPanel>(routePanel ?? "home");
+  const panelStorageKey = organization
+    ? `kaneo:sidebar-mode:${organization.id}`
+    : null;
+  // Read at once: every page mounts its own sidebar, so an effect would first
+  // draw (and load) the other panel.
+  const readPanel = () =>
+    routePanel ?? storedPanel(panelStorageKey) ?? fallbackPanel;
+  const [lastPanel, setPanel] = useState<SidebarPanel>(readPanel);
+  // The same goes for a reload, where the organization arrives later. Until
+  // then no panel is known, so none is drawn.
+  const [panelKey, setPanelKey] = useState(panelStorageKey);
+  if (panelKey !== panelStorageKey) {
+    setPanelKey(panelStorageKey);
+    setPanel(readPanel());
+  }
+  const panel = panelStorageKey ? lastPanel : null;
   const [createOpen, setCreateOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
   const membersActive = organization
@@ -121,19 +158,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         | undefined
     )?.workEnabled,
   );
-  const panelStorageKey = organization
-    ? `kaneo:sidebar-mode:${organization.id}`
-    : null;
   useEffect(() => {
     if (!panelStorageKey) return;
-    const next =
-      routePanel ??
-      (sessionStorage.getItem(panelStorageKey) === "resources"
-        ? "resources"
-        : "home");
+    const next = routePanel ?? storedPanel(panelStorageKey) ?? fallbackPanel;
     setPanel(next);
-    sessionStorage.setItem(panelStorageKey, next);
-  }, [panelStorageKey, routePanel]);
+    // "search" is route-derived only: leaving the page must not restore it.
+    if (next !== "search") sessionStorage.setItem(panelStorageKey, next);
+  }, [fallbackPanel, panelStorageKey, routePanel]);
   const selectPanel = (next: SidebarPanel) => {
     setPanel(next);
     if (panelStorageKey) sessionStorage.setItem(panelStorageKey, next);
@@ -188,8 +219,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </AppbarButton>
           <AppbarButton
             label={t("navigation:commandPalette.search")}
-            hint={`${getModifierKeyText()} K`}
-            onClick={() => openPalette(true)}
+            data-active={searchActive}
+            onClick={() => {
+              if (organization)
+                navigate({
+                  to: `/dashboard/organization/${organization.slug}/search`,
+                });
+            }}
           >
             <Search />
           </AppbarButton>
@@ -222,32 +258,40 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           data-testid="sidebar-header"
         >
           <h2 className="min-w-0 flex-1 truncate px-2 font-semibold text-foreground text-sm">
-            {panel === "home"
-              ? t("home:title")
-              : t("navigation:sidebar.resources")}
+            {panel === "search"
+              ? t("organization:search.pageTitle")
+              : panel === "home"
+                ? t("home:title")
+                : panel && t("navigation:sidebar.resources")}
           </h2>
+          {panel === "home" && (
+            <CustomizeSidebarButton workEnabled={workEnabled} />
+          )}
           <CreateTicketButton />
         </div>
       </SidebarHeader>
       {/* Groups sit 16px apart: far more than the 1px between rows, so the
           grouping reads as structure. */}
       <SidebarContent className="gap-4 overflow-y-auto py-1">
-        {panel === "home" ? (
+        {panel === "search" ? (
+          <SavedSearchPanel />
+        ) : panel === "home" ? (
           <>
             <NavMain />
             <NavWork workEnabled={workEnabled} />
             <NavTeams workEnabled={workEnabled} />
           </>
         ) : (
-          <ResourceNavigation />
+          panel && <ResourceNavigation />
         )}
       </SidebarContent>
       <SidebarFooter className="gap-0">
+        {panel === "home" && <NavRecent />}
         <button
           type="button"
           aria-label="Members"
           className={cn(
-            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-ui outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 sm:min-h-7",
+            "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 font-medium text-sm outline-hidden ring-sidebar-ring transition-colors duration-150 focus-visible:ring-2 md:min-h-6.5 md:text-xs",
             SIDEBAR_ACTIVE_PILL,
           )}
           data-active={membersActive}

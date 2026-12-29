@@ -500,9 +500,9 @@ export const boardTable = pgTable(
     subtaskDepthLimit: integer("subtask_depth_limit").notNull().default(4),
     /*
       Default assignee for new tickets on this board. When a task is created
-      without an explicit userId/teamId, the board default fills in. Either
-      column can be set independently (user-only, team-only, or both).
-      NULL = no default (the pre-feature behaviour).
+      without an explicit userId/teamId, the board default fills in (see
+      board/assignee.ts). Once set it can be changed, not cleared; deleting
+      the person or team clears it, and the board's owner stands in.
     */
     defaultAssigneeId: text("default_assignee_id").references(
       () => userTable.id,
@@ -512,8 +512,21 @@ export const boardTable = pgTable(
       () => teamTable.id,
       { onDelete: "set null", onUpdate: "cascade" },
     ),
+    // KFL-447: a person or a team; with neither the organization owns the board.
+    ownerId: text("owner_id").references(() => userTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    ownerTeamId: text("owner_team_id").references(() => teamTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
   },
   (table) => [
+    check(
+      "board_one_owner_check",
+      sql`${table.ownerId} is null or ${table.ownerTeamId} is null`,
+    ),
     unique("board_organization_id_id_unique").on(
       table.organizationId,
       table.id,
@@ -2753,5 +2766,99 @@ export const projectUpdateTable = pgTable(
       "project_update_health_check",
       sql`${table.health} in ('on-track', 'at-risk', 'off-track')`,
     ),
+  ],
+);
+
+/*
+  KFL-445 saved searches. A row belongs to its organization (and, for
+  team scope, to that team): both cascade. A deleted creator keeps shared
+  rows (SET NULL); scope `me` rows become unreachable, which is intended.
+  The scope/team invariant is enforced here, not only in the app.
+*/
+export const savedSearchTable = pgTable(
+  "saved_search",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizationTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    teamId: text("team_id").references(() => teamTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+    createdBy: text("created_by").references(() => userTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    name: text("name").notNull(),
+    query: text("query").notNull(),
+    scope: text("scope", {
+      enum: ["me", "team", "organization"],
+    }).notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("saved_search_organizationId_idx").on(table.organizationId),
+    index("saved_search_teamId_idx").on(table.teamId),
+    check(
+      "saved_search_scope_team_check",
+      sql`(${table.scope} = 'team') = (${table.teamId} is not null)`,
+    ),
+  ],
+);
+
+/*
+  KFL-444: saved Home-sidebar layouts. One row per person per organization
+  (user set, team null) or per team per organization (team set, user null) —
+  the check keeps exactly one target. `items` is the ordered list of
+  { key, hidden } the customize dialog writes; missing keys fall back to the
+  client's default order, so adding a page later needs no migration here.
+  Two partial unique indexes pin the one-row-per-scope rule (a plain UNIQUE
+  would treat NULLs as distinct and allow duplicates).
+*/
+export const navLayoutTable = pgTable(
+  "nav_layout",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizationTable.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => userTable.id, {
+      onDelete: "cascade",
+    }),
+    teamId: text("team_id").references(() => teamTable.id, {
+      onDelete: "cascade",
+    }),
+    items: jsonb("items")
+      .$type<Array<{ key: string; hidden: boolean }>>()
+      .notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "nav_layout_one_target",
+      sql`num_nonnulls(${table.userId}, ${table.teamId}) = 1`,
+    ),
+    uniqueIndex("nav_layout_user_unique")
+      .on(table.organizationId, table.userId)
+      .where(sql`${table.teamId} is null`),
+    uniqueIndex("nav_layout_team_unique")
+      .on(table.organizationId, table.teamId)
+      .where(sql`${table.userId} is null`),
   ],
 );

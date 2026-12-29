@@ -14,6 +14,7 @@ import useGetTask from "@/hooks/queries/task/use-get-task";
 import useGetTaskRelations from "@/hooks/queries/task-relation/use-get-task-relations";
 import { useOrganizationPermission } from "@/hooks/use-organization-permission";
 import { formatArchivedSubtext } from "@/lib/archive-display";
+import { cn } from "@/lib/cn";
 import TaskDescription from "./task-description";
 import TaskDescriptionHistory from "./task-description-history";
 import TaskRelations from "./task-relations";
@@ -38,9 +39,13 @@ export default function TaskDetailsContent({
   const navigate = useNavigate();
   const { data: task } = useGetTask(taskId ?? "");
   const { data: activities = [] } = useGetActivitiesByTaskId(taskId ?? "");
-  // #116: fold consecutive same-user status changes for display only.
+  // #116: fold consecutive same-user status changes for display only. The API
+  // sends the newest first; the page reads down to the comment box.
   const activityGroups = useMemo(
-    () => compactActivities<ActivityItem>(activities as ActivityItem[]),
+    () =>
+      compactActivities<ActivityItem>(
+        [...(activities as ActivityItem[])].reverse(),
+      ),
     [activities],
   );
   const { data: relations = [] } = useGetTaskRelations(taskId ?? "");
@@ -56,8 +61,8 @@ export default function TaskDetailsContent({
   if (!taskId) return null;
 
   return (
-    <div className={`${className} gap-4`}>
-      <div className="flex flex-col gap-2.5">
+    <div className={cn("flex flex-col gap-6", className)}>
+      <div className="flex flex-col gap-3">
         {parentTask && (
           <button
             type="button"
@@ -101,21 +106,21 @@ export default function TaskDetailsContent({
         <TaskDescription taskId={taskId} />
         <TaskDescriptionHistory taskId={taskId} />
       </div>
-      <div className="mt-4">
+      {/* An empty section is just its buttons, so the two share a line. It sits
+          closer: the description already keeps room for its attach button. */}
+      <div className="-mx-2 -mt-4 flex flex-wrap items-center gap-x-1 gap-y-6 empty:hidden">
         <TaskSubtasks
           taskId={taskId}
           boardId={boardId}
           organizationId={organizationId}
         />
-      </div>
-      <div className="mt-2">
         <TaskRelations
           taskId={taskId}
           boardId={boardId}
           organizationId={organizationId}
         />
       </div>
-      <div className="mt-2">
+      <div className="-mx-2">
         <ErrorBoundary
           fallbackDescription="Linked GitHub issues and pull requests could not be rendered."
           fallbackTitle="Resources unavailable"
@@ -127,12 +132,10 @@ export default function TaskDetailsContent({
           />
         </ErrorBoundary>
       </div>
-      <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
-      <div className="flex flex-col gap-4">
-        <h1 className="text-sm font-semibold">{t("tasks:detail.activity")}</h1>
-        {user?.id && taskId && canManageTasks() && (
-          <CommentInput taskId={taskId} />
-        )}
+      <div className="flex flex-col gap-2">
+        <h2 className="flex h-7 items-center font-medium text-muted-foreground text-xs">
+          {t("tasks:detail.activity")}
+        </h2>
         {activities.length > 0 ? (
           <Timeline>
             {/*
@@ -151,7 +154,7 @@ export default function TaskDetailsContent({
                 <Activity
                   key={group.head.id}
                   activity={group.head}
-                  step={activityGroups.length - index}
+                  step={index + 1}
                   showConnector={showConnector}
                   group={group}
                 />
@@ -163,6 +166,7 @@ export default function TaskDetailsContent({
             {t("tasks:detail.noActivity")}
           </p>
         )}
+        {user?.id && canManageTasks() && <CommentInput taskId={taskId} />}
       </div>
     </div>
   );

@@ -15,15 +15,7 @@ test("relations link picker has a board rail that filters", async ({
   await page.getByText("KFL-333", { exact: true }).first().click();
   await page.waitForTimeout(1500);
 
-  // Open the Relations palette: the ghost plus Button sitting in the same
-  // header row as the "Relations" collapsible trigger.
-  const relationsRow = page
-    .locator("div")
-    .filter({ has: page.getByText("Relations", { exact: true }) })
-    .filter({ has: page.locator("button:has(svg.lucide-plus)") })
-    .last();
-  await relationsRow.scrollIntoViewIfNeeded();
-  await relationsRow.locator("button:has(svg.lucide-plus)").first().click();
+  await page.getByTestId("relation-create-trigger").click();
 
   const rail = page.locator('[data-testid^="relation-picker-rail-"]');
   await expect

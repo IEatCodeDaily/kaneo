@@ -39,6 +39,7 @@ import { resolveTemplateDate } from "@/lib/task-template-date-offset";
 */
 const TaskDetailsContent = lazy(() => import("./task-details-content"));
 
+import TaskActions from "./task-actions";
 import TaskPropertiesSidebar from "./task-properties-sidebar";
 import TaskTemplateMenu, { type TaskTemplateData } from "./task-template-menu";
 import TaskTopbarControls from "./task-topbar-controls";
@@ -290,13 +291,20 @@ export function TaskDetailsPanel({
         className="flex flex-col flex-1 min-h-0 overflow-hidden"
         key={taskId}
       >
-        <TaskPropertiesSidebar
-          taskId={taskId}
-          boardId={boardId}
-          organizationId={organizationId}
-          className="w-full bg-sidebar border-b border-border flex flex-col gap-0 overflow-y-auto shrink-0"
-          compact={true}
-        />
+        <div className="flex max-h-[40dvh] shrink-0 items-start justify-between gap-2 overflow-y-auto border-b border-border px-2 py-2">
+          <TaskPropertiesSidebar
+            taskId={taskId}
+            boardId={boardId}
+            organizationId={organizationId}
+            className="min-w-0 flex-1"
+            compact
+          />
+          <TaskActions
+            taskId={taskId}
+            boardId={boardId}
+            organizationId={organizationId}
+          />
+        </div>
 
         <div className="flex-1 overflow-y-auto min-h-0">
           <div className="px-4 py-4">
@@ -309,7 +317,6 @@ export function TaskDetailsPanel({
                 taskId={taskId}
                 boardId={boardId}
                 organizationId={organizationId}
-                className="flex flex-col gap-3"
               />
             </Suspense>
           </div>

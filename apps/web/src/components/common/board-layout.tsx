@@ -24,6 +24,7 @@ import OrganizationCrumbSelect from "@/components/common/header/organization-cru
 import Layout from "@/components/common/layout";
 import BoardAccessAvatars from "@/components/presence/board-access-avatars";
 import CreateBoardModal from "@/components/shared/modals/create-board-modal";
+import CreateTaskAction from "@/components/task/create-task-action";
 import useGetBoard from "@/hooks/queries/board/use-get-board";
 import useGetBoards from "@/hooks/queries/board/use-get-boards";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
@@ -159,7 +160,7 @@ export default function BoardLayout({
   return (
     <Layout>
       <Layout.Header className="sticky top-0 z-10 h-11 border-border/80 px-2">
-        <div className="flex w-full items-center justify-between gap-2">
+        <div className="@container/toolbar flex w-full min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <div className="hidden min-w-0 items-center gap-1 md:flex">
               <OrganizationCrumbSelect />
@@ -266,6 +267,10 @@ export default function BoardLayout({
                 <PanelRight className="size-3.5" />
               </button>
               {headerActions}
+              <CreateTaskAction
+                boardId={boardId}
+                status={resolvedView === "backlog" ? "planned" : undefined}
+              />
             </div>
           )}
         </div>

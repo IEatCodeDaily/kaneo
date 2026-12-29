@@ -80,7 +80,6 @@ type TaskLabelsPopoverProps = {
   task: Task;
   organizationId: string;
   children: React.ReactNode;
-  triggerNativeButton?: boolean;
 };
 
 type PopoverStep = "select" | "color";
@@ -106,7 +105,6 @@ export default function TaskLabelsPopover({
   task,
   organizationId,
   children,
-  triggerNativeButton = true,
 }: TaskLabelsPopoverProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -391,9 +389,7 @@ export default function TaskLabelsPopover({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild nativeButton={triggerNativeButton}>
-        {children}
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start">
         {step === "select" && renderSelectStep()}
         {step === "color" && renderColorStep()}
