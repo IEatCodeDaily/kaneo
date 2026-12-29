@@ -1278,8 +1278,12 @@ describe("API integration: F2-final wave A6 wire parity (task)", () => {
       }),
     );
     const effectSneakyText = await effectSneaky.text();
-    expect(effectSneaky.status).toBe(honoSneaky.status);
+    // Difference 3 (C1b): `;` ids are routing misses on the fetch path; the
+    // Hono face keeps its organization-guard 400. Neither writes anything.
+    expect(honoSneaky.status).toBe(400);
+    expect(honoSneakyText).toBe("Organization ID could not be determined");
+    expect(effectSneaky.status).toBe(404);
+    expect(effectSneakyText).toBe("404 Not Found");
     expect(effectSneaky.headers.get("x-kaneo-face")).toBeNull();
-    expect(effectSneakyText).toBe(honoSneakyText);
   });
 });
