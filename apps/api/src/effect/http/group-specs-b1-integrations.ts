@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../../http-exception";
 import * as v from "valibot";
 import db from "../../database";
 import { boardTable } from "../../database/schema";
@@ -32,6 +31,7 @@ import { importIssuesEffect } from "../../github-integration/controllers/import-
 import { listUserRepositoriesEffect } from "../../github-integration/controllers/list-user-repositories";
 import { updateGithubIntegrationEffect } from "../../github-integration/controllers/update-github-integration";
 import { verifyGithubInstallationEffect } from "../../github-integration/controllers/verify-github-installation";
+import { HTTPException } from "../../http-exception";
 import { normalizeDiscordConfig } from "../../plugins/discord/config";
 import { normalizeGenericWebhookConfig } from "../../plugins/generic-webhook/config";
 import { normalizeSlackConfig } from "../../plugins/slack/config";

@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../../http-exception";
 import * as v from "valibot";
 import { integrationTable } from "../../database/schema";
 import { Database } from "../../database/service";
+import { HTTPException } from "../../http-exception";
 import {
   defaultTelegramEvents,
   normalizeTelegramConfig,

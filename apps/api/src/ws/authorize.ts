@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "../http-exception";
 import db, { schema } from "../database";
 import { getQueryParam } from "../effect/http/wire";
+import { HTTPException } from "../http-exception";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { authenticateRequest } from "../utils/authenticate-api-request";
 import { validateOrganizationAccess } from "../utils/validate-organization-access";

@@ -1,4 +1,3 @@
-import { HTTPException } from "./http-exception";
 import { crossSiteCookies, trustedOrigins } from "./auth";
 import { getPublicBoardHandler } from "./board/controllers/get-public-board";
 import { getConfig } from "./config";
@@ -14,6 +13,7 @@ import {
 } from "./edge/auth";
 import { healthHandler } from "./edge/health";
 import { openApiDocument } from "./edge/openapi";
+import { checkedHandler } from "./effect/http/contract-guard";
 import {
   commentSpec,
   milestoneSpec,
@@ -41,7 +41,6 @@ import {
   telegramIntegrationSpec,
 } from "./effect/http/group-specs-b1-integrations";
 import { dataTableSpec } from "./effect/http/group-specs-b2-data-table";
-import { checkedHandler } from "./effect/http/contract-guard";
 import { projectSpec } from "./effect/http/group-specs-c1-project";
 import { repoSpec } from "./effect/http/group-specs-c2-repo";
 import {
@@ -82,6 +81,7 @@ import {
 import { handleGiteaWebhookRoute } from "./gitea-integration";
 import { handleGitHubDelegationCallback } from "./github-delegation";
 import { handleGithubWebhookRoute } from "./github-integration";
+import { HTTPException } from "./http-exception";
 import { getInstanceStatusHandler } from "./instance/controllers/get-instance-status";
 import { getInvitationDetailsHandler } from "./invitation/controllers/get-invitation-details";
 import {
@@ -544,9 +544,7 @@ export const createFetch = (
   dispatch: Dispatch = createDispatch(),
 ): Dispatch => {
   const cors = corsPolicyFromEnv();
-  const guardOrigins = crossSiteCookies
-    ? trustedOriginsOf(trustedOrigins)
-    : [];
+  const guardOrigins = crossSiteCookies ? trustedOriginsOf(trustedOrigins) : [];
   return async (request, server) => {
     if (request.method === "OPTIONS") return cors.preflight(request);
     let response: Response;

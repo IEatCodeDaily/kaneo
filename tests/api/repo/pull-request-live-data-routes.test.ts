@@ -49,9 +49,9 @@ vi.mock(
 // The wire face authenticates through the shared helper; a unit test has no
 // session, so it stamps the caller directly.
 vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
-  authenticateApiRequest: async (
-    c: { set: (key: string, value: unknown) => void },
-  ) => {
+  authenticateApiRequest: async (c: {
+    set: (key: string, value: unknown) => void;
+  }) => {
     c.set("user", null);
     c.set("session", null);
     c.set("userId", "user-1");

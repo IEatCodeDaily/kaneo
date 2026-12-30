@@ -12,12 +12,10 @@ vi.mock("../../../apps/api/src/utils/is-instance-admin", () => ({
 // The wire face authenticates through the shared helper; a unit test has no
 // session, so it stamps the x-test-user header as the authenticated user.
 vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
-  authenticateApiRequest: async (
-    c: {
-      set: (key: string, value: unknown) => void;
-      req: { header: (name: string) => string | undefined };
-    },
-  ) => {
+  authenticateApiRequest: async (c: {
+    set: (key: string, value: unknown) => void;
+    req: { header: (name: string) => string | undefined };
+  }) => {
     c.set("user", null);
     c.set("session", null);
     c.set("userId", c.req.header("x-test-user") ?? "user-1");

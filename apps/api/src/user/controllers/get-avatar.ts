@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../../http-exception";
 import * as v from "valibot";
 import { userAvatarTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { validateParams } from "../../effect/http/wire";
+import { HTTPException } from "../../http-exception";
 
 export const avatarParamsSchema = v.object({ id: v.string() });
 

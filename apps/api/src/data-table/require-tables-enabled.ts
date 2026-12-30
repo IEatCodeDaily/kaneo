@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../http-exception";
 import db from "../database";
 import { organizationTable } from "../database/schema";
 import { Database } from "../database/service";
+import { HTTPException } from "../http-exception";
 
 // Error channel is inferred as Effect<boolean, DatabaseError>: the only
 // fallible step is database.query. Never annotate the Effect.fn generator —

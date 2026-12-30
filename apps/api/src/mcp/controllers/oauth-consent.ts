@@ -1,8 +1,8 @@
 import { Effect } from "effect";
-import { HTTPException } from "../../http-exception";
 import type * as v from "valibot";
 import { auth } from "../../auth";
 import { publishEvent } from "../../events";
+import { HTTPException } from "../../http-exception";
 import {
   consumeAuthorizationRequest,
   createAuthCode,

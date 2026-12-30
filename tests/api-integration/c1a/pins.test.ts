@@ -22,7 +22,7 @@ import {
   ensureTestDatabaseMigrated,
   resetTestDatabase,
 } from "../helpers/database";
-import { faces, type Face } from "../helpers/faces";
+import { type Face, faces } from "../helpers/faces";
 import {
   createBoardFixture,
   createOrganizationMember,

@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../../http-exception";
 import * as v from "valibot";
 import db from "../../database";
 import { organizationMemberTable, projectTable } from "../../database/schema";
+import { HTTPException } from "../../http-exception";
 import { addProjectTicketEffect } from "../../project/controllers/add-project-ticket";
 import { archiveProjectEffect } from "../../project/controllers/archive-project";
 import { assignProjectTicketMilestoneEffect } from "../../project/controllers/assign-project-ticket-milestone";

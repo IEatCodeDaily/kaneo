@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../http-exception";
 import * as v from "valibot";
 import { schema } from "../database";
 import { Database } from "../database/service";
 import { validateParams } from "../effect/http/wire";
+import { HTTPException } from "../http-exception";
 import { decodeAvatarUploadEffect, MAX_AVATAR_BYTES } from "../user/avatar";
 
 export { MAX_AVATAR_BYTES };

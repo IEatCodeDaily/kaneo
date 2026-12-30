@@ -11,7 +11,6 @@ import {
   max,
   sql,
 } from "drizzle-orm";
-import { HTTPException } from "../http-exception";
 import * as v from "valibot";
 import db from "../database";
 import {
@@ -29,6 +28,7 @@ import {
   userTable,
 } from "../database/schema";
 import { wireJson } from "../effect/http/wire";
+import { HTTPException } from "../http-exception";
 import {
   getResourcePrivilege,
   listAccessibleResourceIds,

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { Context, Next } from "../context";
-import { HTTPException } from "../http-exception";
 import db, { schema } from "../database";
+import { HTTPException } from "../http-exception";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { TaskNotFoundError } from "../task/errors";
 import { TaskRelationNotFoundError } from "../task-relation/errors";

@@ -1,6 +1,6 @@
-import { HTTPException } from "../http-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "../effect/test";
+import { HTTPException } from "../http-exception";
 
 const state = vi.hoisted(() => {
   const holder = { current: {} as unknown };

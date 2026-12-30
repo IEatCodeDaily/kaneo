@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { HTTPException } from "../../http-exception";
 import * as v from "valibot";
 import { INITIATIVE_STATUSES } from "../../database/schema";
 import { refreshGitHubDelegationGrantEffect } from "../../github-delegation";
@@ -8,6 +7,7 @@ import {
   githubDelegationStatusWireEffect,
   initiateGitHubDelegationWireEffect,
 } from "../../github-delegation/controllers/wire";
+import { HTTPException } from "../../http-exception";
 import {
   detailEffect,
   resolveSlugEffect,

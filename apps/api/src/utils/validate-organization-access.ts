@@ -1,6 +1,6 @@
 import { and, eq, or } from "drizzle-orm";
-import { HTTPException } from "../http-exception";
 import db, { schema } from "../database";
+import { HTTPException } from "../http-exception";
 
 export async function validateOrganizationAccess(
   userId: string,

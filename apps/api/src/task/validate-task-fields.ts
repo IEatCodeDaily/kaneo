@@ -1,8 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../http-exception";
 import { columnTable } from "../database/schema";
 import { Database } from "../database/service";
+import { HTTPException } from "../http-exception";
 import { TaskValidationError } from "./errors";
 import {
   compareStatuses,

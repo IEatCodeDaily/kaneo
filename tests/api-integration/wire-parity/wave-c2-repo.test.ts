@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
+import { taskRepoItemLinkTable } from "../../../apps/api/src/database/schema";
 import {
   mockAnonymousSession,
   mockAuthenticatedSession,
@@ -10,7 +11,7 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave C2 wire parity (KFL-438): repo. The suite drives both
@@ -28,7 +29,9 @@ const json = (method: string, body?: unknown): RequestInit =>
         body: JSON.stringify(body),
       };
 
-const normalize = normalizeBody([
+// Replace only non-null string values of generated ids and timestamps;
+// null values stay null so nullable fields are never masked.
+const VOLATILE_FIELDS = [
   "id",
   "organizationId",
   "repoId",
@@ -41,7 +44,13 @@ const normalize = normalizeBody([
   "updatedAt",
   "lastSyncedAt",
   "syncBrokenAt",
-]);
+] as const;
+
+const normalize = (body: string) =>
+  body.replace(
+    new RegExp(`"(${VOLATILE_FIELDS.join("|")})":"[^"]+"`, "g"),
+    '"$1":"V"',
+  );
 
 async function enableRepos(organizationId: string, enabled = true) {
   await db
@@ -158,7 +167,7 @@ async function seedTask(boardId: string, columnId: string) {
 }
 
 async function request(
-  face: typeof honoFace,
+  face: typeof effectFace,
   path: string,
   init: RequestInit,
   status: number,
@@ -166,17 +175,34 @@ async function request(
   const response = await face(path, init);
   const text = await response.text();
   const label = `${init.method} ${path}`;
-  expect(response.headers.get("x-kaneo-face"), label).toBe(
-    face === effectFace ? "effect" : null,
-  );
+  expect(response.headers.get("x-kaneo-face"), label).toBe("effect");
   expect(response.status, `${label}: ${text}`).toBe(status);
+  if (
+    status === 200 ||
+    status === 202 ||
+    text.startsWith("{") ||
+    text.startsWith("[")
+  ) {
+    expect(response.headers.get("content-type"), label).toBe(
+      "application/json",
+    );
+  }
   return { status: response.status, headers: sortedHeaders(response), text };
 }
 
-async function compare(path: string, init: RequestInit, status: number) {
-  const hono = await request(honoFace, path, init, status);
+async function compare(
+  path: string,
+  init: RequestInit,
+  status: number,
+  expected?: string,
+) {
   const effect = await request(effectFace, path, init, status);
-  expect(effect, path).toEqual(hono);
+  if (expected !== undefined) {
+    expect(
+      normalize(effect.text),
+      `expected body for ${init.method} ${path}`,
+    ).toBe(expected);
+  }
   return effect.text;
 }
 
@@ -189,8 +215,9 @@ type Send = <T = unknown>(
 
 async function lifecycle(
   run: (send: Send, org: string, userId: string) => Promise<void>,
+  expected: { status: number; method: string; text: string }[],
 ) {
-  async function replay(face: typeof honoFace) {
+  async function replay(face: typeof effectFace) {
     const { user, org } = await seed();
     mockAuthenticatedSession(user);
     const responses: (Awaited<ReturnType<typeof request>> & {
@@ -224,9 +251,11 @@ async function lifecycle(
     await run(send, org, user.id);
     return responses;
   }
-  const hono = await replay(honoFace);
   const effect = await replay(effectFace);
-  expect(effect).toEqual(hono);
+  expect(
+    effect.map(({ status, method, text }) => ({ status, method, text })),
+    "effect transcript states every expected wire answer",
+  ).toEqual(expected);
 }
 
 const createBody = (organizationId: string) => ({
@@ -250,161 +279,494 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
   });
 
   it("creates, lists, reads, updates and deletes a gitea repository", async () => {
-    await lifecycle(async (send, org) => {
-      const repo = await send<{ id: string }>("POST", "", createBody(org));
-      const path = `/${repo.id}`;
-      expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
-        { id: repo.id, name: "wire-repo" },
-      ]);
-      expect(await send("GET", path)).toMatchObject({
-        id: repo.id,
-        config: {},
-      });
-      expect(
-        await send("PATCH", path, {
-          description: "Updated repository",
-          isActive: false,
-          config: { icon: "git" },
-        }),
-      ).toMatchObject({ description: "Updated repository", isActive: false });
-      await send("DELETE", path);
-      expect(await send("GET", `?organizationId=${org}`)).toEqual([]);
-      await send("GET", path, undefined, 404);
-    });
+    await lifecycle(
+      async (send, org) => {
+        const repo = await send<{ id: string }>("POST", "", createBody(org));
+        expect(
+          await db
+            .select()
+            .from(schema.repoTable)
+            .where(eq(schema.repoTable.id, repo.id)),
+        ).toMatchObject([
+          {
+            id: repo.id,
+            organizationId: org,
+            provider: "gitea",
+            owner: "octo",
+            name: "wire-repo",
+            slug: "wire-repo",
+            isActive: true,
+            lastSyncedAt: null,
+          },
+        ]);
+        const path = `/${repo.id}`;
+        expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
+          { id: repo.id, name: "wire-repo" },
+        ]);
+        expect(await send("GET", path)).toMatchObject({
+          id: repo.id,
+          config: {},
+        });
+        expect(
+          await send("PATCH", path, {
+            description: "Updated repository",
+            isActive: false,
+            config: { icon: "git" },
+          }),
+        ).toMatchObject({ description: "Updated repository", isActive: false });
+        expect(
+          await db
+            .select()
+            .from(schema.repoTable)
+            .where(eq(schema.repoTable.id, repo.id)),
+        ).toMatchObject([
+          {
+            id: repo.id,
+            description: "Updated repository",
+            isActive: false,
+            config: expect.objectContaining({ icon: "git" }),
+          },
+        ]);
+        await send("DELETE", path);
+        expect(
+          await db
+            .select()
+            .from(schema.repoTable)
+            .where(eq(schema.repoTable.id, repo.id)),
+        ).toEqual([]);
+        expect(await send("GET", `?organizationId=${org}`)).toEqual([]);
+        await send("GET", path, undefined, 404);
+      },
+      [
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false,"config":{},"isActive":true,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false,"config":{},"isActive":true,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V","openIssueCount":0,"openPullRequestCount":0}]',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false,"config":{},"isActive":true,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Updated repository","defaultBranch":"main","isPrivate":false,"config":{"icon":"git"},"isActive":false,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "DELETE",
+          text: '{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Updated repository","defaultBranch":"main","isPrivate":false,"config":{"icon":"git"},"isActive":false,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        { status: 200, method: "GET", text: "[]" },
+        { status: 404, method: "GET", text: "Repo not found" },
+      ],
+    );
   });
 
   it("reads mirrored items and replays task-link and synced-task mutations", async () => {
-    await lifecycle(async (send, org) => {
-      const repo = await send<{ id: string }>("POST", "", createBody(org));
-      await seedIssue(repo.id, 1);
-      await seedIssue(repo.id, 2);
-      await seedPullRequest(repo.id, 1);
-      const repoPath = `/${repo.id}`;
-      const { board, columns } = await createBoardFixture({
-        organizationId: org,
-        slug: "wire-board",
-      });
-      if (!board) throw new Error("Missing board fixture");
-      const task = await seedTask(board.id, columns.todo.id);
+    await lifecycle(
+      async (send, org) => {
+        const repo = await send<{ id: string }>("POST", "", createBody(org));
+        const issue1 = await seedIssue(repo.id, 1);
+        const issue2 = await seedIssue(repo.id, 2);
+        await seedPullRequest(repo.id, 1);
+        const repoPath = `/${repo.id}`;
+        const { board, columns } = await createBoardFixture({
+          organizationId: org,
+          slug: "wire-board",
+        });
+        if (!board) throw new Error("Missing board fixture");
+        const task = await seedTask(board.id, columns.todo.id);
 
-      expect(await send("GET", `${repoPath}/issues`)).toMatchObject({
-        data: [{ number: 2 }, { number: 1 }],
-        pagination: { total: 2 },
-      });
-      expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
-        number: 1,
-        taskLinks: [],
-      });
-      expect(await send("GET", `${repoPath}/pull-requests`)).toMatchObject({
-        data: [{ number: 1 }],
-      });
-      expect(await send("GET", `${repoPath}/pull-requests/1`)).toMatchObject({
-        number: 1,
-        taskLinks: [],
-      });
+        expect(await send("GET", `${repoPath}/issues`)).toMatchObject({
+          data: [{ number: 2 }, { number: 1 }],
+          pagination: { total: 2 },
+        });
+        expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
+          number: 1,
+          taskLinks: [],
+        });
+        expect(await send("GET", `${repoPath}/pull-requests`)).toMatchObject({
+          data: [{ number: 1 }],
+        });
+        expect(await send("GET", `${repoPath}/pull-requests/1`)).toMatchObject({
+          number: 1,
+          taskLinks: [],
+        });
 
-      await send("POST", `${repoPath}/issues/1/task-links`, {
-        taskId: task.id,
-      });
-      expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
-        taskLinks: [{ taskId: task.id, syncEnabled: false }],
-      });
-      await send("DELETE", `${repoPath}/issues/1/task-links/${task.id}`);
-      expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
-        taskLinks: [],
-      });
+        await send("POST", `${repoPath}/issues/1/task-links`, {
+          taskId: task.id,
+        });
+        expect(
+          await db
+            .select()
+            .from(taskRepoItemLinkTable)
+            .where(eq(taskRepoItemLinkTable.taskId, task.id)),
+        ).toMatchObject([
+          {
+            taskId: task.id,
+            repoIssueId: issue1.id,
+            repoPullRequestId: null,
+            syncEnabled: false,
+            syncBrokenAt: null,
+            syncBrokenReason: null,
+          },
+        ]);
+        expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
+          taskLinks: [{ taskId: task.id, syncEnabled: false }],
+        });
+        await send("DELETE", `${repoPath}/issues/1/task-links/${task.id}`);
+        expect(
+          await db
+            .select()
+            .from(taskRepoItemLinkTable)
+            .where(eq(taskRepoItemLinkTable.taskId, task.id)),
+        ).toEqual([]);
+        expect(await send("GET", `${repoPath}/issues/1`)).toMatchObject({
+          taskLinks: [],
+        });
 
-      const synced = await send<{ id: string }>(
-        "POST",
-        `${repoPath}/issues/2/synced-tasks`,
-        { boardId: board.id, columnId: columns.todo.id },
-      );
-      expect(await send("GET", `${repoPath}/issues/2`)).toMatchObject({
-        taskLinks: [{ taskId: synced.id, syncEnabled: true }],
-      });
-      await send(
-        "POST",
-        `${repoPath}/issues/2/synced-tasks/${synced.id}/retry`,
-        undefined,
-        400,
-      );
-      await send("DELETE", `${repoPath}/issues/2/synced-tasks/${synced.id}`);
-      expect(await send("GET", `${repoPath}/issues/2`)).toMatchObject({
-        taskLinks: [{ taskId: synced.id, syncEnabled: false }],
-      });
-    });
+        const synced = await send<{ id: string }>(
+          "POST",
+          `${repoPath}/issues/2/synced-tasks`,
+          { boardId: board.id, columnId: columns.todo.id },
+        );
+        expect(
+          await db
+            .select()
+            .from(schema.taskTable)
+            .where(eq(schema.taskTable.id, synced.id)),
+        ).toMatchObject([
+          {
+            id: synced.id,
+            boardId: board.id,
+            columnId: columns.todo.id,
+            title: "Mirrored issue 2",
+            description: "Issue body",
+            status: "to-do",
+            number: 2,
+          },
+        ]);
+        expect(
+          await db
+            .select()
+            .from(taskRepoItemLinkTable)
+            .where(eq(taskRepoItemLinkTable.taskId, synced.id)),
+        ).toMatchObject([
+          {
+            taskId: synced.id,
+            repoIssueId: issue2.id,
+            repoPullRequestId: null,
+            syncEnabled: true,
+          },
+        ]);
+        expect(await send("GET", `${repoPath}/issues/2`)).toMatchObject({
+          taskLinks: [{ taskId: synced.id, syncEnabled: true }],
+        });
+        await send(
+          "POST",
+          `${repoPath}/issues/2/synced-tasks/${synced.id}/retry`,
+          undefined,
+          400,
+        );
+        await send("DELETE", `${repoPath}/issues/2/synced-tasks/${synced.id}`);
+        expect(
+          await db
+            .select()
+            .from(taskRepoItemLinkTable)
+            .where(eq(taskRepoItemLinkTable.taskId, synced.id)),
+        ).toMatchObject([
+          {
+            taskId: synced.id,
+            repoIssueId: issue2.id,
+            syncEnabled: false,
+            syncBrokenAt: null,
+            syncBrokenReason: null,
+          },
+        ]);
+        expect(await send("GET", `${repoPath}/issues/2`)).toMatchObject({
+          taskLinks: [{ taskId: synced.id, syncEnabled: false }],
+        });
+      },
+      [
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false,"config":{},"isActive":true,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"data":[{"id":"V","repoId":"V","number":2,"externalId":"1002","title":"Mirrored issue 2","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/2","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V"},{"id":"V","repoId":"V","number":1,"externalId":"1001","title":"Mirrored issue 1","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/1","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V"}],"pagination":{"total":2,"page":1,"pageSize":50,"totalPages":1}}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","repoId":"V","number":1,"externalId":"1001","title":"Mirrored issue 1","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/1","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V","taskLinks":[]}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"data":[{"id":"V","repoId":"V","number":1,"externalId":"2001","title":"Mirrored pull request 1","body":"Pull request body","state":"open","isDraft":false,"authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","headBranch":"feature","baseBranch":"main","labels":[{"name":"review","color":"0000ff"}],"commentCount":3,"additions":null,"deletions":null,"changedFiles":null,"url":"https://gitea.example.com/octo/wire-repo/pulls/1","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","mergedAt":null,"closedAt":null,"createdAt":"V","updatedAt":"V"}],"pagination":{"total":1,"page":1,"pageSize":50,"totalPages":1}}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","repoId":"V","number":1,"externalId":"2001","title":"Mirrored pull request 1","body":"Pull request body","state":"open","isDraft":false,"authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","headBranch":"feature","baseBranch":"main","labels":[{"name":"review","color":"0000ff"}],"commentCount":3,"additions":null,"deletions":null,"changedFiles":null,"url":"https://gitea.example.com/octo/wire-repo/pulls/1","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","mergedAt":null,"closedAt":null,"createdAt":"V","updatedAt":"V","taskLinks":[]}',
+        },
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","taskId":"V","repoIssueId":"V","repoPullRequestId":null,"syncEnabled":false,"syncBrokenAt":null,"syncBrokenReason":null,"createdAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","repoId":"V","number":1,"externalId":"1001","title":"Mirrored issue 1","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/1","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V","taskLinks":[{"id":"V","taskId":"V","createdAt":"V","syncEnabled":false,"syncBrokenAt":null,"syncBrokenReason":null,"task":{"id":"V","title":"Wire linked task","status":"to-do","priority":"low","number":1,"boardId":"V"}}]}',
+        },
+        { status: 200, method: "DELETE", text: '{"id":"V"}' },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","repoId":"V","number":1,"externalId":"1001","title":"Mirrored issue 1","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/1","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V","taskLinks":[]}',
+        },
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","boardId":"V","position":2,"number":2,"userId":null,"teamId":null,"title":"Mirrored issue 2","description":"Issue body","descriptionHistory":[],"status":"to-do","columnId":"V","priority":"low","milestoneId":null,"archivedAt":null,"archivedBy":null,"deletedAt":null,"deletedBy":null,"startDate":null,"dueDate":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","repoId":"V","number":2,"externalId":"1002","title":"Mirrored issue 2","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/2","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V","taskLinks":[{"id":"V","taskId":"V","createdAt":"V","syncEnabled":true,"syncBrokenAt":null,"syncBrokenReason":null,"task":{"id":"V","title":"Mirrored issue 2","status":"to-do","priority":"low","number":2,"boardId":"V"}}]}',
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        { status: 200, method: "DELETE", text: '{"id":"V"}' },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","repoId":"V","number":2,"externalId":"1002","title":"Mirrored issue 2","body":"Issue body","state":"open","authorLogin":"octo","authorAvatarUrl":"https://avatars.example.com/octo.png","assigneeLogins":["octo"],"labels":[{"name":"bug","color":"ff0000"}],"commentCount":2,"url":"https://gitea.example.com/octo/wire-repo/issues/2","externalCreatedAt":"2025-01-01T00:00:00.000Z","externalUpdatedAt":"2025-01-01T00:00:00.000Z","closedAt":null,"createdAt":"V","updatedAt":"V","taskLinks":[{"id":"V","taskId":"V","createdAt":"V","syncEnabled":false,"syncBrokenAt":null,"syncBrokenReason":null,"task":{"id":"V","title":"Mirrored issue 2","status":"to-do","priority":"low","number":2,"boardId":"V"}}]}',
+        },
+      ],
+    );
   });
 
   it("covers local provider-gated read faces without external network calls", async () => {
-    await lifecycle(async (send, org) => {
-      const repo = await send<{ id: string }>("POST", "", createBody(org));
-      const path = `/${repo.id}`;
-      await seedIssue(repo.id, 1);
-      await seedPullRequest(repo.id, 1);
+    await lifecycle(
+      async (send, org) => {
+        const repo = await send<{ id: string }>("POST", "", createBody(org));
+        const path = `/${repo.id}`;
+        await seedIssue(repo.id, 1);
+        await seedPullRequest(repo.id, 1);
 
-      expect(await send("GET", `${path}/releases`)).toEqual([]);
-      expect(await send("GET", `${path}/packages`)).toEqual([]);
-      expect(await send("GET", `${path}/github-metadata`)).toEqual({
-        labels: [],
-        assignableUsers: [],
-        milestones: [],
-      });
+        expect(await send("GET", `${path}/releases`)).toEqual([]);
+        expect(await send("GET", `${path}/packages`)).toEqual([]);
+        expect(await send("GET", `${path}/github-metadata`)).toEqual({
+          labels: [],
+          assignableUsers: [],
+          milestones: [],
+        });
 
-      // The remaining provider-backed routes reject a Gitea repository before
-      // any network use. These are real wire faces, not provider mocks.
-      await send("GET", `${path}/contents`, undefined, 400);
-      await send("GET", `${path}/tree`, undefined, 400);
-      await send("GET", `${path}/pull-requests/1/files`, undefined, 400);
-      await send("GET", `${path}/pull-requests/1/commits`, undefined, 400);
-      await send("GET", `${path}/pull-requests/1/checks`, undefined, 400);
-      await send("GET", `${path}/pull-requests/1/reviews`, undefined, 400);
-      await send(
-        "POST",
-        `${path}/pull-requests/1/reviews`,
-        { event: "APPROVE" },
-        400,
-      );
-      await send(
-        "POST",
-        `${path}/pull-requests/1/review-comments/7/replies`,
-        { body: "Reply" },
-        400,
-      );
-      await send("GET", `${path}/milestones`, undefined, 400);
-      await send("POST", `${path}/milestones`, { title: "v1" }, 400);
-      await send("PATCH", `${path}/milestones/1`, {}, 400);
-      await send(
-        "POST",
-        `${path}/issues/1/close`,
-        { reason: "completed" },
-        400,
-      );
-      await send("POST", `${path}/issues/1/reopen`, undefined, 400);
-      await send(
-        "POST",
-        `${path}/issues/1/sub-issues`,
-        { subIssueNumber: 2 },
-        400,
-      );
-      await send("DELETE", `${path}/issues/1/sub-issues/2`, undefined, 400);
-      await send(
-        "POST",
-        `${path}/issues/1/duplicate`,
-        { canonicalNumber: 2 },
-        400,
-      );
-      await send("DELETE", `${path}/issues/1/duplicate`, undefined, 400);
-      await send("PATCH", `${path}/issues/1`, { title: "Updated" }, 400);
-      await send("POST", `${path}/issues/1/comments`, { body: "Comment" }, 400);
-      await send("PATCH", `${path}/pull-requests/1`, { title: "Updated" }, 400);
-      await send(
-        "POST",
-        `${path}/pull-requests/1/comments`,
-        { body: "Comment" },
-        400,
-      );
-      await send("POST", `${path}/pull-requests/1/merge`, {}, 400);
-    });
+        // The remaining provider-backed routes reject a Gitea repository before
+        // any network use. These are real wire faces, not provider mocks.
+        await send("GET", `${path}/contents`, undefined, 400);
+        await send("GET", `${path}/tree`, undefined, 400);
+        await send("GET", `${path}/pull-requests/1/files`, undefined, 400);
+        await send("GET", `${path}/pull-requests/1/commits`, undefined, 400);
+        await send("GET", `${path}/pull-requests/1/checks`, undefined, 400);
+        await send("GET", `${path}/pull-requests/1/reviews`, undefined, 400);
+        await send(
+          "POST",
+          `${path}/pull-requests/1/reviews`,
+          { event: "APPROVE" },
+          400,
+        );
+        await send(
+          "POST",
+          `${path}/pull-requests/1/review-comments/7/replies`,
+          { body: "Reply" },
+          400,
+        );
+        await send("GET", `${path}/milestones`, undefined, 400);
+        await send("POST", `${path}/milestones`, { title: "v1" }, 400);
+        await send("PATCH", `${path}/milestones/1`, {}, 400);
+        await send(
+          "POST",
+          `${path}/issues/1/close`,
+          { reason: "completed" },
+          400,
+        );
+        await send("POST", `${path}/issues/1/reopen`, undefined, 400);
+        await send(
+          "POST",
+          `${path}/issues/1/sub-issues`,
+          { subIssueNumber: 2 },
+          400,
+        );
+        await send("DELETE", `${path}/issues/1/sub-issues/2`, undefined, 400);
+        await send(
+          "POST",
+          `${path}/issues/1/duplicate`,
+          { canonicalNumber: 2 },
+          400,
+        );
+        await send("DELETE", `${path}/issues/1/duplicate`, undefined, 400);
+        await send("PATCH", `${path}/issues/1`, { title: "Updated" }, 400);
+        await send(
+          "POST",
+          `${path}/issues/1/comments`,
+          { body: "Comment" },
+          400,
+        );
+        await send(
+          "PATCH",
+          `${path}/pull-requests/1`,
+          { title: "Updated" },
+          400,
+        );
+        await send(
+          "POST",
+          `${path}/pull-requests/1/comments`,
+          { body: "Comment" },
+          400,
+        );
+        await send("POST", `${path}/pull-requests/1/merge`, {}, 400);
+      },
+      [
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","slug":"wire-repo","externalId":null,"url":"https://gitea.example.com/octo/wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false,"config":{},"isActive":true,"orgPrivilege":null,"lastSyncedAt":null,"createdAt":"V","updatedAt":"V"}',
+        },
+        { status: 200, method: "GET", text: "[]" },
+        { status: 200, method: "GET", text: "[]" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"labels":[],"assignableUsers":[],"milestones":[]}',
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "GET",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "PATCH",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "DELETE",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "DELETE",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "PATCH",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "PATCH",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+        {
+          status: 400,
+          method: "POST",
+          text: "GitHub mutations are only supported for GitHub repos",
+        },
+      ],
+    );
   });
 
   it("preserves feature-gate, validation, and permission ordering", async () => {
@@ -413,7 +775,12 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
     expect(
       await compare(`/api/repo?organizationId=${org}`, json("GET"), 200),
     ).toBe("[]");
-    await compare("/api/repo", json("POST", createBody(org)), 404);
+    await compare(
+      "/api/repo",
+      json("POST", createBody(org)),
+      404,
+      "Repos is not enabled for this organization",
+    );
     const repo = await seedRepo(org);
     expect(await compare(`/api/repo/${repo.id}`, json("GET"), 404)).toBe(
       "Repos is not enabled for this organization",
@@ -428,8 +795,18 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
     // The feature gate sits before permission middleware: even a viewer sees
     // the non-leaking disabled face rather than a permission failure.
     mockAuthenticatedSession(viewerUser);
-    await compare("/api/repo", json("POST", createBody(org)), 404);
-    await compare(`/api/repo/${repo.id}`, json("PATCH", {}), 404);
+    await compare(
+      "/api/repo",
+      json("POST", createBody(org)),
+      404,
+      "Repos is not enabled for this organization",
+    );
+    await compare(
+      `/api/repo/${repo.id}`,
+      json("PATCH", {}),
+      404,
+      "Repos is not enabled for this organization",
+    );
 
     mockAuthenticatedSession(user);
     await enableRepos(org);
@@ -437,11 +814,17 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
     expect(await compare("/api/repo", malformed, 400)).toBe(
       "Malformed JSON in request body",
     );
-    await compare("/api/repo", json("POST", { organizationId: org }), 400);
+    await compare(
+      "/api/repo",
+      json("POST", { organizationId: org }),
+      400,
+      '{"data":{"organizationId":"V"},"error":[{"kind":"schema","type":"object","expected":"\\"provider\\"","received":"undefined","message":"Invalid key: Expected \\"provider\\" but received undefined","path":[{"type":"object","origin":"key","input":{"organizationId":"V"},"key":"provider"}]},{"kind":"schema","type":"object","expected":"\\"owner\\"","received":"undefined","message":"Invalid key: Expected \\"owner\\" but received undefined","path":[{"type":"object","origin":"key","input":{"organizationId":"V"},"key":"owner"}]},{"kind":"schema","type":"object","expected":"\\"name\\"","received":"undefined","message":"Invalid key: Expected \\"name\\" but received undefined","path":[{"type":"object","origin":"key","input":{"organizationId":"V"},"key":"name"}]}],"success":false}',
+    );
     await compare(
       `/api/repo/${repo.id}`,
       json("PATCH", { isActive: "yes" }),
       400,
+      '{"data":{"isActive":"yes"},"error":[{"kind":"schema","type":"boolean","input":"yes","expected":"boolean","received":"\\"yes\\"","message":"Invalid type: Expected boolean but received \\"yes\\"","path":[{"type":"object","origin":"value","input":{"isActive":"yes"},"key":"isActive","value":"yes"}]}],"success":false}',
     );
     expect(await compare("/api/repo/missing-repo", json("GET"), 404)).toBe(
       "Repo not found",
@@ -461,29 +844,105 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
     const repo = await seedRepo(org);
     mockAuthenticatedSession(user);
     const path = `/${repo.id}`;
-    const invalid: [string, string, unknown?][] = [
-      ["POST", "", { ...createBody(org), provider: "gitea", url: undefined }],
-      ["PATCH", `/${repo.id}`, { config: { icon: 4 } }],
-      ["POST", `${path}/pull-requests/1/reviews`, { event: "LGTM" }],
+    const invalid: [string, string, unknown?, string?][] = [
+      [
+        "POST",
+        "",
+        {
+          ...createBody(org),
+          provider: "gitea",
+          url: undefined,
+          config: undefined,
+        },
+        '{"data":{"organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false},"error":[{"kind":"validation","type":"check","input":{"organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false},"expected":null,"received":"Object","message":"url is required for Gitea and Forgejo repositories","path":[{"type":"unknown","origin":"value","input":{"organizationId":"V","provider":"gitea","owner":"octo","name":"wire-repo","description":"Wire parity repository","defaultBranch":"main","isPrivate":false},"key":"url"}]}],"success":false}',
+      ],
+      [
+        "PATCH",
+        `/${repo.id}`,
+        { config: { icon: 4 } },
+        '{"data":{"config":{"icon":4}},"error":[{"kind":"schema","type":"string","input":4,"expected":"string","received":"4","message":"Invalid type: Expected string but received 4","path":[{"type":"object","origin":"value","input":{"config":{"icon":4}},"key":"config","value":{"icon":4}},{"type":"object","origin":"value","input":{"icon":4},"key":"icon","value":4}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/pull-requests/1/reviews`,
+        { event: "LGTM" },
+        '{"data":{"event":"LGTM"},"error":[{"kind":"schema","type":"picklist","input":"LGTM","expected":"(\\"APPROVE\\" | \\"REQUEST_CHANGES\\" | \\"COMMENT\\")","received":"\\"LGTM\\"","message":"Invalid type: Expected (\\"APPROVE\\" | \\"REQUEST_CHANGES\\" | \\"COMMENT\\") but received \\"LGTM\\"","path":[{"type":"object","origin":"value","input":{"event":"LGTM"},"key":"event","value":"LGTM"}]}],"success":false}',
+      ],
       [
         "POST",
         `${path}/pull-requests/1/review-comments/7/replies`,
         { body: "" },
+        '{"data":{"body":""},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"body":""},"key":"body","value":""}]}],"success":false}',
       ],
-      ["POST", `${path}/issues/1/task-links`, {}],
-      ["PUT", `${path}/media-upload`, { filename: "x" }],
-      ["POST", `${path}/synced-issues`, {}],
-      ["POST", `${path}/issues/1/synced-tasks`, {}],
-      ["POST", `${path}/milestones`, { title: "" }],
-      ["POST", `${path}/issues/1/close`, { reason: "done" }],
-      ["POST", `${path}/issues/1/sub-issues`, { subIssueNumber: 0 }],
-      ["POST", `${path}/issues/1/duplicate`, { canonicalNumber: 0 }],
-      ["PATCH", `${path}/issues/1`, { state: "merged" }],
-      ["POST", `${path}/issues/1/comments`, { body: "" }],
-      ["POST", `${path}/pull-requests/1/merge`, { method: "fast-forward" }],
+      [
+        "POST",
+        `${path}/issues/1/task-links`,
+        {},
+        '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"taskId\\"","received":"undefined","message":"Invalid key: Expected \\"taskId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"taskId"}]}],"success":false}',
+      ],
+      [
+        "PUT",
+        `${path}/media-upload`,
+        { filename: "x" },
+        '{"data":{"filename":"x"},"error":[{"kind":"schema","type":"object","expected":"\\"contentType\\"","received":"undefined","message":"Invalid key: Expected \\"contentType\\" but received undefined","path":[{"type":"object","origin":"key","input":{"filename":"x"},"key":"contentType"}]},{"kind":"schema","type":"object","expected":"\\"size\\"","received":"undefined","message":"Invalid key: Expected \\"size\\" but received undefined","path":[{"type":"object","origin":"key","input":{"filename":"x"},"key":"size"}]},{"kind":"schema","type":"object","expected":"\\"surface\\"","received":"undefined","message":"Invalid key: Expected \\"surface\\" but received undefined","path":[{"type":"object","origin":"key","input":{"filename":"x"},"key":"surface"}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/synced-issues`,
+        {},
+        '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"taskId\\"","received":"undefined","message":"Invalid key: Expected \\"taskId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"taskId"}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/issues/1/synced-tasks`,
+        {},
+        '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"boardId\\"","received":"undefined","message":"Invalid key: Expected \\"boardId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"boardId"}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/milestones`,
+        { title: "" },
+        '{"data":{"title":""},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"title":""},"key":"title","value":""}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/issues/1/close`,
+        { reason: "done" },
+        '{"data":{"reason":"done"},"error":[{"kind":"schema","type":"picklist","input":"done","expected":"(\\"completed\\" | \\"not_planned\\")","received":"\\"done\\"","message":"Invalid type: Expected (\\"completed\\" | \\"not_planned\\") but received \\"done\\"","path":[{"type":"object","origin":"value","input":{"reason":"done"},"key":"reason","value":"done"}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/issues/1/sub-issues`,
+        { subIssueNumber: 0 },
+        '{"data":{"subIssueNumber":0},"error":[{"kind":"validation","type":"min_value","input":0,"expected":">=1","received":"0","message":"Invalid value: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"subIssueNumber":0},"key":"subIssueNumber","value":0}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/issues/1/duplicate`,
+        { canonicalNumber: 0 },
+        '{"data":{"canonicalNumber":0},"error":[{"kind":"validation","type":"min_value","input":0,"expected":">=1","received":"0","message":"Invalid value: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"canonicalNumber":0},"key":"canonicalNumber","value":0}]}],"success":false}',
+      ],
+      [
+        "PATCH",
+        `${path}/issues/1`,
+        { state: "merged" },
+        '{"data":{"state":"merged"},"error":[{"kind":"schema","type":"picklist","input":"merged","expected":"(\\"open\\" | \\"closed\\")","received":"\\"merged\\"","message":"Invalid type: Expected (\\"open\\" | \\"closed\\") but received \\"merged\\"","path":[{"type":"object","origin":"value","input":{"state":"merged"},"key":"state","value":"merged"}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/issues/1/comments`,
+        { body: "" },
+        '{"data":{"body":""},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"body":""},"key":"body","value":""}]}],"success":false}',
+      ],
+      [
+        "POST",
+        `${path}/pull-requests/1/merge`,
+        { method: "fast-forward" },
+        '{"data":{"method":"fast-forward"},"error":[{"kind":"schema","type":"picklist","input":"fast-forward","expected":"(\\"merge\\" | \\"squash\\" | \\"rebase\\")","received":"\\"fast-forward\\"","message":"Invalid type: Expected (\\"merge\\" | \\"squash\\" | \\"rebase\\") but received \\"fast-forward\\"","path":[{"type":"object","origin":"value","input":{"method":"fast-forward"},"key":"method","value":"fast-forward"}]}],"success":false}',
+      ],
     ];
-    for (const [method, suffix, body] of invalid) {
-      await compare(`/api/repo${suffix}`, json(method, body), 400);
+    for (const [method, suffix, body, expected] of invalid) {
+      await compare(`/api/repo${suffix}`, json(method, body), 400, expected);
     }
   });
 
@@ -496,21 +955,29 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
       `/api/repo/${repo.id}/pull-requests/abc/files`,
       json("GET"),
       400,
+      '{"data":{"id":"V","number":"abc"},"error":[{"kind":"validation","type":"integer","input":null,"expected":null,"received":"NaN","message":"Invalid integer: Received NaN","path":[{"type":"object","origin":"value","input":{"id":"V","number":"abc"},"key":"number","value":"abc"}]},{"kind":"validation","type":"min_value","input":null,"expected":">=1","received":"NaN","message":"Invalid value: Expected >=1 but received NaN","requirement":1,"path":[{"type":"object","origin":"value","input":{"id":"V","number":"abc"},"key":"number","value":"abc"}]}],"success":false}',
     );
     await compare(
       `/api/repo/${repo.id}/issues/0/close`,
       json("POST", { reason: "completed" }),
       400,
+      '{"data":{"id":"V","number":"0"},"error":[{"kind":"validation","type":"min_value","input":0,"expected":">=1","received":"0","message":"Invalid value: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"id":"V","number":"0"},"key":"number","value":"0"}]}],"success":false}',
     );
     await compare(
       `/api/repo/${repo.id}/issues/abc/synced-tasks`,
       json("POST", { boardId: "board" }),
       400,
+      '{"data":{"id":"V","number":"abc"},"error":[{"kind":"validation","type":"integer","input":null,"expected":null,"received":"NaN","message":"Invalid integer: Received NaN","path":[{"type":"object","origin":"value","input":{"id":"V","number":"abc"},"key":"number","value":"abc"}]},{"kind":"validation","type":"min_value","input":null,"expected":">=1","received":"NaN","message":"Invalid value: Expected >=1 but received NaN","requirement":1,"path":[{"type":"object","origin":"value","input":{"id":"V","number":"abc"},"key":"number","value":"abc"}]}],"success":false}',
     );
     // The detail validators only transform Number(...) without integer/min
-    // constraints, so the hono face reaches the mirrored-row lookup with NaN;
+    // constraints, so the request reaches the mirrored-row lookup with NaN;
     // Postgres rejects that comparison before a row lookup can answer 404.
-    await compare(`/api/repo/${repo.id}/issues/abc`, json("GET"), 500);
+    await compare(
+      `/api/repo/${repo.id}/issues/abc`,
+      json("GET"),
+      500,
+      "Database error",
+    );
   });
 
   it("returns 401 anonymous and 403 outsider for every declared method/path", async () => {
@@ -583,29 +1050,32 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
     expect(cases).toHaveLength(45);
     for (const [method, suffix, body] of cases) {
       mockAnonymousSession();
-      await compare(`/api/repo${suffix}`, json(method, body), 401);
+      await compare(
+        `/api/repo${suffix}`,
+        json(method, body),
+        401,
+        "Unauthorized",
+      );
       mockAuthenticatedSession(outsider.user);
-      await compare(`/api/repo${suffix}`, json(method, body), 403);
+      await compare(
+        `/api/repo${suffix}`,
+        json(method, body),
+        403,
+        "You don't have access to this organization",
+      );
     }
   });
-  it("sync answers 202 with started:true for ?background=true on both faces", async () => {
+  it("sync answers 202 with started:true for ?background=true", async () => {
     const seeded = await seed();
     const repo = await seedRepo(seeded.org);
     mockAuthenticatedSession(seeded.user);
     const path = `/api/repo/${repo.id}/sync?background=true`;
-    const hono = await honoFace(path, { method: "POST" });
     const effect = await effectFace(path, { method: "POST" });
-    const honoText = await hono.text();
     const effectText = await effect.text();
-    expect(hono.status).toBe(202);
     expect(effect.status).toBe(202);
     expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effect.headers.get("content-type")).toBe("application/json");
     expect(JSON.parse(effectText)).toEqual({ started: true });
-    expect(effectText).toBe(honoText);
-    // The plain (non-background) 200 branch is provider-bound and runs the
-    // SAME syncRepoEffect on both faces, so its body parity is covered by
-    // construction; the 202-vs-200 status choice is the face divergence
-    // this case pins.
   });
 
   it("media-upload finalize 400s identically on a key outside the repo context", async () => {
@@ -621,7 +1091,7 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
       surface: "description",
     });
     // The 400 branch needs storage configured (the config check runs before
-    // the key check); env() reads process.env live, so both faces see it.
+    // the key check); env() reads process.env live, so the test sees it.
     const prev = {
       endpoint: process.env.S3_ENDPOINT,
       bucket: process.env.S3_BUCKET,
@@ -629,25 +1099,18 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
     process.env.S3_ENDPOINT = "http://127.0.0.1:9";
     process.env.S3_BUCKET = "wire-parity";
     try {
-      const hono = await honoFace(path, {
-        method: "POST",
-        body,
-        headers: { "content-type": "application/json" },
-      });
       const effect = await effectFace(path, {
         method: "POST",
         body,
         headers: { "content-type": "application/json" },
       });
-      const honoText = await hono.text();
       const effectText = await effect.text();
-      expect(hono.status).toBe(400);
       expect(effect.status).toBe(400);
       expect(effect.headers.get("x-kaneo-face")).toBe("effect");
+      expect(effect.headers.get("content-type")).toBe("application/json");
       expect(JSON.parse(effectText)).toEqual({
         message: "Upload key does not match repo context",
       });
-      expect(effectText).toBe(honoText);
     } finally {
       if (prev.endpoint === undefined) delete process.env.S3_ENDPOINT;
       else process.env.S3_ENDPOINT = prev.endpoint;

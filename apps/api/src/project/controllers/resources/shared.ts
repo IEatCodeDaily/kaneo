@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../../../http-exception";
 import {
   boardTable,
   dataTableTable,
@@ -10,6 +9,7 @@ import {
   repoTable,
 } from "../../../database/schema";
 import { Database } from "../../../database/service";
+import { HTTPException } from "../../../http-exception";
 import { requireResourcePrivilege } from "../../../resource-access";
 import { ProjectNotFoundError } from "../../errors";
 import type { ProjectResourceType } from "../../project-resource-projection";

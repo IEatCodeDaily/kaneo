@@ -16,7 +16,7 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace, sortedHeaders } from "./harness";
 
 const getGithubApp = vi.hoisted(() => vi.fn());
 vi.mock(
@@ -90,21 +90,29 @@ const json = (method: string, body?: unknown): RequestInit =>
       };
 
 async function request(
-  face: typeof honoFace,
+  face: typeof effectFace,
   path: string,
   init: RequestInit,
   status: number,
 ) {
   const response = await face(path, init);
-  const label = `${face === effectFace ? "effect" : "hono"} ${init.method} ${path}`;
-  expect(response.headers.get("x-kaneo-face"), label).toBe(
-    face === effectFace ? "effect" : null,
-  );
+  const label = `${init.method} ${path}`;
+  expect(response.headers.get("x-kaneo-face"), label).toBe("effect");
   const text = await response.text();
   expect(
     response.status,
     `${label}: body=${JSON.stringify(text.slice(0, 300))} headers=${sortedHeaders(response)}`,
   ).toBe(status);
+  if (
+    status === 200 ||
+    status === 501 ||
+    text.startsWith("{") ||
+    text.startsWith("[")
+  ) {
+    expect(response.headers.get("content-type"), label).toBe(
+      "application/json",
+    );
+  }
   return { text, headers: sortedHeaders(response) };
 }
 
@@ -112,17 +120,23 @@ async function compare(
   path: string,
   status: number,
   init: RequestInit = { method: "GET" },
+  expected?: string,
 ) {
-  const hono = await request(honoFace, path, init, status);
   const effect = await request(effectFace, path, init, status);
-  expect(effect, `${init.method} ${path}`).toEqual(hono);
+  if (expected !== undefined) {
+    expect(effect.text, `expected body for ${init.method} ${path}`).toBe(
+      expected,
+    );
+  }
   return effect;
 }
 
 // Run each lifecycle from the same initial state. Keep the real ids for
-// assertions and replace only those exact values in the wire transcript.
-const timestamps = normalizeBody(["createdAt", "updatedAt"]);
-function transcript(face: typeof honoFace) {
+// assertions and replace only those exact values and non-null timestamps in
+// the wire transcript so null timestamps are never masked.
+const normalizeTimestamps = (body: string) =>
+  body.replace(/"(createdAt|updatedAt)":"[^"]+"/g, '"$1":"V"');
+function transcript(face: typeof effectFace) {
   const responses: Awaited<ReturnType<typeof request>>[] = [];
   return {
     async send(method: string, path: string, body?: unknown) {
@@ -134,7 +148,9 @@ function transcript(face: typeof honoFace) {
       expect(id).toBeTruthy();
       return responses.map(({ headers, text }) => ({
         headers,
-        text: timestamps(text.replaceAll(JSON.stringify(id), '"generated"')),
+        text: normalizeTimestamps(
+          text.replaceAll(JSON.stringify(id), '"generated"'),
+        ),
       }));
     },
   };
@@ -174,7 +190,7 @@ describe("wave C4 wire parity", () => {
     ];
     mockAnonymousSession();
     for (const [method, path, body] of calls)
-      await compare(path, 401, json(method, body));
+      await compare(path, 401, json(method, body), "Unauthorized");
     mockAuthenticatedSession(user);
     for (const [method, path, body] of scoped) {
       expect((await compare(path, 403, json(method, body))).text).toBe(
@@ -186,19 +202,42 @@ describe("wave C4 wire parity", () => {
   it("validates JSON before membership and queries before access", async () => {
     const { user } = await createOrganizationMember();
     mockAuthenticatedSession(user);
-    const invalid: Call[] = [
-      ["POST", inbox, { message: "missing type" }],
-      ["PUT", preferences, { dueDateReminderLeadTimeMinutes: 4 }],
+    const invalid: [
+      method: string,
+      path: string,
+      body: unknown,
+      expected: string,
+    ][] = [
+      [
+        "POST",
+        inbox,
+        { message: "missing type" },
+        '{"data":{"message":"missing type"},"error":[{"kind":"schema","type":"object","expected":"\\"type\\"","received":"undefined","message":"Invalid key: Expected \\"type\\" but received undefined","path":[{"type":"object","origin":"key","input":{"message":"missing type"},"key":"type"}]}],"success":false}',
+      ],
+      [
+        "PUT",
+        preferences,
+        { dueDateReminderLeadTimeMinutes: 4 },
+        '{"data":{"dueDateReminderLeadTimeMinutes":4},"error":[{"kind":"validation","type":"min_value","input":4,"expected":">=5","received":"4","message":"Invalid value: Expected >=5 but received 4","requirement":5,"path":[{"type":"object","origin":"value","input":{"dueDateReminderLeadTimeMinutes":4},"key":"dueDateReminderLeadTimeMinutes","value":4}]}],"success":false}',
+      ],
       [
         "PUT",
         `${preferences}/organizations/other`,
         { ...rule, boardMode: "none" },
+        '{"data":{"isActive":true,"emailEnabled":true,"ntfyEnabled":false,"gotifyEnabled":false,"webhookEnabled":false,"boardMode":"none"},"error":[{"kind":"schema","type":"picklist","input":"none","expected":"(\\"all\\" | \\"selected\\")","received":"\\"none\\"","message":"Invalid type: Expected (\\"all\\" | \\"selected\\") but received \\"none\\"","path":[{"type":"object","origin":"value","input":{"isActive":true,"emailEnabled":true,"ntfyEnabled":false,"gotifyEnabled":false,"webhookEnabled":false,"boardMode":"none"},"key":"boardMode","value":"none"}]}],"success":false}',
       ],
-      ["POST", github, { organizationId: "other", installationId: "42" }],
+      [
+        "POST",
+        github,
+        { organizationId: "other", installationId: "42" },
+        '{"data":{"organizationId":"other","installationId":"42"},"error":[{"kind":"schema","type":"number","input":"42","expected":"number","received":"\\"42\\"","message":"Invalid type: Expected number but received \\"42\\"","path":[{"type":"object","origin":"value","input":{"organizationId":"other","installationId":"42"},"key":"installationId","value":"42"}]}],"success":false}',
+      ],
     ];
-    for (const [method, path, body] of invalid) {
+    for (const [method, path, body, expected] of invalid) {
       const init = json(method, body);
-      expect(JSON.parse((await compare(path, 400, init)).text)).toMatchObject({
+      expect(
+        JSON.parse((await compare(path, 400, init, expected)).text),
+      ).toMatchObject({
         success: false,
       });
       expect((await compare(path, 400, { ...init, body: "{" })).text).toBe(
@@ -207,10 +246,20 @@ describe("wave C4 wire parity", () => {
     }
     for (const [method, path] of organizationRoutes("other")) {
       if (!path.startsWith(github) || method === "POST") continue;
-      await compare(path.split("?")[0] ?? "", 400, { method });
-      const duplicate = await compare(`${path}&organizationId=second`, 400, {
-        method,
-      });
+      await compare(
+        path.split("?")[0] ?? "",
+        400,
+        { method },
+        '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"organizationId\\"","received":"undefined","message":"Invalid key: Expected \\"organizationId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"organizationId"}]}],"success":false}',
+      );
+      const duplicate = await compare(
+        `${path}&organizationId=second`,
+        400,
+        {
+          method,
+        },
+        '{"data":{"organizationId":["other","second"]},"error":[{"kind":"schema","type":"string","input":["other","second"],"expected":"string","received":"Array","message":"Invalid type: Expected string but received Array","path":[{"type":"object","origin":"value","input":{"organizationId":["other","second"]},"key":"organizationId","value":["other","second"]}]}],"success":false}',
+      );
       expect(JSON.parse(duplicate.text).data.organizationId).toEqual([
         "other",
         "second",
@@ -241,9 +290,9 @@ describe("wave C4 wire parity", () => {
           (await compare(`${inbox}/${id}/${action}`, 404, json("PATCH"))).text,
         ).toBe("Notification not found");
       }
-      await compare(`${inbox}/${id}`, 200, json("DELETE"));
+      await compare(`${inbox}/${id}`, 200, json("DELETE"), '{"success":true}');
     }
-    async function lifecycle(face: typeof honoFace) {
+    async function lifecycle(face: typeof effectFace) {
       const { send, finish } = transcript(face);
       const item = await send("POST", inbox, notification);
       expect(item).toMatchObject({
@@ -255,6 +304,21 @@ describe("wave C4 wire parity", () => {
         isRead: false,
       });
       const id: string = item.id;
+      expect(
+        await db.select().from(table).where(eq(table.id, id)),
+      ).toMatchObject([
+        {
+          id,
+          userId: user.id,
+          title: notification.title,
+          content: notification.message,
+          type: notification.type,
+          eventData: notification.eventData,
+          isRead: false,
+          resourceId: "item",
+          resourceType: "task",
+        },
+      ]);
       const path = `${inbox}/${id}`;
       expect(await send("GET", inbox)).toMatchObject([{ id }, { id: "flag" }]);
       expect(await send("GET", `${inbox}/unread-count`)).toEqual({ count: 1 });
@@ -262,13 +326,37 @@ describe("wave C4 wire parity", () => {
         id,
         isRead: true,
       });
+      expect(
+        await db
+          .select({ id: table.id, isRead: table.isRead })
+          .from(table)
+          .where(eq(table.id, id)),
+      ).toEqual([{ id, isRead: true }]);
       expect(await send("PATCH", `${path}/unread`)).toMatchObject({
         id,
         isRead: false,
       });
+      expect(
+        await db
+          .select({ id: table.id, isRead: table.isRead })
+          .from(table)
+          .where(eq(table.id, id)),
+      ).toEqual([{ id, isRead: false }]);
       expect(await send("PATCH", `${inbox}/read-all`)).toEqual({
         success: true,
       });
+      expect(
+        await db
+          .select({ id: table.id, isRead: table.isRead })
+          .from(table)
+          .where(eq(table.id, id)),
+      ).toEqual([{ id, isRead: true }]);
+      expect(
+        await db
+          .select({ id: table.id, isRead: table.isRead })
+          .from(table)
+          .where(eq(table.id, "flag")),
+      ).toEqual([{ id: "flag", isRead: false }]);
       expect(await send("GET", `${inbox}/unread-count`)).toEqual({ count: 0 });
       expect(await send("GET", inbox)).toMatchObject([
         { id, isRead: true },
@@ -276,6 +364,7 @@ describe("wave C4 wire parity", () => {
       ]);
       const offset = shapeHead();
       expect(await send("DELETE", path)).toEqual({ success: true });
+      expect(await db.select().from(table).where(eq(table.id, id))).toEqual([]);
       const delta = await compare(
         `${inbox}/shape?offset=${offset}&handle=${notificationShapeHandle()}`,
         200,
@@ -299,8 +388,38 @@ describe("wave C4 wire parity", () => {
       ]);
       return finish(id);
     }
-    const hono = await lifecycle(honoFace);
-    expect(await lifecycle(effectFace)).toEqual(hono);
+    const enrichedEventData = JSON.stringify({
+      source: "wire",
+      boardId: board.id,
+      boardName: board.name,
+      boardSlug: board.slug,
+      taskNumber: 1,
+      taskTitle: "Wire ticket",
+      organizationId: organization.id,
+      taskStatus: "to-do",
+      taskStatusName: "to-do",
+      taskStatusIcon: null,
+      taskStatusIsFinal: false,
+      flagTypeName: null,
+      flagTypeColor: null,
+    });
+    const effect = await lifecycle(effectFace);
+    expect(
+      effect.map((entry) => entry.text),
+      "effect transcript states every expected wire answer",
+    ).toEqual([
+      `{"id":"generated","userId":"${user.id}","title":"Inbox","content":"Wire message","type":"info","eventData":{"source":"wire"},"isRead":false,"resourceId":"item","resourceType":"task","createdAt":"V","updatedAt":"V"}`,
+      `[{"id":"generated","userId":"${user.id}","title":"Inbox","content":"Wire message","type":"info","eventData":${enrichedEventData},"isRead":false,"resourceId":"item","resourceType":"task","createdAt":"V","updatedAt":"V"},{"id":"flag","userId":"${user.id}","title":null,"content":null,"type":"task_flag_raised","eventData":null,"isRead":false,"resourceId":null,"resourceType":null,"createdAt":"V","updatedAt":"V"}]`,
+      `{"count":1}`,
+      `{"id":"generated","userId":"${user.id}","title":"Inbox","content":"Wire message","type":"info","eventData":{"source":"wire"},"isRead":true,"resourceId":"item","resourceType":"task","createdAt":"V","updatedAt":"V"}`,
+      `{"id":"generated","userId":"${user.id}","title":"Inbox","content":"Wire message","type":"info","eventData":{"source":"wire"},"isRead":false,"resourceId":"item","resourceType":"task","createdAt":"V","updatedAt":"V"}`,
+      `{"success":true}`,
+      `{"count":0}`,
+      `[{"id":"generated","userId":"${user.id}","title":"Inbox","content":"Wire message","type":"info","eventData":${enrichedEventData},"isRead":true,"resourceId":"item","resourceType":"task","createdAt":"V","updatedAt":"V"},{"id":"flag","userId":"${user.id}","title":null,"content":null,"type":"task_flag_raised","eventData":null,"isRead":false,"resourceId":null,"resourceType":null,"createdAt":"V","updatedAt":"V"}]`,
+      `{"success":true}`,
+      `[{"id":"flag","userId":"${user.id}","title":null,"content":null,"type":"task_flag_raised","eventData":null,"isRead":false,"resourceId":null,"resourceType":null,"createdAt":"V","updatedAt":"V"}]`,
+      `{"success":true}`,
+    ]);
   });
 
   it("preserves Electric snapshot, cursor, handle precedence, refetch and multi-instance refusal", async () => {
@@ -311,10 +430,29 @@ describe("wave C4 wire parity", () => {
       .values({ id: "snapshot", userId: user.id });
     const path = `${inbox}/shape`;
     const snapshot = await compare(path, 200);
-    expect(JSON.parse(snapshot.text)).toMatchObject([
-      { key: "snapshot", headers: { operation: "insert" } },
+    expect(JSON.parse(snapshot.text)).toEqual([
+      {
+        key: "snapshot",
+        value: {
+          id: "snapshot",
+          userId: user.id,
+          title: null,
+          content: null,
+          type: "info",
+          eventData: null,
+          isRead: false,
+          resourceId: null,
+          resourceType: null,
+          createdAt: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+        headers: { operation: "insert" },
+      },
       { headers: { control: "up-to-date" } },
     ]);
+    expect(snapshot.headers).toContain(
+      `electric-handle: ${notificationShapeHandle()}`,
+    );
     expect(snapshot.headers).toContain(`electric-offset: ${shapeHead()}`);
     expect(snapshot.headers).toContain(`electric-cursor: ${shapeHead()}`);
     expect(snapshot.headers).toContain("electric-schema:");
@@ -327,17 +465,33 @@ describe("wave C4 wire parity", () => {
     expect(JSON.parse(reset.text)).toEqual([
       { headers: { control: "must-refetch" } },
     ]);
-    await compare(`${path}?offset=${shapeHead()}`, 409);
-    await compare(`${path}?offset=${shapeHead()}`, 200, {
-      headers: { "electric-handle": notificationShapeHandle() },
-    });
+    await compare(
+      `${path}?offset=${shapeHead()}`,
+      409,
+      { method: "GET" },
+      '[{"headers":{"control":"must-refetch"}}]',
+    );
+    await compare(
+      `${path}?offset=${shapeHead()}`,
+      200,
+      {
+        headers: { "electric-handle": notificationShapeHandle() },
+      },
+      '[{"headers":{"control":"up-to-date"}}]',
+    );
     await compare(
       `${path}?offset=now&handle=${notificationShapeHandle()}&live=true`,
       200,
       stale,
+      '[{"headers":{"control":"up-to-date"}}]',
     );
     vi.stubEnv("REDIS_URL", "redis://localhost:6379");
-    await compare(path, 501, stale);
+    await compare(
+      path,
+      501,
+      stale,
+      '{"error":"The notification shape log is in-process and cannot sync across instances. Run the API without REDIS_URL (single instance) for shape sync, or back the log with a shared store."}',
+    );
   });
 
   it("uses the session email, validates board selection, persists and removes organization rules", async () => {
@@ -348,14 +502,38 @@ describe("wave C4 wire parity", () => {
     if (!board) throw new Error("Missing board");
     const boardId = board.id;
     const path = `${preferences}/organizations/${organizationId}`;
-    await compare(path, 404, json("DELETE"));
-    await compare(path, 400, json("PUT", rule));
-    await compare(preferences, 400, json("PUT", { ntfyEnabled: true }));
+    await compare(
+      path,
+      404,
+      json("DELETE"),
+      "Organization notification rule not found",
+    );
+    await compare(
+      path,
+      400,
+      json("PUT", rule),
+      "Enable email notifications globally before using them here",
+    );
+    await compare(
+      preferences,
+      400,
+      json("PUT", { ntfyEnabled: true }),
+      "ntfy requires a server URL and topic",
+    );
     const selected = { ...rule, boardMode: "selected" };
-    for (const selectedBoardIds of [[], ["missing"]]) {
-      await compare(path, 400, json("PUT", { ...selected, selectedBoardIds }));
+    const selectedErrors = [
+      "Select at least one board for selected board mode",
+      "One or more selected boards are invalid",
+    ] as const;
+    for (const [index, selectedBoardIds] of [[], ["missing"]].entries()) {
+      await compare(
+        path,
+        400,
+        json("PUT", { ...selected, selectedBoardIds }),
+        selectedErrors[index],
+      );
     }
-    async function lifecycle(face: typeof honoFace) {
+    async function lifecycle(face: typeof effectFace) {
       const { send, finish } = transcript(face);
       expect(await send("GET", preferences)).toMatchObject({
         emailAddress: user.email,
@@ -366,31 +544,98 @@ describe("wave C4 wire parity", () => {
         ...settings,
         emailAddress: user.email,
       });
+      expect(
+        await db
+          .select()
+          .from(schema.userNotificationPreferenceTable)
+          .where(eq(schema.userNotificationPreferenceTable.userId, user.id)),
+      ).toMatchObject([
+        {
+          userId: user.id,
+          emailEnabled: true,
+          taskCommentEnabled: false,
+          dueDateReminderLeadTimeMinutes: 5,
+        },
+      ]);
       expect(await send("POST", inbox, { type: "task_comment" })).toBeNull();
       const input = { ...selected, selectedBoardIds: [boardId] };
       const saved = await send("PUT", path, input);
       expect(saved.organizations).toMatchObject([{ organizationId, ...input }]);
       const id: string = saved.organizations[0].id;
+      expect(
+        await db
+          .select()
+          .from(schema.userNotificationOrgRuleTable)
+          .where(eq(schema.userNotificationOrgRuleTable.id, id)),
+      ).toMatchObject([
+        {
+          id,
+          userId: user.id,
+          organizationId,
+          isActive: true,
+          emailEnabled: true,
+          boardMode: "selected",
+        },
+      ]);
+      expect(
+        await db
+          .select()
+          .from(schema.userNotificationOrgBoardTable)
+          .where(eq(schema.userNotificationOrgBoardTable.orgRuleId, id)),
+      ).toMatchObject([{ orgRuleId: id, organizationId, boardId }]);
       expect(await send("GET", preferences)).toMatchObject({
         organizations: [{ id, ...input }],
       });
       expect(await send("PUT", path, rule)).toMatchObject({
         organizations: [{ id, ...rule, selectedBoardIds: [] }],
       });
+      expect(
+        await db
+          .select()
+          .from(schema.userNotificationOrgRuleTable)
+          .where(eq(schema.userNotificationOrgRuleTable.id, id)),
+      ).toMatchObject([{ id, boardMode: "all" }]);
+      expect(
+        await db
+          .select()
+          .from(schema.userNotificationOrgBoardTable)
+          .where(eq(schema.userNotificationOrgBoardTable.orgRuleId, id)),
+      ).toEqual([]);
       expect(await send("DELETE", path)).toMatchObject({
         emailAddress: user.email,
         organizations: [],
       });
+      expect(
+        await db
+          .select()
+          .from(schema.userNotificationOrgRuleTable)
+          .where(eq(schema.userNotificationOrgRuleTable.id, id)),
+      ).toEqual([]);
       expect(await send("GET", preferences)).toMatchObject({
         organizations: [],
       });
       return finish(id);
     }
-    const hono = await lifecycle(honoFace);
-    const table = schema.userNotificationPreferenceTable;
-    await db.delete(table).where(eq(table.userId, user.id));
-    expect(await lifecycle(effectFace)).toEqual(hono);
-    await compare(path, 404, json("DELETE"));
+    const effect = await lifecycle(effectFace);
+    expect(
+      effect.map((entry) => entry.text),
+      "effect transcript states every expected wire answer",
+    ).toEqual([
+      `{"emailAddress":"${user.email}","emailEnabled":false,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":true,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":1440,"organizations":[],"createdAt":null,"updatedAt":null}`,
+      `{"emailAddress":"${user.email}","emailEnabled":true,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":false,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":5,"organizations":[],"createdAt":"V","updatedAt":"V"}`,
+      "null",
+      `{"emailAddress":"${user.email}","emailEnabled":true,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":false,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":5,"organizations":[{"id":"generated","organizationId":"${organizationId}","organizationName":"Integration Test Organization","isActive":true,"emailEnabled":true,"ntfyEnabled":false,"gotifyEnabled":false,"webhookEnabled":false,"boardMode":"selected","selectedBoardIds":["${boardId}"],"createdAt":"V","updatedAt":"V"}],"createdAt":"V","updatedAt":"V"}`,
+      `{"emailAddress":"${user.email}","emailEnabled":true,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":false,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":5,"organizations":[{"id":"generated","organizationId":"${organizationId}","organizationName":"Integration Test Organization","isActive":true,"emailEnabled":true,"ntfyEnabled":false,"gotifyEnabled":false,"webhookEnabled":false,"boardMode":"selected","selectedBoardIds":["${boardId}"],"createdAt":"V","updatedAt":"V"}],"createdAt":"V","updatedAt":"V"}`,
+      `{"emailAddress":"${user.email}","emailEnabled":true,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":false,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":5,"organizations":[{"id":"generated","organizationId":"${organizationId}","organizationName":"Integration Test Organization","isActive":true,"emailEnabled":true,"ntfyEnabled":false,"gotifyEnabled":false,"webhookEnabled":false,"boardMode":"all","selectedBoardIds":[],"createdAt":"V","updatedAt":"V"}],"createdAt":"V","updatedAt":"V"}`,
+      `{"emailAddress":"${user.email}","emailEnabled":true,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":false,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":5,"organizations":[],"createdAt":"V","updatedAt":"V"}`,
+      `{"emailAddress":"${user.email}","emailEnabled":true,"ntfyEnabled":false,"ntfyConfigured":false,"ntfyServerUrl":null,"ntfyTopic":null,"ntfyTokenConfigured":false,"maskedNtfyToken":null,"gotifyEnabled":false,"gotifyConfigured":false,"gotifyServerUrl":null,"gotifyTokenConfigured":false,"maskedGotifyToken":null,"webhookEnabled":false,"webhookConfigured":false,"webhookUrl":null,"webhookSecretConfigured":false,"maskedWebhookSecret":null,"taskAssignmentEnabled":true,"taskCommentEnabled":false,"taskStatusChangeEnabled":true,"dueDateReminderEnabled":true,"dueDateReminderLeadTimeMinutes":5,"organizations":[],"createdAt":"V","updatedAt":"V"}`,
+    ]);
+    await compare(
+      path,
+      404,
+      json("DELETE"),
+      "Organization notification rule not found",
+    );
   });
 
   it("requires manage_connections only for install-url, available, connect and disconnect", async () => {
@@ -409,8 +654,13 @@ describe("wave C4 wire parity", () => {
         "Insufficient permissions",
       );
     }
-    await compare(github + q, 200);
-    await compare(`${github}/repositories${q}`, 503);
+    await compare(github + q, 200, { method: "GET" }, "[]");
+    await compare(
+      `${github}/repositories${q}`,
+      503,
+      { method: "GET" },
+      "GitHub App is not configured",
+    );
   });
 
   it("checks GitHub configuration before delegated access and binds install state to the actor", async () => {
@@ -421,12 +671,19 @@ describe("wave C4 wire parity", () => {
     const organizationId = organization.id;
     const q = `?organizationId=${organizationId}`;
     const urlPath = `${github}/install-url${q}`;
-    await compare(urlPath, 503);
+    await compare(
+      urlPath,
+      503,
+      { method: "GET" },
+      "GitHub App is not configured",
+    );
     vi.stubEnv("GITHUB_APP_NAME", "wire-app");
     const issuedAt = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(issuedAt);
     const { text } = await compare(urlPath, 200);
-    const url = new URL(JSON.parse(text).url);
+    const parsedInstallUrl = JSON.parse(text) as { url: string };
+    expect(parsedInstallUrl).toEqual({ url: expect.any(String) });
+    const url = new URL(parsedInstallUrl.url);
     expect(url.pathname).toBe("/apps/wire-app/installations/new");
     expect(parseInstallState(url.searchParams.get("state") ?? "")).toEqual({
       organizationId,
@@ -434,7 +691,7 @@ describe("wave C4 wire parity", () => {
       issuedAt,
     });
     const init = json("POST", connect(organizationId));
-    await compare(github, 503, init);
+    await compare(github, 503, init, "GitHub App is not configured");
     getGithubApp.mockReturnValue({});
     expect((await compare(`${github}/available${q}`, 200)).text).toBe("[]");
     expect((await compare(github, 403, init)).text).toBe(
@@ -506,20 +763,33 @@ describe("wave C4 wire parity", () => {
       getInstallationOctokit,
     });
     const available = await compare(`${github}/available${q}`, 200);
-    expect(JSON.parse(available.text)).toMatchObject([
-      { installationId: 42, accountLogin: "wire", repositorySelection: "all" },
+    expect(JSON.parse(available.text)).toEqual([
+      {
+        installationId: 42,
+        accountId: 7,
+        accountLogin: "wire",
+        accountType: "Organization",
+        repositorySelection: "all",
+        permissions: { issues: "read" },
+      },
     ]);
-    expect(delegated).toHaveBeenCalledTimes(2);
+    expect(delegated).toHaveBeenCalledTimes(1);
     await compare(
       github,
       403,
       json("POST", { organizationId, installationId: 43 }),
+      "You do not administer this GitHub App installation",
     );
     expect(getInstallation).not.toHaveBeenCalled();
     getInstallation.mockResolvedValue({ data: { account: null } });
-    await compare(github, 400, json("POST", connect(organizationId)));
+    await compare(
+      github,
+      400,
+      json("POST", connect(organizationId)),
+      "GitHub installation has no account",
+    );
     getInstallation.mockResolvedValue({ data: installation });
-    async function lifecycle(face: typeof honoFace) {
+    async function lifecycle(face: typeof effectFace) {
       const { send, finish } = transcript(face);
       const link = await send("POST", github, connect(organizationId));
       expect(link).toMatchObject({
@@ -527,6 +797,19 @@ describe("wave C4 wire parity", () => {
         installationId: 42,
         accountLogin: "wire",
       });
+      expect(
+        await db.select().from(table).where(eq(table.id, link.id)),
+      ).toMatchObject([
+        {
+          id: link.id,
+          organizationId,
+          installationId: 42,
+          accountId: 7,
+          accountLogin: "wire",
+          accountType: "Organization",
+          repositorySelection: "all",
+        },
+      ]);
       expect(await send("GET", github + q)).toEqual([link]);
       const repos = `${github}/repositories${q}`;
       expect(await send("GET", repos)).toMatchObject([
@@ -537,9 +820,7 @@ describe("wave C4 wire parity", () => {
           defaultBranch: "main",
         },
       ]);
-      paginate
-        .mockRejectedValueOnce(new Error("octokit boom"))
-        .mockRejectedValueOnce(new Error("octokit boom"));
+      paginate.mockRejectedValueOnce(new Error("octokit boom"));
       expect((await compare(repos, 500)).text).toBe("octokit boom");
       expect(await send("DELETE", `${github}/4.2e1${q}`)).toEqual({
         success: true,
@@ -551,28 +832,43 @@ describe("wave C4 wire parity", () => {
       ]);
       return finish(link.id);
     }
-    const hono = await lifecycle(honoFace);
-    expect(await lifecycle(effectFace)).toEqual(hono);
+    const effect = await lifecycle(effectFace);
+    expect(
+      effect.map((entry) => entry.text),
+      "effect transcript states every expected wire answer",
+    ).toEqual([
+      `{"id":"generated","organizationId":"${organizationId}","installationId":42,"accountId":7,"accountLogin":"wire","accountType":"Organization","accountAvatarUrl":null,"repositorySelection":"all","permissions":{"issues":"read"},"createdAt":"V","updatedAt":"V"}`,
+      `[{"id":"generated","organizationId":"${organizationId}","installationId":42,"accountId":7,"accountLogin":"wire","accountType":"Organization","accountAvatarUrl":null,"repositorySelection":"all","permissions":{"issues":"read"},"createdAt":"V","updatedAt":"V"}]`,
+      `[{"id":1,"owner":"wire","name":"demo","fullName":"wire/demo","isPrivate":true,"defaultBranch":"main","installationId":42}]`,
+      `{"success":true}`,
+      "[]",
+    ]);
     expect(getInstallationOctokit).toHaveBeenCalledWith(42);
   });
 
-  it("leaves the public install callback and unknown shapes on Hono", async () => {
+  it("leaves the public install callback and unknown shapes outside the executor", async () => {
     const { user } = await createOrganizationMember();
     mockAuthenticatedSession(user);
-    for (const [path, status] of [
-      [`${github}/install-callback`, 400],
-      [`${inbox}/unknown/path`, 404],
-      [`${preferences}/unknown/path`, 404],
-      [`${github}/unknown/path`, 404],
+    for (const [path, status, expected] of [
+      [
+        `${github}/install-callback`,
+        400,
+        "Missing GitHub installation callback data",
+      ],
+      [`${inbox}/unknown/path`, 404, "404 Not Found"],
+      [`${preferences}/unknown/path`, 404, "404 Not Found"],
+      [`${github}/unknown/path`, 404, "404 Not Found"],
     ] as const) {
-      const hono = await honoFace(path);
-      const effect = await effectFace(path);
-      for (const response of [hono, effect]) {
-        expect(response.status, path).toBe(status);
-        expect(response.headers.has("x-kaneo-face"), path).toBe(false);
+      const response = await effectFace(path);
+      const effectText = await response.text();
+      expect(response.status, path).toBe(status);
+      expect(response.headers.has("x-kaneo-face"), path).toBe(false);
+      if (status === 404) {
+        expect(response.headers.get("content-type"), path).toBe(
+          "text/plain; charset=UTF-8",
+        );
       }
-      expect(sortedHeaders(effect)).toBe(sortedHeaders(hono));
-      expect(await effect.text()).toBe(await hono.text());
+      expect(effectText, path).toBe(expected);
     }
   });
 });

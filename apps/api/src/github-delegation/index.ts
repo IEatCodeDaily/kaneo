@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { HTTPException } from "../http-exception";
 import { auth } from "../auth";
 import db from "../database";
 import {
@@ -11,6 +10,7 @@ import {
 import { Database } from "../database/service";
 import { getQueryParam } from "../effect/http/wire";
 import { runRoute } from "../effect/route";
+import { HTTPException } from "../http-exception";
 import {
   DelegationNotRefreshableError,
   DelegationOperationError,

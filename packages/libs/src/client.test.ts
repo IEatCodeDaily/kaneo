@@ -114,7 +114,10 @@ describe("contract client", () => {
       json: { name: "a b&c=d?e#f", nested: { list: [1, null, true] } },
     });
     expect(put.body).toBe(
-      JSON.stringify({ name: "a b&c=d?e#f", nested: { list: [1, null, true] } }),
+      JSON.stringify({
+        name: "a b&c=d?e#f",
+        nested: { list: [1, null, true] },
+      }),
     );
 
     // falsy json (0, "", null, false) is not serialized; {} is truthy and

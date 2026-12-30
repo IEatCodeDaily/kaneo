@@ -1,6 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "../http-exception";
 import * as v from "valibot";
 import type db from "../database";
 import {
@@ -9,6 +8,7 @@ import {
   dataTableViewTable,
 } from "../database/schema";
 import { Database } from "../database/service";
+import { HTTPException } from "../http-exception";
 
 type DataTableTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 

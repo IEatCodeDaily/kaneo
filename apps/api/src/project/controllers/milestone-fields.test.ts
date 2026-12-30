@@ -1,6 +1,6 @@
 import { Cause, Effect, Exit } from "effect";
-import type { HTTPException } from "../../http-exception";
 import { describe, expect, it } from "vitest";
+import type { HTTPException } from "../../http-exception";
 import {
   parseMilestoneDescription,
   parseMilestoneDescriptionEffect,

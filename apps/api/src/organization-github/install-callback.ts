@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Effect } from "effect";
-import { HTTPException } from "../http-exception";
 import { auth } from "../auth";
 import { organizationGithubInstallationTable } from "../database/schema";
 import { Database } from "../database/service";
 import { getQueryParam } from "../effect/http/wire";
+import { HTTPException } from "../http-exception";
 import { getGithubApp } from "../plugins/github/utils/github-app";
 import { listAdministeredInstallationsEffect } from "./controllers/list-administered-installations";
 import {
