@@ -1979,6 +1979,14 @@ for (const [theme, tag, viewport, scale] of [
     if (palette.primary !== wantPrimary)
       fails.push(`primary ${palette.primary}, want ${wantPrimary}`);
     m.palette = palette;
+    // The badges come from other endpoints, so they look right without the list.
+    if (
+      name === "inbox" &&
+      (await page
+        .getByText(/Could not load this view|No notifications yet/)
+        .count())
+    )
+      fails.push("the inbox list did not load");
     const shot = `${name}--${tag}-${theme}.png`;
     await page.screenshot({ path: join(OUT, shot) });
     checks[shot] = { ...checks[shot], fails, ...m, url: page.url() };
