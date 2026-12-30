@@ -39,7 +39,7 @@ type Props = {
   title: string;
   body: string | null;
   state: "open" | "closed" | "merged";
-  labels: RepoLabel[];
+  labels: RepoLabel[] | null;
   assignees?: string[];
   milestoneNumber?: number | null;
   organizationId: string;
@@ -148,7 +148,7 @@ export function RepoIssueSidebar({
   const { data: metadata, isLoading: metadataLoading } =
     useGetRepoGithubMetadata({ repoId });
 
-  const selectedLabels = labels.map((l) => l.name);
+  const selectedLabels = (labels ?? []).map((l) => l.name);
   const [pendingField, setPendingField] = useState<
     "labels" | "assignees" | "milestone" | null
   >(null);

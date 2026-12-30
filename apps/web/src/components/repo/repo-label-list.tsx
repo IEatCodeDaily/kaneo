@@ -11,7 +11,7 @@ export default function RepoLabelList({
   max = 3,
   className,
 }: {
-  labels: RepoLabel[];
+  labels: RepoLabel[] | null;
   max?: number;
   className?: string;
 }) {
