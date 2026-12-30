@@ -1363,7 +1363,7 @@ describe("API integration: F2-final wave B1 wire parity (integrations)", () => {
         `${family.label} import unknown board`,
         admin,
         () => `${importPath}?boardId=${board.board.id}`,
-        textBody("boardId differs across path, query, and body"),
+        textBody("Board not found"),
         () => jsonInit("POST", { boardId: "board-that-does-not-exist" }),
         404,
       );

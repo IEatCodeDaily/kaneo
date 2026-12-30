@@ -271,9 +271,18 @@ describe("wave C4 wire parity", () => {
   });
 
   it("lists and mutates only the recipient's ordinary notifications and logs single deletes", async () => {
-    const { user } = await createOrganizationMember();
+    const { user, organization } = await createOrganizationMember();
     const other = await createOrganizationMember();
     mockAuthenticatedSession(user);
+    const { board } = await createBoardFixture({
+      organizationId: organization.id,
+    });
+    await db.insert(schema.taskTable).values({
+      id: "item",
+      boardId: board.id,
+      title: "Wire ticket",
+      number: 1,
+    });
     const table = schema.notificationTable;
     await db.insert(table).values([
       {

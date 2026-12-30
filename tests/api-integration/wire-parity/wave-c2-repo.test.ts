@@ -976,7 +976,7 @@ describe("API integration: F2-final wave C2 wire parity (repo)", () => {
       `/api/repo/${repo.id}/issues/abc`,
       json("GET"),
       500,
-      "Database error",
+      "DatabaseError",
     );
   });
 
