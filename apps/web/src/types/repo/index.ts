@@ -139,7 +139,7 @@ export type RepoIssue = {
   authorLogin: string | null;
   authorAvatarUrl: string | null;
   assigneeLogins: string[] | null;
-  labels: RepoLabel[];
+  labels: RepoLabel[] | null;
   commentCount: number;
   url: string;
   externalCreatedAt: string | null;
@@ -162,7 +162,7 @@ export type RepoPullRequest = {
   authorAvatarUrl: string | null;
   headBranch: string | null;
   baseBranch: string | null;
-  labels: RepoLabel[];
+  labels: RepoLabel[] | null;
   commentCount: number;
   additions: number | null;
   deletions: number | null;

@@ -121,7 +121,7 @@ function RouteComponent() {
                   />
                 </div>
               </div>
-              {pullRequest.labels.length > 0 && (
+              {(pullRequest.labels ?? []).length > 0 && (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <RepoLabelList labels={pullRequest.labels} />
                 </div>
