@@ -54,19 +54,7 @@ const wire = vi.hoisted(() => ({
 const shapeHeaders = {
   "electric-handle": "wire-handle",
   "electric-cursor": `${EPOCH}:1`,
-  "electric-schema": JSON.stringify({
-    id: { type: "text" },
-    userId: { type: "text" },
-    title: { type: "text" },
-    content: { type: "text" },
-    type: { type: "text" },
-    eventData: { type: "jsonb" },
-    isRead: { type: "bool" },
-    resourceId: { type: "text" },
-    resourceType: { type: "text" },
-    createdAt: { type: "timestamptz" },
-    updatedAt: { type: "timestamptz" },
-  }),
+  "electric-schema": "{}",
 };
 
 function shapeBody(body: unknown, offset: string) {

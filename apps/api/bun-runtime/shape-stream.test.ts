@@ -71,7 +71,11 @@ async function createNotification(cookie: string, content: string) {
   const response = await fetch(`${base}/api/notification`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ type: "info", content }),
+    body: JSON.stringify({
+      type: "info",
+      content,
+      eventData: { boardId: "board-1" },
+    }),
   });
   expect(response.status).toBe(200);
   return (await response.json()) as { id: string };
@@ -90,6 +94,11 @@ describe("ShapeStream against the real notification shape route", () => {
   it("delivers the snapshot, then a live mutation, and 409s fail closed", async () => {
     const { cookie } = await signUp();
     const seeded = await createNotification(cookie, "before subscribe");
+    const read = await fetch(`${base}/api/notification/${seeded.id}/read`, {
+      method: "PATCH",
+      headers: { cookie },
+    });
+    expect(read.status).toBe(200);
 
     const messages: Message<Record<string, unknown>>[] = [];
     let streamError: Error | undefined;
@@ -123,13 +132,15 @@ describe("ShapeStream against the real notification shape route", () => {
       "the snapshot up-to-date marker",
     );
     expect(streamError).toBeUndefined();
+    // The values must survive the client's parser too: real notifications carry
+    // eventData, and a read one has to arrive as read (KFL-450).
     expect(
-      messages.some(
+      messages.find(
         (message) =>
           message.headers?.operation === "insert" &&
           message.value?.id === seeded.id,
-      ),
-    ).toBe(true);
+      )?.value,
+    ).toMatchObject({ isRead: true, eventData: { boardId: "board-1" } });
 
     // 2. Live wake-up: a notification created while the stream long-polls
     //    lands on the subscriber without any refetch.

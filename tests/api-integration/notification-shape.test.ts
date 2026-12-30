@@ -111,10 +111,7 @@ describe("notification shape endpoint", () => {
     // The Electric client validates these headers by name over CORS: the
     // schema must travel with every response, and the expose list must make
     // the electric headers readable cross-origin (dev: :5173 -> :1337).
-    // Schema keys are camelCase: they describe the columns the rows carry
-    // (the enriched projection), not the raw DB names.
-    expect(response.headers.get("electric-schema")).toContain('"type"');
-    expect(response.headers.get("electric-schema")).toContain('"createdAt"');
+    expect(response.headers.get("electric-schema")).toBe("{}");
     expect(
       response.headers
         .get("access-control-expose-headers")

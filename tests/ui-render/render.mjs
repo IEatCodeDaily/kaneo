@@ -820,32 +820,20 @@ async function themeInboxFixtures(ctx) {
   // The inbox list syncs through the TanStack DB collection over the Electric
   // shape endpoint — mock the shape, not the legacy list endpoints. The
   // unread badge reads the uncapped /unread-count endpoint, so that gets its
-  // own mock with the full count (31). The live resume carries
-  // electric-cursor (the RC client throws MissingHeadersError without it);
-  // this fixture never answers 409, so there is no handle-on-409 case here.
+  // own mock with the full count (31). The live poll is refused for
+  // every page, where the browser is launched.
   await ctx.route("**/api/notification/unread-count*", (route) =>
     route.fulfill({ json: { count: 31 } }),
   );
   await ctx.route("**/api/notification/shape*", (route) => {
-    const offset =
-      new URL(route.request().url()).searchParams.get("offset") ?? "-1";
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("live") === "true") return route.fallback();
+    const offset = params.get("offset") ?? "-1";
     const headers = {
       "electric-handle": "theme-shape",
       "electric-offset": "1750000000:1",
       "electric-cursor": "1750000000:1",
-      "electric-schema": JSON.stringify({
-        id: { type: "text" },
-        userId: { type: "text" },
-        title: { type: "text" },
-        content: { type: "text" },
-        type: { type: "text" },
-        eventData: { type: "jsonb" },
-        isRead: { type: "bool" },
-        resourceId: { type: "text" },
-        resourceType: { type: "text" },
-        createdAt: { type: "timestamptz" },
-        updatedAt: { type: "timestamptz" },
-      }),
+      "electric-schema": "{}",
       "access-control-allow-origin": "http://localhost:5173",
       "access-control-allow-credentials": "true",
       "access-control-expose-headers":
@@ -1001,6 +989,16 @@ function navBadgeGeometry() {
 }
 
 const browser = await chromium.launch();
+// Home and the inbox keep one request open to wait for changes, so they would
+// never reach "networkidle". Refuse it everywhere; the client keeps its rows.
+const newContext = browser.newContext.bind(browser);
+browser.newContext = async (options) => {
+  const ctx = await newContext(options);
+  await ctx.route(/\/notification\/shape\?.*live=true/, (route) =>
+    route.abort(),
+  );
+  return ctx;
+};
 const checks = {};
 for (const [theme, tag, viewport, scale] of [
   ["dark", "desktop", { width: 1440, height: 900 }, 1],
@@ -1979,6 +1977,14 @@ for (const [theme, tag, viewport, scale] of [
     if (palette.primary !== wantPrimary)
       fails.push(`primary ${palette.primary}, want ${wantPrimary}`);
     m.palette = palette;
+    // The badges come from other endpoints, so they look right without the list.
+    if (
+      name === "inbox" &&
+      (await page
+        .getByText(/Could not load this view|No notifications yet/)
+        .count())
+    )
+      fails.push("the inbox list did not load");
     const shot = `${name}--${tag}-${theme}.png`;
     await page.screenshot({ path: join(OUT, shot) });
     checks[shot] = { ...checks[shot], fails, ...m, url: page.url() };
