@@ -5,11 +5,16 @@ this repo. CLAUDE.md defers to this file. Read it before touching code.
 
 This is a fork of Kaneo (IEatCodeDaily/kaneo), developed to become a prototype subsystem
 of Stellarc. It is marked for deprecation and stays in use until it is merged into
-Stellarc. The separate `IEatCodeDaily/stellarc` repo is that platform, not this code.
+Stellarc. The separate `NevrLabs/stellarc` repo is that platform, not this code.
 
 **Naming:** write "Stellarc" in docs and in anything people read. Technical names stay
 `kaneo` (`KANEO_*`, `@kaneo/*`, `X-Kaneo-*`, `kaneo_tables`, `kaneo-mcp`, image, chart,
 URLs): running installs and integrations depend on them. "Kaneo" means upstream.
+
+**Feature freeze (owner, 2026-12-31, KFL-451).** This repo takes only bug fixes, security
+fixes and what the move to Stellarc needs. No new features, redesigns or refactors: they go to
+`NevrLabs/stellarc`. An open KFL feature card is not permission. If asked for a feature here,
+say it is frozen and ask; build it only when the owner confirms that one change.
 
 `main` is the only long-lived branch.
 Upstream is `usekaneo/kaneo`; we cherry-pick, we don't blind-merge.
