@@ -3,7 +3,7 @@
 > **Marked for deprecation.** This is a fork of [Kaneo](https://github.com/usekaneo/kaneo), developed to become a prototype
 > subsystem of Stellarc. It stays in use until it is merged into Stellarc, and is then retired.
 
-Bug fixes and small improvements are welcome. [AGENTS.md](AGENTS.md) has the full working rules.
+**Features are frozen.** Only bug and security fixes are accepted here. [AGENTS.md](AGENTS.md) has the full working rules.
 
 ## Table of Contents
 
@@ -195,7 +195,7 @@ kaneo/
 
 ## Need Help?
 
-- **Issues**: Open a [GitHub issue](https://github.com/IEatCodeDaily/kaneo/issues) for bugs or feature requests
+- **Issues**: Open a [GitHub issue](https://github.com/IEatCodeDaily/kaneo/issues) for bugs
 - **Discussions**: Use GitHub Discussions for questions about contributing
 
 ## Types of Contributions We Love
