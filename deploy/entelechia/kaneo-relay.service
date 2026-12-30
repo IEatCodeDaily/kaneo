@@ -1,0 +1,7 @@
+[Unit]
+Description=Relay approved Stellarc main artifacts between Talos and fxbuilder
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/.local/bin/kaneo-relay
+TimeoutStartSec=45min
