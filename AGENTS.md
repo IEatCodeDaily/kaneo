@@ -85,8 +85,9 @@ feature branch ──PR──▶ main ──auto──▶ internal copy on talos
    `web-checks` (web typecheck + web suite), `integration` and `render` (builds the
    kaneo image and screenshots seeded pages, artifact `ui-shots`); the branch must be
    up to date. Merge with squash.
-2. **Merging does not update kaneo.entelechia.cloud.** Within ~5 min of CI passing
-   on the new main commit, talos builds it, backs up the DB, cuts over and
+2. **Merging does not update kaneo.entelechia.cloud.** Talos checks main CI every
+   five minutes, requests a build from fxbuilder, then verifies the artifact,
+   backs up the DB, cuts over and
    health-checks (auto-rollback). That is an internal copy on the same database;
    its result is the `entelechia` commit status. Mechanism: `deploy/entelechia/`.
    The public site runs a pinned image. To update it, from main with green CI:
