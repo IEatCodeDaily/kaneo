@@ -47,7 +47,7 @@ const wire = vi.hoisted(() => ({ pendingLiveBatches: [] as unknown[][] }));
 const shapeHeaders = {
   "electric-handle": "wire-handle",
   "electric-cursor": "1750000000:1",
-  "electric-schema": JSON.stringify({ id: { type: "text" } }),
+  "electric-schema": "{}",
 };
 
 function shapeBody(body: unknown, offset: string) {

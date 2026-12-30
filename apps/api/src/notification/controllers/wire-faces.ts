@@ -7,20 +7,11 @@ import { wireJson } from "../../effect/http/wire";
 import { appendShapeDelete } from "../shape-log";
 import getNotificationShape from "./get-shape";
 
-// The inline notification/index.ts faces are kept intact for dual serving.
-const NOTIFICATION_SHAPE_SCHEMA = JSON.stringify({
-  id: { type: "text" },
-  userId: { type: "text" },
-  title: { type: "text" },
-  content: { type: "text" },
-  type: { type: "text" },
-  eventData: { type: "jsonb" },
-  isRead: { type: "bool" },
-  resourceId: { type: "text" },
-  resourceType: { type: "text" },
-  createdAt: { type: "timestamptz" },
-  updatedAt: { type: "timestamptz" },
-});
+// Electric sends Postgres text and lists column types so the client can parse
+// it. Our rows are already real JSON, so no type may be listed: `jsonb` makes
+// the client run JSON.parse on an object, which ends the sync, and `bool` turns
+// `true` into `false` (KFL-450).
+const NOTIFICATION_SHAPE_SCHEMA = "{}";
 
 // This long-poll is outside runRoute on Hono. Keep it in the probe so
 // rejected reads still reach app.onError, and pass the Response through.
