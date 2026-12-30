@@ -1,5 +1,3 @@
-import type { MiddlewareHandler } from "hono";
-
 /**
  * With ALLOW_EMBEDDING the session cookie is SameSite=None (Teams tab), so the
  * browser attaches it to cross-site requests. This guard restores what Lax gave
@@ -13,6 +11,9 @@ import type { MiddlewareHandler } from "hono";
  * Fetch Metadata (Sec-Fetch-Site) is the primary signal; Origin is the
  * fallback for clients that do not send it. Server-to-server callers (API keys,
  * MCP, webhooks) send neither and pass.
+ *
+ * The decision is a pure function; app-fetch.ts applies it before dispatch
+ * and renders the 403. The Hono middleware wrapper went with the Hono app (D1).
  */
 export type GuardRequest = {
   method: string;
@@ -51,28 +52,16 @@ export function isBlockedCrossSiteRequest(
   return unsafe || Boolean(req.cookie);
 }
 
-export function crossSiteCookieGuard(trustedUrls: string[]): MiddlewareHandler {
-  // Compare origins, not raw config strings ("https://x/" must match "https://x").
-  const allowedOrigins = trustedUrls.flatMap((url) => {
+/**
+ * Compare origins, not raw config strings ("https://x/" must match "https://x");
+ * an unparseable entry is dropped rather than failing every request.
+ */
+export function trustedOriginsOf(trustedUrls: string[]): string[] {
+  return trustedUrls.flatMap((url) => {
     try {
       return [new URL(url).origin];
     } catch {
       return [];
     }
   });
-  return async (c, next) => {
-    const blocked = isBlockedCrossSiteRequest(
-      {
-        method: c.req.method,
-        path: c.req.path,
-        cookie: c.req.header("cookie"),
-        origin: c.req.header("origin"),
-        secFetchSite: c.req.header("sec-fetch-site"),
-        secFetchMode: c.req.header("sec-fetch-mode"),
-      },
-      allowedOrigins,
-    );
-    if (blocked) return c.text("Forbidden", 403);
-    await next();
-  };
 }

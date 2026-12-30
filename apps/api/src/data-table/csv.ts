@@ -1,6 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { Effect, Result } from "effect";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import {
   boardTable,
@@ -8,6 +7,7 @@ import {
   taskTable,
   userTable,
 } from "../database/schema";
+import { HTTPException } from "../http-exception";
 import { insertTableRow, mutateTable } from "./controllers";
 import { coerceValue } from "./fields";
 import * as relations from "./relations";

@@ -17,7 +17,7 @@ import {
   ensureTestDatabaseMigrated,
   resetTestDatabase,
 } from "../helpers/database";
-import { bothFaces } from "../helpers/faces";
+import { faces } from "../helpers/faces";
 import { createOrganizationMember } from "../helpers/fixtures";
 
 /**
@@ -42,7 +42,7 @@ describe("API integration: cancelled requests", () => {
     vi.restoreAllMocks();
   });
 
-  for (const [name, face] of bothFaces()) {
+  for (const [name, face] of faces()) {
     it.each(["GET", "PUT"])(
       `${name}: a cancelled %s is not reported`,
       async (method) => {

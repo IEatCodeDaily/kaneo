@@ -1,92 +1,14 @@
-import { writeFile } from "node:fs/promises";
-import { generateSpecs } from "hono-openapi";
 import { beforeAll, describe, expect, it } from "vitest";
-import { auth } from "../../apps/api/src/auth";
 import { createApp } from "../../apps/api/src/index";
-import { createLegacyHonoApp } from "../../apps/api/src/legacy-hono-app";
 import frozen from "../../apps/api/src/openapi/kaneo-paths.json";
-import {
-  dedupeOperationIds,
-  ensureOperationSummaries,
-  markOptionalSchemaFieldsNullable,
-  mergeOpenApiSpecs,
-  normalizeApiServerUrl,
-  normalizeEmptyAndEnumSchemas,
-  normalizeEmptyRequiredArrays,
-  normalizeMalformedPropertySchemas,
-  normalizeNullableSchemasForOpenApi30,
-  normalizeOrganizationAuthOperations,
-} from "../../apps/api/src/utils/openapi-spec";
 import { ensureTestDatabaseMigrated } from "./helpers/database";
 import { effectRoutes } from "./helpers/effect-routes";
 
 describe("API integration: openapi", () => {
   beforeAll(ensureTestDatabaseMigrated);
 
-  // Temporary migration oracle: remove this comparison with Hono (D1).
-  it("matches the raw and merged Hono documents", async () => {
-    const { api } = createLegacyHonoApp();
-    const { app } = createApp();
-    const generated = await generateSpecs(api, {
-      documentation: {
-        openapi: "3.0.3",
-        info: {
-          title: "Stellarc API",
-          version: "1.0.0",
-          description:
-            "Stellarc Board Management API - Manage boards, tasks, labels, and more",
-        },
-        servers: [
-          {
-            url: normalizeApiServerUrl(
-              process.env.KANEO_API_URL || "https://cloud.kaneo.app",
-            ),
-            description: "Stellarc API Server",
-          },
-        ],
-        components: {
-          securitySchemes: {
-            bearerAuth: {
-              type: "http",
-              scheme: "bearer",
-              description: "API key or session token (Bearer)",
-            },
-          },
-        },
-        security: [{ bearerAuth: [] }],
-      },
-    });
-    // The old handler round-tripped through c.json before the merge.
-    const live = JSON.parse(JSON.stringify(generated));
-    const { servers: _servers, ...snapshot } = live;
-    // biome-ignore lint/suspicious/noUndeclaredEnvVars: local refresh only, outside Turbo
-    if (process.env.UPDATE_KANEO_PATHS === "1") {
-      await writeFile(
-        "src/openapi/kaneo-paths.json",
-        JSON.stringify(snapshot, null, "\t"),
-      );
-      return; // `frozen` still holds the old file; run again to compare
-    }
-    expect(
-      frozen,
-      "From apps/api run UPDATE_KANEO_PATHS=1 bunx vitest run --config vitest.integration.config.ts openapi.test.ts then bun run biome format --write src/openapi/kaneo-paths.json",
-    ).toEqual(snapshot);
-
-    const authSpec = normalizeOrganizationAuthOperations(
-      await auth.api.generateOpenAPISchema(),
-    );
-    const expected = mergeOpenApiSpecs(live, authSpec);
-    normalizeMalformedPropertySchemas(expected);
-    normalizeEmptyRequiredArrays(expected);
-    normalizeEmptyAndEnumSchemas(expected);
-    normalizeNullableSchemasForOpenApi30(expected);
-    markOptionalSchemaFieldsNullable(expected);
-    dedupeOperationIds(expected);
-    ensureOperationSummaries(expected);
-    const response = await app.request("/api/openapi");
-    expect(await response.json()).toEqual(JSON.parse(JSON.stringify(expected)));
-  });
-
+  // The frozen document (kaneo-paths.json) is the record of what the Hono
+  // app served; the oracle that regenerated it went with the app (D1).
   it("returns identical documents without mutating the source", async () => {
     const { app } = createApp();
     const before = structuredClone(frozen);

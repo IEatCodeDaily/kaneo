@@ -1,8 +1,7 @@
-import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import {
-  crossSiteCookieGuard,
   isBlockedCrossSiteRequest,
+  trustedOriginsOf,
 } from "../../apps/api/src/utils/cross-site-cookie-guard";
 
 const allowed = ["https://task.example.com"];
@@ -110,24 +109,17 @@ describe("isBlockedCrossSiteRequest (Origin fallback, no Fetch Metadata)", () =>
   });
 });
 
-describe("crossSiteCookieGuard", () => {
-  const app = new Hono();
-  app.use("*", crossSiteCookieGuard(["https://task.example.com/"]));
-  app.all("*", (c) => c.text("ok"));
-
-  it("returns 403 for a cross-site form post", async () => {
-    const res = await app.request("/api/task/x", {
-      method: "POST",
-      headers: { "sec-fetch-site": "cross-site", origin: evil },
-    });
-    expect(res.status).toBe(403);
-  });
-
-  it("matches a configured URL with a trailing slash against the bare Origin", async () => {
-    const res = await app.request("/api/task/x", {
-      method: "POST",
-      headers: { cookie: "s=1", origin: "https://task.example.com" },
-    });
-    expect(res.status).toBe(200);
+describe("trustedOriginsOf", () => {
+  it("matches a configured URL with a trailing slash against the bare Origin", () => {
+    expect(trustedOriginsOf(["https://task.example.com/"])).toEqual([
+      "https://task.example.com",
+    ]);
+    expect(trustedOriginsOf(["https://task.example.com"])).toEqual([
+      "https://task.example.com",
+    ]);
+    // An unparseable entry is dropped, not fatal.
+    expect(trustedOriginsOf(["https://x", "::not a url"])).toEqual([
+      "https://x",
+    ]);
   });
 });

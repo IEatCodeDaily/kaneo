@@ -1,6 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import { Effect } from "effect";
-import type { Context } from "hono";
+import type { Context } from "../../context";
 import { notificationTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { wireJson } from "../../effect/http/wire";

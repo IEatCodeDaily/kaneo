@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import type { Context } from "hono";
-import { HTTPException } from "hono/http-exception";
+import type { Context } from "../context";
 import {
   organizationMemberTable,
   savedSearchTable,
@@ -10,6 +9,7 @@ import {
   userTable,
 } from "../database/schema";
 import { Database } from "../database/service";
+import { HTTPException } from "../http-exception";
 import { hasOrganizationPermission } from "../utils/require-organization-permission";
 
 /**

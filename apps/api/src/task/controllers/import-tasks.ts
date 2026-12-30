@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import { getBoardAssigneeEffect } from "../../board/assignee";
 import { boardTable, columnTable, taskTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { HTTPException } from "../../http-exception";
 import { BoardNotFoundError } from "../errors";
 import {
   coercePriority,

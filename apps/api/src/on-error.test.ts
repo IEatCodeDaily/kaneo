@@ -1,5 +1,5 @@
-import { HTTPException } from "hono/http-exception";
 import { describe, expect, it, vi } from "vitest";
+import { HTTPException } from "./http-exception";
 import { handleAppError } from "./on-error";
 
 /**

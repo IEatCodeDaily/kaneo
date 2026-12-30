@@ -1,26 +1,16 @@
 import { FileSystem, Layer, Path } from "effect";
 import { Etag, HttpPlatform, HttpRouter } from "effect/http";
-import type { Context, Next } from "hono";
-import { handleAppError } from "../../on-error";
 import { ColumnApiLive } from "./column-group";
 import { buildGroupApi, type GroupSpec } from "./group-factory";
 import { LabelApiLive } from "./label-group";
 
 /**
- * Dual-serve mount (F2a/KFL-436, F2b/KFL-437): the Effect HttpApi faces
- * shadow their contract groups INSIDE the Hono chain (mounted in createApp
- * as api-level dispatch middlewares after the app-level CORS and
- * cross-site-cookie guards and before the auth middleware), so every
- * request passes the root security/response middleware exactly once,
- * whichever face serves it. Only the declared routes of each group enter
- * the Effect face — everything else (unknown group shapes, Better Auth,
- * ws, MCP, openapi, unmigrated groups) falls through to the Hono routes
- * untouched; an Effect-face failure falls through as well (reads) or stops
- * at the dispatcher (unsafe methods — a Hono re-run could duplicate a
- * committed mutation).
+ * The Effect HttpApi faces (F2a/KFL-436, F2b/KFL-437, C1b): plain web
+ * handlers that app-fetch.ts dispatches to. Since D1 the Hono chain they
+ * were shadowed inside is gone; these handlers are the only face.
  *
- * Byte parity between the faces is pinned by the wire-parity integration
- * suites, which drive both faces through the real app chain.
+ * Byte parity of what they answer is pinned by the wire-parity integration
+ * suites, which drive them through the real app chain.
  */
 
 // Route tables in match precedence order (prefix routes before /:id). A
@@ -174,46 +164,3 @@ export const registerFactoryGroup = (
  */
 export const isCancelled = (request: Request, response: Response): boolean =>
   response.status === 499 && request.signal.aborted;
-
-/**
- * Dispatch middleware for one Effect-face group: on a matched route, serve
- * from the Effect face; an ambiguous Effect failure (thrown or a response
- * without the face marker — Effect v4 converts in-request defects into
- * Responses) never falls through for unsafe methods, because the Hono
- * re-run could duplicate a committed mutation. Reads fall through (no side
- * effects to duplicate).
- */
-export const createWireDispatchMiddleware =
-  (
-    matches: (request: Request) => boolean,
-    serve: (request: Request) => Promise<Response>,
-  ) =>
-  async (c: Context, next: Next): Promise<Response | undefined> => {
-    if (!matches(c.req.raw)) {
-      await next();
-      return undefined;
-    }
-    let thrown: unknown;
-    let response: Response | undefined;
-    try {
-      response = await serve(c.req.raw);
-    } catch (error) {
-      thrown = error;
-    }
-    const failed =
-      thrown !== undefined ||
-      response === undefined ||
-      !response.headers.get("x-kaneo-face");
-    if (!failed || (response && isCancelled(c.req.raw, response)))
-      return response;
-    console.error("Effect HttpApi face failed:", thrown ?? "unmarked response");
-    if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-      await next();
-      return undefined;
-    }
-    return handleAppError(
-      (thrown as Error | undefined) ??
-        new Error("Effect HttpApi face failed before a face response"),
-      c,
-    );
-  };

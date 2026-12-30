@@ -415,3 +415,22 @@ export const checkedRaw =
       true,
       Omit<WireEndpointConfig, "params">
     >;
+
+/**
+ * The body check of `checked` for a plain edge handler (D1): the awaited,
+ * JSON-serialised form of what the handler returns must fit the contract
+ * leaf's 2xx body, exactly as a spec core's success value must. A drift
+ * returns the drift payload instead of the handler, failing the call site.
+ */
+export const checkedHandler =
+  <M extends Method, P extends string>() =>
+  <A, Args extends unknown[]>(
+    handler: (...args: Args) => A,
+  ): BodyDrift<Awaited<A>, SuccessBody<Leaf<M, P>>> extends infer D
+    ? Exclude<D, null> extends infer E
+      ? [E] extends [never]
+        ? typeof handler
+        : { readonly contractDrift: E }
+      : never
+    : never =>
+    handler as never;

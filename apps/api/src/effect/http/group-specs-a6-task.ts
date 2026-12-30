@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
+import { HTTPException } from "../../http-exception";
 import { getTaskRepoItemLinksEffect } from "../../repo/controllers/repo-task-links";
 import { bulkUpdateTasksEffect } from "../../task/controllers/bulk-update-tasks";
 import { createTaskEffect } from "../../task/controllers/create-task";

@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   assetTable,
@@ -7,6 +6,7 @@ import {
   organizationTable,
   taskTable,
 } from "../../database/schema";
+import { HTTPException } from "../../http-exception";
 import {
   assertTaskImageKeyMatchesContext,
   isImageContentType,

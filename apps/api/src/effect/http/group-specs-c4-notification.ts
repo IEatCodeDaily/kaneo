@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
+import { HTTPException } from "../../http-exception";
 import { clearNotificationsEffect } from "../../notification/controllers/clear-notifications";
 import { createNotificationEffect } from "../../notification/controllers/create-notification";
 import { getNotificationsEffect } from "../../notification/controllers/get-notifications";

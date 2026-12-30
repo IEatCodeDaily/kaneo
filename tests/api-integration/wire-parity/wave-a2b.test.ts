@@ -1,17 +1,25 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
+import {
+  flagTypeTable,
+  taskFlagTable,
+} from "../../../apps/api/src/database/schema";
 import { resetTestDatabase } from "../helpers/database";
 import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace } from "./harness";
 
 /**
- * F2-final wave A2b wire parity (KFL-438): flag (8 routes) and activity
- * (5 routes). Both faces through the real app chain. Face-level value
- * conversions (includeResolved === "true", ?? null raise targets) are
- * pinned by the happy paths.
+ * F2-final wave A2b wire contract (KFL-438, D1 evidence conversion): flag
+ * (8 routes) and activity (5 routes). Every case states its expected answer
+ * itself — explicit status, body and the x-kaneo-face / content-type
+ * headers — with writes read back from the database and volatile ids and
+ * timestamps checked by type. Face-level value conversions
+ * (includeResolved === "true", ?? null raise targets) are pinned by the
+ * happy paths.
  */
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -42,629 +50,647 @@ async function seedTask(
   return task;
 }
 
+/**
+ * Whole-body expectation helper: ids and timestamps are pinned by type
+ * (expect.any(String)), every other field by value.
+ */
+const volatile = (fields: readonly string[]) =>
+  Object.fromEntries(fields.map((field) => [field, expect.any(String)]));
+
+/** A flag-type row as the API answers it, whole. */
+const flagTypeRow = (expected: {
+  id?: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  position: number;
+}) => ({
+  id: expected.id ?? expect.any(String),
+  boardId: expect.any(String),
+  name: expected.name,
+  color: expected.color,
+  icon: expected.icon,
+  position: expected.position,
+  ...volatile(["createdAt", "updatedAt"]),
+});
+
 describe("API integration: F2-final wave A2b wire parity", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
 
-  it("flag types: board list (seeds defaults), create, update, delete - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
+  it("flag types: board list (seeds defaults), create, update, delete", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
-    // Board list seeds the four defaults on first read - per-face boards.
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+    // Board list seeds the four defaults on first read.
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
-    mockAuthenticatedSession(memberA.user);
-    const honoList = await honoFace(
-      `/api/flag/type/board/${fixtureA.board.id}`,
-    );
-    const honoListText = await honoList.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectList = await effectFace(
-      `/api/flag/type/board/${fixtureB.board.id}`,
+      `/api/flag/type/board/${fixture.board.id}`,
     );
     const effectListText = await effectList.text();
-    expect(effectList.status).toBe(honoList.status);
-    expect(honoList.status).toBe(200);
+    expect(effectList.status).toBe(200);
     expect(effectList.headers.get("x-kaneo-face")).toBe("effect");
-    const listVolatile = ["id", "boardId", "createdAt", "updatedAt"];
-    expect(normalizeBody(listVolatile)(effectListText)).toBe(
-      normalizeBody(listVolatile)(honoListText),
+    expect(effectList.headers.get("content-type")).toBe("application/json");
+    // The whole array of seeded defaults is pinned.
+    expect(JSON.parse(effectListText)).toEqual(
+      [
+        { name: "Blocked", color: "#ef4444", icon: "ban", position: 0 },
+        { name: "Need Approval", color: "#f59e0b", icon: "stamp", position: 1 },
+        { name: "Need Help", color: "#3b82f6", icon: "life-buoy", position: 2 },
+        {
+          name: "Need Input",
+          color: "#8b5cf6",
+          icon: "message-circle-question",
+          position: 3,
+        },
+      ].map((type) => ({
+        ...flagTypeRow(type),
+        boardId: fixture.board.id,
+      })),
     );
 
-    // Create a custom type on each face's board.
+    // Create a custom type on the board.
     const body = { name: "Escalation", color: "#ff0000", position: 9 };
-    mockAuthenticatedSession(memberA.user);
-    const honoPost = await honoFace(
-      "/api/flag/type",
-      jsonInit("POST", { ...body, boardId: fixtureA.board.id }),
-    );
-    const honoPostText = await honoPost.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectPost = await effectFace(
       "/api/flag/type",
-      jsonInit("POST", { ...body, boardId: fixtureB.board.id }),
+      jsonInit("POST", { ...body, boardId: fixture.board.id }),
     );
     const effectPostText = await effectPost.text();
-    expect(effectPost.status).toBe(honoPost.status);
-    expect(honoPost.status).toBe(200);
+    expect(effectPost.status).toBe(200);
     expect(effectPost.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(listVolatile)(effectPostText)).toBe(
-      normalizeBody(listVolatile)(honoPostText),
-    );
-    expect(sortedHeaders(effectPost)).toBe(sortedHeaders(honoPost));
-    const honoType = JSON.parse(honoPostText) as { id: string };
-    const effectType = JSON.parse(effectPostText) as { id: string };
+    const created = JSON.parse(effectPostText) as {
+      id: string;
+      boardId: string;
+      name: string;
+      position: number;
+    };
+    expect(created).toEqual({
+      id: expect.any(String),
+      boardId: fixture.board.id,
+      name: "Escalation",
+      color: "#ff0000",
+      icon: null,
+      position: 9,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const persisted = await db
+      .select()
+      .from(flagTypeTable)
+      .where(eq(flagTypeTable.id, created.id))
+      .limit(1);
+    expect(persisted[0]).toMatchObject({
+      boardId: fixture.board.id,
+      name: "Escalation",
+      color: "#ff0000",
+    });
 
-    // PUT /type/:id mounts NO org middleware on the hono face - same on the
-    // Effect face (orgAccess false).
-    mockAuthenticatedSession(memberA.user);
-    const honoPut = await honoFace(
-      `/api/flag/type/${honoType.id}`,
-      jsonInit("PUT", { name: "Escalated", icon: "bolt" }),
-    );
-    const honoPutText = await honoPut.text();
-    mockAuthenticatedSession(memberB.user);
+    // PUT /type/:id mounts NO org middleware (orgAccess false).
+    mockAuthenticatedSession(member.user);
     const effectPut = await effectFace(
-      `/api/flag/type/${effectType.id}`,
+      `/api/flag/type/${created.id}`,
       jsonInit("PUT", { name: "Escalated", icon: "bolt" }),
     );
     const effectPutText = await effectPut.text();
-    expect(effectPut.status).toBe(honoPut.status);
-    expect(honoPut.status).toBe(200);
+    expect(effectPut.status).toBe(200);
     expect(effectPut.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(listVolatile)(effectPutText)).toBe(
-      normalizeBody(listVolatile)(honoPutText),
-    );
-
-    mockAuthenticatedSession(memberA.user);
-    const honoDel = await honoFace(`/api/flag/type/${honoType.id}`, {
-      method: "DELETE",
+    expect(JSON.parse(effectPutText)).toEqual({
+      id: created.id,
+      boardId: fixture.board.id,
+      name: "Escalated",
+      color: "#ff0000",
+      icon: "bolt",
+      position: 9,
+      ...volatile(["createdAt", "updatedAt"]),
     });
-    const honoDelText = await honoDel.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectDel = await effectFace(`/api/flag/type/${effectType.id}`, {
+    const persistedPut = await db
+      .select()
+      .from(flagTypeTable)
+      .where(eq(flagTypeTable.id, created.id))
+      .limit(1);
+    expect(persistedPut[0]).toMatchObject({ name: "Escalated", icon: "bolt" });
+
+    mockAuthenticatedSession(member.user);
+    const effectDel = await effectFace(`/api/flag/type/${created.id}`, {
       method: "DELETE",
     });
     const effectDelText = await effectDel.text();
-    expect(effectDel.status).toBe(honoDel.status);
-    expect(honoDel.status).toBe(200);
+    expect(effectDel.status).toBe(200);
     expect(effectDel.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(listVolatile)(effectDelText)).toBe(
-      normalizeBody(listVolatile)(honoDelText),
-    );
-    expect(sortedHeaders(effectDel)).toBe(sortedHeaders(honoDel));
+    expect(JSON.parse(effectDelText)).toEqual({
+      id: created.id,
+      boardId: fixture.board.id,
+      name: "Escalated",
+      color: "#ff0000",
+      icon: "bolt",
+      position: 9,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const gone = await db
+      .select()
+      .from(flagTypeTable)
+      .where(eq(flagTypeTable.id, created.id))
+      .limit(1);
+    expect(gone.length).toBe(0);
   });
 
-  it("task flags: raise, list (includeResolved=false), resolve with note - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+  it("task flags: raise, list (includeResolved=false), resolve with note", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
-    const taskA = await seedTask(
-      fixtureA.board.id,
-      fixtureA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
       1,
-    );
-    const taskB = await seedTask(
-      fixtureB.board.id,
-      fixtureB.columns.todo.id,
-      memberB.user.id,
-      2,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
     // Seed a flag type on each board.
-    mockAuthenticatedSession(memberA.user);
-    const typeA = JSON.parse(
-      await (
-        await honoFace(
-          "/api/flag/type",
-          jsonInit("POST", { boardId: fixtureA.board.id, name: "Blocked" }),
-        )
-      ).text(),
-    ) as { id: string };
-    mockAuthenticatedSession(memberB.user);
-    const typeB = JSON.parse(
-      await (
-        await effectFace(
-          "/api/flag/type",
-          jsonInit("POST", { boardId: fixtureB.board.id, name: "Blocked" }),
-        )
-      ).text(),
-    ) as { id: string };
+    mockAuthenticatedSession(member.user);
+    const typeResponse = await effectFace(
+      "/api/flag/type",
+      jsonInit("POST", { boardId: fixture.board.id, name: "Blocked" }),
+    );
+    expect(typeResponse.status).toBe(200);
+    const type = (await typeResponse.json()) as { id: string };
 
     // The raise rule requires exactly one target (user XOR team).
     const raiseBody = {
-      flagTypeId: "",
-      targetUserId: "",
+      flagTypeId: type.id,
+      targetUserId: member.user.id,
       targetTeamId: null,
       note: "Blocking on vendor",
     };
-    mockAuthenticatedSession(memberA.user);
-    const honoRaise = await honoFace(
-      `/api/flag/task/${taskA.id}`,
-      jsonInit("POST", {
-        ...raiseBody,
-        flagTypeId: typeA.id,
-        targetUserId: memberA.user.id,
-      }),
-    );
-    const honoRaiseText = await honoRaise.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectRaise = await effectFace(
-      `/api/flag/task/${taskB.id}`,
-      jsonInit("POST", {
-        ...raiseBody,
-        flagTypeId: typeB.id,
-        targetUserId: memberB.user.id,
-      }),
+      `/api/flag/task/${task.id}`,
+      jsonInit("POST", raiseBody),
     );
     const effectRaiseText = await effectRaise.text();
-    expect(effectRaise.status).toBe(honoRaise.status);
-    expect(honoRaise.status).toBe(200);
+    expect(effectRaise.status).toBe(200);
     expect(effectRaise.headers.get("x-kaneo-face")).toBe("effect");
-    const raiseVolatile = [
-      "id",
-      "taskId",
-      "flagTypeId",
-      "flaggedBy",
-      "targetUserId",
-      "resolvedBy",
-      "createdAt",
-      "updatedAt",
-      "resolvedAt",
-    ];
-    expect(normalizeBody(raiseVolatile)(effectRaiseText)).toBe(
-      normalizeBody(raiseVolatile)(honoRaiseText),
-    );
-    expect(sortedHeaders(effectRaise)).toBe(sortedHeaders(honoRaise));
-    const honoFlag = JSON.parse(honoRaiseText) as { id: string };
-    const effectFlag = JSON.parse(effectRaiseText) as { id: string };
+    expect(effectRaise.headers.get("content-type")).toBe("application/json");
+    const flag = JSON.parse(effectRaiseText) as Record<string, unknown>;
+    expect(flag).toEqual({
+      id: expect.any(String),
+      taskId: task.id,
+      flagTypeId: type.id,
+      flaggedBy: member.user.id,
+      targetUserId: member.user.id,
+      targetTeamId: null,
+      note: "Blocking on vendor",
+      resolveNote: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const persisted = await db
+      .select()
+      .from(taskFlagTable)
+      .where(eq(taskFlagTable.id, String(flag.id)))
+      .limit(1);
+    expect(persisted[0]).toMatchObject({
+      taskId: task.id,
+      flagTypeId: type.id,
+      targetUserId: member.user.id,
+    });
 
     // List active flags (includeResolved omitted = false).
-    mockAuthenticatedSession(memberA.user);
-    // Explicit false: the same face an omitted parameter would take.
-    const honoGet = await honoFace(
-      `/api/flag/task/${taskA.id}?includeResolved=false`,
-    );
-    const honoGetText = await honoGet.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectGet = await effectFace(
-      `/api/flag/task/${taskB.id}?includeResolved=false`,
+      `/api/flag/task/${task.id}?includeResolved=false`,
     );
     const effectGetText = await effectGet.text();
-    expect(effectGet.status).toBe(honoGet.status);
-    expect(honoGet.status).toBe(200);
+    expect(effectGet.status).toBe(200);
     expect(effectGet.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(raiseVolatile)(effectGetText)).toBe(
-      normalizeBody(raiseVolatile)(honoGetText),
-    );
-    expect(sortedHeaders(effectGet)).toBe(sortedHeaders(honoGet));
+    expect(JSON.parse(effectGetText)).toEqual([
+      {
+        id: flag.id,
+        taskId: task.id,
+        flagTypeId: type.id,
+        flagTypeName: "Blocked",
+        flagTypeColor: null,
+        flagTypeIcon: null,
+        flaggedBy: member.user.id,
+        flaggedByName: "Integration Test User",
+        targetUserId: member.user.id,
+        targetUserName: "Integration Test User",
+        targetTeamId: null,
+        targetTeamName: null,
+        note: "Blocking on vendor",
+        resolvedAt: null,
+        resolvedBy: null,
+        resolvedByName: null,
+        ...volatile(["createdAt", "updatedAt"]),
+      },
+    ]);
 
     // Resolve with a note (the #107 rule: a note is required).
-    mockAuthenticatedSession(memberA.user);
-    const honoResolve = await honoFace(
-      `/api/flag/${honoFlag.id}/resolve`,
-      jsonInit("POST", { resolveNote: "Vendor unblocked" }),
-    );
-    const honoResolveText = await honoResolve.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectResolve = await effectFace(
-      `/api/flag/${effectFlag.id}/resolve`,
+      `/api/flag/${flag.id}/resolve`,
       jsonInit("POST", { resolveNote: "Vendor unblocked" }),
     );
     const effectResolveText = await effectResolve.text();
-    expect(effectResolve.status).toBe(honoResolve.status);
-    expect(honoResolve.status).toBe(200);
+    expect(effectResolve.status).toBe(200);
     expect(effectResolve.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(raiseVolatile)(effectResolveText)).toBe(
-      normalizeBody(raiseVolatile)(honoResolveText),
-    );
-    expect(sortedHeaders(effectResolve)).toBe(sortedHeaders(honoResolve));
+    const resolved = JSON.parse(effectResolveText) as Record<string, unknown>;
+    expect(resolved).toEqual({
+      id: flag.id,
+      taskId: task.id,
+      flagTypeId: type.id,
+      flaggedBy: member.user.id,
+      targetUserId: member.user.id,
+      targetTeamId: null,
+      note: "Blocking on vendor",
+      resolveNote: "Vendor unblocked",
+      resolvedBy: member.user.id,
+      resolvedAt: expect.any(String),
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const persistedResolve = await db
+      .select()
+      .from(taskFlagTable)
+      .where(eq(taskFlagTable.id, String(flag.id)))
+      .limit(1);
+    expect(persistedResolve[0]?.resolvedAt).not.toBeNull();
 
-    // Empty resolveNote -> the same validator-400 on both faces.
-    mockAuthenticatedSession(memberA.user);
-    const hono400 = await honoFace(
-      `/api/flag/${honoFlag.id}/resolve`,
-      jsonInit("POST", { resolveNote: "   " }),
-    );
-    const hono400Text = await hono400.text();
-    mockAuthenticatedSession(memberB.user);
+    // Empty resolveNote -> the validator-400.
+    mockAuthenticatedSession(member.user);
     const effect400 = await effectFace(
-      `/api/flag/${effectFlag.id}/resolve`,
+      `/api/flag/${flag.id}/resolve`,
       jsonInit("POST", { resolveNote: "   " }),
     );
     const effect400Text = await effect400.text();
-    expect(effect400.status).toBe(hono400.status);
-    expect(hono400.status).toBe(400);
+    expect(effect400.status).toBe(400);
     expect(effect400.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effect400Text)).toBe(
-      normalizeBody([])(hono400Text),
-    );
-    expect(sortedHeaders(effect400)).toBe(sortedHeaders(hono400));
+    expect(effect400.headers.get("content-type")).toBe("application/json");
+    expect(JSON.parse(effect400Text)).toEqual({
+      data: { resolveNote: "   " },
+      error: [
+        {
+          kind: "validation",
+          type: "min_length",
+          input: "",
+          expected: ">=1",
+          received: "0",
+          message: "A note is required to unflag",
+          requirement: 1,
+          path: [
+            {
+              type: "object",
+              origin: "value",
+              input: { resolveNote: "   " },
+              key: "resolveNote",
+              value: "   ",
+            },
+          ],
+        },
+      ],
+      success: false,
+    });
   });
 
-  it("activity: list, create (task:update), comment create/update/delete - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+  it("activity: list, create (task:update), comment create/update/delete", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
-    const taskA = await seedTask(
-      fixtureA.board.id,
-      fixtureA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
       1,
     );
-    const taskB = await seedTask(
-      fixtureB.board.id,
-      fixtureB.columns.todo.id,
-      memberB.user.id,
-      2,
-    );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
-    mockAuthenticatedSession(memberA.user);
-    const honoList0 = await honoFace(`/api/activity/${taskA.id}`);
-    const honoList0Text = await honoList0.text();
-    mockAuthenticatedSession(memberB.user);
-    const effectList0 = await effectFace(`/api/activity/${taskB.id}`);
-    const effectList0Text = await effectList0.text();
-    expect(effectList0.status).toBe(honoList0.status);
-    expect(honoList0.status).toBe(200);
-    expect(effectList0.headers.get("x-kaneo-face")).toBe("effect");
-    expect(
-      normalizeBody(["id", "taskId", "userId", "createdAt"])(effectList0Text),
-    ).toBe(
-      normalizeBody(["id", "taskId", "userId", "createdAt"])(honoList0Text),
-    );
 
-    // POST /create carries task:update permission on the hono face.
-    mockAuthenticatedSession(memberA.user);
-    const honoCreate = await honoFace(
-      "/api/activity/create",
-      jsonInit("POST", {
-        taskId: taskA.id,
-        userId: memberA.user.id,
-        message: null,
-        type: "status_changed",
-        eventData: { from: "todo", to: "doing" },
-      }),
-    );
-    const honoCreateText = await honoCreate.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
+    const effectList0 = await effectFace(`/api/activity/${task.id}`);
+    const effectList0Text = await effectList0.text();
+    expect(effectList0.status).toBe(200);
+    expect(effectList0.headers.get("x-kaneo-face")).toBe("effect");
+    expect(effectList0Text).toBe("[]");
+
+    // POST /create carries task:update permission.
+    mockAuthenticatedSession(member.user);
     const effectCreate = await effectFace(
       "/api/activity/create",
       jsonInit("POST", {
-        taskId: taskB.id,
-        userId: memberB.user.id,
+        taskId: task.id,
+        userId: member.user.id,
         message: null,
         type: "status_changed",
         eventData: { from: "todo", to: "doing" },
       }),
     );
     const effectCreateText = await effectCreate.text();
-    expect(effectCreate.status).toBe(honoCreate.status);
-    expect(honoCreate.status).toBe(200);
+    expect(effectCreate.status).toBe(200);
     expect(effectCreate.headers.get("x-kaneo-face")).toBe("effect");
-    const createVolatile = [
-      "id",
-      "taskId",
-      "userId",
-      "createdAt",
-      "updatedAt",
-      "editedAt",
-    ];
-    expect(normalizeBody(createVolatile)(effectCreateText)).toBe(
-      normalizeBody(createVolatile)(honoCreateText),
-    );
-    expect(sortedHeaders(effectCreate)).toBe(sortedHeaders(honoCreate));
+    const created = JSON.parse(effectCreateText) as Record<string, unknown>;
+    expect(created).toEqual({
+      id: expect.any(String),
+      taskId: task.id,
+      type: "status_changed",
+      userId: member.user.id,
+      content: null,
+      editHistory: [],
+      eventData: { from: "todo", to: "doing" },
+      externalUserName: null,
+      externalUserAvatar: null,
+      externalSource: null,
+      externalUrl: null,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const persistedActivity = await db
+      .select()
+      .from(schema.activityTable)
+      .where(eq(schema.activityTable.id, String(created.id)))
+      .limit(1);
+    expect(persistedActivity[0]).toMatchObject({
+      taskId: task.id,
+      type: "status_changed",
+      userId: member.user.id,
+    });
 
     // Comment lifecycle: create, update, delete.
-    mockAuthenticatedSession(memberA.user);
-    const honoComment = await honoFace(
-      "/api/activity/comment",
-      jsonInit("POST", { taskId: taskA.id, comment: "First!" }),
-    );
-    const honoCommentText = await honoComment.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectComment = await effectFace(
       "/api/activity/comment",
-      jsonInit("POST", { taskId: taskB.id, comment: "First!" }),
+      jsonInit("POST", { taskId: task.id, comment: "First!" }),
     );
     const effectCommentText = await effectComment.text();
-    expect(effectComment.status).toBe(honoComment.status);
-    expect(honoComment.status).toBe(200);
+    expect(effectComment.status).toBe(200);
     expect(effectComment.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(createVolatile)(effectCommentText)).toBe(
-      normalizeBody(createVolatile)(honoCommentText),
-    );
-    expect(sortedHeaders(effectComment)).toBe(sortedHeaders(honoComment));
-    const honoActivity = JSON.parse(honoCommentText) as { id: string };
-    const effectActivity = JSON.parse(effectCommentText) as { id: string };
+    const comment = JSON.parse(effectCommentText) as Record<string, unknown>;
+    expect(comment).toEqual({
+      id: expect.any(String),
+      taskId: task.id,
+      type: "comment",
+      userId: member.user.id,
+      content: "First!",
+      editHistory: [],
+      eventData: null,
+      externalUserName: null,
+      externalUserAvatar: null,
+      externalSource: null,
+      externalUrl: null,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const persisted = await db
+      .select()
+      .from(schema.activityTable)
+      .where(eq(schema.activityTable.id, String(comment.id)))
+      .limit(1);
+    expect(persisted[0]).toMatchObject({
+      taskId: task.id,
+      type: "comment",
+      content: "First!",
+    });
 
-    mockAuthenticatedSession(memberA.user);
-    const honoUpdate = await honoFace(
-      "/api/activity/comment",
-      jsonInit("PUT", { activityId: honoActivity.id, comment: "Edited" }),
-    );
-    const honoUpdateText = await honoUpdate.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectUpdate = await effectFace(
       "/api/activity/comment",
-      jsonInit("PUT", { activityId: effectActivity.id, comment: "Edited" }),
+      jsonInit("PUT", { activityId: comment.id, comment: "Edited" }),
     );
     const effectUpdateText = await effectUpdate.text();
-    expect(effectUpdate.status).toBe(honoUpdate.status);
-    expect(honoUpdate.status).toBe(200);
+    expect(effectUpdate.status).toBe(200);
     expect(effectUpdate.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(createVolatile)(effectUpdateText)).toBe(
-      normalizeBody(createVolatile)(honoUpdateText),
-    );
-    expect(sortedHeaders(effectUpdate)).toBe(sortedHeaders(honoUpdate));
+    expect(JSON.parse(effectUpdateText)).toEqual({
+      id: comment.id,
+      taskId: task.id,
+      type: "comment",
+      userId: member.user.id,
+      content: "Edited",
+      editHistory: [
+        {
+          userId: member.user.id,
+          content: "First!",
+          editedAt: expect.any(String),
+        },
+      ],
+      eventData: null,
+      externalUserName: null,
+      externalUserAvatar: null,
+      externalSource: null,
+      externalUrl: null,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const persistedEdit = await db
+      .select()
+      .from(schema.activityTable)
+      .where(eq(schema.activityTable.id, String(comment.id)))
+      .limit(1);
+    expect(persistedEdit[0]?.content).toBe("Edited");
 
-    mockAuthenticatedSession(memberA.user);
-    const honoDelete = await honoFace(
-      "/api/activity/comment",
-      jsonInit("DELETE", { activityId: honoActivity.id }),
-    );
-    const honoDeleteText = await honoDelete.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectDelete = await effectFace(
       "/api/activity/comment",
-      jsonInit("DELETE", { activityId: effectActivity.id }),
+      jsonInit("DELETE", { activityId: comment.id }),
     );
     const effectDeleteText = await effectDelete.text();
-    expect(effectDelete.status).toBe(honoDelete.status);
-    expect(honoDelete.status).toBe(200);
+    expect(effectDelete.status).toBe(200);
     expect(effectDelete.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(createVolatile)(effectDeleteText)).toBe(
-      normalizeBody(createVolatile)(honoDeleteText),
-    );
-    expect(sortedHeaders(effectDelete)).toBe(sortedHeaders(honoDelete));
+    expect(JSON.parse(effectDeleteText)).toEqual({
+      id: comment.id,
+      taskId: task.id,
+      type: "comment",
+      userId: member.user.id,
+      content: "Edited",
+      editHistory: [
+        {
+          userId: member.user.id,
+          content: "First!",
+          editedAt: expect.any(String),
+        },
+      ],
+      eventData: null,
+      externalUserName: null,
+      externalUserAvatar: null,
+      externalSource: null,
+      externalUrl: null,
+      ...volatile(["createdAt", "updatedAt"]),
+    });
+    const gone = await db
+      .select()
+      .from(schema.activityTable)
+      .where(eq(schema.activityTable.id, String(comment.id)))
+      .limit(1);
+    expect(gone.length).toBe(0);
   });
 
-  it("flag: /mine lists a raised flag; includeResolved=true shows resolved; raise target 400s - both faces", async () => {
-    const memberA = await createOrganizationMember({ role: "admin" });
-    const memberB = await createOrganizationMember({ role: "admin" });
-    const fixtureA = await createBoardFixture({
-      organizationId: memberA.organization.id,
-      name: "Board A",
+  it("flag: /mine lists a raised flag; includeResolved=true shows resolved; raise target 400s", async () => {
+    const member = await createOrganizationMember({ role: "admin" });
+    const fixture = await createBoardFixture({
+      organizationId: member.organization.id,
+      name: "Board E",
     });
-    const fixtureB = await createBoardFixture({
-      organizationId: memberB.organization.id,
-      name: "Board B",
-    });
-    const taskA = await seedTask(
-      fixtureA.board.id,
-      fixtureA.columns.todo.id,
-      memberA.user.id,
+    const task = await seedTask(
+      fixture.board.id,
+      fixture.columns.todo.id,
+      member.user.id,
       5,
-    );
-    const taskB = await seedTask(
-      fixtureB.board.id,
-      fixtureB.columns.todo.id,
-      memberB.user.id,
-      6,
     );
     const { mockAuthenticatedSession } = await import("../helpers/auth");
 
-    mockAuthenticatedSession(memberA.user);
-    const typeA = JSON.parse(
-      await (
-        await honoFace(
-          "/api/flag/type",
-          jsonInit("POST", { boardId: fixtureA.board.id, name: "Blocked" }),
-        )
-      ).text(),
-    ) as { id: string };
-    mockAuthenticatedSession(memberB.user);
-    const typeB = JSON.parse(
-      await (
-        await effectFace(
-          "/api/flag/type",
-          jsonInit("POST", { boardId: fixtureB.board.id, name: "Blocked" }),
-        )
-      ).text(),
-    ) as { id: string };
-
-    // Neither-target raise: both faces must 400 (exactly-one rule).
-    mockAuthenticatedSession(memberA.user);
-    const honoNoTarget = await honoFace(
-      `/api/flag/task/${taskA.id}`,
-      jsonInit("POST", { flagTypeId: typeA.id }),
+    mockAuthenticatedSession(member.user);
+    const typeResponse = await effectFace(
+      "/api/flag/type",
+      jsonInit("POST", { boardId: fixture.board.id, name: "Blocked" }),
     );
-    const honoNoTargetText = await honoNoTarget.text();
-    mockAuthenticatedSession(memberB.user);
+    expect(typeResponse.status).toBe(200);
+    const type = (await typeResponse.json()) as { id: string };
+
+    // Neither-target raise: must 400 (exactly-one rule).
+    mockAuthenticatedSession(member.user);
     const effectNoTarget = await effectFace(
-      `/api/flag/task/${taskB.id}`,
-      jsonInit("POST", { flagTypeId: typeB.id }),
+      `/api/flag/task/${task.id}`,
+      jsonInit("POST", { flagTypeId: type.id }),
     );
     const effectNoTargetText = await effectNoTarget.text();
-    expect(effectNoTarget.status).toBe(honoNoTarget.status);
-    expect(honoNoTarget.status).toBe(400);
+    expect(effectNoTarget.status).toBe(400);
     expect(effectNoTarget.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectNoTargetText)).toBe(
-      normalizeBody([])(honoNoTargetText),
+    expect(effectNoTargetText).toBe(
+      "A flag must target exactly one of targetUserId or targetTeamId",
     );
 
-    // Both-target raise: both faces must 400 too.
-    mockAuthenticatedSession(memberA.user);
-    const honoBoth = await honoFace(
-      `/api/flag/task/${taskA.id}`,
-      jsonInit("POST", {
-        flagTypeId: typeA.id,
-        targetUserId: memberA.user.id,
-        targetTeamId: "team-x",
-      }),
-    );
-    const honoBothText = await honoBoth.text();
-    mockAuthenticatedSession(memberB.user);
+    // Both-target raise: must 400 too.
+    mockAuthenticatedSession(member.user);
     const effectBoth = await effectFace(
-      `/api/flag/task/${taskB.id}`,
+      `/api/flag/task/${task.id}`,
       jsonInit("POST", {
-        flagTypeId: typeB.id,
-        targetUserId: memberB.user.id,
+        flagTypeId: type.id,
+        targetUserId: member.user.id,
         targetTeamId: "team-x",
       }),
     );
     const effectBothText = await effectBoth.text();
-    expect(effectBoth.status).toBe(honoBoth.status);
-    expect(honoBoth.status).toBe(400);
+    expect(effectBoth.status).toBe(400);
     expect(effectBoth.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectBothText)).toBe(
-      normalizeBody([])(honoBothText),
+    expect(effectBothText).toBe(
+      "A flag must target exactly one of targetUserId or targetTeamId",
     );
 
-    // Valid raise targeting the same face's admin, then /mine on each face.
-    mockAuthenticatedSession(memberA.user);
-    const honoRaise = await honoFace(
-      `/api/flag/task/${taskA.id}`,
-      jsonInit("POST", {
-        flagTypeId: typeA.id,
-        targetUserId: memberA.user.id,
-        note: "For you",
-      }),
-    );
-    expect(honoRaise.status).toBe(200);
-    mockAuthenticatedSession(memberB.user);
+    // Valid raise targeting the same face's admin, then /mine.
+    mockAuthenticatedSession(member.user);
     const effectRaise = await effectFace(
-      `/api/flag/task/${taskB.id}`,
+      `/api/flag/task/${task.id}`,
       jsonInit("POST", {
-        flagTypeId: typeB.id,
-        targetUserId: memberB.user.id,
+        flagTypeId: type.id,
+        targetUserId: member.user.id,
         note: "For you",
       }),
     );
+    const effectRaiseText = await effectRaise.text();
     expect(effectRaise.status).toBe(200);
     expect(effectRaise.headers.get("x-kaneo-face")).toBe("effect");
-    // The /mine payload echoes the per-face task/board/org identity.
-    const mineVolatile = [
-      "id",
-      "taskId",
-      "flagTypeId",
-      "flaggedBy",
-      "targetUserId",
-      "resolvedBy",
-      "createdAt",
-      "updatedAt",
-      "resolvedAt",
-      "boardId",
-      "boardName",
-      "organizationId",
-      "taskNumber",
-    ];
+    const flag = JSON.parse(effectRaiseText) as { id: string };
+    const persisted = await db
+      .select()
+      .from(taskFlagTable)
+      .where(eq(taskFlagTable.id, flag.id))
+      .limit(1);
+    expect(persisted[0]).toMatchObject({
+      taskId: task.id,
+      targetUserId: member.user.id,
+    });
 
-    mockAuthenticatedSession(memberA.user);
-    const honoMine = await honoFace(
-      `/api/flag/mine?organizationId=${memberA.organization.id}`,
-    );
-    const honoMineText = await honoMine.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectMine = await effectFace(
-      `/api/flag/mine?organizationId=${memberB.organization.id}`,
+      `/api/flag/mine?organizationId=${member.organization.id}`,
     );
     const effectMineText = await effectMine.text();
-    expect(effectMine.status).toBe(honoMine.status);
-    expect(honoMine.status).toBe(200);
+    expect(effectMine.status).toBe(200);
     expect(effectMine.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(mineVolatile)(effectMineText)).toBe(
-      normalizeBody(mineVolatile)(honoMineText),
-    );
-    expect(sortedHeaders(effectMine)).toBe(sortedHeaders(honoMine));
+    expect(JSON.parse(effectMineText)).toEqual([
+      {
+        id: flag.id,
+        taskId: task.id,
+        taskTitle: "A2b task",
+        taskNumber: 5,
+        boardId: fixture.board.id,
+        boardName: "Board E",
+        organizationId: member.organization.id,
+        flagTypeId: type.id,
+        flagTypeName: "Blocked",
+        flagTypeColor: null,
+        flagTypeIcon: null,
+        flaggedBy: member.user.id,
+        targetUserId: member.user.id,
+        targetTeamId: null,
+        note: "For you",
+        createdAt: expect.any(String),
+      },
+    ]);
 
     // Resolve, then includeResolved=true must still show the flag.
-    mockAuthenticatedSession(memberA.user);
-    const honoFlag = (
-      JSON.parse(
-        await (
-          await honoFace(`/api/flag/task/${taskA.id}?includeResolved=false`)
-        ).text(),
-      ) as { id: string }[]
-    )[0];
-    mockAuthenticatedSession(memberB.user);
-    const effectFlag = (
-      JSON.parse(
-        await (await effectFace(`/api/flag/task/${taskB.id}`)).text(),
-      ) as { id: string }[]
-    )[0];
-    mockAuthenticatedSession(memberA.user);
-    const honoResolve = await honoFace(
-      `/api/flag/${honoFlag.id}/resolve`,
-      jsonInit("POST", { resolveNote: "Done" }),
-    );
-    expect(
-      honoResolve.status,
-      `resolve ${honoFlag?.id}: ${(await honoResolve.text()).slice(0, 240)}`,
-    ).toBe(200);
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectResolve = await effectFace(
-      `/api/flag/${effectFlag.id}/resolve`,
+      `/api/flag/${flag.id}/resolve`,
       jsonInit("POST", { resolveNote: "Done" }),
     );
     expect(effectResolve.status).toBe(200);
     expect(effectResolve.headers.get("x-kaneo-face")).toBe("effect");
+    const persistedResolved = await db
+      .select()
+      .from(taskFlagTable)
+      .where(eq(taskFlagTable.id, flag.id))
+      .limit(1);
+    expect(persistedResolved[0]).toMatchObject({
+      id: flag.id,
+      resolveNote: "Done",
+      resolvedBy: member.user.id,
+    });
+    expect(persistedResolved[0]?.resolvedAt).not.toBeNull();
 
-    mockAuthenticatedSession(memberA.user);
-    const honoResolved = await honoFace(
-      `/api/flag/task/${taskA.id}?includeResolved=true`,
-    );
-    const honoResolvedText = await honoResolved.text();
-    mockAuthenticatedSession(memberB.user);
+    mockAuthenticatedSession(member.user);
     const effectResolved = await effectFace(
-      `/api/flag/task/${taskB.id}?includeResolved=true`,
+      `/api/flag/task/${task.id}?includeResolved=true`,
     );
     const effectResolvedText = await effectResolved.text();
-    expect(effectResolved.status).toBe(honoResolved.status);
-    expect(honoResolved.status).toBe(200);
+    expect(effectResolved.status).toBe(200);
     expect(effectResolved.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody(mineVolatile)(effectResolvedText)).toBe(
-      normalizeBody(mineVolatile)(honoResolvedText),
-    );
-    expect(sortedHeaders(effectResolved)).toBe(sortedHeaders(honoResolved));
-    const resolvedShown = (JSON.parse(effectResolvedText) as unknown[]).length;
-    expect(resolvedShown, "the resolved flag must appear").toBeGreaterThan(0);
+    expect(JSON.parse(effectResolvedText)).toEqual([
+      {
+        id: flag.id,
+        taskId: task.id,
+        flagTypeId: type.id,
+        flagTypeName: "Blocked",
+        flagTypeColor: null,
+        flagTypeIcon: null,
+        flaggedBy: member.user.id,
+        flaggedByName: "Integration Test User",
+        targetUserId: member.user.id,
+        targetUserName: "Integration Test User",
+        targetTeamId: null,
+        targetTeamName: null,
+        note: "For you",
+        resolvedAt: expect.any(String),
+        resolvedBy: member.user.id,
+        resolvedByName: "Integration Test User",
+        ...volatile(["createdAt", "updatedAt"]),
+      },
+    ]);
 
     // Query-fallback parity: an UNRESOLVABLE task id plus a valid
-    // organizationId query resolves through the fallback (organization-access
-    // middleware.ts:455-461) and reaches the core's empty/not-found face -
-    // without the fallback both faces would emit the org-resolution 400.
-    mockAuthenticatedSession(memberA.user);
-    const honoFallback = await honoFace(
-      `/api/flag/task/no-such-task?organizationId=${memberA.organization.id}`,
-    );
-    const honoFallbackText = await honoFallback.text();
-    mockAuthenticatedSession(memberB.user);
+    // organizationId query resolves through the fallback
+    // (organization-access middleware) and reaches the core's not-found
+    // face.
+    mockAuthenticatedSession(member.user);
     const effectFallback = await effectFace(
-      `/api/flag/task/no-such-task?organizationId=${memberB.organization.id}`,
+      `/api/flag/task/no-such-task?organizationId=${member.organization.id}`,
     );
     const effectFallbackText = await effectFallback.text();
-    expect(effectFallback.status).toBe(honoFallback.status);
-    // The core's not-found face (the fallback let it reach the task query).
-    expect(honoFallback.status).toBe(404);
+    expect(effectFallback.status).toBe(404);
     expect(effectFallback.headers.get("x-kaneo-face")).toBe("effect");
-    expect(normalizeBody([])(effectFallbackText)).toBe(
-      normalizeBody([])(honoFallbackText),
-    );
-    expect(sortedHeaders(effectFallback)).toBe(sortedHeaders(honoFallback));
+    expect(effectFallbackText).toBe("Resource not found");
   });
 });

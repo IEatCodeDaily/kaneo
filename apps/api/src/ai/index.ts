@@ -1,9 +1,8 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
-import { type Context, Hono } from "hono";
-import { validator } from "hono-openapi";
 import * as v from "valibot";
 import { BoardNotFoundError } from "../board/errors";
+import type { Context } from "../context";
 import { panelSchema } from "../data-table";
 import { listTableFieldRows } from "../data-table/controllers";
 import {
@@ -16,12 +15,10 @@ import {
   userTable,
 } from "../database/schema";
 import { Database } from "../database/service";
-import { runRoute } from "../effect/route";
 import { createLabelEffect } from "../label/controllers/create-label";
 import { createTaskEffect } from "../task/controllers/create-task";
 import { updateTaskAssigneeEffect } from "../task/controllers/update-task-assignee";
 import { TaskNotFoundError } from "../task/errors";
-import { organizationAccess } from "../utils/organization-access-middleware";
 import { hasOrganizationPermission } from "../utils/require-organization-permission";
 import {
   AiForbiddenError,
@@ -62,12 +59,6 @@ const commandSchema = v.object({
     [],
   ),
 });
-
-type Variables = {
-  userId: string;
-  organizationId: string;
-  apiKey?: { id: string };
-};
 
 type ProviderConfig = {
   apiKey: string;
@@ -433,7 +424,7 @@ export const generateDashboardSpecEffect = Effect.fn(
 
 /** The permission gate consumed as data — never `if (yield* ...)`. */
 function permissionAllowed(
-  c: Context<{ Variables: Variables }>,
+  c: Context,
   permissions: Parameters<typeof hasOrganizationPermission>[1],
 ) {
   return Effect.promise(() =>
@@ -443,7 +434,7 @@ function permissionAllowed(
 
 export const updateOrgSettingsEffect = Effect.fn("ai.updateOrgSettings")(
   function* (
-    c: Context<{ Variables: Variables }>,
+    c: Context,
     organizationId: string,
     userId: string,
     input: SettingsUpdateInput,
@@ -485,7 +476,7 @@ export const updateOrgSettingsEffect = Effect.fn("ai.updateOrgSettings")(
 
 export const updateMemberLimitsEffect = Effect.fn("ai.updateMemberLimits")(
   function* (
-    c: Context<{ Variables: Variables }>,
+    c: Context,
     organizationId: string,
     memberId: string,
     input: { tokenLimit: number | null; characterLimit: number | null },
@@ -520,7 +511,7 @@ export const updateMemberLimitsEffect = Effect.fn("ai.updateMemberLimits")(
 );
 
 export const executeChatEffect = Effect.fn("ai.executeChat")(function* (
-  c: Context<{ Variables: Variables }>,
+  c: Context,
   organizationId: string,
   userId: string,
   message: string,
@@ -720,144 +711,3 @@ export const generateDashboardEffect = Effect.fn("ai.generateDashboard")(
     return { name: spec.name ?? null, panels: spec.panels };
   },
 );
-
-const ai = new Hono<{ Variables: Variables }>()
-  .get(
-    "/organization/:organizationId/settings",
-    validator("param", v.object({ organizationId: v.string() })),
-    organizationAccess.fromParam("organizationId"),
-    async (c) =>
-      runRoute(
-        Effect.gen(function* () {
-          const result = yield* settingsEffect(
-            c.req.valid("param").organizationId,
-            c.get("userId"),
-          );
-          return c.json(result);
-        }),
-      ),
-  )
-  .patch(
-    "/organization/:organizationId/settings",
-    validator("param", v.object({ organizationId: v.string() })),
-    validator(
-      "json",
-      v.object({
-        enabled: v.optional(v.boolean()),
-        defaultTokenLimit: v.optional(
-          v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(32768)),
-        ),
-        defaultCharacterLimit: v.optional(
-          v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000)),
-        ),
-        providerBaseUrl: v.optional(v.nullable(v.string())),
-        providerModel: v.optional(v.nullable(v.string())),
-        // null clears the stored key and falls back to instance env config.
-        providerApiKey: v.optional(v.nullable(v.string())),
-      }),
-    ),
-    organizationAccess.fromParam("organizationId"),
-    async (c) =>
-      runRoute(
-        Effect.gen(function* () {
-          const result = yield* updateOrgSettingsEffect(
-            c,
-            c.req.valid("param").organizationId,
-            c.get("userId"),
-            c.req.valid("json"),
-          );
-          return c.json(result);
-        }),
-      ),
-  )
-  .patch(
-    "/organization/:organizationId/members/:memberId/limits",
-    validator(
-      "param",
-      v.object({ organizationId: v.string(), memberId: v.string() }),
-    ),
-    validator(
-      "json",
-      v.object({
-        tokenLimit: v.nullable(
-          v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(32768)),
-        ),
-        characterLimit: v.nullable(
-          v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000)),
-        ),
-      }),
-    ),
-    organizationAccess.fromParam("organizationId"),
-    async (c) =>
-      runRoute(
-        Effect.gen(function* () {
-          const result = yield* updateMemberLimitsEffect(
-            c,
-            c.req.valid("param").organizationId,
-            c.req.valid("param").memberId,
-            c.req.valid("json"),
-          );
-          return c.json(result);
-        }),
-      ),
-  )
-  .post(
-    "/organization/:organizationId/chat",
-    validator("param", v.object({ organizationId: v.string() })),
-    validator(
-      "json",
-      v.object({
-        message: v.pipe(v.string(), v.trim(), v.minLength(1)),
-        taskId: v.optional(v.string()),
-      }),
-    ),
-    organizationAccess.fromParam("organizationId"),
-    async (c) => {
-      const { message, taskId } = c.req.valid("json");
-      return runRoute(
-        Effect.gen(function* () {
-          const result = yield* executeChatEffect(
-            c,
-            c.req.valid("param").organizationId,
-            c.get("userId"),
-            message,
-            taskId,
-          );
-          return c.json(result);
-        }),
-      );
-    },
-  )
-  .post(
-    "/organization/:organizationId/generate-dashboard",
-    validator("param", v.object({ organizationId: v.string() })),
-    validator(
-      "json",
-      v.object({
-        tableId: v.pipe(v.string(), v.minLength(1)),
-        description: v.pipe(
-          v.string(),
-          v.trim(),
-          v.minLength(1),
-          v.maxLength(4000),
-        ),
-      }),
-    ),
-    organizationAccess.fromParam("organizationId"),
-    async (c) => {
-      const { tableId, description } = c.req.valid("json");
-      return runRoute(
-        Effect.gen(function* () {
-          const result = yield* generateDashboardEffect(
-            c.req.valid("param").organizationId,
-            c.get("userId"),
-            tableId,
-            description,
-          );
-          return c.json(result);
-        }),
-      );
-    },
-  );
-
-export default ai;

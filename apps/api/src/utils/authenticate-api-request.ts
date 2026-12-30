@@ -1,7 +1,7 @@
 import { APIError } from "better-auth/api";
-import type { Context } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
+import type { Context } from "../context";
+import { HTTPException } from "../http-exception";
 import { verifyApiKey } from "./verify-api-key";
 
 function isAuthRejection(error: unknown) {

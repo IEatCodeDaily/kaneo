@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import { panelSchema } from "../../data-table";
 import {
@@ -42,9 +41,9 @@ import {
   assertDashboardsEnabled,
   assertTablesEnabled,
 } from "../../data-table/require-tables-enabled";
-
 import { rowQuerySchema } from "../../data-table/row-query";
 import * as views from "../../data-table/views";
+import { HTTPException } from "../../http-exception";
 
 import {
   listAccessibleResourceIds,

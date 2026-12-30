@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../../apps/api/src/database";
-import { initiativeSlugTable } from "../../../apps/api/src/database/schema";
+import {
+  initiativeProjectTable,
+  initiativeResourceTable,
+  initiativeSlugTable,
+  initiativeUpdateTable,
+} from "../../../apps/api/src/database/schema";
 import {
   mockAnonymousSession,
   mockAuthenticatedSession,
@@ -12,14 +17,13 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave C3 wire parity (KFL-438): initiative + github-delegation.
- * The suite drives both faces through the real app chain. Merged main's
- * observed faces are 12 initiative routes and 4 authenticated delegation
+ * The suite drives the served app through 12 initiative routes and 4 authenticated delegation
  * routes; the public delegation callback is a fifth delegation surface and
- * stays Hono-only because the executor always authenticates first.
+ * stays outside the executor because it must run before authentication.
  */
 
 const json = (method: string, body?: unknown): RequestInit =>
@@ -31,7 +35,9 @@ const json = (method: string, body?: unknown): RequestInit =>
         body: JSON.stringify(body),
       };
 
-const normalize = normalizeBody([
+// Replace only non-null string values of generated ids and timestamps;
+// null values stay null so nullable fields are never masked.
+const VOLATILE_FIELDS = [
   "id",
   "organizationId",
   "initiativeId",
@@ -54,13 +60,19 @@ const normalize = normalizeBody([
   "since",
   "accessTokenExpiresAt",
   "refreshTokenExpiresAt",
-]);
+] as const;
+
+const normalize = (body: string) =>
+  body.replace(
+    new RegExp(`"(${VOLATILE_FIELDS.join("|")})":"[^"]+"`, "g"),
+    '"$1":"V"',
+  );
 
 const normalizeHeaders = (headers: string) =>
   headers.replace(/(location: [^\n]*[?&]state=)[^&\n]+/g, "$1V");
 
 async function request(
-  face: typeof honoFace,
+  face: typeof effectFace,
   path: string,
   init: RequestInit,
   status: number,
@@ -68,10 +80,20 @@ async function request(
   const response = await face(path, init);
   const text = await response.text();
   const label = `${init.method} ${path}`;
-  expect(response.headers.get("x-kaneo-face"), label).toBe(
-    face === effectFace ? "effect" : null,
-  );
+  expect(response.headers.get("x-kaneo-face"), label).toBe("effect");
   expect(response.status, `${label}: ${text}`).toBe(status);
+  if (status === 204 || status === 302) {
+    expect(response.headers.get("content-type"), label).toBeNull();
+    if (status === 302) {
+      expect(response.headers.get("location"), label).toContain(
+        "https://github.com/login/oauth/authorize?",
+      );
+    }
+  } else if (status === 200 || text.startsWith("{") || text.startsWith("[")) {
+    expect(response.headers.get("content-type"), label).toBe(
+      "application/json",
+    );
+  }
   return {
     status: response.status,
     headers: normalizeHeaders(sortedHeaders(response)),
@@ -79,10 +101,18 @@ async function request(
   };
 }
 
-async function compare(path: string, init: RequestInit, status: number) {
-  const hono = await request(honoFace, path, init, status);
+async function compare(
+  path: string,
+  init: RequestInit,
+  status: number,
+  expected?: string,
+) {
   const effect = await request(effectFace, path, init, status);
-  expect(effect, path).toEqual(hono);
+  if (expected !== undefined) {
+    expect(effect.text, `expected body for ${init.method} ${path}`).toBe(
+      expected,
+    );
+  }
   return effect.text;
 }
 
@@ -99,8 +129,9 @@ async function lifecycle(
   prefix: string,
   seed: () => Promise<Member>,
   run: (send: Send, member: Member) => Promise<void>,
+  expected: { status: number; method: string; text: string }[],
 ) {
-  async function replay(face: typeof honoFace) {
+  async function replay(face: typeof effectFace) {
     const member = await seed();
     mockAuthenticatedSession(member.user);
     const responses: (Awaited<ReturnType<typeof request>> & {
@@ -134,19 +165,23 @@ async function lifecycle(
     await run(send, member);
     return responses;
   }
-  const hono = await replay(honoFace);
   const effect = await replay(effectFace);
-  expect(effect).toEqual(hono);
+  expect(
+    effect.map(({ status, method, text }) => ({ status, method, text })),
+    "effect transcript states every expected wire answer",
+  ).toEqual(expected);
 }
 
 const seedOwner = () => createOrganizationMember({ role: "owner" });
 
 const initiativeLifecycle = (
   run: (send: Send, member: Member) => Promise<void>,
-) => lifecycle("/api/initiative", seedOwner, run);
+  expected: { status: number; method: string; text: string }[],
+) => lifecycle("/api/initiative", seedOwner, run, expected);
 
 const delegationLifecycle = (
   run: (send: Send, member: Member) => Promise<void>,
+  expected: { status: number; method: string; text: string }[],
 ) =>
   lifecycle(
     "/api/github-delegation",
@@ -156,6 +191,7 @@ const delegationLifecycle = (
       return member;
     },
     run,
+    expected,
   );
 
 const createInitiativeBody = (organizationId: string, ownerId: string) => ({
@@ -312,95 +348,281 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
   });
 
   it("covers the full initiative lifecycle across all twelve observed routes", async () => {
-    await initiativeLifecycle(async (send, owner) => {
-      const organizationId = owner.organization.id;
-      const created = await send<{ id: string; slug: string }>(
-        "POST",
-        "",
-        createInitiativeBody(organizationId, owner.user.id),
-      );
-      const id = created.id;
-      const scoped = `organizationId=${organizationId}`;
+    await initiativeLifecycle(
+      async (send, owner) => {
+        const organizationId = owner.organization.id;
+        const created = await send<{ id: string; slug: string }>(
+          "POST",
+          "",
+          createInitiativeBody(organizationId, owner.user.id),
+        );
+        const id = created.id;
+        expect(
+          await db
+            .select()
+            .from(schema.initiativeTable)
+            .where(eq(schema.initiativeTable.id, id)),
+        ).toMatchObject([
+          {
+            id,
+            organizationId,
+            slug: "faster-customer-onboarding",
+            name: "Faster customer onboarding",
+            objective: "Sign in within a day",
+            archivedAt: null,
+            archivedBy: null,
+          },
+        ]);
+        expect(
+          await db
+            .select()
+            .from(initiativeSlugTable)
+            .where(eq(initiativeSlugTable.initiativeId, id)),
+        ).toMatchObject([
+          {
+            organizationId,
+            initiativeId: id,
+            slug: "faster-customer-onboarding",
+          },
+        ]);
+        const scoped = `organizationId=${organizationId}`;
 
-      expect(await send("GET", `?${scoped}`)).toMatchObject([
-        { id, name: "Faster customer onboarding", rollup: { total: 0 } },
-      ]);
-      expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
-        id,
-        viewerPrivilege: "manage",
-        resources: [],
-      });
-      expect(
-        await send("PATCH", `/${id}?${scoped}`, {
-          objective: "Sign in within an hour",
-          slug: "customer-onboarding",
-        }),
-      ).toMatchObject({ slug: "customer-onboarding" });
-      expect(
-        await send("GET", `/resolve/customer-onboarding?${scoped}`),
-      ).toMatchObject({ id, slug: "customer-onboarding" });
+        expect(await send("GET", `?${scoped}`)).toMatchObject([
+          { id, name: "Faster customer onboarding", rollup: { total: 0 } },
+        ]);
+        expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
+          id,
+          viewerPrivilege: "manage",
+          resources: [],
+        });
+        expect(
+          await send("PATCH", `/${id}?${scoped}`, {
+            objective: "Sign in within an hour",
+            slug: "customer-onboarding",
+          }),
+        ).toMatchObject({ slug: "customer-onboarding" });
+        expect(
+          await db
+            .select()
+            .from(schema.initiativeTable)
+            .where(eq(schema.initiativeTable.id, id)),
+        ).toMatchObject([
+          {
+            id,
+            objective: "Sign in within an hour",
+            slug: "customer-onboarding",
+          },
+        ]);
+        expect(
+          await send("GET", `/resolve/customer-onboarding?${scoped}`),
+        ).toMatchObject({ id, slug: "customer-onboarding" });
 
-      const project = await seedProject(organizationId, owner.user.id);
-      expect(await send("GET", `/${id}/eligible-projects?${scoped}`)).toEqual([
-        { id: project.id, name: project.name },
-      ]);
-      expect(
-        await send("PUT", `/${id}/projects?${scoped}`, {
-          projectId: project.id,
-        }),
-      ).toEqual({ ok: true });
+        const project = await seedProject(organizationId, owner.user.id);
+        expect(await send("GET", `/${id}/eligible-projects?${scoped}`)).toEqual(
+          [{ id: project.id, name: project.name }],
+        );
+        expect(
+          await send("PUT", `/${id}/projects?${scoped}`, {
+            projectId: project.id,
+          }),
+        ).toEqual({ ok: true });
+        expect(
+          await db
+            .select()
+            .from(initiativeProjectTable)
+            .where(eq(initiativeProjectTable.initiativeId, id)),
+        ).toMatchObject([
+          { organizationId, initiativeId: id, projectId: project.id },
+        ]);
 
-      const update = await send<{ id: string }>(
-        "POST",
-        `/${id}/updates?${scoped}`,
-        { content: "The pilot is live.", health: "at-risk" },
-      );
-      expect(update.id).toBeTruthy();
+        const update = await send<{ id: string }>(
+          "POST",
+          `/${id}/updates?${scoped}`,
+          { content: "The pilot is live.", health: "at-risk" },
+        );
+        expect(update.id).toBeTruthy();
+        expect(
+          await db
+            .select()
+            .from(initiativeUpdateTable)
+            .where(eq(initiativeUpdateTable.id, update.id)),
+        ).toMatchObject([
+          {
+            id: update.id,
+            initiativeId: id,
+            authorId: owner.user.id,
+            content: "The pilot is live.",
+            health: "at-risk",
+          },
+        ]);
 
-      const { board } = await createBoardFixture({
-        organizationId,
-        slug: "wire-board",
-      });
-      const resource = await send<{ id: string }>(
-        "POST",
-        `/${id}/resources?${scoped}`,
+        const { board } = await createBoardFixture({
+          organizationId,
+          slug: "wire-board",
+        });
+        const resource = await send<{ id: string }>(
+          "POST",
+          `/${id}/resources?${scoped}`,
+          {
+            resourceType: "board",
+            resourceId: board.id,
+            relationship: "supporting",
+            note: "Primary delivery board",
+          },
+        );
+        expect(
+          await db
+            .select()
+            .from(initiativeResourceTable)
+            .where(eq(initiativeResourceTable.id, resource.id)),
+        ).toMatchObject([
+          {
+            id: resource.id,
+            initiativeId: id,
+            boardId: board.id,
+            repoId: null,
+            tableId: null,
+            relationship: "supporting",
+            note: "Primary delivery board",
+          },
+        ]);
+        expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
+          rollup: { total: 1, active: 1 },
+          latestUpdate: { health: "at-risk" },
+          resources: [{ id: resource.id, resourceId: board.id }],
+        });
+        expect(
+          await send("DELETE", `/${id}/resources/${resource.id}?${scoped}`),
+        ).toEqual({ ok: true });
+        expect(
+          await db
+            .select()
+            .from(initiativeResourceTable)
+            .where(eq(initiativeResourceTable.id, resource.id)),
+        ).toEqual([]);
+        expect(
+          await send("DELETE", `/${id}/projects/${project.id}?${scoped}`),
+        ).toEqual({ ok: true });
+        expect(
+          await db
+            .select()
+            .from(initiativeProjectTable)
+            .where(eq(initiativeProjectTable.initiativeId, id)),
+        ).toEqual([]);
+
+        const digest = await send<{
+          attention: Array<{ id: string; reasons: string[] }>;
+        }>("GET", `/digest?${scoped}`);
+        expect(digest.attention).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id, reasons: ["at-risk"] }),
+            expect.objectContaining({ id: project.id, reasons: ["no-update"] }),
+          ]),
+        );
+
+        await send("PATCH", `/${id}?${scoped}`, { archived: true });
+        expect(
+          await db
+            .select()
+            .from(schema.initiativeTable)
+            .where(eq(schema.initiativeTable.id, id)),
+        ).toMatchObject([
+          {
+            id,
+            archivedAt: expect.any(Date),
+            archivedBy: owner.user.id,
+          },
+        ]);
+        expect(await send("GET", `?${scoped}`)).toEqual([]);
+        expect(
+          await send("GET", `?${scoped}&includeArchived=true`),
+        ).toMatchObject([{ id, archivedAt: expect.any(String) }]);
+        await send("PATCH", `/${id}?${scoped}`, { archived: false });
+        expect(
+          await db
+            .select()
+            .from(schema.initiativeTable)
+            .where(eq(schema.initiativeTable.id, id)),
+        ).toMatchObject([{ id, archivedAt: null, archivedBy: null }]);
+        expect(await send("GET", `?${scoped}`)).toMatchObject([{ id }]);
+      },
+      [
         {
-          resourceType: "board",
-          resourceId: board.id,
-          relationship: "supporting",
-          note: "Primary delivery board",
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","organizationId":"V","slug":"faster-customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V"}',
         },
-      );
-      expect(await send("GET", `/${id}?${scoped}`)).toMatchObject({
-        rollup: { total: 1, active: 1 },
-        latestUpdate: { health: "at-risk" },
-        resources: [{ id: resource.id, resourceId: board.id }],
-      });
-      expect(
-        await send("DELETE", `/${id}/resources/${resource.id}?${scoped}`),
-      ).toEqual({ ok: true });
-      expect(
-        await send("DELETE", `/${id}/projects/${project.id}?${scoped}`),
-      ).toEqual({ ok: true });
-
-      const digest = await send<{
-        attention: Array<{ id: string; reasons: string[] }>;
-      }>("GET", `/digest?${scoped}`);
-      expect(digest.attention).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id, reasons: ["at-risk"] }),
-          expect.objectContaining({ id: project.id, reasons: ["no-update"] }),
-        ]),
-      );
-
-      await send("PATCH", `/${id}?${scoped}`, { archived: true });
-      expect(await send("GET", `?${scoped}`)).toEqual([]);
-      expect(
-        await send("GET", `?${scoped}&includeArchived=true`),
-      ).toMatchObject([{ id, archivedAt: expect.any(String) }]);
-      await send("PATCH", `/${id}?${scoped}`, { archived: false });
-      expect(await send("GET", `?${scoped}`)).toMatchObject([{ id }]);
-    });
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","slug":"faster-customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":null,"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}}}]',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","slug":"faster-customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within a day","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":null,"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}},"updates":[],"resources":[],"viewerPrivilege":"manage"}',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":null,"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}},"updates":[],"resources":[],"viewerPrivilege":"manage"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","name":"Wire project"}]',
+        },
+        { status: 200, method: "PUT", text: '{"ok":true}' },
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","initiativeId":"V","authorId":"V","content":"The pilot is live.","health":"at-risk","createdAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "POST",
+          text: '{"id":"V","initiativeId":"V","boardId":"V","repoId":null,"tableId":null,"relationship":"supporting","note":"Primary delivery board","createdAt":"V","createdBy":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":{"initiativeId":"V","health":"at-risk","createdAt":"V"},"projects":[{"initiativeId":"V","id":"V","name":"Wire project","slug":"wire-project","summary":"A project held by the initiative","status":"started","priority":null,"startDate":null,"targetDate":"2099-11-30","leadUserName":"Integration Test User","archivedAt":null,"viewerPrivilege":"manage","health":null,"progress":{"completed":0,"eligible":0,"percent":null},"milestones":[]}],"rollup":{"total":1,"completed":0,"active":1,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}},"updates":[{"id":"V","kind":"initiative","resourceId":"V","name":"Faster customer onboarding","slug":"customer-onboarding","content":"The pilot is live.","health":"at-risk","createdAt":"V","authorName":"Integration Test User"}],"resources":[{"id":"V","resourceId":"V","name":"Integration Board","slug":"wire-board","resourceType":"board","relationship":"supporting","note":"Primary delivery board"}],"viewerPrivilege":"manage"}',
+        },
+        { status: 200, method: "DELETE", text: '{"ok":true}' },
+        { status: 200, method: "DELETE", text: '{"ok":true}' },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"since":"V","attention":[{"id":"V","name":"Faster customer onboarding","slug":"customer-onboarding","status":"active","targetDate":"2099-12-31","kind":"initiative","reasons":["at-risk"]},{"id":"V","name":"Wire project","slug":"wire-project","status":"started","targetDate":"2099-11-30","kind":"project","reasons":["no-update"],"initiative":null}],"updates":[{"id":"V","name":"Faster customer onboarding","slug":"customer-onboarding","status":"active","targetDate":"2099-12-31","kind":"initiative","updateId":"V","health":"at-risk","createdAt":"V","content":"The pilot is live.","authorName":"Integration Test User"}]}',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V"}',
+        },
+        { status: 200, method: "GET", text: "[]" },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":"V","archivedBy":"V","createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":{"initiativeId":"V","health":"at-risk","createdAt":"V"},"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}}}]',
+        },
+        {
+          status: 200,
+          method: "PATCH",
+          text: '{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","slug":"customer-onboarding","name":"Faster customer onboarding","objective":"Sign in within an hour","successCriteria":"Nine of ten installs unaided","ownerId":"V","leadTeamId":null,"icon":null,"color":null,"priority":"high","targetDate":"2099-12-31","status":"active","orgPrivilege":null,"archivedAt":null,"archivedBy":null,"createdBy":"V","createdAt":"V","updatedAt":"V","ownerName":"Integration Test User","leadTeamName":null,"latestUpdate":{"initiativeId":"V","health":"at-risk","createdAt":"V"},"projects":[],"rollup":{"total":0,"completed":0,"active":0,"atRisk":0,"tickets":{"completed":0,"eligible":0,"percent":null},"milestones":{"completed":0,"total":0}}}]',
+        },
+      ],
+    );
   });
 
   it("preserves initiative validation and late body-validation ordering", async () => {
@@ -410,21 +632,29 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     const scoped = `organizationId=${organizationId}`;
     mockAuthenticatedSession(owner.user);
 
-    await compare(`/api/initiative/${initiative.id}`, json("GET"), 400);
+    await compare(
+      `/api/initiative/${initiative.id}`,
+      json("GET"),
+      400,
+      '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"organizationId\\"","received":"undefined","message":"Invalid key: Expected \\"organizationId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"organizationId"}]}],"success":false}',
+    );
     await compare(
       `/api/initiative/${initiative.id}?${scoped}`,
       json("PATCH", { name: "" }),
       400,
+      '{"data":{"name":""},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"name":""},"key":"name","value":""}]}],"success":false}',
     );
     await compare(
       `/api/initiative/${initiative.id}/projects?${scoped}`,
       json("PUT", {}),
       400,
+      '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"projectId\\"","received":"undefined","message":"Invalid key: Expected \\"projectId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"projectId"}]}],"success":false}',
     );
     await compare(
       `/api/initiative/${initiative.id}/updates?${scoped}`,
       json("POST", { content: "Update", health: "unknown" }),
       400,
+      '{"data":{"content":"Update","health":"unknown"},"error":[{"kind":"schema","type":"picklist","input":"unknown","expected":"(\\"on-track\\" | \\"at-risk\\" | \\"off-track\\")","received":"\\"unknown\\"","message":"Invalid type: Expected (\\"on-track\\" | \\"at-risk\\" | \\"off-track\\") but received \\"unknown\\"","path":[{"type":"object","origin":"value","input":{"content":"Update","health":"unknown"},"key":"health","value":"unknown"}]}],"success":false}',
     );
     await compare(
       `/api/initiative/${initiative.id}/resources?${scoped}`,
@@ -434,6 +664,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
         relationship: "adjacent",
       }),
       400,
+      '{"data":{"resourceType":"board","resourceId":"board","relationship":"adjacent"},"error":[{"kind":"schema","type":"picklist","input":"adjacent","expected":"(\\"context\\" | \\"supporting\\")","received":"\\"adjacent\\"","message":"Invalid type: Expected (\\"context\\" | \\"supporting\\") but received \\"adjacent\\"","path":[{"type":"object","origin":"value","input":{"resourceType":"board","resourceId":"board","relationship":"adjacent"},"key":"relationship","value":"adjacent"}]}],"success":false}',
     );
     const malformed = { ...json("PATCH", {}), body: "{" };
     expect(
@@ -454,7 +685,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     mockAuthenticatedSession(viewerUser);
 
     // PATCH/PUT/POST nested mutation validators sit AFTER permission middleware
-    // on the hono face. A forbidden caller must therefore see 403 even when the
+    // for nested mutations. A forbidden caller must therefore see 403 even when the
     // body is invalid; only POST / validates before its permission check.
     for (const [method, suffix, body] of [
       ["PATCH", `/${initiative.id}?${scoped}`, { name: "" }],
@@ -466,13 +697,38 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
         await compare(`/api/initiative${suffix}`, json(method, body), 403),
       ).toBe("Insufficient permissions");
     }
+    const blankSuccessCriteriaBody = {
+      ...createInitiativeBody(organizationId, owner.user.id),
+      successCriteria: " ",
+    };
     await compare(
       "/api/initiative",
-      json("POST", {
-        ...createInitiativeBody(organizationId, owner.user.id),
-        successCriteria: " ",
-      }),
+      json("POST", blankSuccessCriteriaBody),
       400,
+      JSON.stringify({
+        data: blankSuccessCriteriaBody,
+        error: [
+          {
+            kind: "validation",
+            type: "min_length",
+            input: "",
+            expected: ">=1",
+            received: "0",
+            message: "Invalid length: Expected >=1 but received 0",
+            requirement: 1,
+            path: [
+              {
+                type: "object",
+                origin: "value",
+                input: blankSuccessCriteriaBody,
+                key: "successCriteria",
+                value: " ",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
     );
     expect(
       await compare(
@@ -513,6 +769,7 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
       `/api/initiative/${initiative.id}/projects?${scoped}`,
       json("PUT", { projectId: "missing-project" }),
       404,
+      "Project not found",
     );
 
     await db
@@ -565,78 +822,110 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     expect(cases).toHaveLength(12);
     for (const [method, suffix, body] of cases) {
       mockAnonymousSession();
-      await compare(`/api/initiative${suffix}`, json(method, body), 401);
+      await compare(
+        `/api/initiative${suffix}`,
+        json(method, body),
+        401,
+        "Unauthorized",
+      );
       mockAuthenticatedSession(outsider.user);
-      await compare(`/api/initiative${suffix}`, json(method, body), 403);
+      await compare(
+        `/api/initiative${suffix}`,
+        json(method, body),
+        403,
+        "You don't have access to this organization",
+      );
     }
   });
 
   it("covers delegation initiate, status, refresh, and disconnect without exposing tokens", async () => {
-    await delegationLifecycle(async (send, member) => {
-      const initiate = await send("GET", "/initiate", undefined, 302);
-      expect(initiate).toBeNull();
-      const states = await db
-        .select()
-        .from(schema.githubDelegationStateTable)
-        .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
-      expect(states).toHaveLength(1);
+    await delegationLifecycle(
+      async (send, member) => {
+        const initiate = await send("GET", "/initiate", undefined, 302);
+        expect(initiate).toBeNull();
+        const states = await db
+          .select()
+          .from(schema.githubDelegationStateTable)
+          .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
+        expect(states).toHaveLength(1);
 
-      await seedGrant(member.user.id);
-      expect(await send("GET", "/status")).toMatchObject({
-        connected: true,
-        githubLogin: "octocat",
-        scope: "repo read:user",
-        accessTokenExpiresAt: "2030-01-01T00:00:00.000Z",
-        refreshTokenExpiresAt: "2030-01-01T00:00:00.000Z",
-      });
+        await seedGrant(member.user.id);
+        expect(await send("GET", "/status")).toMatchObject({
+          connected: true,
+          githubLogin: "octocat",
+          scope: "repo read:user",
+          accessTokenExpiresAt: "2030-01-01T00:00:00.000Z",
+          refreshTokenExpiresAt: "2030-01-01T00:00:00.000Z",
+        });
 
-      fetchMock.mockImplementation(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              access_token: "refreshed-access-token",
-              refresh_token: "refreshed-refresh-token",
-              expires_in: 3600,
-              refresh_token_expires_in: 15_552_000,
-              scope: "repo read:user",
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        ),
-      );
-      await send("POST", "/refresh", undefined, 204);
-      const [refreshed] = await db
-        .select()
-        .from(schema.githubUserGrantTable)
-        .where(
-          and(
-            eq(schema.githubUserGrantTable.userId, member.user.id),
-            eq(schema.githubUserGrantTable.providerId, "github-delegation"),
+        fetchMock.mockImplementation(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                access_token: "refreshed-access-token",
+                refresh_token: "refreshed-refresh-token",
+                expires_in: 3600,
+                refresh_token_expires_in: 15_552_000,
+                scope: "repo read:user",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
           ),
         );
-      expect(refreshed?.accessToken).toBe("refreshed-access-token");
-      expect(await send("GET", "/status")).toMatchObject({
-        connected: true,
-        githubLogin: "octocat",
-      });
+        await send("POST", "/refresh", undefined, 204);
+        const [refreshed] = await db
+          .select()
+          .from(schema.githubUserGrantTable)
+          .where(
+            and(
+              eq(schema.githubUserGrantTable.userId, member.user.id),
+              eq(schema.githubUserGrantTable.providerId, "github-delegation"),
+            ),
+          );
+        expect(refreshed?.accessToken).toBe("refreshed-access-token");
+        expect(await send("GET", "/status")).toMatchObject({
+          connected: true,
+          githubLogin: "octocat",
+        });
 
-      fetchMock.mockImplementation(() =>
-        Promise.resolve(new Response(null, { status: 204 })),
-      );
-      await send("DELETE", "/disconnect", undefined, 204);
-      const remaining = await db
-        .select()
-        .from(schema.githubUserGrantTable)
-        .where(eq(schema.githubUserGrantTable.userId, member.user.id));
-      expect(remaining).toEqual([]);
-      expect(await send("GET", "/status")).toEqual({
-        connected: false,
-        githubLogin: null,
-        scope: null,
-        accessTokenExpiresAt: null,
-        refreshTokenExpiresAt: null,
-      });
-    });
+        fetchMock.mockImplementation(() =>
+          Promise.resolve(new Response(null, { status: 204 })),
+        );
+        await send("DELETE", "/disconnect", undefined, 204);
+        const remaining = await db
+          .select()
+          .from(schema.githubUserGrantTable)
+          .where(eq(schema.githubUserGrantTable.userId, member.user.id));
+        expect(remaining).toEqual([]);
+        expect(await send("GET", "/status")).toEqual({
+          connected: false,
+          githubLogin: null,
+          scope: null,
+          accessTokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
+        });
+      },
+      [
+        { status: 302, method: "GET", text: "" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"connected":true,"githubLogin":"octocat","scope":"repo read:user","accessTokenExpiresAt":"V","refreshTokenExpiresAt":"V"}',
+        },
+        { status: 204, method: "POST", text: "" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"connected":true,"githubLogin":"octocat","scope":"repo read:user","accessTokenExpiresAt":"V","refreshTokenExpiresAt":"V"}',
+        },
+        { status: 204, method: "DELETE", text: "" },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"connected":false,"githubLogin":null,"scope":null,"accessTokenExpiresAt":null,"refreshTokenExpiresAt":null}',
+        },
+      ],
+    );
   });
 
   it("replays delegation configuration and provider failure faces", async () => {
@@ -687,21 +976,25 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     expect(cases).toHaveLength(4);
     for (const [method, suffix] of cases) {
       mockAnonymousSession();
-      await compare(`/api/github-delegation${suffix}`, json(method), 401);
+      await compare(
+        `/api/github-delegation${suffix}`,
+        json(method),
+        401,
+        "Unauthorized",
+      );
     }
   });
 
-  it("keeps the public callback on the pre-auth Hono surface (executor gap)", async () => {
-    for (const face of [honoFace, effectFace]) {
-      const response = await face("/api/github-delegation/callback");
-      const text = await response.text();
-      expect(response.status).toBe(303);
-      expect(response.headers.get("x-kaneo-face")).toBeNull();
-      expect(response.headers.get("location")).toContain(
-        "github-delegation=denied",
-      );
-      expect(text).toBe("");
-    }
+  it("keeps the public callback available before authentication", async () => {
+    const response = await effectFace("/api/github-delegation/callback");
+    const text = await response.text();
+    expect(response.status).toBe(303);
+    expect(response.headers.get("x-kaneo-face")).toBeNull();
+    expect(response.headers.get("content-type")).toBeNull();
+    expect(response.headers.get("location")).toBe(
+      "https://client.example.com/?github-delegation=denied",
+    );
+    expect(text).toBe("");
   });
 
   it("pins the raw-rejection JSON 500 face on the list and digest boundaries", async () => {
@@ -731,26 +1024,21 @@ describe("API integration: F2-final wave C3 wire parity (initiative + github-del
     const member = await seedOwner();
     await seedSession(member.user.id);
     mockAuthenticatedSession(member.user);
-    // Verify each face immediately: the second initiation consumes the
-    // first face's stored row (delete + insert per user).
-    for (const face of [honoFace, effectFace]) {
-      const response = await face("/api/github-delegation/initiate");
-      expect(response.status).toBe(302);
-      expect(response.headers.get("x-kaneo-face")).toBe(
-        face === effectFace ? "effect" : null,
-      );
-      const state =
-        new URL(response.headers.get("location") ?? "").searchParams.get(
-          "state",
-        ) ?? "";
-      expect(state).not.toBe("");
-      const [row] = await db
-        .select()
-        .from(schema.githubDelegationStateTable)
-        .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
-      expect(row?.stateHash).toBe(
-        createHash("sha256").update(state).digest("hex"),
-      );
-    }
+    const response = await effectFace("/api/github-delegation/initiate");
+    expect(response.status).toBe(302);
+    expect(response.headers.get("x-kaneo-face")).toBe("effect");
+    expect(response.headers.get("content-type")).toBeNull();
+    const state =
+      new URL(response.headers.get("location") ?? "").searchParams.get(
+        "state",
+      ) ?? "";
+    expect(state).not.toBe("");
+    const [row] = await db
+      .select()
+      .from(schema.githubDelegationStateTable)
+      .where(eq(schema.githubDelegationStateTable.userId, member.user.id));
+    expect(row?.stateHash).toBe(
+      createHash("sha256").update(state).digest("hex"),
+    );
   });
 });

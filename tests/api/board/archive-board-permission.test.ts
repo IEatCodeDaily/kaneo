@@ -31,6 +31,19 @@ vi.mock("../../../apps/api/src/utils/is-instance-admin", () => ({
   isInstanceAdmin: vi.fn().mockResolvedValue(false),
 }));
 
+// The wire face authenticates through the shared helper; a unit test has no
+// session, so it stamps the x-test-user header as the authenticated user.
+vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
+  authenticateApiRequest: async (c: {
+    set: (key: string, value: unknown) => void;
+    req: { header: (name: string) => string | undefined };
+  }) => {
+    c.set("user", null);
+    c.set("session", null);
+    c.set("userId", c.req.header("x-test-user") ?? "user-1");
+  },
+}));
+
 vi.mock("../../../apps/api/src/database", async () => {
   const schema = await import("../../../apps/api/src/database/schema");
 
@@ -83,38 +96,32 @@ vi.mock("../../../apps/api/src/database", async () => {
 
 // Organization scoping is a separate concern with its own tests; stub it so the
 // permission guard is the only gate left standing on these routes.
-vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => {
-  const pass =
+vi.mock("../../../apps/api/src/utils/organization-access-middleware", () => ({
+  organizationAccessMiddleware:
     () =>
     async (
-      c: {
-        set: (key: string, value: unknown) => void;
-        req: { header: (name: string) => string | undefined };
-      },
-      next: () => Promise<void>,
+      c: { set: (key: string, value: unknown) => void },
+      proceed: () => Promise<void>,
     ) => {
       c.set("organizationId", "org-1");
-      c.set("userId", c.req.header("x-test-user") ?? "user-1");
-      return next();
-    };
-
-  return {
-    organizationAccess: {
-      fromQuery: pass,
-      fromBody: pass,
-      fromBoard: pass,
-      fromParam: pass,
+      return proceed();
     },
-  };
-});
+}));
 
-import board from "../../../apps/api/src/board";
+import { boardSpec } from "../../../apps/api/src/effect/http/group-specs-a4-board";
+import { registerFactoryGroup } from "../../../apps/api/src/effect/http/serve";
+
+// D1: the board router is gone; these routes are served by the group's Effect
+// wire face (the same face app-fetch.ts dispatches to).
+const boardFace = registerFactoryGroup(boardSpec);
 
 const archive = (path: string) =>
-  board.request(path, {
-    method: "PUT",
-    headers: { "x-test-user": "user-1" },
-  });
+  boardFace.serve(
+    new Request(`http://localhost/api/board${path}`, {
+      method: "PUT",
+      headers: { "x-test-user": "user-1" },
+    }),
+  );
 
 describe("board archive/unarchive routes require the manage-board permission", () => {
   beforeEach(() => {

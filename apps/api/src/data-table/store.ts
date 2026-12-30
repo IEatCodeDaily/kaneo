@@ -6,7 +6,6 @@ import {
   sql,
 } from "drizzle-orm";
 import type { NodePgTransaction } from "drizzle-orm/node-postgres";
-import { HTTPException } from "hono/http-exception";
 import type { schema } from "../database";
 import db from "../database";
 import {
@@ -14,6 +13,7 @@ import {
   dataTableFieldTable,
   dataTableTable,
 } from "../database/schema";
+import { HTTPException } from "../http-exception";
 import {
   type CoercibleField,
   coerceValue,

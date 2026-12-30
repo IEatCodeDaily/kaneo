@@ -11,12 +11,12 @@ import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
-import { effectFace, honoFace, normalizeBody, sortedHeaders } from "./harness";
+import { effectFace, sortedHeaders } from "./harness";
 
 /**
  * F2-final wave C5 wire parity (KFL-438): the small contract groups — agent,
  * ai, team, resource-grant, admin, oidc-team-sync, oauth and
- * account-authentication. The suite drives both faces through the real app
+ * account-authentication. The suite drives requests through the real app
  * chain; the scoped-out groups (mcp, config) and executor gaps are listed in
  * group-specs-c5-small.ts.
  */
@@ -30,31 +30,34 @@ const json = (method: string, body?: unknown): RequestInit =>
         body: JSON.stringify(body),
       };
 
-const normalize = normalizeBody([
+// Replace only non-null generated ids, timestamps, avatar URLs, and agent
+// key prefixes in lifecycle replays. Null values and nonvolatile schema keys
+// are never masked.
+const VOLATILE_ID_AND_TIME_FIELDS = [
   "id",
   "organizationId",
   "userId",
-  "agentId",
   "teamId",
-  "memberId",
   "resourceId",
-  "grantId",
-  "accountId",
-  "key",
-  "start",
-  "image",
-  "url",
   "createdAt",
   "updatedAt",
-  "linkedAt",
-]);
+] as const;
+
+const normalizeLifecycle = (body: string) =>
+  body
+    .replace(
+      new RegExp(`"(${VOLATILE_ID_AND_TIME_FIELDS.join("|")})":"[^"]+"`, "g"),
+      '"$1":"V"',
+    )
+    .replace(/\/api\/(user|team)\/avatar\/[^"]+/g, "/api/$1/avatar/V")
+    .replace(/kaneo_agent_[^"]+/g, "kaneo_agent_V");
 
 // 1x1 transparent PNG: valid magic bytes and base64 padding.
 const PNG_1X1 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 async function request(
-  face: typeof honoFace,
+  face: typeof effectFace,
   path: string,
   init: RequestInit,
   status: number,
@@ -62,17 +65,33 @@ async function request(
   const response = await face(path, init);
   const text = await response.text();
   const label = `${init.method} ${path}`;
-  expect(response.headers.get("x-kaneo-face"), label).toBe(
-    face === effectFace ? "effect" : null,
-  );
+  expect(response.headers.get("x-kaneo-face"), label).toBe("effect");
   expect(response.status, `${label}: ${text}`).toBe(status);
+  if (
+    status === 200 ||
+    status === 201 ||
+    text.startsWith("{") ||
+    text.startsWith("[")
+  ) {
+    expect(response.headers.get("content-type"), label).toBe(
+      "application/json",
+    );
+  }
   return { status: response.status, headers: sortedHeaders(response), text };
 }
 
-async function compare(path: string, init: RequestInit, status: number) {
-  const hono = await request(honoFace, path, init, status);
+async function compare(
+  path: string,
+  init: RequestInit,
+  status: number,
+  expected?: string,
+) {
   const effect = await request(effectFace, path, init, status);
-  expect(effect, path).toEqual(hono);
+  if (expected !== undefined) {
+    expect(effect.text, `expected body for ${init.method} ${path}`).toBe(
+      expected,
+    );
+  }
   return effect.text;
 }
 
@@ -86,12 +105,13 @@ type Send = <T = unknown>(
 async function lifecycle(
   prefix: string,
   run: (send: Send, org: string, userId: string) => Promise<void>,
+  expected: { status: number; method: string; text: string }[],
   // Optional per-replay scrub applied to the RAW response text before id
   // normalization — for routes whose cores are verbatim global selects,
   // where a later replay's rows leak into an earlier replay's faces.
   clean?: (text: string, org: string) => string,
 ) {
-  async function replay(face: typeof honoFace) {
+  async function replay(face: typeof effectFace) {
     const member = await createOrganizationMember({ role: "admin" });
     mockAuthenticatedSession(member.user);
     const responses: (Awaited<ReturnType<typeof request>> & {
@@ -118,15 +138,17 @@ async function lifecycle(
       const raw = clean
         ? clean(result.text, member.organization.id)
         : result.text;
-      responses.push({ ...result, method, text: normalize(raw) });
+      responses.push({ ...result, method, text: normalizeLifecycle(raw) });
       return value as T;
     };
     await run(send, member.organization.id, member.user.id);
     return responses;
   }
-  const hono = await replay(honoFace);
   const effect = await replay(effectFace);
-  expect(effect).toEqual(hono);
+  expect(
+    effect.map(({ status, method, text }) => ({ status, method, text })),
+    "effect transcript states every expected wire answer",
+  ).toEqual(expected);
 }
 
 async function seed(role = "admin") {
@@ -240,42 +262,138 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
   });
 
   it("replays the agent lifecycle", async () => {
-    await lifecycle("/api/agent", async (send, org) => {
-      const created = await send<{ id: string; key: string }>(
-        "POST",
-        "",
+    await lifecycle(
+      "/api/agent",
+      async (send, org) => {
+        const created = await send<{ id: string; key: string; start: string }>(
+          "POST",
+          "",
+          {
+            organizationId: org,
+            name: "Wire Agent",
+            permissions: { board: ["read"], task: ["read", "create"] },
+          },
+          201,
+        );
+        expect(created.key.startsWith("kaneo_agent_")).toBe(true);
+        expect(created.start).toBe(created.key.slice(0, 16));
+        expect(
+          await db
+            .select()
+            .from(schema.userTable)
+            .where(eq(schema.userTable.id, created.id)),
+        ).toMatchObject([
+          { id: created.id, name: "Wire Agent", role: "agent", image: null },
+        ]);
+        expect(
+          await db
+            .select()
+            .from(schema.organizationMemberTable)
+            .where(eq(schema.organizationMemberTable.userId, created.id)),
+        ).toMatchObject([
+          { organizationId: org, userId: created.id, role: "member" },
+        ]);
+        expect(
+          await db
+            .select()
+            .from(schema.apikeyTable)
+            .where(eq(schema.apikeyTable.referenceId, created.id)),
+        ).toMatchObject([
+          { referenceId: created.id, start: created.start, enabled: true },
+        ]);
+        expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
+          { id: created.id, name: "Wire Agent", image: null, type: "agent" },
+        ]);
+        const avatar = await send<{ id: string; url: string; size: number }>(
+          "PUT",
+          `/${created.id}/avatar`,
+          { contentType: "image/png", data: PNG_1X1 },
+        );
+        expect(avatar.url).toContain("/api/user/avatar/");
+        expect(
+          await db
+            .select({ id: schema.userTable.id, image: schema.userTable.image })
+            .from(schema.userTable)
+            .where(eq(schema.userTable.id, created.id)),
+        ).toEqual([{ id: created.id, image: avatar.url }]);
+        expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
+          { id: created.id, image: avatar.url },
+        ]);
+        expect(await send("DELETE", `/${created.id}/avatar`)).toEqual({
+          success: true,
+        });
+        expect(
+          await db
+            .select({ id: schema.userTable.id, image: schema.userTable.image })
+            .from(schema.userTable)
+            .where(eq(schema.userTable.id, created.id)),
+        ).toEqual([{ id: created.id, image: null }]);
+        const rotated = await send<{ id: string; key: string; start: string }>(
+          "POST",
+          `/${created.id}/token`,
+          undefined,
+          201,
+        );
+        expect(rotated.id).toBe(created.id);
+        expect(rotated.key.startsWith("kaneo_agent_")).toBe(true);
+        expect(
+          await db
+            .select()
+            .from(schema.apikeyTable)
+            .where(eq(schema.apikeyTable.referenceId, created.id)),
+        ).toMatchObject([
+          { referenceId: created.id, start: rotated.start, enabled: true },
+        ]);
+        expect(await send("DELETE", `/${created.id}`)).toEqual({
+          success: true,
+        });
+        expect(
+          await db
+            .select()
+            .from(schema.userTable)
+            .where(eq(schema.userTable.id, created.id)),
+        ).toEqual([]);
+        expect(
+          await db
+            .select()
+            .from(schema.apikeyTable)
+            .where(eq(schema.apikeyTable.referenceId, created.id)),
+        ).toEqual([]);
+        expect(await send("GET", `?organizationId=${org}`)).toEqual([]);
+        await send("POST", `/${created.id}/token`, undefined, 404);
+      },
+      [
         {
-          organizationId: org,
-          name: "Wire Agent",
-          permissions: { board: ["read"], task: ["read", "create"] },
+          status: 201,
+          method: "POST",
+          text: '{"id":"V","name":"Wire Agent","key":"kaneo_agent_V","start":"kaneo_agent_V","type":"agent"}',
         },
-        201,
-      );
-      expect(created.key.length).toBeGreaterThan(0);
-      expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
-        { id: created.id, name: "Wire Agent", type: "agent" },
-      ]);
-      const avatar = await send<{ id: string; url: string; size: number }>(
-        "PUT",
-        `/${created.id}/avatar`,
-        { contentType: "image/png", data: PNG_1X1 },
-      );
-      expect(avatar.url).toContain("/api/user/avatar/");
-      expect(await send("GET", `?organizationId=${org}`)).toMatchObject([
-        { id: created.id, image: avatar.url },
-      ]);
-      expect(await send("DELETE", `/${created.id}/avatar`)).toEqual({
-        success: true,
-      });
-      expect(
-        await send("POST", `/${created.id}/token`, undefined, 201),
-      ).toMatchObject({ id: created.id });
-      expect(await send("DELETE", `/${created.id}`)).toEqual({
-        success: true,
-      });
-      expect(await send("GET", `?organizationId=${org}`)).toEqual([]);
-      await send("POST", `/${created.id}/token`, undefined, 404);
-    });
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","name":"Wire Agent","createdAt":"V","image":null,"type":"agent","token":{"id":"V","start":"kaneo_agent_V","createdAt":"V"}}]',
+        },
+        {
+          status: 200,
+          method: "PUT",
+          text: '{"id":"V","url":"/api/user/avatar/V","size":70}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","name":"Wire Agent","createdAt":"V","image":"/api/user/avatar/V","type":"agent","token":{"id":"V","start":"kaneo_agent_V","createdAt":"V"}}]',
+        },
+        { status: 200, method: "DELETE", text: '{"success":true}' },
+        {
+          status: 201,
+          method: "POST",
+          text: '{"id":"V","key":"kaneo_agent_V","start":"kaneo_agent_V"}',
+        },
+        { status: 200, method: "DELETE", text: '{"success":true}' },
+        { status: 200, method: "GET", text: "[]" },
+        { status: 404, method: "POST", text: "Agent not found" },
+      ],
+    );
   });
 
   it("pins agent admin gate, validation and raw-body faces", async () => {
@@ -357,8 +475,9 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     // runRoute's plain-text defect 500.
     const malformed = { ...json("POST", {}), body: "{" };
     const malformedFace = await compare("/api/agent", malformed, 500);
-    expect(JSON.parse(malformedFace)).toMatchObject({
+    expect(JSON.parse(malformedFace)).toEqual({
       message: "Internal Server Error",
+      error: expect.any(String),
     });
     const nullFace = await compare(
       "/api/agent",
@@ -432,7 +551,12 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
 
     mockAuthenticatedSession(user);
     expect(
-      await compare(`/api/ai/organization/${org}/settings`, json("GET"), 200),
+      await compare(
+        `/api/ai/organization/${org}/settings`,
+        json("GET"),
+        200,
+        '{"enabled":false,"defaultTokenLimit":1024,"defaultCharacterLimit":4000,"providerBaseUrl":null,"providerModel":null,"memberTokenLimit":null,"memberCharacterLimit":null,"effectiveTokenLimit":1024,"effectiveCharacterLimit":4000,"providerApiKeySet":false,"configured":false}',
+      ),
     ).toContain('"enabled":false');
     const patched = await compare(
       `/api/ai/organization/${org}/settings`,
@@ -445,37 +569,64 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         providerApiKey: "wire-provider-key",
       }),
       200,
+      '{"enabled":true,"defaultTokenLimit":120,"defaultCharacterLimit":600,"providerBaseUrl":"https://ai.example.com/v1","providerModel":"gpt-wire","memberTokenLimit":null,"memberCharacterLimit":null,"effectiveTokenLimit":120,"effectiveCharacterLimit":600,"providerApiKeySet":true,"configured":true}',
     );
     expect(patched).not.toContain("wire-provider-key");
-    expect(patched).toContain('"providerApiKeySet":true');
-    const cleared = await compare(
+    const [orgRow] = await db
+      .select({
+        aiEnabled: schema.organizationTable.aiEnabled,
+        aiDefaultTokenLimit: schema.organizationTable.aiDefaultTokenLimit,
+        aiDefaultCharacterLimit:
+          schema.organizationTable.aiDefaultCharacterLimit,
+        aiProviderBaseUrl: schema.organizationTable.aiProviderBaseUrl,
+        aiProviderModel: schema.organizationTable.aiProviderModel,
+        aiProviderApiKey: schema.organizationTable.aiProviderApiKey,
+      })
+      .from(schema.organizationTable)
+      .where(eq(schema.organizationTable.id, org));
+    expect(orgRow).toMatchObject({
+      aiEnabled: true,
+      aiDefaultTokenLimit: 120,
+      aiDefaultCharacterLimit: 600,
+      aiProviderBaseUrl: "https://ai.example.com/v1",
+      aiProviderModel: "gpt-wire",
+    });
+    expect(orgRow?.aiProviderApiKey).toEqual(expect.any(String));
+    expect(orgRow?.aiProviderApiKey).not.toBe("wire-provider-key");
+    await compare(
       `/api/ai/organization/${org}/settings`,
       json("PATCH", { providerApiKey: null, providerBaseUrl: null }),
       200,
+      '{"enabled":true,"defaultTokenLimit":120,"defaultCharacterLimit":600,"providerBaseUrl":null,"providerModel":"gpt-wire","memberTokenLimit":null,"memberCharacterLimit":null,"effectiveTokenLimit":120,"effectiveCharacterLimit":600,"providerApiKeySet":false,"configured":false}',
     );
-    expect(cleared).toContain('"providerApiKeySet":false');
+    expect(
+      await db
+        .select({
+          aiProviderBaseUrl: schema.organizationTable.aiProviderBaseUrl,
+          aiProviderApiKey: schema.organizationTable.aiProviderApiKey,
+        })
+        .from(schema.organizationTable)
+        .where(eq(schema.organizationTable.id, org)),
+    ).toEqual([{ aiProviderBaseUrl: null, aiProviderApiKey: null }]);
 
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/settings`,
-        json("PATCH", { defaultTokenLimit: 0 }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/settings`,
-        json("PATCH", { defaultCharacterLimit: 100001 }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/settings`,
-        json("PATCH", { enabled: "yes" }),
-        400,
-      ),
-    ).toContain('"success":false');
+    await compare(
+      `/api/ai/organization/${org}/settings`,
+      json("PATCH", { defaultTokenLimit: 0 }),
+      400,
+      '{"data":{"defaultTokenLimit":0},"error":[{"kind":"validation","type":"min_value","input":0,"expected":">=1","received":"0","message":"Invalid value: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"defaultTokenLimit":0},"key":"defaultTokenLimit","value":0}]}],"success":false}',
+    );
+    await compare(
+      `/api/ai/organization/${org}/settings`,
+      json("PATCH", { defaultCharacterLimit: 100001 }),
+      400,
+      '{"data":{"defaultCharacterLimit":100001},"error":[{"kind":"validation","type":"max_value","input":100001,"expected":"<=100000","received":"100001","message":"Invalid value: Expected <=100000 but received 100001","requirement":100000,"path":[{"type":"object","origin":"value","input":{"defaultCharacterLimit":100001},"key":"defaultCharacterLimit","value":100001}]}],"success":false}',
+    );
+    await compare(
+      `/api/ai/organization/${org}/settings`,
+      json("PATCH", { enabled: "yes" }),
+      400,
+      '{"data":{"enabled":"yes"},"error":[{"kind":"schema","type":"boolean","input":"yes","expected":"boolean","received":"\\"yes\\"","message":"Invalid type: Expected boolean but received \\"yes\\"","path":[{"type":"object","origin":"value","input":{"enabled":"yes"},"key":"enabled","value":"yes"}]}],"success":false}',
+    );
     expect(
       await compare(
         `/api/ai/organization/${org}/settings`,
@@ -484,20 +635,52 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       ),
     ).toBe("Malformed JSON in request body");
 
+    await compare(
+      `/api/ai/organization/${org}/members/${membership.id}/limits`,
+      json("PATCH", { tokenLimit: 50, characterLimit: 100 }),
+      200,
+      JSON.stringify({
+        id: membership.id,
+        organizationId: org,
+        userId: member.id,
+        role: "member",
+        aiTokenLimit: 50,
+        aiCharacterLimit: 100,
+        joinedAt: membership.joinedAt.toISOString(),
+      }),
+    );
     expect(
-      await compare(
-        `/api/ai/organization/${org}/members/${membership.id}/limits`,
-        json("PATCH", { tokenLimit: 50, characterLimit: 100 }),
-        200,
-      ),
-    ).toContain('"aiTokenLimit":50');
+      await db
+        .select({
+          aiTokenLimit: schema.organizationMemberTable.aiTokenLimit,
+          aiCharacterLimit: schema.organizationMemberTable.aiCharacterLimit,
+        })
+        .from(schema.organizationMemberTable)
+        .where(eq(schema.organizationMemberTable.id, membership.id)),
+    ).toEqual([{ aiTokenLimit: 50, aiCharacterLimit: 100 }]);
+    await compare(
+      `/api/ai/organization/${org}/members/${membership.id}/limits`,
+      json("PATCH", { tokenLimit: null, characterLimit: null }),
+      200,
+      JSON.stringify({
+        id: membership.id,
+        organizationId: org,
+        userId: member.id,
+        role: "member",
+        aiTokenLimit: null,
+        aiCharacterLimit: null,
+        joinedAt: membership.joinedAt.toISOString(),
+      }),
+    );
     expect(
-      await compare(
-        `/api/ai/organization/${org}/members/${membership.id}/limits`,
-        json("PATCH", { tokenLimit: null, characterLimit: null }),
-        200,
-      ),
-    ).toContain('"aiTokenLimit":null');
+      await db
+        .select({
+          aiTokenLimit: schema.organizationMemberTable.aiTokenLimit,
+          aiCharacterLimit: schema.organizationMemberTable.aiCharacterLimit,
+        })
+        .from(schema.organizationMemberTable)
+        .where(eq(schema.organizationMemberTable.id, membership.id)),
+    ).toEqual([{ aiTokenLimit: null, aiCharacterLimit: null }]);
     expect(
       await compare(
         `/api/ai/organization/${org}/members/missing-member/limits`,
@@ -505,17 +688,21 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         404,
       ),
     ).toBe("Member not found");
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/members/${membership.id}/limits`,
-        json("PATCH", { tokenLimit: 0, characterLimit: 10 }),
-        400,
-      ),
-    ).toContain('"success":false');
+    await compare(
+      `/api/ai/organization/${org}/members/${membership.id}/limits`,
+      json("PATCH", { tokenLimit: 0, characterLimit: 10 }),
+      400,
+      '{"data":{"tokenLimit":0,"characterLimit":10},"error":[{"kind":"validation","type":"min_value","input":0,"expected":">=1","received":"0","message":"Invalid value: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"tokenLimit":0,"characterLimit":10},"key":"tokenLimit","value":0}]}],"success":false}',
+    );
 
     mockAuthenticatedSession(member);
     expect(
-      await compare(`/api/ai/organization/${org}/settings`, json("GET"), 200),
+      await compare(
+        `/api/ai/organization/${org}/settings`,
+        json("GET"),
+        200,
+        '{"enabled":true,"defaultTokenLimit":120,"defaultCharacterLimit":600,"providerBaseUrl":null,"providerModel":"gpt-wire","memberTokenLimit":null,"memberCharacterLimit":null,"effectiveTokenLimit":120,"effectiveCharacterLimit":600,"providerApiKeySet":false,"configured":false}',
+      ),
     ).toContain('"effectiveTokenLimit"');
     expect(
       await compare(
@@ -557,41 +744,36 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         503,
       ),
     ).toBe("AI is disabled");
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/chat`,
-        json("POST", { message: "   " }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/chat`,
-        json("POST", { message: "Hello", taskId: 5 }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/generate-dashboard`,
-        json("POST", { tableId: "", description: "Tasks by status" }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/generate-dashboard`,
-        json("POST", { tableId: "table-1", description: "   " }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        `/api/ai/organization/${org}/generate-dashboard`,
-        json("POST", { tableId: "table-1", description: "x".repeat(4001) }),
-        400,
-      ),
-    ).toContain('"success":false');
+    await compare(
+      `/api/ai/organization/${org}/chat`,
+      json("POST", { message: "   " }),
+      400,
+      '{"data":{"message":"   "},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"message":"   "},"key":"message","value":"   "}]}],"success":false}',
+    );
+    await compare(
+      `/api/ai/organization/${org}/chat`,
+      json("POST", { message: "Hello", taskId: 5 }),
+      400,
+      '{"data":{"message":"Hello","taskId":5},"error":[{"kind":"schema","type":"string","input":5,"expected":"string","received":"5","message":"Invalid type: Expected string but received 5","path":[{"type":"object","origin":"value","input":{"message":"Hello","taskId":5},"key":"taskId","value":5}]}],"success":false}',
+    );
+    await compare(
+      `/api/ai/organization/${org}/generate-dashboard`,
+      json("POST", { tableId: "", description: "Tasks by status" }),
+      400,
+      '{"data":{"tableId":"","description":"Tasks by status"},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"tableId":"","description":"Tasks by status"},"key":"tableId","value":""}]}],"success":false}',
+    );
+    await compare(
+      `/api/ai/organization/${org}/generate-dashboard`,
+      json("POST", { tableId: "table-1", description: "   " }),
+      400,
+      '{"data":{"tableId":"table-1","description":"   "},"error":[{"kind":"validation","type":"min_length","input":"","expected":">=1","received":"0","message":"Invalid length: Expected >=1 but received 0","requirement":1,"path":[{"type":"object","origin":"value","input":{"tableId":"table-1","description":"   "},"key":"description","value":"   "}]}],"success":false}',
+    );
+    await compare(
+      `/api/ai/organization/${org}/generate-dashboard`,
+      json("POST", { tableId: "table-1", description: "x".repeat(4001) }),
+      400,
+      `{"data":{"tableId":"table-1","description":"${"x".repeat(4001)}"},"error":[{"kind":"validation","type":"max_length","input":"${"x".repeat(4001)}","expected":"<=4000","received":"4001","message":"Invalid length: Expected <=4000 but received 4001","requirement":4000,"path":[{"type":"object","origin":"value","input":{"tableId":"table-1","description":"${"x".repeat(4001)}"},"key":"description","value":"${"x".repeat(4001)}"}]}],"success":false}`,
+    );
 
     mockAuthenticatedSession(member);
     expect(
@@ -617,26 +799,48 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     });
     mockAuthenticatedSession(user);
 
-    const hierarchy = await compare(
-      `/api/team/hierarchy?organizationId=${org}`,
-      json("GET"),
-      200,
+    const hierarchy = JSON.parse(
+      await compare(
+        `/api/team/hierarchy?organizationId=${org}`,
+        json("GET"),
+        200,
+      ),
+    ) as { id: string; parentTeamId: string | null }[];
+    expect([...hierarchy].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      [parent, child, grandchild]
+        .map((team) => ({ id: team.id, parentTeamId: null }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
     );
-    expect(hierarchy).toContain(parent.id);
+    await compare(
+      `/api/team/${child.id}/parent`,
+      json("PUT", { organizationId: org, parentTeamId: parent.id }),
+      200,
+      JSON.stringify({ id: child.id, parentTeamId: parent.id }),
+    );
     expect(
-      await compare(
-        `/api/team/${child.id}/parent`,
-        json("PUT", { organizationId: org, parentTeamId: parent.id }),
-        200,
-      ),
-    ).toContain(`"parentTeamId":"${parent.id}"`);
+      await db
+        .select({
+          id: schema.teamTable.id,
+          parentTeamId: schema.teamTable.parentTeamId,
+        })
+        .from(schema.teamTable)
+        .where(eq(schema.teamTable.id, child.id)),
+    ).toEqual([{ id: child.id, parentTeamId: parent.id }]);
+    await compare(
+      `/api/team/${grandchild.id}/parent`,
+      json("PUT", { organizationId: org, parentTeamId: child.id }),
+      200,
+      JSON.stringify({ id: grandchild.id, parentTeamId: child.id }),
+    );
     expect(
-      await compare(
-        `/api/team/${grandchild.id}/parent`,
-        json("PUT", { organizationId: org, parentTeamId: child.id }),
-        200,
-      ),
-    ).toContain(`"parentTeamId":"${child.id}"`);
+      await db
+        .select({
+          id: schema.teamTable.id,
+          parentTeamId: schema.teamTable.parentTeamId,
+        })
+        .from(schema.teamTable)
+        .where(eq(schema.teamTable.id, grandchild.id)),
+    ).toEqual([{ id: grandchild.id, parentTeamId: child.id }]);
     expect(
       await compare(
         `/api/team/${parent.id}/parent`,
@@ -655,13 +859,21 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     ).toBe(
       "That parent would create a cycle: a team cannot nest under itself or one of its own sub-teams",
     );
+    await compare(
+      `/api/team/${parent.id}/parent`,
+      json("PUT", { organizationId: org, parentTeamId: null }),
+      200,
+      JSON.stringify({ id: parent.id, parentTeamId: null }),
+    );
     expect(
-      await compare(
-        `/api/team/${parent.id}/parent`,
-        json("PUT", { organizationId: org, parentTeamId: null }),
-        200,
-      ),
-    ).toContain('"parentTeamId":null');
+      await db
+        .select({
+          id: schema.teamTable.id,
+          parentTeamId: schema.teamTable.parentTeamId,
+        })
+        .from(schema.teamTable)
+        .where(eq(schema.teamTable.id, parent.id)),
+    ).toEqual([{ id: parent.id, parentTeamId: null }]);
     expect(
       await compare(
         "/api/team/missing-team/parent",
@@ -676,13 +888,33 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         404,
       ),
     ).toBe("Parent team not found");
-    expect(
-      await compare(
-        `/api/team/${child.id}/parent`,
-        json("PUT", { organizationId: org }),
-        400,
-      ),
-    ).toContain('"success":false');
+    await compare(
+      `/api/team/${child.id}/parent`,
+      json("PUT", { organizationId: org }),
+      400,
+      JSON.stringify({
+        data: { organizationId: org },
+        error: [
+          {
+            kind: "schema",
+            type: "object",
+            expected: '"parentTeamId"',
+            received: "undefined",
+            message:
+              'Invalid key: Expected "parentTeamId" but received undefined',
+            path: [
+              {
+                type: "object",
+                origin: "key",
+                input: { organizationId: org },
+                key: "parentTeamId",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
+    );
     expect(
       await compare(
         `/api/team/${child.id}/parent`,
@@ -724,8 +956,11 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         404,
       ),
     ).toBe("Team not found");
-    expect(await compare("/api/team/hierarchy", json("GET"), 400)).toContain(
-      '"success":false',
+    await compare(
+      "/api/team/hierarchy",
+      json("GET"),
+      400,
+      '{"data":{},"error":[{"kind":"schema","type":"object","expected":"\\"organizationId\\"","received":"undefined","message":"Invalid key: Expected \\"organizationId\\" but received undefined","path":[{"type":"object","origin":"key","input":{},"key":"organizationId"}]}],"success":false}',
     );
 
     const { user: outsider } = await seed("admin");
@@ -750,30 +985,76 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         400,
       ),
     ).toBe("Unsupported image type. Upload a PNG, JPEG, or WebP image.");
-    expect(
-      await compare(
-        `/api/team/${team.id}/avatar`,
-        json("PUT", { contentType: "image/png" }),
-        400,
-      ),
-    ).toContain('"success":false');
+    await compare(
+      `/api/team/${team.id}/avatar`,
+      json("PUT", { contentType: "image/png" }),
+      400,
+      '{"data":{"contentType":"image/png"},"error":[{"kind":"schema","type":"object","expected":"\\"data\\"","received":"undefined","message":"Invalid key: Expected \\"data\\" but received undefined","path":[{"type":"object","origin":"key","input":{"contentType":"image/png"},"key":"data"}]}],"success":false}',
+    );
   });
 
   it("replays the team avatar lifecycle per face", async () => {
-    await lifecycle("/api/team", async (send, org) => {
-      const team = await seedTeam(org, "Platform");
-      const saved = await send<{ url: string }>("PUT", `/${team.id}/avatar`, {
-        contentType: "image/png",
-        data: PNG_1X1,
-      });
-      expect(saved.url).toContain("/api/team/avatar/");
-      expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
-        deleted: true,
-      });
-      expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
-        deleted: false,
-      });
-    });
+    await lifecycle(
+      "/api/team",
+      async (send, org) => {
+        const team = await seedTeam(org, "Platform");
+        const saved = await send<{ id: string; url: string }>(
+          "PUT",
+          `/${team.id}/avatar`,
+          {
+            contentType: "image/png",
+            data: PNG_1X1,
+          },
+        );
+        expect(saved.url).toContain("/api/team/avatar/");
+        expect(
+          await db
+            .select({ id: schema.teamTable.id, image: schema.teamTable.image })
+            .from(schema.teamTable)
+            .where(eq(schema.teamTable.id, team.id)),
+        ).toEqual([{ id: team.id, image: saved.url }]);
+        expect(
+          await db
+            .select({
+              id: schema.teamAvatarTable.id,
+              teamId: schema.teamAvatarTable.teamId,
+              mimeType: schema.teamAvatarTable.mimeType,
+              size: schema.teamAvatarTable.size,
+            })
+            .from(schema.teamAvatarTable)
+            .where(eq(schema.teamAvatarTable.teamId, team.id)),
+        ).toEqual([
+          { id: saved.id, teamId: team.id, mimeType: "image/png", size: 70 },
+        ]);
+        expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
+          deleted: true,
+        });
+        expect(
+          await db
+            .select({ id: schema.teamTable.id, image: schema.teamTable.image })
+            .from(schema.teamTable)
+            .where(eq(schema.teamTable.id, team.id)),
+        ).toEqual([{ id: team.id, image: null }]);
+        expect(
+          await db
+            .select()
+            .from(schema.teamAvatarTable)
+            .where(eq(schema.teamAvatarTable.teamId, team.id)),
+        ).toEqual([]);
+        expect(await send("DELETE", `/${team.id}/avatar`)).toEqual({
+          deleted: false,
+        });
+      },
+      [
+        {
+          status: 200,
+          method: "PUT",
+          text: '{"id":"V","url":"/api/team/avatar/V","size":70}',
+        },
+        { status: 200, method: "DELETE", text: '{"deleted":true}' },
+        { status: 200, method: "DELETE", text: '{"deleted":false}' },
+      ],
+    );
   });
 
   it("replays the resource grant lifecycle and access faces", async () => {
@@ -809,17 +1090,40 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         400,
       ),
     ).toBe("Team does not belong to the organization");
-    expect(
-      await compare(
-        base,
-        json("PUT", {
-          principalType: "group",
-          principalId: member.id,
-          privilege: "view",
-        }),
-        400,
-      ),
-    ).toContain('"success":false');
+    const invalidPrincipalBody = {
+      principalType: "group",
+      principalId: member.id,
+      privilege: "view",
+    };
+    await compare(
+      base,
+      json("PUT", invalidPrincipalBody),
+      400,
+      JSON.stringify({
+        data: invalidPrincipalBody,
+        error: [
+          {
+            kind: "schema",
+            type: "picklist",
+            input: "group",
+            expected: '("user" | "team")',
+            received: '"group"',
+            message:
+              'Invalid type: Expected ("user" | "team") but received "group"',
+            path: [
+              {
+                type: "object",
+                origin: "value",
+                input: invalidPrincipalBody,
+                key: "principalType",
+                value: "group",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
+    );
     expect(
       await compare(
         `/api/resource-grant/${org}/board/missing-board`,
@@ -838,13 +1142,40 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         404,
       ),
     ).toBe("Resource not found");
-    expect(
-      await compare(
-        `/api/resource-grant/${org}/bogus/${board.id}`,
-        json("GET"),
-        400,
-      ),
-    ).toContain('"success":false');
+    const bogusResourceParams = {
+      organizationId: org,
+      resourceType: "bogus",
+      resourceId: board.id,
+    };
+    await compare(
+      `/api/resource-grant/${org}/bogus/${board.id}`,
+      json("GET"),
+      400,
+      JSON.stringify({
+        data: bogusResourceParams,
+        error: [
+          {
+            kind: "schema",
+            type: "picklist",
+            input: "bogus",
+            expected: '("board" | "repo" | "table" | "project" | "initiative")',
+            received: '"bogus"',
+            message:
+              'Invalid type: Expected ("board" | "repo" | "table" | "project" | "initiative") but received "bogus"',
+            path: [
+              {
+                type: "object",
+                origin: "value",
+                input: bogusResourceParams,
+                key: "resourceType",
+                value: "bogus",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
+    );
 
     expect(await compare(`${base}/org-privilege`, json("GET"), 200)).toBe(
       '{"orgPrivilege":null}',
@@ -856,6 +1187,12 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         200,
       ),
     ).toBe('{"orgPrivilege":"view"}');
+    expect(
+      await db
+        .select({ orgPrivilege: schema.boardTable.orgPrivilege })
+        .from(schema.boardTable)
+        .where(eq(schema.boardTable.id, board.id)),
+    ).toEqual([{ orgPrivilege: "view" }]);
     expect(await compare(`${base}/org-privilege`, json("GET"), 200)).toBe(
       '{"orgPrivilege":"view"}',
     );
@@ -867,12 +1204,17 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       ),
     ).toBe('{"orgPrivilege":null}');
     expect(
-      await compare(
-        `${base}/org-privilege`,
-        json("PUT", { orgPrivilege: "admin" }),
-        400,
-      ),
-    ).toContain('"success":false');
+      await db
+        .select({ orgPrivilege: schema.boardTable.orgPrivilege })
+        .from(schema.boardTable)
+        .where(eq(schema.boardTable.id, board.id)),
+    ).toEqual([{ orgPrivilege: null }]);
+    await compare(
+      `${base}/org-privilege`,
+      json("PUT", { orgPrivilege: "admin" }),
+      400,
+      '{"data":{"orgPrivilege":"admin"},"error":[{"kind":"schema","type":"picklist","input":"admin","expected":"(\\"none\\" | \\"view\\" | \\"edit\\" | \\"manage\\")","received":"\\"admin\\"","message":"Invalid type: Expected (\\"none\\" | \\"view\\" | \\"edit\\" | \\"manage\\") but received \\"admin\\"","path":[{"type":"object","origin":"value","input":{"orgPrivilege":"admin"},"key":"orgPrivilege","value":"admin"}]}],"success":false}',
+    );
     expect(
       await compare(
         `/api/resource-grant/${org}/board/missing-board/org-privilege`,
@@ -933,39 +1275,113 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
   });
 
   it("replays the grant lifecycle per face", async () => {
-    await lifecycle("/api/resource-grant", async (send, org, userId) => {
-      const { board } = await createBoardFixture({ organizationId: org });
-      const base = `/${org}/board/${board.id}`;
-      const grant = await send<{ id: string }>("PUT", base, {
-        principalType: "user",
-        principalId: userId,
-        privilege: "view",
-      });
-      expect(await send("GET", base)).toMatchObject([
-        { id: grant.id, privilege: "view" },
-      ]);
-      const edited = await send<{ id: string; privilege: string }>(
-        "PUT",
-        base,
-        { principalType: "user", principalId: userId, privilege: "edit" },
-      );
-      expect(edited).toMatchObject({ id: grant.id, privilege: "edit" });
-      const team = await seedTeam(org, "Lifecycle Team");
-      const viaTeam = await send<{ teamId: string | null }>("PUT", base, {
-        principalType: "team",
-        principalId: team.id,
-        privilege: "manage",
-      });
-      expect(viaTeam.teamId).toBe(team.id);
-      expect(await send("DELETE", `${base}/${grant.id}`)).toEqual({
-        id: grant.id,
-      });
-      await send("DELETE", `${base}/${grant.id}`, undefined, 404);
-    });
+    await lifecycle(
+      "/api/resource-grant",
+      async (send, org, userId) => {
+        const { board } = await createBoardFixture({ organizationId: org });
+        const base = `/${org}/board/${board.id}`;
+        const grant = await send<{ id: string }>("PUT", base, {
+          principalType: "user",
+          principalId: userId,
+          privilege: "view",
+        });
+        expect(
+          await db
+            .select()
+            .from(schema.resourceGrantTable)
+            .where(eq(schema.resourceGrantTable.id, grant.id)),
+        ).toMatchObject([
+          {
+            id: grant.id,
+            organizationId: org,
+            resourceType: "board",
+            resourceId: board.id,
+            userId,
+            teamId: null,
+            privilege: "view",
+          },
+        ]);
+        expect(await send("GET", base)).toMatchObject([
+          { id: grant.id, privilege: "view" },
+        ]);
+        const edited = await send<{ id: string; privilege: string }>(
+          "PUT",
+          base,
+          { principalType: "user", principalId: userId, privilege: "edit" },
+        );
+        expect(edited).toMatchObject({ id: grant.id, privilege: "edit" });
+        expect(
+          await db
+            .select()
+            .from(schema.resourceGrantTable)
+            .where(eq(schema.resourceGrantTable.id, grant.id)),
+        ).toMatchObject([
+          { id: grant.id, userId, teamId: null, privilege: "edit" },
+        ]);
+        const team = await seedTeam(org, "Lifecycle Team");
+        const viaTeam = await send<{ id: string; teamId: string | null }>(
+          "PUT",
+          base,
+          {
+            principalType: "team",
+            principalId: team.id,
+            privilege: "manage",
+          },
+        );
+        expect(viaTeam.teamId).toBe(team.id);
+        expect(
+          await db
+            .select()
+            .from(schema.resourceGrantTable)
+            .where(eq(schema.resourceGrantTable.id, viaTeam.id)),
+        ).toMatchObject([
+          {
+            id: viaTeam.id,
+            userId: null,
+            teamId: team.id,
+            privilege: "manage",
+          },
+        ]);
+        expect(await send("DELETE", `${base}/${grant.id}`)).toEqual({
+          id: grant.id,
+        });
+        expect(
+          await db
+            .select()
+            .from(schema.resourceGrantTable)
+            .where(eq(schema.resourceGrantTable.id, grant.id)),
+        ).toEqual([]);
+        await send("DELETE", `${base}/${grant.id}`, undefined, 404);
+      },
+      [
+        {
+          status: 200,
+          method: "PUT",
+          text: '{"id":"V","organizationId":"V","resourceType":"board","resourceId":"V","userId":"V","teamId":null,"privilege":"view","createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '[{"id":"V","organizationId":"V","resourceType":"board","resourceId":"V","userId":"V","teamId":null,"privilege":"view","createdAt":"V","updatedAt":"V"}]',
+        },
+        {
+          status: 200,
+          method: "PUT",
+          text: '{"id":"V","organizationId":"V","resourceType":"board","resourceId":"V","userId":"V","teamId":null,"privilege":"edit","createdAt":"V","updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "PUT",
+          text: '{"id":"V","organizationId":"V","resourceType":"board","resourceId":"V","userId":null,"teamId":"V","privilege":"manage","createdAt":"V","updatedAt":"V"}',
+        },
+        { status: 200, method: "DELETE", text: '{"id":"V"}' },
+        { status: 404, method: "DELETE", text: "Grant not found" },
+      ],
+    );
   });
 
   it("pins the admin gate and instance-admin reads", async () => {
-    const { user, org } = await seed("admin");
+    const { user, organization, org } = await seed("admin");
     const { user: member } = await addMember(org, "member");
 
     mockAuthenticatedSession(member);
@@ -979,20 +1395,33 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     const admin = await makeInstanceAdmin(user.id);
     mockAuthenticatedSession(admin);
     const status = JSON.parse(
-      await compare("/api/admin/status", json("GET"), 200),
+      await compare(
+        "/api/admin/status",
+        json("GET"),
+        200,
+        '{"counts":{"users":2,"organizations":1,"githubInstallations":0},"githubApp":{"configured":false,"appId":null,"appName":null,"privateKeyConfigured":false,"webhookSecretConfigured":false,"installationCount":0,"source":"Environment variables"},"authentication":{"password":true,"emailOtp":false,"guest":true,"github":false,"google":false,"discord":false,"oidc":false,"oidcDiscoveryUrl":null,"source":"Environment variables"},"instance":{"apiUrl":"http://localhost:1337","clientUrl":"http://localhost:5173","registration":true,"loginForm":true,"cloudMode":false,"databaseConfigured":true,"redisConfigured":false,"objectStorageConfigured":false,"source":"Environment variables"}}',
+      ),
     ) as {
       counts: { users: number; organizations: number };
       githubApp: { configured: boolean };
       instance: { apiUrl: string };
     };
-    expect(status.counts.users).toBeGreaterThan(0);
+    expect(status.counts.users).toBe(2);
     expect(status.counts.organizations).toBe(1);
     expect(status.instance.apiUrl).toBe("http://localhost:1337");
     const organizations = JSON.parse(
       await compare("/api/admin/organizations", json("GET"), 200),
-    ) as { id: string; memberCount: number }[];
-    expect(organizations).toMatchObject([
-      { id: org, memberCount: 2, reposEnabled: false },
+    ) as unknown[];
+    expect(organizations).toEqual([
+      {
+        id: org,
+        name: organization.name,
+        slug: organization.slug,
+        reposEnabled: false,
+        createdAt: expect.any(String),
+        memberCount: 2,
+        githubInstallationCount: 0,
+      },
     ]);
   });
 
@@ -1031,9 +1460,38 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
     mockAuthenticatedSession(admin);
     const listed = JSON.parse(
       await compare("/api/oidc-team-sync", json("GET"), 200),
-    ) as { configs: unknown[]; teams: { id: string }[] };
-    expect(listed.configs).toEqual([]);
-    expect(listed.teams.map((team) => team.id)).toContain(oidcTeam.id);
+    ) as {
+      configs: unknown[];
+      teams: {
+        id: string;
+        name: string;
+        source: string;
+        organizationId: string;
+        organizationName: string;
+      }[];
+    };
+    expect({
+      ...listed,
+      teams: [...listed.teams].sort((a, b) => a.id.localeCompare(b.id)),
+    }).toEqual({
+      configs: [],
+      teams: [
+        {
+          id: oidcTeam.id,
+          name: "Idp Team",
+          source: "oidc",
+          organizationId: org,
+          organizationName: "Integration Test Organization",
+        },
+        {
+          id: localTeam.id,
+          name: "Local Team",
+          source: "kaneo",
+          organizationId: org,
+          organizationName: "Integration Test Organization",
+        },
+      ].sort((a, b) => a.id.localeCompare(b.id)),
+    });
     expect(
       await compare(
         "/api/oidc-team-sync",
@@ -1044,20 +1502,65 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         400,
       ),
     ).toBe("Mappings may only target IdP-synced teams in this organization");
-    expect(
-      await compare(
-        "/api/oidc-team-sync",
-        json("PUT", { ...body, claimPath: "roles[0]" }),
-        400,
-      ),
-    ).toContain('"success":false');
-    expect(
-      await compare(
-        "/api/oidc-team-sync",
-        json("PUT", { organizationId: org, claimPath: "roles" }),
-        400,
-      ),
-    ).toContain('"success":false');
+    const invalidClaimBody = { ...body, claimPath: "roles[0]" };
+    await compare(
+      "/api/oidc-team-sync",
+      json("PUT", invalidClaimBody),
+      400,
+      JSON.stringify({
+        data: invalidClaimBody,
+        error: [
+          {
+            kind: "validation",
+            type: "regex",
+            input: "roles[0]",
+            expected: "/^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/",
+            received: '"roles[0]"',
+            message:
+              'Invalid format: Expected /^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/ but received "roles[0]"',
+            requirement: {},
+            path: [
+              {
+                type: "object",
+                origin: "value",
+                input: invalidClaimBody,
+                key: "claimPath",
+                value: "roles[0]",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
+    );
+    const missingMappingsBody = { organizationId: org, claimPath: "roles" };
+    await compare(
+      "/api/oidc-team-sync",
+      json("PUT", missingMappingsBody),
+      400,
+      JSON.stringify({
+        data: missingMappingsBody,
+        error: [
+          {
+            kind: "schema",
+            type: "object",
+            expected: '"roleMappings"',
+            received: "undefined",
+            message:
+              'Invalid key: Expected "roleMappings" but received undefined',
+            path: [
+              {
+                type: "object",
+                origin: "key",
+                input: missingMappingsBody,
+                key: "roleMappings",
+              },
+            ],
+          },
+        ],
+        success: false,
+      }),
+    );
     expect(
       await compare(
         "/api/oidc-team-sync",
@@ -1080,6 +1583,18 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
           roleMappings: [{ role: "admin", teamId: oidcTeam.id }],
         });
         expect(saved.claimPath).toBe("roles");
+        expect(
+          await db
+            .select()
+            .from(schema.oidcTeamSyncConfigTable)
+            .where(eq(schema.oidcTeamSyncConfigTable.organizationId, org)),
+        ).toMatchObject([
+          {
+            organizationId: org,
+            claimPath: "roles",
+            roleMappings: [{ role: "admin", teamId: oidcTeam.id }],
+          },
+        ]);
         const list = await send<{
           configs: { organizationId: string; claimPath: string }[];
         }>("GET", "");
@@ -1087,6 +1602,18 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
           list.configs.filter((config) => config.organizationId === org),
         ).toMatchObject([{ organizationId: org, claimPath: "roles" }]);
       },
+      [
+        {
+          status: 200,
+          method: "PUT",
+          text: '{"organizationId":"V","claimPath":"roles","roleMappings":[{"role":"admin","teamId":"V"}],"updatedAt":"V"}',
+        },
+        {
+          status: 200,
+          method: "GET",
+          text: '{"configs":[{"organizationId":"V","claimPath":"roles","roleMappings":[{"role":"admin","teamId":"V"}],"updatedAt":"V"}],"teams":[{"id":"V","name":"Idp Team","source":"oidc","organizationId":"V","organizationName":"Integration Test Organization"}]}',
+        },
+      ],
       // The list core is a verbatim global unfiltered select — the second
       // replay's GET sees the first replay's row, so the raw-text comparison
       // scopes every response to its own replay's org.
@@ -1120,9 +1647,13 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       '{"idToken":null}',
     );
     const created = new Date();
+    const credId = `account-${randomUUID()}`;
+    const customId = `account-${randomUUID()}`;
+    const githubId = `account-${randomUUID()}`;
+    const fixtureIdToken = "wire-id-token";
     await db.insert(schema.accountTable).values([
       {
-        id: `account-${randomUUID()}`,
+        id: credId,
         accountId: "cred-1",
         providerId: "credential",
         userId: user.id,
@@ -1130,16 +1661,16 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
         updatedAt: created,
       },
       {
-        id: `account-${randomUUID()}`,
+        id: customId,
         accountId: "custom-1",
         providerId: "custom",
         userId: user.id,
-        idToken: "wire-id-token",
+        idToken: fixtureIdToken,
         createdAt: created,
         updatedAt: created,
       },
       {
-        id: `account-${randomUUID()}`,
+        id: githubId,
         accountId: "gh-1",
         providerId: "github",
         userId: user.id,
@@ -1148,18 +1679,50 @@ describe("API integration: F2-final wave C5 wire parity (small groups)", () => {
       },
     ]);
     expect(await compare("/api/oauth/id-token", json("GET"), 200)).toBe(
-      '{"idToken":"wire-id-token"}',
+      JSON.stringify({ idToken: fixtureIdToken }),
     );
     const identities = JSON.parse(
       await compare("/api/account-authentication/identities", json("GET"), 200),
     ) as {
-      identities: { providerId: string; providerName: string }[];
+      identities: {
+        id: string;
+        providerId: string;
+        providerName: string;
+        accountId: string;
+        linkedAt: string;
+      }[];
       providers: unknown[];
     };
-    expect(identities.identities).toHaveLength(3);
-    expect(identities.identities.map((row) => row.providerName)).toEqual(
-      expect.arrayContaining(["Email and password", "GitHub", "ZITADEL"]),
-    );
-    expect(Array.isArray(identities.providers)).toBe(true);
+    expect({
+      ...identities,
+      identities: [...identities.identities].sort((a, b) =>
+        a.providerId.localeCompare(b.providerId),
+      ),
+    }).toEqual({
+      identities: [
+        {
+          id: credId,
+          providerId: "credential",
+          providerName: "Email and password",
+          accountId: "cred-1",
+          linkedAt: created.toISOString(),
+        },
+        {
+          id: customId,
+          providerId: "custom",
+          providerName: "ZITADEL",
+          accountId: "custom-1",
+          linkedAt: created.toISOString(),
+        },
+        {
+          id: githubId,
+          providerId: "github",
+          providerName: "GitHub",
+          accountId: "gh-1",
+          linkedAt: created.toISOString(),
+        },
+      ],
+      providers: [],
+    });
   });
 });

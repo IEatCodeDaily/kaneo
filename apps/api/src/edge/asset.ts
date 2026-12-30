@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import db, { schema } from "../database";
 import { validateParams } from "../effect/http/wire";
+import { HTTPException } from "../http-exception";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { getPrivateObject } from "../storage/s3";
 import { resolveAssetBearerOrCookie } from "../utils/authenticate-api-request";

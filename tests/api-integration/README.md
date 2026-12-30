@@ -1,6 +1,6 @@
 # API integration tests
 
-These tests boot the Hono app with a real PostgreSQL database (see `setup.ts` for env defaults).
+These tests boot the API (the plain fetch path in apps/api/src/app-fetch.ts) with a real PostgreSQL database (see `setup.ts` for env defaults).
 
 - Run: `pnpm test:integration` from the repo root (requires Postgres and `DATABASE_URL`).
 - CI: `.github/workflows/ci.yml` starts Postgres and runs the same command.

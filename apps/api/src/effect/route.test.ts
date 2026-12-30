@@ -1,6 +1,6 @@
 import { Data, Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import { describe, expect, it } from "vitest";
+import { HTTPException } from "../http-exception";
 import { runRoute, toHttpException } from "./route";
 
 class NotFound extends Data.TaggedError("NotFound")<{

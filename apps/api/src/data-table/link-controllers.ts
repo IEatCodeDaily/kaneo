@@ -1,11 +1,11 @@
 import { eq, inArray, sql } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import {
   dataTableFieldTable,
   dataTableRelationTable,
   dataTableTable,
 } from "../database/schema";
+import { HTTPException } from "../http-exception";
 import { insertTableRow, mutateTable, ticketsForRows } from "./controllers";
 import * as relations from "./relations";
 import * as store from "./store";

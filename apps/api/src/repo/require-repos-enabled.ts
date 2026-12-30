@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import type { Context, Next } from "hono";
-import { HTTPException } from "hono/http-exception";
+import type { Context, Next } from "../context";
 import { organizationTable } from "../database/schema";
 import { Database } from "../database/service";
+import { HTTPException } from "../http-exception";
 import { ReposDisabledError, RepoValidationError } from "./errors";
 
 /** Gates only the dedicated organization-level Repos product.

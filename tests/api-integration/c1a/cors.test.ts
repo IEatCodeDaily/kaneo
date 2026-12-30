@@ -5,10 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../security/cross-site-env";
 import { eq } from "drizzle-orm";
 import db, { schema } from "../../../apps/api/src/database";
-import { createLegacyHonoApp } from "../../../apps/api/src/legacy-hono-app";
 import { mockAuthenticatedSession } from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
-import { bothFaces } from "../helpers/faces";
+import { faces } from "../helpers/faces";
 import {
   createBoardFixture,
   createOrganizationMember,
@@ -24,7 +23,7 @@ import {
 
 const evil = "http://evil.example";
 
-describe("API integration: C1a pin 6 (CORS, both faces)", () => {
+describe("API integration: C1a pin 6 (CORS, fetch face)", () => {
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
@@ -38,7 +37,7 @@ describe("API integration: C1a pin 6 (CORS, both faces)", () => {
     vi.stubEnv("KANEO_CLIENT_URL", "");
     vi.stubEnv("CORS_ORIGINS", "");
     try {
-      for (const [name, face] of bothFaces()) {
+      for (const [name, face] of faces()) {
         const res = await face("/api/health");
         expect(res.status, name).toBe(200);
         expect(res.headers.get("access-control-allow-origin"), name).toBe("*");
@@ -50,7 +49,7 @@ describe("API integration: C1a pin 6 (CORS, both faces)", () => {
   });
 
   it("an untrusted origin gets Vary: Origin and no allow-origin header", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/api/health", { headers: { Origin: evil } });
       expect(res.status, name).toBe(200);
       expect(res.headers.get("access-control-allow-origin"), name).toBeNull();
@@ -59,7 +58,7 @@ describe("API integration: C1a pin 6 (CORS, both faces)", () => {
   });
 
   it("the guard's 403 carries Vary: Origin", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/api/health", {
         method: "POST",
         headers: { Origin: evil, "sec-fetch-site": "cross-site" },
@@ -77,7 +76,7 @@ describe("API integration: C1a pin 6 (CORS, both faces)", () => {
       role: "owner",
     });
     mockAuthenticatedSession(user);
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const { board } = await createBoardFixture({
         organizationId: organization.id,
       });
@@ -99,34 +98,8 @@ describe("API integration: C1a pin 6 (CORS, both faces)", () => {
     }
   });
 
-  // Delete this with the Hono composition.
-  it("an unexpected error in the Hono app keeps the headers already set", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const { app } = createLegacyHonoApp();
-    app.get("/__boom", (c) => {
-      c.header("Vary", "Accept-Encoding");
-      c.header("Set-Cookie", "one=1", { append: true });
-      c.header("Set-Cookie", "two=2", { append: true });
-      throw new Error("boom");
-    });
-    const res = await app.request("/__boom", {
-      headers: { Origin: "http://localhost:5173" },
-    });
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({
-      message: "Internal Server Error",
-      error: "boom",
-    });
-    expect(res.headers.get("content-type")).toBe("application/json");
-    expect(res.headers.get("access-control-allow-origin")).toBe(
-      "http://localhost:5173",
-    );
-    expect(res.headers.get("vary")).toBe("Accept-Encoding, Origin");
-    expect(res.headers.getSetCookie()).toEqual(["one=1", "two=2"]);
-  });
-
   it("a refused preflight keeps credentials and expose headers", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/api/health", {
         method: "OPTIONS",
         headers: {

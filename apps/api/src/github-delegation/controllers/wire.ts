@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import {
   githubDelegationStateTable,
   githubUserGrantTable,
 } from "../../database/schema";
 import { Database } from "../../database/service";
+import { HTTPException } from "../../http-exception";
 import { DelegationUnauthorizedError } from "../errors";
 import { revokeGitHubDelegationTokenEffect } from "../index";
 

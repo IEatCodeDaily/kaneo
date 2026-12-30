@@ -1,6 +1,5 @@
 import { Cause, Effect, Exit } from "effect";
-import { HTTPException } from "hono/http-exception";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { HTTPException } from "../http-exception";
 
 /**
  * Hono bridge for Effect programs (see ./README.md). Maps a typed failure to
@@ -19,7 +18,7 @@ export function toHttpException(error: unknown): HTTPException {
       : ((error as { _tag?: string })._tag ?? "Internal Server Error");
   const code =
     typeof status === "number" && status >= 400 && status <= 599 ? status : 500;
-  return new HTTPException(code as ContentfulStatusCode, {
+  return new HTTPException(code, {
     message,
   });
 }

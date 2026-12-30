@@ -1,8 +1,8 @@
 import * as Sentry from "@sentry/bun";
-import type { Context } from "hono";
-import { HTTPException } from "hono/http-exception";
+import type { Context } from "./context";
 import { wireJson } from "./effect/http/wire";
 import { toHttpException } from "./effect/route";
+import { HTTPException } from "./http-exception";
 
 /**
  * Central error handler (used by createApp's app.onError and by the plain

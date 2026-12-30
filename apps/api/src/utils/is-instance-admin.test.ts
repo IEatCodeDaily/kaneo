@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import type { Context } from "hono";
 import { describe, expect, it } from "vitest";
+import type { Context } from "../context";
 import { databaseLayerMock } from "../database/service";
 import { fakeDb } from "../effect/test";
 import { isInstanceAdminEffect } from "./is-instance-admin";

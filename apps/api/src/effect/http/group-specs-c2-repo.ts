@@ -1,7 +1,7 @@
 import { Effect } from "effect";
-import type { Context, Next } from "hono";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
+import type { Context, Next } from "../../context";
+import { HTTPException } from "../../http-exception";
 import {
   addSyncedTaskEffect,
   unsyncTaskFromIssueEffect,

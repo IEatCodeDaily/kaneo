@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Both clients mint windowId from Math.random at module load. Pin it before
-// importing them so the X-Kaneo-Window-Id header is comparable.
+// The client mints windowId from Math.random at module load. Pin it before
+// importing so the X-Kaneo-Window-Id header is comparable.
 vi.spyOn(Math, "random").mockReturnValue(0.123456789);
-const { client: contractClient, windowId } = await import("./client");
-const { client: honoClient, windowId: honoWindowId } = await import("./hono");
+const { client, windowId } = await import("./client");
 
 // The endpoints the web app calls, from the list the contract is generated from.
 const ENDPOINTS = readFileSync(
@@ -65,6 +64,8 @@ function fillParams(path: string, value: string): Record<string, string> {
   return params;
 }
 
+const apiUrl = "http://localhost:1337/api";
+
 // Runs one client call and returns what it handed to fetch.
 async function call(
   client: unknown,
@@ -81,107 +82,118 @@ async function call(
   return captured[0] as Captured;
 }
 
-const cases: {
-  name: string;
-  args: (path: string) => unknown;
-}[] = [
-  { name: "no args", args: () => undefined },
-  { name: "empty args", args: () => ({}) },
-  {
-    name: "json body, param and query",
-    args: (path) => ({
-      param: fillParams(path, "abc"),
-      query: { limit: "10", offset: "0" },
-      json: { name: "a b&c=d?e#f", nested: { list: [1, null, true] } },
-    }),
-  },
-  { name: "empty json", args: () => ({ json: {} }) },
-  { name: "falsy json", args: () => ({ json: 0 }) },
-  {
-    name: "missing json",
-    args: (path) => ({ param: fillParams(path, "abc") }),
-  },
-  { name: "empty query", args: () => ({ query: {} }) },
-  {
-    name: "undefined query value",
-    args: () => ({ query: { skip: undefined, take: "5" } }),
-  },
-  {
-    name: "repeated query keys",
-    args: () => ({ query: { tag: ["a", "b c"], status: "open" } }),
-  },
-  {
-    name: "empty parameter",
-    args: (path) => ({ param: fillParams(path, "") }),
-  },
-  {
-    name: "reserved characters",
-    args: (path) => ({
-      param: fillParams(path, "a b&c=d?e#f%20g"),
-      query: { q: "a b&c=d?e#f/g" },
-    }),
-  },
-  {
-    name: "already-encoded characters",
-    args: (path) => ({
-      param: fillParams(path, "%2F%20%26"),
-      query: { q: "%2F%20%26" },
-    }),
-  },
-];
+// The request building was copied from hono's client (MIT notice in
+// client.ts); these pins hold it to the behaviours the web relies on now that
+// the hono reference client is gone (D2).
 
 describe("contract client", () => {
-  it("pins windowId for both clients", () => {
-    expect(windowId).toBe(honoWindowId);
+  it("mints a tab-stable windowId", () => {
     expect(windowId).toMatch(/^[a-z0-9]{9}$/);
   });
 
-  for (const { name, args } of cases) {
-    it(`matches hc on all ${ENDPOINTS.length} endpoints: ${name}`, async () => {
-      for (const endpoint of ENDPOINTS) {
-        const keys = keysOf(endpoint);
-        const callArgs = args(endpoint[1]);
-        const expected = await call(honoClient, keys, callArgs);
-        const actual = await call(contractClient, keys, callArgs);
-        expect(actual, `${endpoint[0]} ${endpoint[1]}`).toEqual(expected);
-      }
-    });
-  }
-
-  it("returns undefined for symbol and then access", () => {
-    const probe = Symbol("probe");
-    for (const client of [honoClient, contractClient]) {
-      const loose = client as Record<string | symbol, unknown>;
-      expect(loose.then).toBeUndefined();
-      expect(loose[probe]).toBeUndefined();
-      const board = loose.board as Record<string | symbol, unknown>;
-      expect(board.then).toBeUndefined();
-      expect(board[probe]).toBeUndefined();
+  it("builds one well-formed request per contract endpoint", async () => {
+    for (const endpoint of ENDPOINTS) {
+      const [verb, path] = endpoint;
+      const got = await call(client, keysOf(endpoint), {
+        param: fillParams(path, "abc"),
+      });
+      expect(got.method, `${verb} ${path}`).toBe(verb);
+      expect(got.url, `${verb} ${path}`).toBe(
+        `${apiUrl}${path.replace(/:[^/]+/g, "abc")}`,
+      );
+      expect(got.credentials).toBe("include");
+      const headers = got.headers as Record<string, string>;
+      expect(headers["X-Kaneo-Window-Id"], `${verb} ${path}`).toBe(windowId);
+      expect(headers["Content-Type"]).toBe("application/json");
     }
   });
 
-  it("reports a failed fetch the same way", async () => {
-    respond = () => Promise.reject(new TypeError("fetch failed"));
-    expect(await errorOf(honoClient)).toBe(await errorOf(contractClient));
-    expect(await errorOf(contractClient)).toContain(
-      "Failed to connect to API server",
+  it("serializes only a truthy json body, never on GET or HEAD", async () => {
+    const put = await call(client, ["board", ":id", "$put"], {
+      param: { id: "b1" },
+      json: { name: "a b&c=d?e#f", nested: { list: [1, null, true] } },
+    });
+    expect(put.body).toBe(
+      JSON.stringify({
+        name: "a b&c=d?e#f",
+        nested: { list: [1, null, true] },
+      }),
     );
+
+    // falsy json (0, "", null, false) is not serialized; {} is truthy and
+    // serializes to "{}" — hono's behaviour, kept.
+    for (const json of [0, "", null, false]) {
+      const got = await call(client, ["board", ":id", "$put"], {
+        param: { id: "b1" },
+        json,
+      });
+      expect(got.body).toBeUndefined();
+    }
+    const emptyObject = await call(client, ["board", ":id", "$put"], {
+      param: { id: "b1" },
+      json: {},
+    });
+    expect(emptyObject.body).toBe("{}");
+
+    const get = await call(client, ["board", "$get"], {
+      query: { organizationId: "o1" },
+      json: { name: "x" },
+    });
+    expect(get.body).toBeUndefined();
+  });
+
+  it("appends ? for an empty query and skips undefined values", async () => {
+    const empty = await call(client, ["board", "$get"], { query: {} });
+    expect(empty.url).toBe(`${apiUrl}/board?`);
+
+    const sparse = await call(client, ["board", "$get"], {
+      query: { skip: undefined, take: "5" },
+    });
+    expect(sparse.url).toBe(`${apiUrl}/board?take=5`);
+  });
+
+  it("repeats query keys and encodes values as URLSearchParams does", async () => {
+    const got = await call(client, ["board", "$get"], {
+      query: { tag: ["a", "b c"], q: "a b&c=d?e#f/g", status: "open" },
+    });
+    expect(got.url).toBe(
+      `${apiUrl}/board?tag=a&tag=b+c&q=a+b%26c%3Dd%3Fe%23f%2Fg&status=open`,
+    );
+  });
+
+  it("removes a segment for an empty parameter and inserts values unencoded", async () => {
+    const got = await call(client, ["board", ":id", "$get"], {
+      param: { id: "" },
+    });
+    expect(got.url).toBe(`${apiUrl}/board`);
+
+    const raw = await call(client, ["board", ":id", "$get"], {
+      param: { id: "a b&c=d?e#f%20g" },
+    });
+    expect(raw.url).toBe(`${apiUrl}/board/a b&c=d?e#f%20g`);
+  });
+
+  it("returns undefined for symbol and then access", () => {
+    const probe = Symbol("probe");
+    const loose = client as unknown as Record<string | symbol, unknown>;
+    expect(loose.then).toBeUndefined();
+    expect(loose[probe]).toBeUndefined();
+    const board = loose.board as Record<string | symbol, unknown>;
+    expect(board.then).toBeUndefined();
+    expect(board[probe]).toBeUndefined();
+  });
+
+  it("reports a failed fetch as a connection error", async () => {
+    respond = () => Promise.reject(new TypeError("fetch failed"));
+    await expect(
+      call(client, keysOf(["GET", "/board"]), undefined),
+    ).rejects.toThrow(/Failed to connect to API server/);
   });
 
   it("rethrows any other fetch error unchanged", async () => {
     respond = () => Promise.reject(new Error("network down"));
-    expect(await errorOf(contractClient)).toBe("Error: network down");
-    expect(await errorOf(honoClient)).toBe("Error: network down");
+    await expect(
+      call(client, keysOf(["GET", "/board"]), undefined),
+    ).rejects.toThrow("network down");
   });
 });
-
-async function errorOf(client: unknown): Promise<string> {
-  try {
-    await call(client, keysOf(["GET", "/board"]), undefined);
-  } catch (error) {
-    return error instanceof Error
-      ? `${error.name}: ${error.message}`
-      : String(error);
-  }
-  throw new Error("expected the request to reject");
-}

@@ -5,7 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import { Data, Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../http-exception";
 
 export class NotificationSecretError extends Data.TaggedError(
   "NotificationSecretError",

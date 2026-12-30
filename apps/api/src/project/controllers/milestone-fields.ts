@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
+import { HTTPException } from "../../http-exception";
 import { ProjectValidationError } from "../errors";
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;

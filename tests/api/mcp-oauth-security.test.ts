@@ -35,11 +35,37 @@ vi.mock("../../apps/api/src/mcp/tools", () => ({
   registerMcpTools: vi.fn(),
 }));
 
-import mcpRoutes from "../../apps/api/src/mcp";
+import * as mcpModule from "../../apps/api/src/mcp";
 import {
   createAuthorizationRequest,
   getAuthorizationRequest,
 } from "../../apps/api/src/mcp/oauth";
+import { handleAppError } from "../../apps/api/src/on-error";
+
+// D1: the MCP Hono router is gone; these are the plain handlers the fetch
+// path (app-fetch.ts) dispatches to, driven directly with a Request. The
+// handlers throw HTTPException for their OAuth failure faces; the fetch path
+// renders those through handleAppError, so each call is wrapped the same way.
+const render = async (run: () => Promise<Response>): Promise<Response> => {
+  try {
+    return await run();
+  } catch (error) {
+    return handleAppError(error);
+  }
+};
+
+const registerMcpClientHandler = (request: Request) =>
+  render(() => mcpModule.registerMcpClientHandler(request));
+const beginMcpAuthorizationHandler = (request: Request) =>
+  render(() => mcpModule.beginMcpAuthorizationHandler(request));
+const decideMcpAuthorizationHandler = (
+  request: Request,
+  params: Record<string, string>,
+) => render(() => mcpModule.decideMcpAuthorizationHandler(request, params));
+const exchangeMcpTokenHandler = (request: Request) =>
+  render(() => mcpModule.exchangeMcpTokenHandler(request));
+const mcpHandler = (request: Request) =>
+  render(() => mcpModule.mcpHandler(request));
 
 const clientUrl = process.env.KANEO_CLIENT_URL || "http://localhost:5173";
 const clientOrigin = new URL(clientUrl).origin;
@@ -49,14 +75,16 @@ function challengeFor(verifier: string): string {
 }
 
 async function registerClient(redirectUri: string) {
-  const response = await mcpRoutes.request("/mcp/register", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      client_name: "Test MCP client",
-      redirect_uris: [redirectUri],
+  const response = await registerMcpClientHandler(
+    new Request("http://api.local/mcp/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Test MCP client",
+        redirect_uris: [redirectUri],
+      }),
     }),
-  });
+  );
   expect(response.status).toBe(200);
   return (await response.json()) as { client_id: string };
 }
@@ -90,17 +118,16 @@ async function decideAuthorization(params: {
     params.verifier,
     params.state,
   );
-  const authorize = await mcpRoutes.request(authorizeUrl.toString(), {
-    redirect: "manual",
-  });
+  const authorize = await beginMcpAuthorizationHandler(
+    new Request(authorizeUrl.toString()),
+  );
   expect(authorize.status).toBe(302);
   const consentUrl = new URL(authorize.headers.get("location") ?? "");
   const requestId = consentUrl.searchParams.get("request_id");
   expect(requestId).toBeTruthy();
 
-  const decision = await mcpRoutes.request(
-    `/mcp/authorize/request/${requestId}`,
-    {
+  const decision = await decideMcpAuthorizationHandler(
+    new Request(`http://api.local/mcp/authorize/request/${requestId}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -108,7 +135,8 @@ async function decideAuthorization(params: {
         origin: clientOrigin,
       },
       body: JSON.stringify({ approved: params.approved }),
-    },
+    }),
+    { requestId: requestId ?? "" },
   );
   expect(decision.status).toBe(200);
   const body = (await decision.json()) as { redirect: string };
@@ -117,29 +145,35 @@ async function decideAuthorization(params: {
 
 describe("MCP OAuth security", () => {
   it("rejects empty and unsafe redirect URI registrations", async () => {
-    const empty = await mcpRoutes.request("/mcp/register", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ redirect_uris: [] }),
-    });
+    const empty = await registerMcpClientHandler(
+      new Request("http://api.local/mcp/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ redirect_uris: [] }),
+      }),
+    );
     expect(empty.status).toBe(400);
 
-    const remoteHttp = await mcpRoutes.request("/mcp/register", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        redirect_uris: ["http://attacker.example/callback"],
+    const remoteHttp = await registerMcpClientHandler(
+      new Request("http://api.local/mcp/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          redirect_uris: ["http://attacker.example/callback"],
+        }),
       }),
-    });
+    );
     expect(remoteHttp.status).toBe(400);
   });
 
   it("answers an anonymous MCP request with the RFC 9728 challenge header", async () => {
-    const response = await mcpRoutes.request("/mcp", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
+    const response = await mcpHandler(
+      new Request("http://api.local/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
       error: "invalid_token",
@@ -162,9 +196,9 @@ describe("MCP OAuth security", () => {
       "verifier-for-redirect-check",
     );
 
-    const response = await mcpRoutes.request(authorizeUrl.toString(), {
-      redirect: "manual",
-    });
+    const response = await beginMcpAuthorizationHandler(
+      new Request(authorizeUrl.toString()),
+    );
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
       error: "invalid_redirect_uri",
@@ -181,10 +215,11 @@ describe("MCP OAuth security", () => {
       verifier,
     );
 
-    const authorize = await mcpRoutes.request(authorizeUrl.toString(), {
-      headers: { cookie: "victim_session=1" },
-      redirect: "manual",
-    });
+    const authorize = await beginMcpAuthorizationHandler(
+      new Request(authorizeUrl.toString(), {
+        headers: { cookie: "victim_session=1" },
+      }),
+    );
     expect(authorize.status).toBe(302);
     const consentUrl = new URL(authorize.headers.get("location") ?? "");
     expect(consentUrl.origin).toBe(clientOrigin);
@@ -195,9 +230,8 @@ describe("MCP OAuth security", () => {
     const requestId = consentUrl.searchParams.get("request_id");
     expect(requestId).toBeTruthy();
 
-    const crossOriginDecision = await mcpRoutes.request(
-      `/mcp/authorize/request/${requestId}`,
-      {
+    const crossOriginDecision = await decideMcpAuthorizationHandler(
+      new Request(`http://api.local/mcp/authorize/request/${requestId}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -205,26 +239,26 @@ describe("MCP OAuth security", () => {
           origin: "https://attacker.example",
         },
         body: JSON.stringify({ approved: true }),
-      },
+      }),
+      { requestId: requestId ?? "" },
     );
     expect(crossOriginDecision.status).toBe(403);
 
-    const unauthenticatedDecision = await mcpRoutes.request(
-      `/mcp/authorize/request/${requestId}`,
-      {
+    const unauthenticatedDecision = await decideMcpAuthorizationHandler(
+      new Request(`http://api.local/mcp/authorize/request/${requestId}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           origin: clientOrigin,
         },
         body: JSON.stringify({ approved: true }),
-      },
+      }),
+      { requestId: requestId ?? "" },
     );
     expect(unauthenticatedDecision.status).toBe(401);
 
-    const approval = await mcpRoutes.request(
-      `/mcp/authorize/request/${requestId}`,
-      {
+    const approval = await decideMcpAuthorizationHandler(
+      new Request(`http://api.local/mcp/authorize/request/${requestId}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -232,7 +266,8 @@ describe("MCP OAuth security", () => {
           origin: clientOrigin,
         },
         body: JSON.stringify({ approved: true }),
-      },
+      }),
+      { requestId: requestId ?? "" },
     );
     expect(approval.status).toBe(200);
     const approvalBody = (await approval.json()) as { redirect: string };
@@ -242,23 +277,24 @@ describe("MCP OAuth security", () => {
     const code = callback.searchParams.get("code");
     expect(code).toBeTruthy();
 
-    const token = await mcpRoutes.request("/mcp/token", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code: code ?? "",
-        client_id: client.client_id,
-        redirect_uri: redirectUri,
-        code_verifier: verifier,
+    const token = await exchangeMcpTokenHandler(
+      new Request("http://api.local/mcp/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: code ?? "",
+          client_id: client.client_id,
+          redirect_uri: redirectUri,
+          code_verifier: verifier,
+        }),
       }),
-    });
+    );
     expect(token.status).toBe(200);
     expect(mocks.insertedSessions.at(-1)?.userId).toBe("victim-user");
 
-    const replay = await mcpRoutes.request(
-      `/mcp/authorize/request/${requestId}`,
-      {
+    const replay = await decideMcpAuthorizationHandler(
+      new Request(`http://api.local/mcp/authorize/request/${requestId}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -266,7 +302,8 @@ describe("MCP OAuth security", () => {
           origin: clientOrigin,
         },
         body: JSON.stringify({ approved: true }),
-      },
+      }),
+      { requestId: requestId ?? "" },
     );
     expect(replay.status).toBe(404);
   });
@@ -300,17 +337,19 @@ describe("MCP OAuth security", () => {
     const code = callback.searchParams.get("code") ?? "";
 
     const redeem = (codeVerifier: string) =>
-      mcpRoutes.request("/mcp/token", {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          code,
-          client_id: client.client_id,
-          redirect_uri: redirectUri,
-          code_verifier: codeVerifier,
+      exchangeMcpTokenHandler(
+        new Request("http://api.local/mcp/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code,
+            client_id: client.client_id,
+            redirect_uri: redirectUri,
+            code_verifier: codeVerifier,
+          }),
         }),
-      });
+      );
 
     expect((await redeem("incorrect-verifier")).status).toBe(400);
     expect((await redeem(verifier)).status).toBe(400);

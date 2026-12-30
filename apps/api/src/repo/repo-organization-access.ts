@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import type { Context, Next } from "hono";
-import { HTTPException } from "hono/http-exception";
+import type { Context, Next } from "../context";
 import db from "../database";
 import { repoTable } from "../database/schema";
+import { HTTPException } from "../http-exception";
 import { getResourcePrivilege, privilegeAllows } from "../resource-access";
 import { validateOrganizationAccess } from "../utils/validate-organization-access";
 import { assertReposEnabled } from "./require-repos-enabled";

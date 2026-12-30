@@ -1,14 +1,8 @@
 import { createApp } from "../../../apps/api/src/index";
-import { createLegacyHonoApp } from "../../../apps/api/src/legacy-hono-app";
-
 /**
- * F2-final shared wire-parity helpers (KFL-438): every bulk-wave suite
- * drives BOTH faces through the real app chain using these. The data-driven
- * case-table runner joins here in wave A2, when a suite actually uses it.
+ * F2-final shared wire-parity helpers (KFL-438). Since D1 there is only the
+ * Effect face: the Hono half this harness used to build is deleted.
  */
-
-export const honoFace = (path: string, init?: RequestInit) =>
-  createLegacyHonoApp({ effectWireFaces: false }).app.request(path, init);
 
 export const effectFace = (path: string, init?: RequestInit) =>
   createApp().app.request(path, init);

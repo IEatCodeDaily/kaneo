@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   boardTable,
   organizationTable,
   taskTable,
 } from "../../database/schema";
+import { HTTPException } from "../../http-exception";
 import {
   createTaskImageUploadUrl,
   validateTaskAssetUploadInput,

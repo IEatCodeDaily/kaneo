@@ -22,16 +22,16 @@ import {
   ensureTestDatabaseMigrated,
   resetTestDatabase,
 } from "../helpers/database";
-import { bothFaces, type Face } from "../helpers/faces";
+import { type Face, faces } from "../helpers/faces";
 import {
   createBoardFixture,
   createOrganizationMember,
 } from "../helpers/fixtures";
 
 /**
- * C1a pins 1-8: behaviour that holds on today's Hono app and must hold,
- * byte for byte, on the plain fetch path that replaces it. Each pin runs
- * against both faces (helpers/faces.ts).
+ * C1a pins 1-8: behaviour that held on the Hono app and must hold, byte for
+ * byte, on the plain fetch path that replaced it. Each pin runs against the
+ * fetch face (helpers/faces.ts).
  */
 
 const captured = () => vi.mocked(Sentry.captureException);
@@ -42,7 +42,7 @@ async function readJson(res: Response) {
   return (await res.json()) as Record<string, unknown>;
 }
 
-describe("API integration: C1a pins (both faces)", () => {
+describe("API integration: C1a pins (fetch face)", () => {
   beforeAll(ensureTestDatabaseMigrated);
   beforeEach(async () => {
     await resetTestDatabase();
@@ -73,7 +73,7 @@ describe("API integration: C1a pins (both faces)", () => {
       return row?.emailVerified;
     };
 
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face(`/api/auth/verify-email?token=${token}`, {
         method: "HEAD",
       });
@@ -82,14 +82,14 @@ describe("API integration: C1a pins (both faces)", () => {
     }
 
     // Control: the token itself is valid — the same URL as GET verifies.
-    const [, face] = bothFaces()[0] as [string, Face];
+    const [, face] = faces()[0] as [string, Face];
     const verified = await face(`/api/auth/verify-email?token=${token}`);
     expect(verified.status).toBe(200);
     expect(await emailVerified()).toBe(true);
   });
 
   it("pin 2: HEAD /api/mcp with the owner's session id is 405", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const signUp = await face("/api/auth/sign-up/email", {
         method: "POST",
         headers: { ...json, Origin: "http://localhost:5173" },
@@ -145,7 +145,7 @@ describe("API integration: C1a pins (both faces)", () => {
       slug: "ODD",
       isPublic: true,
     });
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/api/public-board/%61%zz");
       expect(res.status, name).toBe(200);
       expect((await readJson(res)).id, name).toBe("a%zz");
@@ -187,7 +187,7 @@ describe("API integration: C1a pins (both faces)", () => {
       })
       .returning();
 
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const publicBoard = await face(`/api/public-board/${board.id}`);
       expect(publicBoard.status, name).toBe(200);
       const boardBody = await readJson(publicBoard);
@@ -234,14 +234,14 @@ describe("API integration: C1a pins (both faces)", () => {
   });
 
   it("pin 4: POST /api/auth anonymous is 404, not 401", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/api/auth", { method: "POST" });
       expect(res.status, name).toBe(404);
     }
   });
 
   it("pin 5: /api/mcp/unknown anonymous is 404, not 401", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/api/mcp/unknown");
       expect(res.status, name).toBe(404);
     }
@@ -252,7 +252,7 @@ describe("API integration: C1a pins (both faces)", () => {
     const boom = new Error("session lookup exploded");
     vi.spyOn(auth.api, "getSession").mockRejectedValue(boom);
 
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       captured().mockClear();
       const res = await face("/api/unknown-path", {
         headers: { cookie: "better-auth.session_token=whatever" },
@@ -265,7 +265,7 @@ describe("API integration: C1a pins (both faces)", () => {
   });
 
   it("pin 8: the 404 has the exact content type text/plain; charset=UTF-8", async () => {
-    for (const [name, face] of bothFaces()) {
+    for (const [name, face] of faces()) {
       const res = await face("/definitely-not-here");
       expect(res.status, name).toBe(404);
       expect(await res.text(), name).toBe("404 Not Found");

@@ -1,4 +1,3 @@
-import type { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,6 +8,7 @@ import {
   isIndexedField,
   pgTypeFor,
 } from "../../../apps/api/src/data-table/fields";
+import type { HTTPException } from "../../../apps/api/src/http-exception";
 
 function expectBadRequest(run: () => unknown, message?: string) {
   try {

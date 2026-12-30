@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { HTTPException } from "hono/http-exception";
 import { projectSlugAliasTable, projectTable } from "../../database/schema";
 import { Database } from "../../database/service";
 import { publishEvent } from "../../events";
+import { HTTPException } from "../../http-exception";
 import { normalizeProjectSlug } from "../../identity/identity";
 import { VALID_PRIORITIES } from "../../task/validate-task-fields";
 import {
